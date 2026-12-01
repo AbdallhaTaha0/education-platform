@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { PlatformCache as Redis } from '../../infra/cache.js';
+import { withEntityLocks } from '../../infra/locks-do.js';
 import { getLogger } from '../../logger.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { ApiError, ok } from './errors.js';
@@ -159,6 +160,34 @@ export interface RegisterInput {
   password: unknown;
 }
 
+async function assertNoRegistrationConflict(
+  prisma: PrismaClient,
+  email: string,
+  phone: string,
+  nationalIdFingerprint: string,
+): Promise<void> {
+  const [conflict, profileConflict] = await Promise.all([
+    prisma.user.findFirst({
+      where: { OR: [{ email }, { phone }] },
+      select: { email: true, phone: true },
+    }),
+    prisma.studentProfile.findUnique({
+      where: { nationalIdFingerprint },
+      select: { userId: true },
+    }),
+  ]);
+  if (conflict) {
+    if (conflict.email === email)
+      throw new ApiError(409, 'EMAIL_TAKEN', 'Email is already registered.');
+    throw new ApiError(409, 'PHONE_TAKEN', 'Phone is already registered.');
+  }
+  if (profileConflict) {
+    throw new ApiError(409, 'NATIONAL_ID_TAKEN', 'National ID is already registered.', {
+      field: 'nationalId',
+    });
+  }
+}
+
 /** Public registration always creates STUDENT. Privilege fields are rejected. */
 export async function register(
   ctx: IdentityContext,
@@ -183,40 +212,45 @@ export async function register(
   }
   const protectedId = protectNationalId(body.nationalId, ctx.auth.studentDataKeys, userId);
 
-  const conflict = await ctx.prisma.user.findFirst({
-    where: { OR: [{ email }, { phone }] },
-    select: { email: true, phone: true },
-  });
-  if (conflict) {
-    if (conflict.email === email)
-      throw new ApiError(409, 'EMAIL_TAKEN', 'Email is already registered.');
-    throw new ApiError(409, 'PHONE_TAKEN', 'Phone is already registered.');
-  }
+  await assertNoRegistrationConflict(ctx.prisma, email, phone, protectedId.nationalIdFingerprint);
   const passwordHash = await hashPassword(password, ctx.auth.argon2);
   const now = nowOf(ctx);
   const timing = newSessionTiming(now);
-  try {
-    await ctx.prisma.$transaction([
-      ctx.prisma.user.create({
-        data: { id: userId, email, phone, displayName, passwordHash, role: 'STUDENT', studentProfile: { create: { ...details, ...protectedId } } },
-      }),
-      ctx.prisma.authSession.create({
-        data: {
-          id: timing.sessionId,
-          userId,
-          csrfHash: csrfDigest(csrfToken),
-          absoluteExpiresAt: timing.absoluteExpiresAt,
-        },
-      }),
-      ctx.prisma.refreshToken.create({
-        data: { sessionId: timing.sessionId, tokenHash: sha256Hex(timing.refreshSecret) },
-      }),
-    ]);
-  } catch (err) {
-    const mapped = mapUniqueViolation(err);
-    if (mapped) throw mapped;
-    throw new ApiError(500, 'STUDENT_PROFILE_UNAVAILABLE', 'Could not create your account.');
-  }
+  await withEntityLocks(
+    [
+      `register:email:${email}`,
+      `register:phone:${phone}`,
+      `register:nid:${protectedId.nationalIdFingerprint}`,
+    ],
+    async () => {
+      await assertNoRegistrationConflict(ctx.prisma, email, phone, protectedId.nationalIdFingerprint);
+      try {
+        await ctx.prisma.$transaction([
+          ctx.prisma.user.create({
+            data: { id: userId, email, phone, displayName, passwordHash, role: 'STUDENT', studentProfile: { create: { ...details, ...protectedId } } },
+          }),
+          ctx.prisma.authSession.create({
+            data: {
+              id: timing.sessionId,
+              userId,
+              csrfHash: csrfDigest(csrfToken),
+              absoluteExpiresAt: timing.absoluteExpiresAt,
+            },
+          }),
+          ctx.prisma.refreshToken.create({
+            data: { sessionId: timing.sessionId, tokenHash: sha256Hex(timing.refreshSecret) },
+          }),
+        ]);
+      } catch (err) {
+        // @prisma/adapter-d1 runs $transaction queries individually without rollback;
+        // remove any partially created row for this fresh userId so failed registrations never leave orphans.
+        await ctx.prisma.user.deleteMany({ where: { id: userId } }).catch(() => undefined);
+        const mapped = mapUniqueViolation(err);
+        if (mapped) throw mapped;
+        throw new ApiError(500, 'STUDENT_PROFILE_UNAVAILABLE', 'Could not create your account.');
+      }
+    },
+  );
   const created = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
   getLogger().info({ userId }, 'student registered');
   return {

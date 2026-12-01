@@ -276,23 +276,29 @@ export async function revokeAllUserSessions(
   return ids;
 }
 
-/** Map a Prisma unique violation to the public conflict shape. */
+/** Map a Prisma/D1 unique violation to the public conflict shape. */
 export function mapUniqueViolation(err: unknown): ApiError | null {
-  const target =
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    (err as { code: unknown }).code === 'P2002'
-      ? ((err as { meta?: { target?: unknown } }).meta?.target as string[] | undefined)
-      : undefined;
-  if (!target) return null;
-  if (target.includes('nationalIdFingerprint'))
+  if (typeof err !== 'object' || err === null) return null;
+  const record = err as { code?: unknown; meta?: { target?: unknown }; message?: unknown };
+  const rawMessage = typeof record.message === 'string' ? record.message : '';
+  const isUnique =
+    record.code === 'P2002' || rawMessage.includes('UNIQUE constraint failed');
+  if (!isUnique) return null;
+
+  const rawTarget = record.meta?.target;
+  const targetText = Array.isArray(rawTarget)
+    ? rawTarget.map(String).join(' ')
+    : typeof rawTarget === 'string'
+      ? rawTarget
+      : rawMessage;
+
+  if (targetText.includes('nationalIdFingerprint'))
     return new ApiError(409, 'NATIONAL_ID_TAKEN', 'National ID is already registered.', {
       field: 'nationalId',
     });
-  if (target.includes('email'))
+  if (targetText.includes('email'))
     return new ApiError(409, 'EMAIL_TAKEN', 'Email is already registered.');
-  if (target.includes('phone'))
+  if (targetText.includes('phone'))
     return new ApiError(409, 'PHONE_TAKEN', 'Phone is already registered.');
   return new ApiError(409, 'EMAIL_TAKEN', 'Account already exists.');
 }
