@@ -100,6 +100,42 @@ describe('entitlement loss wins over any playback phase', () => {
     expect(out.state.phase).toBe('error');
     expect(out.state.errorCode).toBe('SUBSCRIPTION_EXPIRED');
   });
+
+  it('preserves error phase and errorCode across follow-up media events', () => {
+    const failed = reducePlayerState(playing(), { type: 'FAILED', code: 'DASH_25' }).state;
+    expect(failed.phase).toBe('error');
+    expect(failed.errorCode).toBe('DASH_25');
+
+    for (const event of [
+      { type: 'PAUSED' },
+      { type: 'READY' },
+      { type: 'LOADING' },
+      { type: 'PLAYING' },
+    ] as const) {
+      const next = reducePlayerState(failed, event);
+      expect(next.state.phase).toBe('error');
+      expect(next.state.errorCode).toBe('DASH_25');
+      expect(next.clearCredentials).toBe(false);
+    }
+  });
+
+  it('preserves expired phase across follow-up media events', () => {
+    const expired = reducePlayerState(playing(), { type: 'EXPIRED' }).state;
+    expect(expired.phase).toBe('expired');
+    expect(expired.errorCode).toBeNull();
+
+    for (const event of [
+      { type: 'PAUSED' },
+      { type: 'READY' },
+      { type: 'LOADING' },
+      { type: 'PLAYING' },
+    ] as const) {
+      const next = reducePlayerState(expired, event);
+      expect(next.state.phase).toBe('expired');
+      expect(next.state.errorCode).toBeNull();
+      expect(next.clearCredentials).toBe(false);
+    }
+  });
 });
 
 describe('progress flush throttle', () => {

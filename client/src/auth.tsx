@@ -45,6 +45,7 @@ export class ApiError extends Error {
 /** Read ONLY the CSRF synchronizer value. Auth cookies are HttpOnly and
  * therefore invisible here by construction. */
 export function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined') return null;
   const match = document.cookie
     .split(';')
     .map((part) => part.trim())
@@ -82,6 +83,15 @@ async function parseFailure(res: Response): Promise<ApiFailure> {
 
 const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+const REFRESHABLE = new Set(['SESSION_EXPIRED', 'TOKEN_INVALID', 'TOKEN_MISSING']);
+
+function canAttemptRefresh(code: string): boolean {
+  if (!REFRESHABLE.has(code)) return false;
+  // An active session retains edu_csrf after the short-lived edu_access cookie
+  // expires; a first-time anonymous visitor has neither cookie.
+  return code !== 'TOKEN_MISSING' || Boolean(readCsrfCookie());
+}
+
 /** Coordinated refresh: at most one in-flight attempt shared by all callers.
  * Prevents refresh storms and infinite retry loops (single retry only). */
 let refreshPromise: Promise<boolean> | null = null;
@@ -97,7 +107,7 @@ function refreshOnce(): Promise<boolean> {
             credentials: 'include', headers: { Accept: 'application/json' },
           });
           if (current.ok) return true;
-          if (current.status !== 401 || !REFRESHABLE.has((await parseFailure(current)).code)) return false;
+          if (current.status !== 401 || !canAttemptRefresh((await parseFailure(current)).code)) return false;
           const csrf = await ensureCsrf();
           const res = await fetch(`${API_BASE}/auth/refresh`, {
             method: 'POST',
@@ -126,8 +136,6 @@ export interface ApiOptions {
   retryOnAuth?: boolean;
 }
 
-const REFRESHABLE = new Set(['SESSION_EXPIRED', 'TOKEN_INVALID', 'TOKEN_MISSING']);
-
 /** Cookie transport shared by JSON, downloads and replayable FormData.
  * Mutations may opt in only when a refreshable 401 comes from authentication
  * middleware before business logic. Network/5xx failures are never replayed.
@@ -150,7 +158,7 @@ export async function apiResponse(
   const retry = retryOnAuth ?? method === 'GET';
   if (res.status === 401 && retry) {
     const failure = await parseFailure(res.clone());
-    if (REFRESHABLE.has(failure.code) && (await refreshOnce())) {
+    if (canAttemptRefresh(failure.code) && (await refreshOnce())) {
       res = await attempt();
     } else {
       throw new ApiError(res.status, failure.code, failure.message, failure.details);

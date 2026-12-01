@@ -64,4 +64,49 @@ describe('shared-cookie session refresh', () => {
     await expect(apiFetch('/course')).rejects.toMatchObject({ status: 401 });
     expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/course', '/api/auth/me']);
   });
+
+  it('skips refresh on TOKEN_MISSING when no edu_csrf cookie is set (anonymous visitor)', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+    const fetch = vi.fn(async (_path: string) => new Response(
+      JSON.stringify({ error: { code: 'TOKEN_MISSING', message: 'Authentication is required.' } }),
+      { status: 401 },
+    ));
+    vi.stubGlobal('fetch', fetch);
+    const { apiFetch } = await import('./auth');
+    await expect(apiFetch('/auth/me', { retryOnAuth: true })).rejects.toMatchObject({
+      status: 401,
+      code: 'TOKEN_MISSING',
+    });
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/me']);
+  });
+
+  it('still refreshes on TOKEN_MISSING when edu_csrf cookie is present (expired access cookie)', async () => {
+    const cookie = { cookie: 'edu_csrf=active-csrf' };
+    vi.stubGlobal('document', cookie);
+    let refreshed = false;
+    const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/me') {
+        return refreshed
+          ? new Response(JSON.stringify({ data: { user: { id: 'u1' } } }))
+          : new Response(JSON.stringify({ error: { code: 'TOKEN_MISSING' } }), { status: 401 });
+      }
+      if (path === '/api/auth/refresh') {
+        expect(new Headers(init?.headers).get('x-csrf-token')).toBe('active-csrf');
+        refreshed = true;
+        cookie.cookie = 'edu_csrf=rotated-csrf';
+        return new Response('{}');
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const { apiFetch } = await import('./auth');
+    const body = await apiFetch<{ data: { user: { id: string } } }>('/auth/me', { retryOnAuth: true });
+    expect(body).toEqual({ data: { user: { id: 'u1' } } });
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      '/api/auth/me',
+      '/api/auth/me',
+      '/api/auth/refresh',
+      '/api/auth/me',
+    ]);
+  });
 });

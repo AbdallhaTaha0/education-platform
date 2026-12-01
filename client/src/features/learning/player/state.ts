@@ -57,13 +57,17 @@ export function reducePlayerState(state: PlayerState, event: PlayerEvent): Reduc
         clearCredentials: true,
       };
     case 'LOADING':
-      return { state: { ...state, phase: 'loading' }, clearCredentials: false };
+      return state.phase === 'error' || state.phase === 'expired'
+        ? { state, clearCredentials: false }
+        : { state: { ...state, phase: 'loading' }, clearCredentials: false };
     case 'READY':
       return state.phase === 'loading' || state.phase === 'requesting'
         ? { state: { ...state, phase: 'ready' }, clearCredentials: false }
         : { state, clearCredentials: false };
     case 'PLAYING':
-      return { state: { ...state, phase: 'playing', errorCode: null }, clearCredentials: false };
+      return state.phase === 'error' || state.phase === 'expired'
+        ? { state, clearCredentials: false }
+        : { state: { ...state, phase: 'playing', errorCode: null }, clearCredentials: false };
     case 'PAUSED':
       return state.phase === 'playing'
         ? { state: { ...state, phase: 'paused' }, clearCredentials: false }

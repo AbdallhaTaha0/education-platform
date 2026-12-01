@@ -95,12 +95,12 @@ export function DashLessonPlayer({
   const [qualityFailed, setQualityFailed] = useState(false);
   const { fullscreen, expanded, toggle: toggleFullscreen } = usePlayerFullscreen(frameRef);
 
-  // The reducer needs the current phase, so it is read through a ref to keep
+  // The reducer needs the current state, so it is read through a ref to keep
   // every effect stable instead of re-subscribing on each state change.
-  const phaseRef = useRef(state.phase);
+  const stateRef = useRef<PlayerState>(INITIAL_PLAYER_STATE);
   const dispatch = useCallback((event: Parameters<typeof reducePlayerState>[1]) => {
-    const result = reducePlayerState({ ...INITIAL_PLAYER_STATE, phase: phaseRef.current }, event);
-    phaseRef.current = result.state.phase;
+    const result = reducePlayerState(stateRef.current, event);
+    stateRef.current = result.state;
     setState(result.state);
     if (result.clearCredentials) clearSession();
   }, []);
@@ -182,7 +182,7 @@ export function DashLessonPlayer({
   // relying on the next failed segment request.
   useEffect(() => {
     const expiresAtMs = Date.parse(grant.tokenExpiresAt);
-    if (!Number.isFinite(expiresAtMs) || phaseRef.current === 'expired') return;
+    if (!Number.isFinite(expiresAtMs) || stateRef.current.phase === 'expired') return;
     const wait = Math.min(expiresAtMs - Date.now(), MAX_TIMER_MS);
     const timer = setTimeout(
       () => {
@@ -549,7 +549,7 @@ export function DashLessonPlayer({
 
   const changeQuality = useCallback((value: string) => {
     const player = playerRef.current;
-    if (!player || !canPlay || entitlementLost || phaseRef.current === 'expired' || phaseRef.current === 'error') return;
+    if (!player || !canPlay || entitlementLost || stateRef.current.phase === 'expired' || stateRef.current.phase === 'error') return;
     const id = value.startsWith('representation:') ? value.slice('representation:'.length) : null;
     if (value !== 'auto' && !qualities.some(option => option.id === id)) return;
     try {
