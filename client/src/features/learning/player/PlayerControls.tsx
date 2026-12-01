@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { IconChevronDown } from '../../../components/ui/Icons';
 import { useLang } from '../../../i18n';
 import type { PlayerLabels } from './PlayerChrome';
 import { PLAYBACK_SPEEDS, type VideoQualityOption } from './playbackOptions';
@@ -103,6 +104,7 @@ export function PlayerControls({
           aria-label={playLabel}
           title={playLabel}
           disabled={disabled}
+          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
           onClick={onTogglePlayback}
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
@@ -111,10 +113,11 @@ export function PlayerControls({
         </button>
         {([-10, 10] as const).map(seconds => {
           const label = seconds < 0
-            ? (lang === 'ar' ? 'رجوع 10 ثوانٍ' : 'Rewind 10 seconds')
-            : (lang === 'ar' ? 'تقديم 10 ثوانٍ' : 'Forward 10 seconds');
+            ? (lang === 'ar' ? 'رجوع 10 ثواني' : 'Rewind 10 seconds')
+            : (lang === 'ar' ? 'تقديم 10 ثواني' : 'Forward 10 seconds');
           return <button key={seconds} type="button" data-testid={seconds < 0 ? 'player-rewind' : 'player-forward'}
             aria-label={label} title={label} disabled={disabled || media.duration <= 0}
+            className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
             onClick={() => skip(seconds)}>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <g transform={seconds > 0 ? 'translate(24 0) scale(-1 1)' : undefined}>
@@ -124,44 +127,59 @@ export function PlayerControls({
             </svg>
           </button>;
         })}
-        <span className="learning-player-controls__time [@container(max-width:560px)]:order-1 [@container(max-width:560px)]:basis-full [@container(max-width:560px)]:text-center">
+        <span className="learning-player-controls__time px-1.5 font-semibold tabular-nums text-player-text [@container(max-width:560px)]:order-1 [@container(max-width:560px)]:basis-full [@container(max-width:560px)]:text-center">
           {clock(media.time)} / {clock(media.duration)}
         </span>
         <div className="learning-player-controls__spacer" />
         <button type="button" ref={settingsButtonRef} data-testid="player-settings" disabled={disabled}
           aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'} aria-expanded={settingsOpen}
           title={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
+          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
           onClick={() => { setSettingsPage('main'); setSettingsOpen(open => !open); }}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M4 7h5m6 0h5M4 17h9m6 0h1" /><circle cx="12" cy="7" r="3" /><circle cx="16" cy="17" r="3" />
           </svg>
         </button>
-        {settingsOpen && <div ref={settingsRef} className="learning-player-settings" data-testid="player-settings-panel" dir={lang === 'ar' ? 'rtl' : 'ltr'} role="group" aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
+        {settingsOpen && <div ref={settingsRef} className="learning-player-settings space-y-1 text-player-text" data-testid="player-settings-panel" dir={lang === 'ar' ? 'rtl' : 'ltr'} role="group" aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
           onBlur={event => { const next = event.relatedTarget; if (next && !event.currentTarget.contains(next) && !settingsButtonRef.current?.contains(next)) setSettingsOpen(false); }}>
         {settingsPage === 'main' ? <>
-          <button type="button" className="learning-player-settings__row" data-testid="player-speed" onClick={() => setSettingsPage('speed')}>
-            <span>{lang === 'ar' ? 'السرعة' : 'Speed'}</span><span className="learning-player-settings__value" dir="ltr">{media.rate}x <span aria-hidden="true">›</span></span>
+          <button type="button" className="learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated" data-testid="player-speed" onClick={() => setSettingsPage('speed')}>
+            <span>{lang === 'ar' ? 'السرعة' : 'Speed'}</span>
+            <span className="learning-player-settings__value inline-flex items-center gap-1 tabular-nums" dir="ltr">
+              <span>{media.rate}x</span>
+              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 text-player-muted" />
+            </span>
           </button>
-          <button type="button" className="learning-player-settings__row" data-testid="player-quality" disabled={qualities.length === 0} onClick={() => setSettingsPage('quality')}>
-            <span>{lang === 'ar' ? 'الجودة' : 'Quality'}</span><span className="learning-player-settings__value">{quality === 'auto' ? (lang === 'ar' ? 'تلقائي' : 'Auto') : qualities.find(option => `representation:${option.id}` === quality)?.label}<span aria-hidden="true"> ›</span></span>
+          <button type="button" className="learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated" data-testid="player-quality" disabled={qualities.length === 0} onClick={() => setSettingsPage('quality')}>
+            <span>{lang === 'ar' ? 'الجودة' : 'Quality'}</span>
+            <span className="learning-player-settings__value inline-flex items-center gap-1 tabular-nums">
+              <span className="truncate">{quality === 'auto' ? (lang === 'ar' ? 'تلقائي' : 'Auto') : qualities.find(option => `representation:${option.id}` === quality)?.label}</span>
+              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 text-player-muted" />
+            </span>
           </button>
-          <button type="button" className="learning-player-settings__row" data-testid="player-volume-settings" onClick={() => setSettingsPage('volume')}>
-            <span>{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}</span><span className="learning-player-settings__value" dir="ltr">{Math.round((media.muted ? 0 : media.volume) * 100)}% <span aria-hidden="true">›</span></span>
+          <button type="button" className="learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated" data-testid="player-volume-settings" onClick={() => setSettingsPage('volume')}>
+            <span>{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}</span>
+            <span className="learning-player-settings__value inline-flex items-center gap-1 tabular-nums" dir="ltr">
+              <span>{Math.round((media.muted ? 0 : media.volume) * 100)}%</span>
+              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 text-player-muted" />
+            </span>
           </button>
         </> : <>
-          <button type="button" className="learning-player-settings__back" data-testid="player-settings-back" onClick={() => setSettingsPage('main')}>
+          <button type="button" className="learning-player-settings__back rounded-control font-bold transition-colors hover:bg-player-elevated" data-testid="player-settings-back" onClick={() => setSettingsPage('main')}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6" /></svg>
-            {settingsPage === 'speed' ? (lang === 'ar' ? 'السرعة' : 'Speed') : settingsPage === 'quality' ? (lang === 'ar' ? 'الجودة' : 'Quality') : (lang === 'ar' ? 'مستوى الصوت' : 'Volume')}
+            <span>{settingsPage === 'speed' ? (lang === 'ar' ? 'السرعة' : 'Speed') : settingsPage === 'quality' ? (lang === 'ar' ? 'الجودة' : 'Quality') : (lang === 'ar' ? 'مستوى الصوت' : 'Volume')}</span>
           </button>
           <div className={`learning-player-settings__options learning-player-settings__options--${settingsPage}`}>
             {settingsPage === 'speed' ? PLAYBACK_SPEEDS.map(rate => <button key={rate} type="button" data-testid={`player-speed-${rate}`} aria-pressed={media.rate === rate}
+              className="rounded-control tabular-nums transition-colors"
               onClick={() => { const video = videoRef.current; if (video) video.playbackRate = rate; setSettingsPage('main'); }}><span dir="ltr">{rate}x</span></button>) :
               settingsPage === 'quality' ? [{ id: 'auto', label: lang === 'ar' ? 'تلقائي' : 'Auto' }, ...qualities.map(option => ({ id: `representation:${option.id}`, label: option.label }))].map(option =>
                 <button key={option.id} type="button" data-testid={`player-quality-${option.id}`} aria-pressed={quality === option.id}
+                  className="rounded-control tabular-nums transition-colors"
                   onClick={() => { onQualityChange(option.id); setSettingsPage('main'); }}>{option.label}</button>) :
-              <label>
-                <span>{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}: {Math.round((media.muted ? 0 : media.volume) * 100)}%</span>
-                <input type="range" className="w-full min-h-11" dir="ltr" data-testid="player-settings-volume" min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume}
+              <label className="block px-1 py-1 text-xs font-semibold text-player-text">
+                <span className="tabular-nums">{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}: {Math.round((media.muted ? 0 : media.volume) * 100)}%</span>
+                <input type="range" className="mt-1 min-h-11 w-full cursor-pointer accent-[var(--fayq-cyan)]" dir="ltr" data-testid="player-settings-volume" min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume}
                   aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} disabled={disabled}
                   onChange={event => { const video = videoRef.current; if (!video) return; video.volume = Number(event.currentTarget.value); video.muted = video.volume === 0; }} />
               </label>}
@@ -174,6 +192,7 @@ export function PlayerControls({
           aria-label={muteLabel}
           title={muteLabel}
           disabled={disabled}
+          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
           onClick={() => {
             const video = videoRef.current;
             if (!video) return;
@@ -198,9 +217,18 @@ export function PlayerControls({
         </button>
         <label className="learning-player-controls__volume [@container(max-width:560px)]:hidden">
           <span className="sr-only">{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}</span>
-          <input type="range" data-testid="player-volume" min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume}
-            aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} disabled={disabled}
-            onChange={event => { const video = videoRef.current; if (!video) return; video.volume = Number(event.currentTarget.value); video.muted = video.volume === 0; }} />
+          <input
+            type="range"
+            data-testid="player-volume"
+            min="0"
+            max="1"
+            step="0.05"
+            value={media.muted ? 0 : media.volume}
+            aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`}
+            disabled={disabled}
+            className="cursor-pointer accent-[var(--fayq-cyan)] disabled:cursor-not-allowed disabled:opacity-45"
+            onChange={event => { const video = videoRef.current; if (!video) return; video.volume = Number(event.currentTarget.value); video.muted = video.volume === 0; }}
+          />
         </label>
         <button
           type="button"
@@ -208,6 +236,7 @@ export function PlayerControls({
           aria-label={fullscreenLabel}
           title={fullscreenLabel}
           aria-pressed={fullscreen}
+          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95"
           onClick={onToggleFullscreen}
         >
           <svg
@@ -239,6 +268,7 @@ export function PlayerControls({
         step="0.1"
         value={Math.min(media.time, media.duration)}
         disabled={disabled || media.duration <= 0}
+        className="mt-1 cursor-pointer accent-[var(--fayq-cyan)] disabled:cursor-not-allowed disabled:opacity-45"
         onChange={(event) => {
           const video = videoRef.current;
           if (video) {

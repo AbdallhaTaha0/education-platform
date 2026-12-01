@@ -4,7 +4,9 @@ import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
+import { StatusBadge } from '../../../components/ui/Dialog';
 import { Field, textInputClassName } from '../../../components/ui/Field';
+import { IconArrowEnd, IconCheck, IconUpload } from '../../../components/ui/Icons';
 import { Notice, Loading } from '../../../components/ui/Notice';
 import { submitRecharge } from '../api/client';
 import { newIdempotencyKey } from '../../../utils';
@@ -105,12 +107,19 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
       <main id="main">
         <section className="py-8">
           <Container>
-            <Card className="mx-auto max-w-[640px] rounded-2xl border-border-strong bg-surface !p-6 text-start shadow-lift">
-              <p className="inline-flex rounded-full border border-pending-fg/40 bg-pending-bg px-3 py-1 text-xs font-extrabold text-pending-fg">
-                {ar ? 'قيد مراجعة الإدارة' : 'Pending admin review'}
-              </p>
+            <Card
+              tone="elevated"
+              elevated
+              className="mx-auto max-w-[640px] rounded-2xl border-border-strong !p-6 text-start"
+            >
+              <StatusBadge
+                text={ar ? 'قيد مراجعة الإدارة' : 'Pending admin review'}
+                tone="pending"
+              />
               <h1 className="mt-3 text-2xl font-extrabold text-ink">{t.rechargeSubmitted}</h1>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{t.rechargeSubmittedBody}</p>
+              <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-muted sm:text-base">
+                {t.rechargeSubmittedBody}
+              </p>
               <FormActions>
                 <Button onClick={() => go('#/wallet')}>{t.backToWallet}</Button>
               </FormActions>
@@ -121,16 +130,28 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
     );
   }
 
+  const stepSummary = [
+    [ar ? '١' : '1', ar ? 'المبلغ وطريقة التحويل' : 'Amount & method', piastres !== null && channel !== ''],
+    [
+      ar ? '٢' : '2',
+      ar ? 'بيانات التحويل' : 'Transfer details',
+      Boolean(reference.trim() && transferDate && senderName.trim() && senderPhone.trim()),
+    ],
+    [ar ? '٣' : '3', ar ? 'ارفع صورة الإيصال' : 'Receipt proof', file !== null && !fileError],
+  ] as const;
+
   return (
     <main id="main">
       <section className="py-6 text-start md:py-8">
         <Container>
           <div className="mx-auto max-w-4xl">
             <div className="mb-5">
-              <p className="text-xs font-extrabold text-primary-strong">
-                {ar ? 'شحن المحفظة يدويًا' : 'Manual wallet recharge'}
-              </p>
-              <h1 className="mt-1 page-title text-ink">{t.rechargeTitle}</h1>
+              <h1 className="page-title text-ink">{t.rechargeTitle}</h1>
+              <div className="mt-3">
+                <Notice kind="info" inline>
+                  {t.rechargeNoAutoCredit}
+                </Notice>
+              </div>
             </div>
 
             {instructions === null ? (
@@ -138,7 +159,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 <Notice kind={instructionsError ? 'error' : 'info'}>
                   {instructionsError
                     ? ar
-                      ? 'تعذر تحميل طرق التحويل. أعد المحاولة.'
+                      ? 'ما قدرناش نحمّل طرق التحويل. جرّب تاني.'
                       : 'Could not load transfer methods. Please retry.'
                     : t.loading}
                 </Notice>
@@ -151,7 +172,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
             ) : !channelOptions.length ? (
               <Notice kind="info">
                 {ar
-                  ? 'الشحن غير متاح مؤقتًا. تواصل مع الدعم.'
+                  ? 'الشحن متوقف مؤقتًا دلوقتي. تواصل مع فريق الدعم.'
                   : 'Recharge is temporarily unavailable. Contact support.'}
               </Notice>
             ) : null}
@@ -171,22 +192,43 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 </aside>
               ) : null}
 
-              <div className="form-card min-w-0 rounded-2xl border border-border bg-surface p-5 shadow-rest sm:p-6">
+              <Card elevated className="form-card min-w-0 rounded-2xl !p-5 sm:!p-6">
+                {/* Visual 3-step connector header */}
+                <ol
+                  aria-label={ar ? 'خطوات طلب الشحن' : 'Recharge steps'}
+                  className="mb-6 flex flex-wrap items-center gap-2 rounded-control border border-border bg-field px-3.5 py-2.5 text-xs font-bold"
+                >
+                  {stepSummary.map(([num, label, done], idx) => (
+                    <li key={num} className="inline-flex items-center gap-2">
+                      <span
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${
+                          done
+                            ? 'bg-primary text-primary-ink'
+                            : 'border border-border-strong bg-elevated text-ink'
+                        }`}
+                      >
+                        {done ? <IconCheck size={13} /> : num}
+                      </span>
+                      <span className={done ? 'text-primary-strong' : 'text-muted'}>{label}</span>
+                      {idx < stepSummary.length - 1 ? (
+                        <IconArrowEnd size={14} className="text-muted" />
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+
                 <form onSubmit={(e) => void onSubmit(e)} noValidate>
-                  <fieldset disabled={busy || !channelOptions.length} className="space-y-6">
+                  <fieldset disabled={busy || !channelOptions.length} className="space-y-5">
                     {/* Step 1: Amount & Channel */}
-                    <section className="rounded-xl border border-border/80 bg-field/40 p-4">
+                    <section className="rounded-control border border-border bg-field/60 p-4 sm:p-5">
                       <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-extrabold text-primary-ink">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
                           {ar ? '١' : '1'}
                         </span>
                         <span>{ar ? 'المبلغ وطريقة التحويل' : 'Amount & transfer method'}</span>
                       </h2>
                       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-                        <Field
-                          id="rch-amount"
-                          label={t.fieldAmount}
-                        >
+                        <Field id="rch-amount" label={t.fieldAmount}>
                           <input
                             id="rch-amount"
                             name="amount"
@@ -196,19 +238,16 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             onChange={(e) => setAmount(e.target.value)}
                             placeholder="600"
                             dir="ltr"
-                            className={textInputClassName(false)}
+                            className={textInputClassName(false, 'tabular-nums')}
                           />
                           {piastres !== null ? (
-                            <p className="mt-1 text-xs font-bold tabular-nums text-primary-strong">
+                            <p className="mt-1.5 text-xs font-bold text-primary-strong">
                               <Money piastres={piastres} />
                             </p>
                           ) : null}
                         </Field>
 
-                        <Field
-                          id="rch-channel"
-                          label={t.fieldChannel}
-                        >
+                        <Field id="rch-channel" label={t.fieldChannel}>
                           <select
                             id="rch-channel"
                             name="channel"
@@ -233,19 +272,19 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                     </section>
 
                     {/* Step 2: Transfer Details */}
-                    <section className="rounded-xl border border-border/80 bg-field/40 p-4">
+                    <section className="rounded-control border border-border bg-field/60 p-4 sm:p-5">
                       <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-extrabold text-primary-ink">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
                           {ar ? '٢' : '2'}
                         </span>
-                        <span>{ar ? 'بيانات عملية التحويل' : 'Transfer details'}</span>
+                        <span>{ar ? 'بيانات التحويل' : 'Transfer details'}</span>
                       </h2>
                       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
                         <Field
                           id="rch-reference"
                           label={
                             ar
-                              ? 'مرجع التحويل (رقم العملية)'
+                              ? 'رقم العملية / المرجع'
                               : 'Transfer reference (transaction ID)'
                           }
                         >
@@ -256,14 +295,11 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             dir="ltr"
                             value={reference}
                             onChange={(e) => setReference(e.target.value)}
-                            className={textInputClassName(false)}
+                            className={textInputClassName(false, 'font-mono')}
                           />
                         </Field>
 
-                        <Field
-                          id="rch-date"
-                          label={t.fieldTransferDate}
-                        >
+                        <Field id="rch-date" label={t.fieldTransferDate}>
                           <input
                             id="rch-date"
                             name="transferDate"
@@ -271,14 +307,11 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             required
                             value={transferDate}
                             onChange={(e) => setTransferDate(e.target.value)}
-                            className={textInputClassName(false)}
+                            className={textInputClassName(false, 'tabular-nums')}
                           />
                         </Field>
 
-                        <Field
-                          id="rch-sender"
-                          label={t.fieldSenderName}
-                        >
+                        <Field id="rch-sender" label={t.fieldSenderName}>
                           <input
                             id="rch-sender"
                             name="senderName"
@@ -289,10 +322,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           />
                         </Field>
 
-                        <Field
-                          id="rch-phone"
-                          label={t.fieldSenderPhone}
-                        >
+                        <Field id="rch-phone" label={t.fieldSenderPhone}>
                           <input
                             id="rch-phone"
                             name="senderPhone"
@@ -309,12 +339,12 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                     </section>
 
                     {/* Step 3: Receipt Proof Upload */}
-                    <section className="rounded-xl border border-border/80 bg-field/40 p-4">
+                    <section className="rounded-control border border-border bg-field/60 p-4 sm:p-5">
                       <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-extrabold text-primary-ink">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
                           {ar ? '٣' : '3'}
                         </span>
-                        <span>{ar ? 'إرفاق صورة الإيصال' : 'Attach receipt proof'}</span>
+                        <span>{ar ? 'ارفع صورة الإيصال' : 'Attach receipt proof'}</span>
                       </h2>
                       <Field
                         id="rch-proof"
@@ -322,31 +352,52 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                         error={fileError ?? undefined}
                         className="!mb-0"
                       >
-                        <input
-                          id="rch-proof"
-                          aria-describedby={fileError ? 'rch-proof-error' : undefined}
-                          aria-invalid={fileError ? true : undefined}
-                          name="proof"
-                          type="file"
-                          required
-                          accept=".jpg,.jpeg,.png,.pdf"
-                          onChange={(e) => {
-                            setFile(e.target.files?.[0] ?? null);
-                            setFileError(null);
-                          }}
-                          className="w-full cursor-pointer rounded-xl border border-dashed border-border-strong bg-surface px-4 py-3 text-sm text-ink file:me-3 file:rounded-lg file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink"
-                        />
+                        <div
+                          className={`rounded-xl border border-dashed p-4 transition-colors focus-within:ring-2 ${
+                            fileError
+                              ? 'border-error-fg bg-error-bg/20 focus-within:ring-error-fg/25'
+                              : 'border-border-strong bg-surface/80 hover:border-primary/70 focus-within:border-primary-strong focus-within:ring-primary/25'
+                          }`}
+                        >
+                          <div className="mb-3 flex items-center gap-2.5 text-xs font-semibold text-muted sm:text-sm">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-elevated text-primary-strong">
+                              <IconUpload size={17} />
+                            </span>
+                            <span>
+                              {ar
+                                ? 'اختار صورة أو ملف PDF واضح يظهر فيه المبلغ ورقم العملية (بحد أقصى 5 م.ب)'
+                                : 'Choose a clear image or PDF showing the amount and reference (up to 5 MB)'}
+                            </span>
+                          </div>
+                          <input
+                            id="rch-proof"
+                            aria-describedby={fileError ? 'rch-proof-error' : undefined}
+                            aria-invalid={fileError ? true : undefined}
+                            name="proof"
+                            type="file"
+                            required
+                            accept=".jpg,.jpeg,.png,.pdf"
+                            onChange={(e) => {
+                              setFile(e.target.files?.[0] ?? null);
+                              setFileError(null);
+                            }}
+                            className="w-full cursor-pointer rounded-control border border-border bg-field px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
+                          />
+                        </div>
                       </Field>
                       {file ? (
                         <p
                           role="status"
-                          className="mt-3 rounded-xl border border-success-fg/40 bg-success-bg/60 px-3.5 py-2.5 text-xs font-semibold text-success-fg sm:text-sm"
+                          className="mt-3 flex items-start gap-2 rounded-control border border-success-fg/40 bg-success-bg/70 px-3.5 py-2.5 text-xs font-semibold text-success-fg sm:text-sm"
                         >
-                          {ar ? 'الإثبات المحدد' : 'Selected proof'}: {file.name} ·{' '}
-                          {Math.ceil(file.size / 1024)} KB.{' '}
-                          {ar
-                            ? 'يُرفق عند إرسال الطلب؛ الرصيد يتغير بعد المراجعة فقط.'
-                            : 'Attached when you submit; credit follows admin verification only.'}
+                          <IconCheck size={16} className="mt-0.5 shrink-0" />
+                          <span>
+                            {ar ? 'صورة الإيصال' : 'Selected proof'}: {file.name} ·{' '}
+                            <span className="tabular-nums">{Math.ceil(file.size / 1024)} KB</span>.{' '}
+                            {ar
+                              ? 'هتترفع مع إرسال الطلب، والرصيد بينزل في محفظتك بعد مراجعة الإدارة للتحويل بس.'
+                              : 'Attached when you submit; credit follows admin verification only.'}
+                          </span>
                         </p>
                       ) : null}
                     </section>
@@ -360,7 +411,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                         busy
                           ? undefined
                           : {
-                              ar: 'لا توجد طريقة تحويل متاحة. تواصل مع الدعم قبل إرسال طلب شحن.',
+                              ar: 'مفيش طريقة تحويل متاحة دلوقتي. تواصل مع فريق الدعم قبل ما تبعت طلب شحن.',
                               en: 'No transfer method is available. Contact support before sending a recharge request.',
                             }
                       }
@@ -372,7 +423,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                     </Button>
                   </FormActions>
                 </form>
-              </div>
+              </Card>
             </div>
           </div>
         </Container>

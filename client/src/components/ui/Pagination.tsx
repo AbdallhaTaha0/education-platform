@@ -2,6 +2,7 @@ import { usePublicData } from '../../seo/publicData';
 import { Children, useState, useEffect, type ReactNode } from 'react';
 import { useLang } from '../../i18n';
 import { Button } from './Button';
+import { IconArrowEnd, IconArrowStart } from './Icons';
 import { useConfirmNavigation } from './UnsavedChanges';
 
 export interface PageInfo { page: number; pageSize: number; total: number }
@@ -11,11 +12,11 @@ export function Pagination({ page, pageSize, total, onPage, onSize, id, disabled
   const { lang } = useLang(); const ar = lang === 'ar';
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const number = (value: number) => new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB').format(value);
-  return <nav aria-label={ar ? 'صفحات القائمة' : 'List pages'} data-testid={`pagination-${id}`} className="my-5 flex flex-wrap items-center justify-center gap-3 rounded-control border border-border bg-surface p-3">
-    {hrefForPage && page > 1 ? <a className="footer-discovery min-h-[44px] inline-flex items-center" href={hrefForPage(page - 1)} data-testid="page-previous">{ar ? "السابق" : "Previous"}</a> : <Button variant="secondary" disabled={disabled || page <= 1} disabledReason={!disabled && page <= 1 ? (ar ? 'أنت في أول صفحة.' : 'You are on the first page.') : undefined} onClick={() => onPage(page - 1)} data-testid="page-previous">{ar ? 'السابق' : 'Previous'}</Button>}
-    <span aria-live="polite" className="text-sm">{ar ? 'صفحة' : 'Page'} {number(page)} / {number(pages)} · {number(total ? (page - 1) * pageSize + 1 : 0)}–{number(Math.min(page * pageSize, total))} {ar ? 'من' : 'of'} {number(total)}</span>
-    {hrefForPage && page < pages ? <a className="footer-discovery min-h-[44px] inline-flex items-center" href={hrefForPage(page + 1)} data-testid="page-next">{ar ? "التالي" : "Next"}</a> : <Button variant="secondary" disabled={disabled || page >= pages} disabledReason={!disabled && page >= pages ? (ar ? 'أنت في آخر صفحة.' : 'You are on the last page.') : undefined} onClick={() => onPage(page + 1)} data-testid="page-next">{ar ? 'التالي' : 'Next'}</Button>}
-    <label className="flex items-center gap-2 text-sm">{ar ? 'لكل صفحة' : 'Per page'}<select value={pageSize} disabled={disabled} onChange={e => onSize(Number(e.target.value))} className="min-h-[44px] rounded-control border border-border bg-surface px-3 text-ink" data-testid="page-size">{[10,20,50].map(size => <option key={size} value={size}>{number(size)}</option>)}</select></label>
+  return <nav aria-label={ar ? 'صفحات القائمة' : 'List pages'} data-testid={`pagination-${id}`} className="my-5 flex flex-wrap items-center justify-center gap-3 rounded-card border border-border bg-surface p-3 tabular-nums">
+    {hrefForPage && page > 1 ? <a className="footer-discovery min-h-[44px] inline-flex items-center gap-1.5 px-2" href={hrefForPage(page - 1)} data-testid="page-previous"><IconArrowStart size={16} /><span>{ar ? "السابق" : "Previous"}</span></a> : <Button variant="secondary" size="sm" disabled={disabled || page <= 1} disabledReason={!disabled && page <= 1 ? (ar ? 'أنت في أول صفحة.' : 'You are on the first page.') : undefined} onClick={() => onPage(page - 1)} data-testid="page-previous"><IconArrowStart size={16} /><span>{ar ? 'السابق' : 'Previous'}</span></Button>}
+    <span aria-live="polite" className="text-sm font-medium text-muted">{ar ? 'صفحة' : 'Page'} <strong className="font-bold text-ink">{number(page)}</strong> / {number(pages)} · {number(total ? (page - 1) * pageSize + 1 : 0)}–{number(Math.min(page * pageSize, total))} {ar ? 'من' : 'of'} {number(total)}</span>
+    {hrefForPage && page < pages ? <a className="footer-discovery min-h-[44px] inline-flex items-center gap-1.5 px-2" href={hrefForPage(page + 1)} data-testid="page-next"><span>{ar ? "التالي" : "Next"}</span><IconArrowEnd size={16} /></a> : <Button variant="secondary" size="sm" disabled={disabled || page >= pages} disabledReason={!disabled && page >= pages ? (ar ? 'أنت في آخر صفحة.' : 'You are on the last page.') : undefined} onClick={() => onPage(page + 1)} data-testid="page-next"><span>{ar ? 'التالي' : 'Next'}</span><IconArrowEnd size={16} /></Button>}
+    <label className="flex items-center gap-2 text-sm text-muted">{ar ? 'لكل صفحة' : 'Per page'}<select value={pageSize} disabled={disabled} onChange={e => onSize(Number(e.target.value))} className="min-h-[44px] rounded-control border border-border-strong bg-field px-3 text-ink tabular-nums" data-testid="page-size">{[10,20,50].map(size => <option key={size} value={size}>{number(size)}</option>)}</select></label>
   </nav>;
 }
 

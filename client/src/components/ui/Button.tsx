@@ -2,7 +2,8 @@ import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useLang } from '../../i18n';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'admin';
+  size?: 'sm' | 'md';
   children: ReactNode;
   /** Omit only for actions disabled while their current request is in flight. */
   disabledReason?: string | { ar: string; en: string };
@@ -14,12 +15,22 @@ const VARIANTS: Record<NonNullable<ButtonProps['variant']>, string> = {
   primary:
     'bg-primary text-primary-ink hover:bg-primary-hover active:bg-primary-pressed border border-transparent shadow-rest hover:shadow-lift',
   secondary:
-    'bg-elevated text-ink border border-border-strong hover:border-primary hover:bg-interactive',
+    'bg-elevated text-ink border border-border-strong hover:border-primary-strong hover:bg-interactive',
   danger: 'bg-error-bg text-error-fg border border-error-fg hover:brightness-95',
+  ghost:
+    'bg-transparent text-muted border border-transparent hover:bg-elevated hover:text-ink active:bg-interactive',
+  admin:
+    'bg-admin text-admin-ink hover:bg-admin-hover active:bg-admin-pressed border border-transparent shadow-rest hover:shadow-lift',
+};
+
+const SIZES: Record<NonNullable<ButtonProps['size']>, string> = {
+  sm: 'min-h-[44px] px-4 py-1.5 text-sm',
+  md: 'min-h-[44px] px-6 py-2 text-base',
 };
 
 export function Button({
   variant = 'primary',
+  size = 'md',
   children,
   className = '',
   disabledReason,
@@ -30,11 +41,11 @@ export function Button({
   const id = useId();
   const reason = rest.disabled ? typeof disabledReason === 'string' ? disabledReason
     : disabledReason?.[lang] ?? (lang === 'ar'
-      ? 'انتظر انتهاء الطلب الحالي، ثم حاول مجددًا.'
+      ? 'استنّى العملية الحالية تخلص، وبعدين جرّب تاني.'
       : 'Wait for the current request to finish, then try again.') : undefined;
   return (
     <button
-      className={`${unstyled ? '' : `inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control px-6 py-2 text-base font-bold no-underline transition-[background-color,border-color,box-shadow,transform] duration-150 enabled:hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 ${VARIANTS[variant]} disabled:translate-y-0 disabled:!bg-disabled disabled:!text-muted disabled:!border-border disabled:!shadow-none`} ${className} ${reason ? '!cursor-not-allowed' : ''}`}
+      className={`${unstyled ? '' : `inline-flex items-center justify-center gap-2 rounded-control font-bold no-underline transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] enabled:cursor-pointer enabled:hover:-translate-y-px enabled:active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 ${SIZES[size]} ${VARIANTS[variant]} disabled:translate-y-0 disabled:scale-100 disabled:!bg-disabled disabled:!text-muted disabled:!border-border disabled:!shadow-none`} ${className} ${reason ? '!cursor-not-allowed' : ''}`.trim()}
       {...rest}
       aria-labelledby={rest['aria-labelledby'] ?? (rest['aria-label'] ? undefined : `${id}-label`)}
       aria-describedby={[rest['aria-describedby'], reason ? `${id}-reason` : undefined].filter(Boolean).join(' ') || undefined}

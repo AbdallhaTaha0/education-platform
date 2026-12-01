@@ -6,6 +6,7 @@ import { PackageCards } from '../../academic/PackageCards';
 import { gradeLabel } from '../../academic/model';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
+import { IconArrowEnd, IconClose } from '../../../components/ui/Icons';
 import { EmptyState, Notice } from '../../../components/ui/Notice';
 import { usePublicCourses } from '../hooks/usePublicCourses';
 import { fetchPublicSubjects, fetchPublicTeachers } from '../api/client';
@@ -120,49 +121,49 @@ export function PublicCatalogSections({
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="text-start">
-              <p className="text-sm font-bold text-primary-strong">
-                {compact
-                  ? lang === 'ar'
-                    ? 'اختار محتواك'
-                    : 'Find your content'
-                  : lang === 'ar'
-                    ? 'تعلّم بطريقتك'
-                    : 'Learn your way'}
-              </p>
               <h2
                 id="catalog-title"
-                className="mt-1 scroll-mt-[100px] text-balance text-[clamp(24px,2.5vw,34px)] font-extrabold text-ink"
+                className="scroll-mt-[100px] text-balance text-[clamp(24px,2.5vw,34px)] font-extrabold text-ink"
                 tabIndex={compact ? -1 : undefined}
               >
                 {compact
                   ? lang === 'ar'
-                    ? 'الدورات المتاحة'
+                    ? 'الكورسات المتاحة'
                     : 'Available courses'
                   : t.navCourses}
               </h2>
+              <p className="mt-1.5 text-sm font-semibold text-primary-strong">
+                {compact
+                  ? lang === 'ar'
+                    ? 'اختار الكورس المناسب ليك'
+                    : 'Find your content'
+                  : lang === 'ar'
+                    ? 'ذاكر بالطريقة اللي تناسبك'
+                    : 'Learn your way'}
+              </p>
             </div>
             {compact ? (
               <a
                 href={publicHref('#/courses', lang)}
                 className="inline-flex min-h-[44px] items-center gap-1.5 font-bold text-primary-strong underline-offset-4 hover:underline"
               >
-                <span>{lang === 'ar' ? 'عرض كل الدورات' : 'View all courses'}</span>
-                <span className="inline-block rtl:rotate-180" aria-hidden="true">→</span>
+                <span>{lang === 'ar' ? 'عرض كل الكورسات' : 'View all courses'}</span>
+                <IconArrowEnd size={16} />
               </a>
             ) : null}
           </div>
 
           {compact && onCompactGradeChange ? (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface/90 p-3">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-3">
               <div
-                className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-elevated p-1"
+                className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-elevated p-1"
                 role="group"
-                aria-label={lang === 'ar' ? 'تصفية الدورات حسب الصف' : 'Filter courses by grade'}
+                aria-label={lang === 'ar' ? 'تصفية الكورسات حسب الصف' : 'Filter courses by grade'}
               >
                 {['', 'FIRST_SECONDARY', 'SECOND_SECONDARY'].map((value) => (
                   <button
                     key={value || 'all'}
-                    className="min-h-[40px] rounded-lg px-4 py-1.5 text-sm font-bold text-muted transition-[background-color,color] duration-150 hover:text-ink aria-pressed:bg-primary aria-pressed:text-primary-ink"
+                    className="min-h-[44px] rounded-lg px-4 py-1.5 text-sm font-bold text-muted transition-colors duration-150 hover:text-ink aria-pressed:bg-primary aria-pressed:font-extrabold aria-pressed:text-primary-ink"
                     type="button"
                     aria-pressed={compactGrade === value}
                     onClick={() => onCompactGradeChange(value)}
@@ -170,7 +171,7 @@ export function PublicCatalogSections({
                     {value
                       ? gradeLabel(value, lang)
                       : lang === 'ar'
-                        ? 'كل الدورات'
+                        ? 'كل الكورسات'
                         : 'All courses'}
                   </button>
                 ))}
@@ -181,7 +182,7 @@ export function PublicCatalogSections({
                     aria-label={t.subject}
                     value={subjectId}
                     onChange={(e) => setSubjectId(e.target.value)}
-                    className="min-h-[44px] rounded-xl border border-border-strong bg-elevated px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary/60 focus:border-primary"
+                    className="min-h-[44px] rounded-control border border-border-strong bg-field px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary-strong/60 focus:border-primary-strong"
                   >
                     <option value="">{t.allSubjects}</option>
                     {subjects.map((s) => (
@@ -196,7 +197,7 @@ export function PublicCatalogSections({
                     aria-label={t.teacher}
                     value={teacherId}
                     onChange={(e) => setTeacherId(e.target.value)}
-                    className="min-h-[44px] rounded-xl border border-border-strong bg-elevated px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary/60 focus:border-primary"
+                    className="min-h-[44px] rounded-control border border-border-strong bg-field px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary-strong/60 focus:border-primary-strong"
                   >
                     <option value="">{t.allTeachers}</option>
                     {teachers.map((te) => (
@@ -214,9 +215,10 @@ export function PublicCatalogSections({
                       setSubjectId('');
                       setTeacherId('');
                     }}
-                    className="min-h-[44px] rounded-xl border border-border px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:border-border-strong hover:text-ink"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary-strong/60 hover:bg-interactive"
                   >
-                    {lang === 'ar' ? 'مسح' : 'Clear'}
+                    <IconClose size={15} />
+                    <span>{lang === 'ar' ? 'مسح' : 'Clear'}</span>
                   </button>
                 ) : null}
               </div>
@@ -230,11 +232,11 @@ export function PublicCatalogSections({
             >
               {[0, 1, 2].map((i) => (
                 <div key={i} className="rounded-2xl border border-border bg-surface p-3.5">
-                  <div className="aspect-video w-full animate-pulse rounded-xl bg-elevated" />
-                  <div className="mt-4 h-3 w-1/3 animate-pulse rounded bg-elevated" />
-                  <div className="mt-2 h-5 w-3/4 animate-pulse rounded bg-elevated" />
-                  <div className="mt-3 h-4 w-full animate-pulse rounded bg-elevated" />
-                  <div className="mt-5 h-11 w-full animate-pulse rounded-xl bg-elevated" />
+                  <div className="fayq-skeleton aspect-video w-full rounded-xl" />
+                  <div className="fayq-skeleton mt-4 h-3 w-1/3 rounded-full" />
+                  <div className="fayq-skeleton mt-2 h-5 w-3/4 rounded-full" />
+                  <div className="fayq-skeleton mt-3 h-4 w-full rounded-full" />
+                  <div className="fayq-skeleton mt-5 h-11 w-full rounded-xl" />
                 </div>
               ))}
             </div>
@@ -248,15 +250,16 @@ export function PublicCatalogSections({
                   : `${filtered.length} of ${courses.length} courses`}
               </p>
               {hasActiveFilters ? (
-                <Button variant="secondary" onClick={clearAllFilters}>
-                  {lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters'}
+                <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                  <IconClose size={15} />
+                  <span>{lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters'}</span>
                 </Button>
               ) : null}
             </div>
           ) : null}
 
           {error !== null ? (
-            <div>
+            <div className="mt-6 space-y-3">
               <Notice kind="error">{localizeCode(t, error)}</Notice>
               <Button variant="secondary" onClick={reload}>
                 {t.retryLabel}
@@ -265,19 +268,43 @@ export function PublicCatalogSections({
           ) : null}
 
           {!loading && error === null && filtered.length === 0 ? (
-            <EmptyState
-              text={
-                compact && compactGrade
-                  ? lang === 'ar'
-                    ? 'لا توجد دورات متاحة لهذا الصف حاليًا. يمكنك عرض كل الدورات.'
-                    : 'No courses are available for this grade yet. You can view all courses.'
-                  : compact
-                    ? t.catalogEmpty
-                    : lang === 'ar'
-                      ? 'لا توجد كورسات مطابقة. غيّر البحث أو امسح التصفية.'
-                      : 'No matching courses. Change your search or clear the filters.'
-              }
-            />
+            <div className="mt-6 space-y-4">
+              <EmptyState
+                text={
+                  compact && compactGrade
+                    ? lang === 'ar'
+                      ? 'مفيش كورسات متاحة للصف ده دلوقتي. تقدر تعرض كل الكورسات.'
+                      : 'No courses are available for this grade yet. You can view all courses.'
+                    : compact
+                      ? t.catalogEmpty
+                      : lang === 'ar'
+                        ? 'مفيش كورسات مطابقة لبحثك. غيّر الكلام أو امسح التصفية.'
+                        : 'No matching courses. Change your search or clear the filters.'
+                }
+              />
+              {compact && (compactGrade || subjectId || teacherId) && onCompactGradeChange ? (
+                <div className="flex justify-center">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      onCompactGradeChange('');
+                      setSubjectId('');
+                      setTeacherId('');
+                    }}
+                  >
+                    {lang === 'ar' ? 'عرض كل الكورسات' : 'Show all courses'}
+                  </Button>
+                </div>
+              ) : !compact && hasActiveFilters ? (
+                <div className="flex justify-center">
+                  <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                    <IconClose size={15} />
+                    <span>{lang === 'ar' ? 'إعادة ضبط التصفية' : 'Reset filters'}</span>
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           <PaginatedCollection

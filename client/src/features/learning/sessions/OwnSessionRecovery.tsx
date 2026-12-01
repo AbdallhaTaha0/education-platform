@@ -20,6 +20,7 @@ import { useLang } from '../../../i18n';
 import { learningApi } from '../api/client';
 import type { OwnSession } from '../types/models';
 import { Button } from '../../../components/ui/Button';
+import { IconClock, IconInfo, IconPlay, IconShield } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
 
 function formatDateTime(value: string, lang: string): string {
@@ -153,84 +154,191 @@ export function OwnSessionRecovery({ onRecovered }: { onRecovered: () => void })
   }, [reload]);
 
   return (
-    <section aria-label={ar ? 'استعادة جلسة سابقة' : 'Recover a previous session'} className="mt-4 rounded-card border border-border bg-surface p-4">
-      <h3 className="text-lg font-bold">{ar ? 'استعادة جلسة سابقة' : 'Recover a previous session'}</h3>
-      <p className="mt-1 text-sm text-muted">
-        {ar
-          ? 'أوقف تشغيل الفيديو على جهاز آخر ثم حاول مجددًا. يمكنك مراجعة جلساتك السابقة وإنهاء الجلسة التي اخترتها فقط. حالة ACTIVE وحدها لا تثبت أن شخصًا يشاهد الآن.'
-          : 'Stop playback on the other device, then try again. You can review your own previous sessions and end only the session you select. ACTIVE state alone does not prove someone is watching.'}
-      </p>
-      {loading ? <Loading text={ar ? 'جارٍ التحميل…' : 'Loading…'} /> : null}
-      {error ? (
-        <div className="mt-2">
-          <Notice kind="error">{ar ? 'تعذّر تحميل الجلسات. حاول مرة أخرى.' : 'Could not load sessions. Please retry.'}</Notice>
-          <div className="mt-2"><Button variant="secondary" onClick={reload}>{ar ? 'إعادة المحاولة' : 'Retry'}</Button></div>
-        </div>
-      ) : null}
-      {staleNote ? (
-        <div className="mt-2" role="status">
-          <Notice kind="info">{ar ? 'الجلسة المحددة لم تعد في القائمة. تم تحديث القائمة — اختر مجددًا من الجلسات الحالية.' : 'The selected session is no longer in the list. The list was refreshed — choose again from the current sessions.'}</Notice>
-        </div>
-      ) : null}
-      {sessions && sessions.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">{ar ? 'لا توجد جلسات سابقة قابلة للاستعادة.' : 'No previous sessions available for recovery.'}</p>
-      ) : null}
-      {sessions && sessions.length > 0 ? (
-        <div className="mt-3">
-          <p className="text-sm font-semibold">{ar ? 'جلساتك السابقة' : 'Your previous sessions'}</p>
-          <ul className="mt-2 grid gap-2" role="radiogroup" aria-label={ar ? 'جلساتك السابقة' : 'Your previous sessions'}>
-            {sessions.map((s) => (
-              <li key={s.referenceId} className="rounded-control border border-border p-3">
-                <label className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="radio"
-                    name="own-session"
-                    checked={selected === s.referenceId}
-                    onChange={() => {
-                      setSelected(s.referenceId);
-                      setOutcome(null);
-                      setStaleNote(false);
-                    }}
-                  />
-                  <span className="text-sm">
-                    <strong>{ar ? s.lessonTitleAr || s.lessonTitleEn : s.lessonTitleEn || s.lessonTitleAr}</strong>
-                    <br />
-                    <span className="text-muted">{ar ? s.courseTitleAr || s.courseTitleEn : s.courseTitleEn || s.courseTitleAr}</span>
-                    <br />
-                    <span className="text-muted">{formatDateTime(s.createdAt, lang)} · {s.status}{s.terminationStatus ? ` / ${s.terminationStatus}` : ''}</span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-sm text-muted">
+    <section
+      aria-label={ar ? 'إنهاء جلسة سابقة' : 'Recover a previous session'}
+      className="mt-4 rounded-card border border-pending-fg/45 bg-surface p-5"
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-pending-fg/40 bg-pending-bg text-pending-fg"
+        >
+          <IconShield size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg font-extrabold text-ink">
+            {ar ? 'إنهاء جلسة سابقة' : 'Recover a previous session'}
+          </h3>
+          <p className="mt-1 text-sm leading-relaxed text-muted">
             {ar
-              ? 'إنهاء الجلسة قد يقطع تشغيلها في مكان آخر. لن يؤثر على تقدمك أو نجاحاتك.'
-              : 'Ending the session may interrupt its playback elsewhere. Your progress and passes are preserved.'}
+              ? 'الفيديو مفتوح على جهاز تاني. تقدر تراجع جلساتك السابقة وتقفل الجلسة اللي تختارها بس وبعدين تجرّب تشغّل الفيديو تاني — ووجود حالة ACTIVE لوحده مش معناه إن حد بيتفرج دلوقتي.'
+              : 'Stop playback on the other device, then try again. You can review your own previous sessions and end only the session you select. ACTIVE state alone does not prove someone is watching.'}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button variant="secondary" disabled={!selected || ending} disabledReason={ending ? undefined : { ar: "اختر جلسة من القائمة لإنهائها.", en: "Choose a session from the list to end it." }} onClick={() => void endSelected()}>
-              {ending ? (ar ? 'جارٍ الإنهاء…' : 'Ending…') : (ar ? 'إنهاء الجلسة المحددة' : 'End selected session')}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="mt-4">
+          <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} />
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="mt-4">
+          <Notice kind="error">
+            {ar ? 'ما قدرناش نحمّل الجلسات دلوقتي. جرّب تاني.' : 'Could not load sessions. Please retry.'}
+          </Notice>
+          <div className="mt-2">
+            <Button variant="secondary" size="sm" onClick={reload}>
+              {ar ? 'إعادة المحاولة' : 'Retry'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {staleNote ? (
+        <div className="mt-4" role="status">
+          <Notice kind="info">
+            {ar
+              ? 'الجلسة اللي اخترتها ما بقتش في القائمة. حدّثنا القائمة — اختار جلسة من الموجودين دلوقتي.'
+              : 'The selected session is no longer in the list. The list was refreshed — choose again from the current sessions.'}
+          </Notice>
+        </div>
+      ) : null}
+
+      {sessions && sessions.length === 0 ? (
+        <p className="mt-4 rounded-control border border-dashed border-border bg-field/40 px-3.5 py-4 text-sm text-muted">
+          {ar ? 'مفيش جلسات سابقة متاحة عشان تقفلها.' : 'No previous sessions available for recovery.'}
+        </p>
+      ) : null}
+
+      {sessions && sessions.length > 0 ? (
+        <div className="mt-4">
+          <p className="text-sm font-bold text-ink">{ar ? 'جلساتك السابقة' : 'Your previous sessions'}</p>
+          <ul
+            className="mt-2.5 grid gap-2.5"
+            role="radiogroup"
+            aria-label={ar ? 'جلساتك السابقة' : 'Your previous sessions'}
+          >
+            {sessions.map((s) => {
+              const isSelected = selected === s.referenceId;
+              return (
+                <li key={s.referenceId}>
+                  <label
+                    className={`flex min-h-[56px] cursor-pointer items-start gap-3 rounded-control border p-3.5 transition-[background-color,border-color] duration-150 ${
+                      isSelected
+                        ? 'border-primary-strong bg-selected'
+                        : 'border-border bg-field/60 hover:border-border-strong hover:bg-elevated/60'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="own-session"
+                      className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-primary-strong)]"
+                      checked={isSelected}
+                      onChange={() => {
+                        setSelected(s.referenceId);
+                        setOutcome(null);
+                        setStaleNote(false);
+                      }}
+                    />
+                    <span className="min-w-0 flex-1 text-sm">
+                      <strong className="block break-words font-bold text-ink">
+                        {ar ? s.lessonTitleAr || s.lessonTitleEn : s.lessonTitleEn || s.lessonTitleAr}
+                      </strong>
+                      <span className="mt-0.5 block text-xs font-medium text-muted">
+                        {ar ? s.courseTitleAr || s.courseTitleEn : s.courseTitleEn || s.courseTitleAr}
+                      </span>
+                      <span className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <IconClock size={12} />
+                          <span>{formatDateTime(s.createdAt, lang)}</span>
+                        </span>
+                        <span className="rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-bold text-ink">
+                          {s.status}
+                          {s.terminationStatus ? ` / ${s.terminationStatus}` : ''}
+                        </span>
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 flex items-start gap-2 rounded-control border border-border/80 bg-field/50 px-3 py-2.5 text-xs leading-relaxed text-muted sm:text-sm">
+            <IconInfo size={16} className="mt-0.5 shrink-0 text-primary-strong" />
+            <span>
+              {ar
+                ? 'قفل الجلسة ممكن يوقّف التشغيل على الجهاز التاني، بس مش هيأثر على تقدّمك أو اختباراتك اللي نجحت فيها.'
+                : 'Ending the session may interrupt its playback elsewhere. Your progress and passes are preserved.'}
+            </span>
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            <Button
+              variant="secondary"
+              disabled={!selected || ending}
+              disabledReason={
+                ending
+                  ? undefined
+                  : {
+                      ar: 'اختار جلسة من القائمة عشان تقفلها.',
+                      en: 'Choose a session from the list to end it.',
+                    }
+              }
+              onClick={() => void endSelected()}
+            >
+              {ending
+                ? ar
+                  ? 'جاري قفل الجلسة…'
+                  : 'Ending…'
+                : ar
+                  ? 'إنهاء الجلسة المحددة'
+                  : 'End selected session'}
             </Button>
             {outcome === 'queued' ? (
               <Button variant="secondary" disabled={checking || loading} onClick={checkStatus}>
-                {checking || loading ? (ar ? 'جارٍ التحقق…' : 'Checking…') : (ar ? 'التحقق من الحالة' : 'Check status')}
+                {checking || loading
+                  ? ar
+                    ? 'جاري الفحص…'
+                    : 'Checking…'
+                  : ar
+                    ? 'تحديث الحالة'
+                    : 'Check status'}
               </Button>
             ) : null}
           </div>
           {outcome === 'ended' ? (
-            <div className="mt-2">
-              <Notice kind="success">{ar ? 'تم الإغلاق والتأكيد. يمكنك بدء التشغيل مجددًا.' : 'Closed and confirmed. You can start playback again.'}</Notice>
-              <div className="mt-2">
-                <Button variant="secondary" onClick={onRecovered}>{ar ? 'بدء التشغيل مجددًا' : 'Start playback again'}</Button>
+            <div className="mt-3 space-y-2.5">
+              <Notice kind="success">
+                {ar
+                  ? 'تم قفل الجلسة وتأكيدها. تقدر تشغّل الفيديو دلوقتي.'
+                  : 'Closed and confirmed. You can start playback again.'}
+              </Notice>
+              <div>
+                <Button variant="primary" onClick={onRecovered}>
+                  <IconPlay size={16} />
+                  <span>{ar ? 'شغّل الفيديو تاني' : 'Start playback again'}</span>
+                </Button>
               </div>
             </div>
           ) : null}
           {outcome === 'queued' ? (
-            <div className="mt-2"><Notice kind="info">{ar ? 'تم إرسال طلب الإغلاق وستتم إعادة المحاولة تلقائيًا. لا تبدأ التشغيل حتى يتم التأكيد.' : 'Closure requested and will be retried automatically. Do not start playback until confirmed.'}</Notice></div>
+            <div className="mt-3">
+              <Notice kind="info">
+                {ar
+                  ? 'بعتنا طلب قفل الجلسة وهنحاول نأكده تلقائيًا. استنّى لحد ما يتأكد الأول قبل ما تشغّل الفيديو تاني.'
+                  : 'Closure requested and will be retried automatically. Do not start playback until confirmed.'}
+              </Notice>
+            </div>
           ) : null}
           {outcome === 'noop' ? (
-            <div className="mt-2"><Notice kind="info">{ar ? 'لم يتم إنهاء شيء: الجلسة مغلقة بالفعل أو تعذّر تأكيدها. تم تحديث القائمة — اختر جلسة لا تزال ACTIVE.' : 'Nothing was ended: the session was already closed or could not be confirmed. The list was refreshed — select a session that still shows ACTIVE.'}</Notice></div>
+            <div className="mt-3">
+              <Notice kind="info">
+                {ar
+                  ? 'ما اتقفلش حاجة: الجلسة مقفولة بالفعل أو ما قدرناش نأكدها. حدّثنا القائمة — اختار جلسة لسه بحالة ACTIVE.'
+                  : 'Nothing was ended: the session was already closed or could not be confirmed. The list was refreshed — select a session that still shows ACTIVE.'}
+              </Notice>
+            </div>
           ) : null}
         </div>
       ) : null}

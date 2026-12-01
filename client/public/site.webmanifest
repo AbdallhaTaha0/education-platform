@@ -3,8 +3,8 @@
   "short_name": "FAYQ",
   "start_url": "/ar",
   "display": "browser",
-  "background_color": "#0F1F12",
-  "theme_color": "#0F1F12",
+  "background_color": "#070A0D",
+  "theme_color": "#070A0D",
   "icons": [
     {
       "src": "/favicon.svg",

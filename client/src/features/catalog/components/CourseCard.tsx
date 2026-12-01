@@ -1,5 +1,6 @@
 import { publicHref } from '../../../seo/paths';
 import { Card } from '../../../components/ui/Card';
+import { IconArrowEnd, IconUser } from '../../../components/ui/Icons';
 import { gradeLabel } from '../../academic/model';
 import type { Lang } from '../../../i18n';
 import type { PublicCourse } from '../types/models';
@@ -28,11 +29,11 @@ export function CourseCard({
 
   return (
     <article className="h-full">
-      <Card className="group relative flex h-full flex-col gap-3 overflow-hidden rounded-2xl border-border bg-surface !p-3.5 text-start transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary/70 hover:shadow-lift">
+      <Card className="group relative flex h-full flex-col gap-3 overflow-hidden rounded-2xl border-border bg-surface !p-3.5 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60">
         <div className="relative overflow-hidden rounded-xl">
           <CourseCover path={course.coverUrl} title={title} />
           {course.academic?.grade ? (
-            <span className="pointer-events-none absolute start-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold text-ink shadow-rest backdrop-blur-md">
+            <span className="pointer-events-none absolute start-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md">
               {gradeLabel(course.academic.grade, lang)}
               {course.academic.term ? ` · ${lang === 'ar' ? 'ترم' : 'Term'} ${course.academic.term}` : ''}
             </span>
@@ -42,17 +43,18 @@ export function CourseCard({
           {subjectName || teacherName || kindOrMonth ? (
             <div className="flex flex-wrap items-center gap-1.5">
               {subjectName ? (
-                <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary-strong">
+                <span className="inline-flex items-center rounded-full border border-primary-strong/30 bg-selected px-2.5 py-0.5 text-xs font-bold text-primary-strong">
                   {subjectName}
                 </span>
               ) : null}
               {teacherName ? (
-                <span className="inline-flex items-center rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
-                  {teacherName}
+                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
+                  <IconUser size={12} className="text-muted" />
+                  <span>{teacherName}</span>
                 </span>
               ) : null}
               {kindOrMonth ? (
-                <span className="inline-flex items-center rounded-full border border-border/80 bg-field px-2.5 py-0.5 text-xs font-semibold text-muted">
+                <span className="inline-flex items-center rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted">
                   {kindOrMonth}
                 </span>
               ) : null}
@@ -60,7 +62,7 @@ export function CourseCard({
           ) : null}
           <h3 className="m-0 text-balance text-lg font-extrabold leading-snug text-ink">{title}</h3>
           <p className="line-clamp-2 text-pretty text-sm leading-relaxed text-muted">{description}</p>
-          <div className="mt-auto flex flex-col gap-3 border-t border-border/60 pt-3 tabular-nums">
+          <div className="mt-auto flex flex-col gap-3 border-t border-border pt-3 tabular-nums">
             {course.plans[0] !== undefined ? (
               <PriceDisplay
                 current={course.plans[0].currentPricePiastres}
@@ -72,16 +74,19 @@ export function CourseCard({
             ) : null}
             <a
               href={publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang)}
-              aria-label={(lang === 'ar' ? 'عرض العرض: ' : 'View offer: ') + title}
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors duration-150 hover:bg-primary-hover"
+              aria-label={(lang === 'ar' ? 'تفاصيل الكورس: ' : 'View offer: ') + title}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors duration-150 hover:bg-primary-hover active:bg-primary-pressed"
             >
-              {compact
-                ? lang === 'ar'
-                  ? 'تفاصيل الدورة'
-                  : 'Course details'
-                : lang === 'ar'
-                  ? 'عرض العرض'
-                  : 'View offer'}
+              <span>
+                {compact
+                  ? lang === 'ar'
+                    ? 'تفاصيل الكورس'
+                    : 'Course details'
+                  : lang === 'ar'
+                    ? 'عرض التفاصيل'
+                    : 'View offer'}
+              </span>
+              <IconArrowEnd size={16} />
             </a>
           </div>
         </div>

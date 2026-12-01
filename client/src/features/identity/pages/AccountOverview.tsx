@@ -2,12 +2,23 @@ import { AdminSummaryPage } from '../../academic/AdminSummaryPage';
 import { useAuth } from '../../../auth';
 import { useCodingIde } from '../../../features';
 import { useLang } from '../../../i18n';
-import { Container } from '../../../components/ui/Card';
+import { Card, Container } from '../../../components/ui/Card';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Button } from '../../../components/ui/Button';
+import {
+  IconBell,
+  IconBook,
+  IconClock,
+  IconPlay,
+  IconReceipt,
+  IconShield,
+  IconSpark,
+  IconUser,
+  IconWallet,
+} from '../../../components/ui/Icons';
 import { useDashboard } from '../../learning/hooks/useLearning';
-import { formatEgp } from '../../catalog/types/models';
+import { Money } from '../../wallet/components/Money';
 import { displayDeadline } from '../../academic/model';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 
@@ -28,7 +39,7 @@ export function AccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
       <main id="main">
         <section className="py-10">
           <Container>
-            <p className="text-muted">{t.authChecking}</p>
+            <Loading text={t.authChecking} />
           </Container>
         </section>
       </main>
@@ -40,11 +51,13 @@ export function AccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
       <main id="main">
         <section className="py-10 sm:py-14">
           <Container>
-            <div className="mx-auto max-w-[560px] rounded-2xl border border-border bg-surface p-6 text-start shadow-rest sm:p-8">
-              <p className="text-xs font-extrabold text-primary-strong">
-                {ar ? 'مساحة الطالب' : 'Student workspace'}
-              </p>
-              <h1 className="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">{t.accountTitle}</h1>
+            <Card elevated className="mx-auto max-w-[560px] rounded-2xl !p-6 text-start sm:!p-8">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-primary/30 bg-primary/15 text-primary-strong">
+                  <IconUser size={20} />
+                </span>
+                <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{t.accountTitle}</h1>
+              </div>
               <div className="mt-4">
                 <Notice kind="info">
                   {lastAuthCode === 'SESSION_EXPIRED' ? t.sessionExpiredNotice : t.needLogin}
@@ -58,7 +71,7 @@ export function AccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                   {ar ? 'إنشاء حساب جديد' : 'Create an account'}
                 </Button>
               </FormActions>
-            </div>
+            </Card>
           </Container>
         </section>
       </main>
@@ -92,27 +105,22 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
   return (
     <main id="main">
       <Container>
-        <div className="mx-auto max-w-3xl rounded-2xl border border-border bg-surface p-5 text-start shadow-rest sm:p-6">
-          <p className="text-xs font-extrabold text-primary-strong">
-            {ar ? 'حسابي — نظرة عامة' : 'My account — overview'}
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">
-            {ar ? 'أهلاً بك في حسابك' : 'Welcome to your account'}
-          </h1>
-          <p className="mt-1.5 text-sm text-muted sm:text-base">
-            {ar
-              ? 'تعلّمك ومحفظتك وإشعاراتك وملفك في مساحة واحدة.'
-              : 'Your learning, wallet, notifications and profile in one workspace.'}
-          </p>
+        <div className="mx-auto max-w-3xl space-y-6 text-start">
+          <div>
+            <h1 className="page-title text-ink">
+              {ar ? 'أهلًا بيك في حسابك' : 'Welcome to your account'}
+            </h1>
+            <p className="mt-1.5 text-sm text-muted sm:text-base">
+              {ar
+                ? 'كورساتك ومحفظتك وإشعاراتك وبياناتك كلها في مكان واحد.'
+                : 'Your learning, wallet, notifications and profile in one workspace.'}
+            </p>
+          </div>
 
-          {loading ? (
-            <div className="mt-5">
-              <Loading text={t.loading} />
-            </div>
-          ) : null}
+          {loading ? <Loading text={t.loading} /> : null}
 
           {!loading && errorCode !== null ? (
-            <div className="mt-5">
+            <div>
               <Notice kind="error">{t.learningLoadError}</Notice>
               <FormActions>
                 <Button variant="secondary" onClick={() => reload()}>
@@ -126,81 +134,97 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
             <>
               {/* Elevated Resume Learning Hero Card at the very top for 1-tap teen ergonomics */}
               {resume ? (
-                <div className="mt-5 rounded-2xl border border-primary/45 bg-elevated/65 p-5 shadow-rest">
+                <Card
+                  tone="elevated"
+                  elevated
+                  className="rounded-2xl border-primary/45 !p-6"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold text-primary-strong">
-                      {ar ? 'تابع من حيث توقفت' : 'Continue where you left off'}
+                    <p className="inline-flex items-center gap-2 text-sm font-extrabold text-primary-strong">
+                      <IconPlay size={16} />
+                      <span>{ar ? 'كمّل من مكان ما وقفت' : 'Continue where you left off'}</span>
                     </p>
-                    <span className="inline-flex rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink">
+                    <span className="inline-flex rounded-full border border-border-strong bg-surface px-3 py-0.5 text-xs font-extrabold tabular-nums text-ink">
                       {resume.percentComplete}%
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xl font-extrabold text-ink">
+                  <h2 className="mt-2.5 text-xl font-extrabold text-ink sm:text-2xl">
                     {ar ? resume.titleAr : resume.titleEn}
-                  </p>
+                  </h2>
                   <p className="mt-2 text-sm text-muted tabular-nums">
                     {ar ? 'الدروس المكتملة' : 'Completed lessons'}: {resume.completedLessons}/
                     {resume.totalLessons}
                   </p>
                   <ProgressBar
                     value={resume.percentComplete}
-                    label={ar ? 'تقدم الكورس' : 'Course progress'}
+                    label={ar ? 'نسبة إنجازك في الكورس' : 'Course progress'}
                     className="mt-2.5"
                   />
-                  <p className="mt-2.5 text-xs text-muted sm:text-sm">
-                    {resume.expiresAt
-                      ? `${ar ? 'الوصول حتى' : 'Access until'}: ${displayDeadline(resume.expiresAt, lang)}`
-                      : ar
-                        ? 'بدون انتهاء، حتى الحذف النهائي للكورس'
-                        : 'No expiry, until permanent course removal'}
+                  <p className="mt-3 flex items-center gap-1.5 text-xs text-muted sm:text-sm">
+                    <IconClock size={15} />
+                    <span>
+                      {resume.expiresAt
+                        ? `${ar ? 'الاشتراك سارٍ حتى' : 'Access until'}: ${displayDeadline(resume.expiresAt, lang)}`
+                        : ar
+                          ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للكورس'
+                          : 'No expiry, until permanent course removal'}
+                    </span>
                   </p>
-                  <FormActions className="mt-4">
+                  <FormActions className="mt-5">
                     <Button onClick={() => go(`#/learn/${encodeURIComponent(resume.slug)}`)}>
-                      {t.learningContinue}
+                      <IconPlay size={16} />
+                      <span>{t.learningContinue}</span>
                     </Button>
                     <Button variant="secondary" onClick={() => go('#/dashboard')}>
-                      {ar ? 'كل تعلّمي' : 'All my learning'}
+                      <IconBook size={16} />
+                      <span>{ar ? 'كل كورساتي' : 'All my learning'}</span>
                     </Button>
                   </FormActions>
-                </div>
+                </Card>
               ) : (
-                <div className="mt-5 rounded-2xl border border-border bg-elevated/40 p-5">
+                <Card className="rounded-2xl !p-6">
                   <p className="text-sm leading-relaxed text-muted">
                     {activeCount > 0
                       ? ar
-                        ? 'كورساتك غير متاحة للمشاهدة بعد. راجع تفاصيل تعلّمك.'
+                        ? 'كورساتك لسه مش متاحة للمشاهدة دلوقتي. افتح «كورساتي» عشان تشوف التفاصيل.'
                         : 'Your courses are not available to watch yet. Check your learning details.'
                       : t.learningEmptyActive}
                   </p>
                   <FormActions className="mt-4">
                     <Button onClick={() => go(activeCount > 0 ? '#/dashboard' : '#/courses')}>
-                      {activeCount > 0 ? (ar ? 'تعلّمي' : 'My learning') : t.learningBrowse}
+                      <IconBook size={16} />
+                      <span>{activeCount > 0 ? (ar ? 'كورساتي' : 'My learning') : t.learningBrowse}</span>
                     </Button>
                   </FormActions>
-                </div>
+                </Card>
               )}
 
-              <dl className="mt-5 grid gap-3 sm:grid-cols-3 tabular-nums">
-                <div className="rounded-2xl border border-border bg-field/80 p-4">
-                  <dt className="text-xs font-semibold text-muted">
-                    {ar ? 'كورسات نشطة' : 'Active courses'}
+              <dl className="grid gap-4 sm:grid-cols-3 tabular-nums">
+                <div className="rounded-2xl border border-border bg-surface p-5">
+                  <dt className="flex items-center gap-2 text-xs font-bold text-muted">
+                    <IconBook size={15} className="text-primary-strong" />
+                    <span>{ar ? 'كورسات نشطة' : 'Active courses'}</span>
                   </dt>
-                  <dd className="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">
+                  <dd className="mt-2 text-2xl font-extrabold text-ink sm:text-3xl">
                     {activeCount.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-border bg-field/80 p-4">
-                  <dt className="text-xs font-semibold text-muted">
-                    {ar ? 'اشتراكات منتهية' : 'Expired'}
+                <div className="rounded-2xl border border-border bg-surface p-5">
+                  <dt className="flex items-center gap-2 text-xs font-bold text-muted">
+                    <IconClock size={15} className="text-muted" />
+                    <span>{ar ? 'اشتراكات منتهية' : 'Expired'}</span>
                   </dt>
-                  <dd className="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">
+                  <dd className="mt-2 text-2xl font-extrabold text-ink sm:text-3xl">
                     {expiredCount.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-border bg-field/80 p-4">
-                  <dt className="text-xs font-semibold text-muted">{t.walletBalance}</dt>
-                  <dd className="mt-1 text-2xl font-extrabold text-primary-strong sm:text-3xl">
-                    {formatEgp(wallet ?? 0, lang)}
+                <div className="rounded-2xl border border-border bg-surface p-5">
+                  <dt className="flex items-center gap-2 text-xs font-bold text-muted">
+                    <IconWallet size={15} className="text-primary-strong" />
+                    <span>{t.walletBalance}</span>
+                  </dt>
+                  <dd className="mt-2 text-2xl font-extrabold text-primary-strong sm:text-3xl">
+                    <Money piastres={wallet ?? 0} />
                   </dd>
                 </div>
               </dl>
@@ -209,12 +233,32 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                 className="account-shortcuts"
                 aria-label={ar ? 'أقسام حسابك' : 'Your account sections'}
               >
-                <a href="#/dashboard">{ar ? 'تعلّمي' : 'My learning'}</a>
-                {codingEnabled ? <a href="#/practice">IDE</a> : null}
-                <a href="#/wallet">{t.navWallet}</a>
-                <a href="#/purchases">{ar ? 'مشترياتي' : 'My purchases'}</a>
-                <a href="#/notifications">{t.navNotifications}</a>
-                <a href="#/account/profile">{ar ? 'الملف والأمان' : 'Profile & security'}</a>
+                <a href="#/dashboard" className="gap-2">
+                  <IconBook size={16} />
+                  <span>{ar ? 'كورساتي' : 'My learning'}</span>
+                </a>
+                {codingEnabled ? (
+                  <a href="#/practice" className="gap-2">
+                    <IconSpark size={16} />
+                    <span>IDE</span>
+                  </a>
+                ) : null}
+                <a href="#/wallet" className="gap-2">
+                  <IconWallet size={16} />
+                  <span>{t.navWallet}</span>
+                </a>
+                <a href="#/purchases" className="gap-2">
+                  <IconReceipt size={16} />
+                  <span>{ar ? 'مشترياتي' : 'My purchases'}</span>
+                </a>
+                <a href="#/notifications" className="gap-2">
+                  <IconBell size={16} />
+                  <span>{t.navNotifications}</span>
+                </a>
+                <a href="#/account/profile" className="gap-2">
+                  <IconShield size={16} />
+                  <span>{ar ? 'الملف والأمان' : 'Profile & security'}</span>
+                </a>
               </nav>
             </>
           ) : null}

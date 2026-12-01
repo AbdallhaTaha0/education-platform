@@ -1,10 +1,20 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useLang } from '../../i18n';
 import { Pagination, type PageInfo } from '../../components/ui/Pagination';
-import { Container } from '../../components/ui/Card';
+import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { FormActions } from '../../components/ui/FormActions';
 import { Notice, Loading } from '../../components/ui/Notice';
+import {
+  IconAlert,
+  IconArrowEnd,
+  IconArrowStart,
+  IconBook,
+  IconCheck,
+  IconChevronDown,
+  IconClock,
+  IconLock,
+} from '../../components/ui/Icons';
 import { assessmentApi, errorLabel } from './api';
 import { modeName, type IDEMode, type SourceFiles } from '../ide/types';
 import { useDraftSave } from './useDraftSave';
@@ -222,7 +232,12 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     setUnanswered(missing);
     if (missing.length) {
       const index = assessment.content.questions.findIndex((question) => question.id === missing[0]);
-      setError(label(`اختر إجابة للسؤال ${index + 1} قبل إرسال الحل.`, `Choose an answer for question ${index + 1} before submitting.`));
+      setError(
+        label(
+          `اختار إجابة للسؤال ${index + 1} قبل ما تبعت الحل.`,
+          `Choose an answer for question ${index + 1} before submitting.`,
+        ),
+      );
       const first = questionRefs.current.get(missing[0]);
       first?.focus({ preventScroll: true });
       first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -246,86 +261,143 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   }
   return (
     <Container id="main">
-      <main className="py-8">
+      <main className="py-6 md:py-8">
         {error ? <Notice kind="error">{error}</Notice> : null}
-        {!assessment && (loadAccessCode === 'SUBSCRIPTION_EXPIRED' || loadAccessCode === 'SUBSCRIPTION_REQUIRED') ? <a href="#/dashboard" className="mb-4 inline-flex min-h-[44px] items-center rounded-control bg-primary px-4 py-2 font-bold text-canvas">
-          {label('افتح تعلّمي لتجديد الوصول', 'Open My learning to renew access')}
-        </a> : null}
+        {!assessment && (loadAccessCode === 'SUBSCRIPTION_EXPIRED' || loadAccessCode === 'SUBSCRIPTION_REQUIRED') ? (
+          <a
+            href="#/dashboard"
+            className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+          >
+            <span>{label('افتح كورساتي لتجديد الاشتراك', 'Open My learning to renew access')}</span>
+            <IconArrowEnd size={16} />
+          </a>
+        ) : null}
         {!assessment ? (
           !error ? (
-            <Loading text={label('جارٍ التحميل…', 'Loading…')} />
+            <Loading text={label('جاري التحميل…', 'Loading…')} />
           ) : null
         ) : (
           <>
-            {assessment.content.questions.some((q) => q.type !== 'CHOICE') ? (
-              <p className="mb-2 font-semibold" dir="ltr">
-                {modeName(assessment.content.ide ?? 'javascript')}
+            <Card className="mb-6 rounded-2xl border-border bg-surface !p-5 sm:!p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <a
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control px-2 text-sm font-bold text-primary-strong no-underline transition-colors hover:bg-interactive hover:underline underline-offset-4"
+                  href={`#/learn/${assessment.courseId}`}
+                >
+                  <IconArrowStart size={16} />
+                  <span>{label('رجوع لدروس الكورس', 'Return to course lessons')}</span>
+                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  {assessment.content.questions.some((q) => q.type !== 'CHOICE') ? (
+                    <span
+                      dir="ltr"
+                      className="inline-flex items-center rounded-full border border-border bg-elevated px-3 py-1 text-xs font-extrabold text-ink"
+                    >
+                      {modeName(assessment.content.ide ?? 'javascript')}
+                    </span>
+                  ) : null}
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                      assessment.required
+                        ? 'border-pending-fg/45 bg-pending-bg text-pending-fg'
+                        : 'border-border bg-elevated text-muted'
+                    }`}
+                  >
+                    {assessment.required ? <IconLock size={13} /> : <IconBook size={13} />}
+                    <span>
+                      {assessment.required
+                        ? label('اختبار مطلوب', 'Required to continue')
+                        : label('اختبار اختياري', 'Optional practice')}
+                    </span>
+                  </span>
+                  {assessment.passed ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-success-fg/45 bg-success-bg px-3 py-1 text-xs font-bold text-success-fg">
+                      <IconCheck size={13} />
+                      <span>{label('نجحت فيه', 'Passed')}</span>
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <h1 className="page-title text-ink">
+                {ar ? assessment.content.titleAr : assessment.content.titleEn}
+              </h1>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted sm:text-base">
+                {ar ? assessment.content.instructionsAr : assessment.content.instructionsEn}
               </p>
-            ) : null}
-            <h1 className="mb-2 text-3xl font-bold">
-              {ar ? assessment.content.titleAr : assessment.content.titleEn}
-            </h1>
-            <p className="mb-3 whitespace-pre-wrap text-muted">
-              {ar ? assessment.content.instructionsAr : assessment.content.instructionsEn}
-            </p>
-            <a
-              className="mb-4 inline-block min-h-[44px] text-primary-strong underline"
-              href={`#/learn/${assessment.courseId}`}
-            >
-              {label('العودة إلى دروس الكورس', 'Return to course lessons')}
-            </a>
-            <p className="mb-4">
-              {assessment.required
-                ? label('مطلوب للمتابعة', 'Required to continue')
-                : label('تدريب اختياري', 'Optional practice')}
-              {assessment.passed ? ` · ${label('تم الاجتياز', 'Passed')}` : ''}
-            </p>
+            </Card>
+
             <Notice kind="info">
               {assessment.content.questions.every((q) => q.type === 'CHOICE')
                 ? label(
-                    'اختر إجابة لكل سؤال ثم أرسلها. يمكنك إعادة المحاولة؛ اجتياز الاختبار المطلوب يفتح الدروس التالية.',
+                    'اختار إجابة لكل سؤال وبعدين ابعت الحل. تقدر تحاول تاني لو حبيت — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
                     'Select an answer for each question, then submit. You can retry; passing a required quiz unlocks later lessons.',
                   )
                 : label(
-                    'تشغيل الكود للتجربة ولا يمنح درجة. إرسال الحل هو التقييم الرسمي. يمكنك إعادة المحاولة؛ اجتياز التقييم المطلوب يفتح الدروس التالية.',
+                    'زر «تشغيل» للتجربة بس ومش بيتحسب في الدرجة، أما «إرسال الحل» فهو التسليم الرسمي. تقدر تحاول تاني براحتك — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
                     'Run is for experimenting and awards no grade. Submit is the official check. You can retry; passing a required assessment unlocks later lessons.',
                   )}
             </Notice>
-            {assessment.content.questions.map((q) => {
+
+            {assessment.content.questions.map((q, questionIndex) => {
               const answer = answers.find((a) => a.questionId === q.id);
+              const isUnanswered = unanswered.includes(q.id);
               return (
-                <section key={q.id} className="mb-6" tabIndex={-1}
-                  ref={(element) => { if (element) questionRefs.current.set(q.id, element); else questionRefs.current.delete(q.id); }}>
-                  <h2 className="mb-3 text-xl font-semibold">{ar ? q.titleAr : q.titleEn}</h2>
+                <section
+                  key={q.id}
+                  className="mb-6 rounded-2xl border border-border bg-surface p-5 focus:outline-none sm:p-6"
+                  tabIndex={-1}
+                  ref={(element) => {
+                    if (element) questionRefs.current.set(q.id, element);
+                    else questionRefs.current.delete(q.id);
+                  }}
+                >
+                  <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+                    <h2 className="text-lg font-extrabold leading-snug text-ink sm:text-xl">
+                      {ar ? q.titleAr : q.titleEn}
+                    </h2>
+                    <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-field px-3 py-1 text-xs font-extrabold tabular-nums text-primary-strong">
+                      {label(
+                        `السؤال ${questionIndex + 1} من ${assessment.content.questions.length}`,
+                        `Question ${questionIndex + 1} of ${assessment.content.questions.length}`,
+                      )}
+                    </span>
+                  </div>
+
                   {q.type === 'PROGRAM' && q.program ? (
                     <div className="mb-4 space-y-3" data-testid="program-instructions">
                       {assessment.content.ide === 'python' ? (
-                        <p>
+                        <p className="text-sm text-muted">
                           {label(
-                            'اقرأ باستخدام input() واطبع باستخدام print(). لا تطبع رسائل إضافية.',
+                            'اقرا المدخلات بـ input() واطبع الناتج بـ print(). ما تطبعش أي كلام أو رسائل زيادة.',
                             'Read with input() and print with print(). Do not print extra prompts.',
                           )}
                         </p>
                       ) : (
                         <p className="text-sm text-muted">
                           {label(
-                            'اقرأ سطور المدخلات باستخدام readline() واطبع الإجابة فقط باستخدام console.log(). التشغيل يستخدم المدخل المحلي؛ الإرسال يراجع اختبارات خاصة.',
+                            'اقرا سطور المدخلات بـ readline() واطبع الإجابة بس بـ console.log(). التشغيل بيجرّب على المدخل اللي قصادك، والإرسال بيتراجع باختبارات خاصة.',
                             'Read input lines with readline() and print only the answer using console.log(). Run uses local input; Submit checks private tests.',
                           )}
                         </p>
                       )}
-                      <h3 className="font-semibold">{label('تنسيق المدخلات', 'Input format')}</h3>
-                      <p className="whitespace-pre-wrap">
-                        {ar ? q.program.inputAr : q.program.inputEn}
-                      </p>
-                      <h3 className="font-semibold">{label('تنسيق المخرجات', 'Output format')}</h3>
-                      <p className="whitespace-pre-wrap">
-                        {ar ? q.program.outputAr : q.program.outputEn}
-                      </p>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="rounded-control border border-border bg-field/60 p-3.5">
+                          <h3 className="text-sm font-bold text-ink">{label('شكل المدخلات', 'Input format')}</h3>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-muted">
+                            {ar ? q.program.inputAr : q.program.inputEn}
+                          </p>
+                        </div>
+                        <div className="rounded-control border border-border bg-field/60 p-3.5">
+                          <h3 className="text-sm font-bold text-ink">{label('شكل المخرجات', 'Output format')}</h3>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-muted">
+                            {ar ? q.program.outputAr : q.program.outputEn}
+                          </p>
+                        </div>
+                      </div>
                       {q.program.comparison === 'json' && assessment.content.ide !== 'python' ? (
                         <p className="text-sm text-muted">
                           {label(
-                            'اطبع JSON باستخدام console.log(JSON.stringify(value)).',
+                            'اطبع الناتج بصيغة JSON باستخدام console.log(JSON.stringify(value)).',
                             'Print JSON with console.log(JSON.stringify(value)).',
                           )}
                         </p>
@@ -333,21 +405,27 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       {q.program.samples.map((sample, i) => (
                         <div
                           key={i}
-                          className="grid gap-3 rounded-control border border-border p-3 md:grid-cols-2"
+                          className="grid gap-3 rounded-control border border-border bg-field/60 p-3.5 md:grid-cols-2"
                         >
                           <div>
-                            <h4 className="font-semibold">
-                              {label('مدخل المثال', 'Sample input')} {i + 1}
+                            <h4 className="text-sm font-bold text-ink tabular-nums">
+                              {label('مثال للمدخل', 'Sample input')} {i + 1}
                             </h4>
-                            <pre dir="ltr" className="overflow-auto whitespace-pre-wrap">
+                            <pre
+                              dir="ltr"
+                              className="mt-1.5 overflow-auto whitespace-pre-wrap rounded-control border border-border/70 bg-canvas/70 p-2.5 font-mono text-xs text-ink sm:text-sm"
+                            >
                               {sample.input}
                             </pre>
                           </div>
                           <div>
-                            <h4 className="font-semibold">
-                              {label('مخرج المثال', 'Sample output')} {i + 1}
+                            <h4 className="text-sm font-bold text-ink tabular-nums">
+                              {label('مثال للمخرج', 'Sample output')} {i + 1}
                             </h4>
-                            <pre dir="ltr" className="overflow-auto whitespace-pre-wrap">
+                            <pre
+                              dir="ltr"
+                              className="mt-1.5 overflow-auto whitespace-pre-wrap rounded-control border border-border/70 bg-canvas/70 p-2.5 font-mono text-xs text-ink sm:text-sm"
+                            >
                               {sample.output}
                             </pre>
                           </div>
@@ -355,9 +433,10 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       ))}
                     </div>
                   ) : null}
+
                   {q.type !== 'CHOICE' ? (
                     <Suspense
-                      fallback={<Loading text={label('جارٍ تحميل المحرر…', 'Loading editor…')} />}
+                      fallback={<Loading text={label('جاري تحميل المحرر…', 'Loading editor…')} />}
                     >
                       <WebIDE
                         mode={assessment.content.ide ?? 'javascript'}
@@ -369,36 +448,61 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       />
                     </Suspense>
                   ) : (
-                    <fieldset className="space-y-2" aria-invalid={unanswered.includes(q.id) || undefined}
-                      aria-describedby={unanswered.includes(q.id) ? `question-error-${q.id}` : undefined}>
+                    <fieldset
+                      className="space-y-2.5"
+                      aria-invalid={isUnanswered || undefined}
+                      aria-describedby={isUnanswered ? `question-error-${q.id}` : undefined}
+                    >
                       <legend className="sr-only">{ar ? q.titleAr : q.titleEn}</legend>
-                      {unanswered.includes(q.id) ? <p id={`question-error-${q.id}`} role="alert" className="text-sm text-error-fg">
-                        {label('اختر إجابة لهذا السؤال.', 'Choose an answer for this question.')}
-                      </p> : null}
-                      {q.choices?.map((c) => (
-                        <label
-                          key={c.id}
-                          className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-control border border-border bg-surface p-3"
+                      {isUnanswered ? (
+                        <p
+                          id={`question-error-${q.id}`}
+                          role="alert"
+                          className="flex items-center gap-2 rounded-control border border-error-fg/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error-fg"
                         >
-                          <input
-                            type="radio"
-                            name={`question-${q.id}`}
-                            value={c.id}
-                            checked={answer?.choiceId === c.id}
-                            onChange={() => change(q.id, { choiceId: c.id })}
-                          />
-                          {ar ? c.textAr : c.textEn}
-                        </label>
-                      ))}
+                          <IconAlert size={16} className="shrink-0" />
+                          <span>{label('اختار إجابة للسؤال ده الأول.', 'Choose an answer for this question.')}</span>
+                        </p>
+                      ) : null}
+                      {q.choices?.map((c) => {
+                        const selected = answer?.choiceId === c.id;
+                        return (
+                          <label
+                            key={c.id}
+                            className={`flex min-h-[52px] cursor-pointer items-center gap-3.5 rounded-control border px-4 py-3 text-sm transition-[background-color,border-color] duration-150 sm:text-base ${
+                              selected
+                                ? 'border-primary-strong bg-selected font-semibold text-ink'
+                                : isUnanswered
+                                  ? 'border-error-fg/50 bg-field/80 text-ink hover:border-border-strong'
+                                  : 'border-border bg-field/60 font-medium text-ink hover:border-border-strong hover:bg-elevated/60'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name={`question-${q.id}`}
+                              value={c.id}
+                              checked={selected}
+                              className="h-4 w-4 shrink-0 accent-[var(--color-primary-strong)]"
+                              onChange={() => change(q.id, { choiceId: c.id })}
+                            />
+                            <span className="min-w-0 flex-1">{ar ? c.textAr : c.textEn}</span>
+                            {selected ? (
+                              <IconCheck size={16} className="shrink-0 text-primary-strong" />
+                            ) : null}
+                          </label>
+                        );
+                      })}
                     </fieldset>
                   )}
                 </section>
               );
             })}
-            <p className="mb-3 text-sm text-muted" aria-live="polite">
-              {saveStatus}
-            </p>
-            <FormActions>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3">
+              <p className="inline-flex items-center gap-2 text-sm font-medium text-muted" aria-live="polite">
+                <IconClock size={15} className="shrink-0 text-primary-strong" />
+                <span>{saveStatus}</span>
+              </p>
               <Button
                 data-testid="assessment-submit"
                 disabled={busy || !!checking || result?.state === 'CORRECT'}
@@ -406,65 +510,88 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   busy
                     ? undefined
                     : result?.state === 'CORRECT'
-                      ? label('تم الاجتياز بنجاح.', 'Passed successfully.')
+                      ? label('نجحت في الاختبار خلاص.', 'Passed successfully.')
                       : {
-                          ar: 'يجري تصحيح الحل الحالي. انتظر النتيجة قبل إرسال حل آخر.',
+                          ar: 'بنصحّح حلّك دلوقتي. استنّى النتيجة قبل ما تبعت محاولة تانية.',
                           en: 'Your current submission is being graded. Wait for its result before submitting again.',
                         }
                 }
                 onClick={() => void submit()}
               >
                 {checking
-                  ? label('جارٍ التقييم…', 'Checking…')
+                  ? label('جاري التصحيح…', 'Checking…')
                   : label('إرسال الحل', 'Submit answer')}
               </Button>
-            </FormActions>
+            </div>
+
             {result || persistedPass ? (
               <div
                 ref={resultRef}
                 tabIndex={-1}
                 data-testid="assessment-result"
-                className="mt-4"
+                className={`mt-5 rounded-2xl border p-5 focus:outline-none ${
+                  persistedPass || result?.state === 'CORRECT'
+                    ? 'border-success-fg/70 bg-success-bg text-success-fg'
+                    : result?.state === 'ERROR'
+                      ? 'border-error-fg/70 bg-error-bg text-error-fg'
+                      : 'border-pending-fg/70 bg-pending-bg text-pending-fg'
+                }`}
                 role="status"
               >
-                <Notice
-                  inline
-                  kind={
-                    persistedPass || result?.state === 'CORRECT'
-                      ? 'success'
-                      : result?.state === 'ERROR'
-                        ? 'error'
-                        : 'info'
-                  }
-                >
-                  {persistedPass
-                    ? label(
-                        'لقد اجتزت هذا التقييم سابقًا. يمكنك المتابعة إلى الدرس، أو إرسال محاولة أخرى للتدريب.',
-                        'You previously passed this assessment. You can continue to the lesson, or submit another attempt for practice.',
-                      )
-                    : result?.state === 'CORRECT'
-                    ? label(
-                        'أحسنت! اجتزت التقييم بنجاح.',
-                        'Well done! You passed.',
-                      )
-                    : result?.state === 'ERROR'
-                      ? label(
-                          'تعذر التقييم. يمكنك المحاولة مجددًا.',
-                          'Checking failed. You can retry.',
-                        )
-                      : label(
-                          'إجابة غير صحيحة بعد. عدّل الحل وحاول مجددًا.',
-                          'Not correct yet. Edit your answer and retry.',
-                        )}
-                </Notice>
-                {result?.result?.questions?.map((q) => (
-                  <p key={q.questionId} className="mt-2 text-sm">
-                    {ar
-                      ? assessment.content.questions.find((x) => x.id === q.questionId)?.titleAr
-                      : assessment.content.questions.find((x) => x.id === q.questionId)?.titleEn}
-                    : {q.checksPassed}/{q.checksTotal} {label('اختبارات ناجحة', 'checks passed')}
-                  </p>
-                ))}
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-current/35 bg-canvas/25"
+                  >
+                    {persistedPass || result?.state === 'CORRECT' ? (
+                      <IconCheck size={18} />
+                    ) : (
+                      <IconAlert size={18} />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-extrabold leading-relaxed">
+                      {persistedPass
+                        ? label(
+                            'انت نجحت في الاختبار ده قبل كده. تقدر ترجع تكمّل الدرس، أو تبعت محاولة جديدة للتدريب.',
+                            'You previously passed this assessment. You can continue to the lesson, or submit another attempt for practice.',
+                          )
+                        : result?.state === 'CORRECT'
+                          ? label('برافو! حلّك صح ونجحت في الاختبار.', 'Well done! You passed.')
+                          : result?.state === 'ERROR'
+                            ? label(
+                                'حصلت مشكلة ومقدرناش نصحّح الحل دلوقتي. جرّب تاني.',
+                                'Checking failed. You can retry.',
+                              )
+                            : label(
+                                'الإجابة لسه مش صح. راجع حلّك وعدّله وجرّب تاني.',
+                                'Not correct yet. Edit your answer and retry.',
+                              )}
+                    </p>
+                    {result?.result?.questions && result.result.questions.length > 0 ? (
+                      <ul className="mt-3 space-y-1.5 text-sm">
+                        {result.result.questions.map((q) => (
+                          <li
+                            key={q.questionId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-current/25 bg-canvas/20 px-3 py-2"
+                          >
+                            <span className="inline-flex items-center gap-2 font-semibold">
+                              {q.correct ? <IconCheck size={15} /> : <IconAlert size={15} />}
+                              <span>
+                                {ar
+                                  ? assessment.content.questions.find((x) => x.id === q.questionId)?.titleAr
+                                  : assessment.content.questions.find((x) => x.id === q.questionId)?.titleEn}
+                              </span>
+                            </span>
+                            <span className="font-bold tabular-nums">
+                              {q.checksPassed}/{q.checksTotal} {label('اختبارات ناجحة', 'checks passed')}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </div>
                 {persistedPass || result?.state === 'CORRECT' ? (
                   <FormActions>
                     <Button
@@ -475,37 +602,76 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                         )
                       }
                     >
-                      {label('المتابعة إلى الدرس', 'Continue to lesson')}
+                      <span>{label('كمّل الدرس', 'Continue to lesson')}</span>
+                      <IconArrowEnd size={16} />
                     </Button>
                   </FormActions>
                 ) : null}
               </div>
             ) : null}
-            <details className="mt-6">
-              <summary className="cursor-pointer font-semibold">
-                {label('سجل المحاولات', 'Submission history')}
+
+            <details className="group mt-6 rounded-card border border-border bg-surface p-4 sm:p-5">
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-bold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+                <span>{label('سجل المحاولات', 'Submission history')}</span>
+                <IconChevronDown
+                  size={18}
+                  className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+                />
               </summary>
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-3 space-y-2 border-t border-border/70 pt-3">
                 {history.map((h) => (
-                  <li key={h.id}>
-                    {new Date(h.createdAt).toLocaleString(ar ? 'ar-EG' : 'en')} ·{' '}
-                    {h.state === 'CORRECT'
-                      ? label('صحيح', 'Correct')
-                      : h.state === 'INCORRECT'
-                        ? label('غير صحيح', 'Incorrect')
-                        : ['PENDING', 'RUNNING'].includes(h.state)
-                          ? label('جارٍ التقييم', 'Checking')
-                          : label('تعذر التقييم', 'Checking failed')}
+                  <li
+                    key={h.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-field/60 px-3.5 py-2.5 text-sm"
+                  >
+                    <time dateTime={h.createdAt} className="font-medium text-muted tabular-nums">
+                      {new Date(h.createdAt).toLocaleString(ar ? 'ar-EG' : 'en')}
+                    </time>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                        h.state === 'CORRECT'
+                          ? 'border-success-fg/45 bg-success-bg text-success-fg'
+                          : h.state === 'INCORRECT'
+                            ? 'border-pending-fg/45 bg-pending-bg text-pending-fg'
+                            : ['PENDING', 'RUNNING'].includes(h.state)
+                              ? 'border-info-fg/45 bg-info-bg text-info-fg'
+                              : 'border-error-fg/45 bg-error-bg text-error-fg'
+                      }`}
+                    >
+                      {h.state === 'CORRECT' ? (
+                        <IconCheck size={12} />
+                      ) : ['PENDING', 'RUNNING'].includes(h.state) ? (
+                        <IconClock size={12} />
+                      ) : (
+                        <IconAlert size={12} />
+                      )}
+                      <span>
+                        {h.state === 'CORRECT'
+                          ? label('حل صحيح', 'Correct')
+                          : h.state === 'INCORRECT'
+                            ? label('حل غير صحيح', 'Incorrect')
+                            : ['PENDING', 'RUNNING'].includes(h.state)
+                              ? label('جاري التصحيح', 'Checking')
+                              : label('فشل التصحيح', 'Checking failed')}
+                      </span>
+                    </span>
                   </li>
                 ))}
               </ul>
               {historyError ? (
-                <Notice kind="error">
-                  <p>{label('تعذر تحميل سجل المحاولات.', 'Could not load submission history.')}</p>
-                  <Button onClick={() => setHistoryRetry((v) => v + 1)}>
-                    {label('إعادة المحاولة', 'Retry')}
-                  </Button>
-                </Notice>
+                <div className="mt-3">
+                  <Notice kind="error">
+                    <p>{label('ما قدرناش نحمّل سجل المحاولات دلوقتي.', 'Could not load submission history.')}</p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setHistoryRetry((v) => v + 1)}
+                    >
+                      {label('إعادة المحاولة', 'Retry')}
+                    </Button>
+                  </Notice>
+                </div>
               ) : null}
               <Pagination
                 {...historyPaging}

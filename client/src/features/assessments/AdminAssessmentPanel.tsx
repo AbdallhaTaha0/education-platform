@@ -4,6 +4,8 @@ import { useCodingIde } from '../../features';
 import { PaginatedCollection } from '../../components/ui/Pagination';
 import { Button } from '../../components/ui/Button';
 import { FormActions } from '../../components/ui/FormActions';
+import { StatusBadge } from '../../components/ui/Dialog';
+import { IconCheck, IconEdit, IconPlus, IconTrash } from '../../components/ui/Icons';
 import { Notice, Loading } from '../../components/ui/Notice';
 import { textInputClassName } from '../../components/ui/Field';
 import { assessmentApi, errorLabel } from './api';
@@ -89,7 +91,7 @@ export function AdminAssessmentPanel({
   const discard = useUnsavedChanges(
     dirty,
     label(
-      'لديك تعديلات غير محفوظة في التقييم. هل تريد تركها والمتابعة؟',
+      'في تعديلات على التقييم لسه ما اتحفظتش. متأكد إنك عايز تخرج من غير حفظ؟',
       'You have unsaved assessment changes. Discard them and continue?',
     ),
   );
@@ -241,7 +243,7 @@ export function AdminAssessmentPanel({
       await reload().catch(() =>
         setError(
           label(
-            'تم حفظ المسودة، لكن تعذر تحديث القائمة. أعد فتح الصفحة لتحديثها.',
+            'المسودة اتحفظت، بس ما قدرناش نحدّث القائمة دلوقتي. اعمل تحديث للصفحة.',
             'Draft saved, but the list could not refresh. Reopen the page to refresh it.',
           ),
         ),
@@ -280,7 +282,7 @@ export function AdminAssessmentPanel({
           id,
           kind: 'success',
           message: `${message} ${label(
-            'تعذر تحديث القائمة؛ أعد فتحها لتحديثها.',
+            'ما قدرناش نحدّث القائمة؛ اقفلها وافتحها تاني.',
             'The list could not refresh; reopen it to refresh.',
           )} `,
         }),
@@ -303,12 +305,12 @@ export function AdminAssessmentPanel({
     maxLength = 2000,
   ) => (
     <label className="block text-start">
-      <span className="text-sm font-semibold">{name}</span>
+      <span className="text-sm font-semibold text-ink">{name}</span>
       <input
         required
         maxLength={maxLength}
         dir={dir}
-        className={`${textInputClassName(false)} mt-1`}
+        className={`${textInputClassName(false)} mt-1.5`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -318,10 +320,11 @@ export function AdminAssessmentPanel({
   return (
     <section
       data-testid={`assessment-admin-${lessonId}`}
-      className="mt-4 border-t border-border pt-3"
+      className="mt-4 border-t border-border pt-4"
     >
       <Button
         variant="secondary"
+        size="sm"
         onClick={() => {
           if (open && !closeEditor()) return;
           setOpen(!open);
@@ -330,7 +333,7 @@ export function AdminAssessmentPanel({
         {label('الواجبات والاختبارات', 'Assignments and quizzes')}
       </Button>
       {open ? (
-        <div className="mt-3 space-y-4">
+        <div className="mt-4 space-y-4">
           {codingEnabled ? (
             <ModeTabs
               value={mode}
@@ -345,7 +348,7 @@ export function AdminAssessmentPanel({
           ) : (
             <Notice kind="info">
               {label(
-                'تقييمات البرمجة متوقفة مؤقتًا. الاختيار من متعدد متاح؛ جميع الأعمال السابقة محفوظة.',
+                'اختبارات البرمجة متوقفة مؤقتًا حاليًا. أسئلة الاختيار من متعدد شغّالة، وكل الشغل القديم محفوظ.',
                 'Coding assessments are temporarily disabled. Multiple-choice quizzes remain available; existing work is preserved.',
               )}
             </Notice>
@@ -374,7 +377,7 @@ export function AdminAssessmentPanel({
 
           {saved ? (
             <Notice kind="success">
-              {label('تم حفظ المسودة على الخادم.', 'Draft saved on the server.')}
+              {label('تم حفظ المسودة بنجاح.', 'Draft saved on the server.')}
             </Notice>
           ) : null}
 
@@ -407,8 +410,9 @@ export function AdminAssessmentPanel({
               ))}
           </PaginatedCollection>
 
-          <Button variant="secondary" onClick={() => edit()}>
-            {label('إضافة تقييم', 'Add assessment')}
+          <Button variant="admin" size="sm" onClick={() => edit()}>
+            <IconPlus size={16} />
+            <span>{label('إضافة تقييم', 'Add assessment')}</span>
           </Button>
 
           {editing !== false ? (
@@ -430,55 +434,64 @@ export function AdminAssessmentPanel({
                 setSaved(false);
               }}
               className="admin-focused-workspace !m-0 space-y-4 text-start"
-              aria-label={label('مساحة تحرير التقييم', 'Assessment workspace')}
+              aria-label={label('محرر التقييم', 'Assessment workspace')}
             >
-              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-canvas py-3">
-                <h2 className="text-xl font-extrabold text-ink">
-                  {label('تحرير التقييم', 'Edit assessment')} ·{' '}
-                  {codingEnabled
-                    ? modeName(content.ide ?? 'javascript')
-                    : label('اختيار من متعدد', 'Multiple choice')}
+              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-admin-border bg-admin-surface px-4 py-3">
+                <h2 className="flex items-center gap-2 text-lg font-extrabold text-ink sm:text-xl">
+                  <IconEdit size={18} className="text-admin" />
+                  <span>
+                    {label('تعديل التقييم', 'Edit assessment')} ·{' '}
+                    {codingEnabled
+                      ? modeName(content.ide ?? 'javascript')
+                      : label('اختيار من متعدد', 'Multiple choice')}
+                  </span>
                 </h2>
                 <div className="flex items-center gap-2">
                   <Button
                     variant="secondary"
+                    size="sm"
                     onClick={() => setLang(ar ? 'en' : 'ar')}
                     aria-label={ar ? 'Switch to English' : 'التبديل إلى العربية'}
                   >
                     {ar ? 'EN' : 'ع'}
                   </Button>
-                  <Button variant="secondary" disabled={busy} onClick={() => closeEditor()}>
-                    {label('العودة إلى الدروس', 'Back to lessons')}
+                  <Button variant="secondary" size="sm" disabled={busy} onClick={() => closeEditor()}>
+                    {label('رجوع للدروس', 'Back to lessons')}
                   </Button>
                 </div>
               </div>
 
-              <p className="rounded-xl border border-border bg-surface p-3.5 text-sm text-muted">
+              <p className="rounded-xl border border-admin-border/70 bg-admin-surface p-3.5 text-sm text-ink">
                 {codingEnabled
                   ? label(
-                      '١. احفظ المسودة ← ٢. حضّر الاختبارات ← ٣. راجعها ← ٤. انشر. النسخة المنشورة الحالية تبقى متاحة حتى نشر التعديل.',
+                      '١. احفظ المسودة ← ٢. جهّز الاختبارات ← ٣. راجعها ← ٤. انشر. النسخة المنشورة بتفضل شغّالة للطلاب لحد ما تنشر التعديل.',
                       '1. Save draft → 2. Prepare tests → 3. Review → 4. Publish. The current published revision remains available until you publish the changes.',
                     )
                   : label(
-                      '١. أضف الأسئلة والخيارات وحدد الإجابات الصحيحة ← ٢. احفظ المسودة ← ٣. انشر. النسخة المنشورة تبقى متاحة أثناء التحرير.',
+                      '١. أضف الأسئلة والاختيارات وحدّد الإجابة الصحيحة ← ٢. احفظ المسودة ← ٣. انشر. النسخة المنشورة بتفضل متاحة للطلاب وإنت بتعدّل.',
                       '1. Add questions and choices; select correct answers → 2. Save draft → 3. Publish. The published revision remains available while editing.',
                     )}
               </p>
 
-              <p role="status" data-testid="admin-draft-status" className="text-sm font-semibold">
-                {busy
-                  ? label('جارٍ حفظ المسودة…', 'Saving draft…')
-                  : dirty
-                    ? label('تعديلات غير محفوظة', 'Unsaved changes')
-                    : editing
-                      ? label('المسودة المحفوظة — لم تُعدّل بعد', 'Saved draft — no new changes')
-                      : label('مسودة جديدة — لم تُحفظ بعد', 'New draft — not saved yet')}
-              </p>
+              <div role="status" data-testid="admin-draft-status" className="text-sm font-semibold">
+                <StatusBadge
+                  tone={busy ? 'info' : dirty ? 'pending' : editing ? 'success' : 'info'}
+                  text={
+                    busy
+                      ? label('جاري حفظ المسودة…', 'Saving draft…')
+                      : dirty
+                        ? label('تعديلات غير محفوظة', 'Unsaved changes')
+                        : editing
+                          ? label('المسودة محفوظة — مفيش تعديلات جديدة', 'Saved draft — no new changes')
+                          : label('مسودة جديدة — لسه ما اتحفظتش', 'New draft — not saved yet')
+                  }
+                />
+              </div>
 
               {error ? (
                 <div
                   role="alert"
-                  className="rounded-control border border-error-fg bg-error-bg p-3 text-error-fg"
+                  className="rounded-control border border-error-fg bg-error-bg p-3 text-sm font-semibold text-error-fg"
                   key={errorOccurrence}
                 >
                   <p>{error}</p>
@@ -487,7 +500,7 @@ export function AdminAssessmentPanel({
 
               <EditorFieldErrors issues={issues} />
 
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3.5 rounded-2xl border border-border bg-surface p-4 md:grid-cols-2">
                 {input(
                   'العنوان بالعربية',
                   content.titleAr,
@@ -503,35 +516,35 @@ export function AdminAssessmentPanel({
                   200,
                 )}
                 <label className="block text-start">
-                  <span className="text-sm font-semibold">
+                  <span className="text-sm font-semibold text-ink">
                     {label('التعليمات بالعربية', 'Arabic instructions')}
                   </span>
                   <textarea
                     required
                     maxLength={16000}
                     dir="rtl"
-                    className={`${textInputClassName(false)} mt-1`}
+                    className={`${textInputClassName(false)} mt-1.5`}
                     value={content.instructionsAr}
                     onChange={(e) => setContent({ ...content, instructionsAr: e.target.value })}
                   />
                 </label>
                 <label className="block text-start">
-                  <span className="text-sm font-semibold">English instructions</span>
+                  <span className="text-sm font-semibold text-ink">English instructions</span>
                   <textarea
                     required
                     maxLength={16000}
                     dir="ltr"
-                    className={`${textInputClassName(false)} mt-1`}
+                    className={`${textInputClassName(false)} mt-1.5`}
                     value={content.instructionsEn}
                     onChange={(e) => setContent({ ...content, instructionsEn: e.target.value })}
                   />
                 </label>
                 <label className="block text-start">
-                  <span className="text-sm font-semibold">
+                  <span className="text-sm font-semibold text-ink">
                     {label('نوع التقييم', 'Assessment type')}
                   </span>
                   <select
-                    className={`${textInputClassName(false)} mt-1`}
+                    className={`${textInputClassName(false)} mt-1.5`}
                     value={kind}
                     onChange={(e) => setKind(e.target.value)}
                   >
@@ -540,28 +553,32 @@ export function AdminAssessmentPanel({
                   </select>
                 </label>
                 <fieldset data-testid="assessment-requirement" className="min-w-0 space-y-2">
-                  <legend className="text-sm font-semibold">
-                    {label('هل يلزم اجتيازه للمتابعة؟', 'Required to continue?')}
+                  <legend className="text-sm font-semibold text-ink">
+                    {label('هل التقييم ده مطلوب لفتح الدرس اللي بعده؟', 'Required to continue?')}
                   </legend>
                   {[
                     [
                       'true',
                       'مطلوب',
                       'Required',
-                      'يجب اجتيازه لفتح الدرس التالي.',
+                      'لازم الطالب ينجح فيه عشان يفتح الدرس اللي بعده.',
                       'Must be passed to unlock the next lesson.',
                     ],
                     [
                       'false',
                       'اختياري',
                       'Optional',
-                      'يمكن متابعة الدروس دون اجتيازه.',
+                      'الطالب يقدر يكمّل باقي الدروس من غير ما يجتازه.',
                       'Students can continue without passing it.',
                     ],
                   ].map(([value, titleAr, titleEn, helpAr, helpEn]) => (
                     <label
                       key={value}
-                      className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-control border border-border bg-surface p-3"
+                      className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors ${
+                        required === value
+                          ? 'border-admin bg-admin-selected'
+                          : 'border-border bg-field/60 hover:border-admin-border'
+                      }`}
                     >
                       <input
                         type="radio"
@@ -572,13 +589,13 @@ export function AdminAssessmentPanel({
                         onChange={() => setRequired(value!)}
                         data-testid={`assessment-required-${value}`}
                         data-missing-message={label(
-                          'اختر مطلوب أو اختياري قبل حفظ التقييم.',
+                          'اختار «مطلوب» أو «اختياري» الأول قبل ما تحفظ التقييم.',
                           'Choose Required or Optional before saving the assessment.',
                         )}
-                        className="mt-1 accent-primary"
+                        className="mt-1"
                       />
                       <span>
-                        <strong>{label(titleAr!, titleEn!)}</strong>
+                        <strong className="text-ink">{label(titleAr!, titleEn!)}</strong>
                         <span className="block text-sm text-muted">
                           {label(helpAr!, helpEn!)}
                         </span>
@@ -592,185 +609,196 @@ export function AdminAssessmentPanel({
                 className="space-y-1.5"
                 aria-label={label('أسئلة التقييم', 'Assessment questions')}
               >
-                <h3 className="text-lg font-extrabold text-ink">
+                <h3 className="text-lg font-extrabold tabular-nums text-ink">
                   {label('الأسئلة', 'Questions')} · {content.questions.length}/10
                 </h3>
                 <p className="text-sm text-muted">
                   {label(
-                    'افتح سؤالًا واحدًا لتحريره. جميع الأسئلة تُراجع عند الحفظ.',
+                    'افتح أي سؤال عشان تعدّله. كل الأسئلة بتتراجع تلقائيًا وقت الحفظ.',
                     'Open one question to edit. All questions are checked when you save.',
                   )}
                 </p>
               </section>
 
-              {content.questions.map((q, index) => (
-                <details
-                  key={q.id}
-                  open={activeQuestion === q.id}
-                  data-admin-question={index + 1}
-                  className="rounded-xl border border-border bg-surface"
-                >
-                  <summary
-                    className="cursor-pointer p-4 font-semibold"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      setActiveQuestion(activeQuestion === q.id ? null : q.id);
-                    }}
+              {content.questions.map((q, index) => {
+                const isOpen = activeQuestion === q.id;
+                return (
+                  <details
+                    key={q.id}
+                    open={isOpen}
+                    data-admin-question={index + 1}
+                    className={`rounded-xl border bg-surface transition-colors ${
+                      isOpen ? 'border-admin-border' : 'border-border'
+                    }`}
                   >
-                    {label('السؤال', 'Question')} {index + 1} ·{' '}
-                    {(ar ? q.titleAr : q.titleEn) || label('سؤال جديد', 'New question')}{' '}
-                    <span className="text-sm font-normal text-muted">
-                      ·{' '}
-                      {q.type === 'CHOICE'
-                        ? label('اختيار من متعدد', 'Multiple choice')
-                        : q.type === 'PROGRAM'
-                          ? label('مدخلات ومخرجات', 'Input/output')
-                          : label('اختبارات سلوك', 'Behavior checks')}
-                    </span>
-                  </summary>
-                  <div className="space-y-4 border-t border-border p-4">
-                    <div className="flex flex-wrap items-end gap-3">
-                      <h3 className="font-bold">
+                    <summary
+                      className="cursor-pointer p-4 font-bold tabular-nums text-ink"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        setActiveQuestion(isOpen ? null : q.id);
+                      }}
+                    >
+                      <span className="text-admin">
                         {label('السؤال', 'Question')} {index + 1}
-                      </h3>
-                      <label className="block flex-1 text-start">
-                        <span className="text-sm font-semibold">
-                          {label('نوع السؤال', 'Question type')}
-                        </span>
-                        <select
-                          data-testid="question-type"
-                          aria-label={label('نوع السؤال', 'Question type')}
-                          className={`${textInputClassName(false)} mt-1`}
-                          value={q.type}
-                          onChange={(e) =>
-                            changeQuestionType(index, e.target.value as Question['type'])
-                          }
-                        >
-                          {codingEnabled ? (
-                            <option value="PROGRAM">
-                              {label('مسألة مدخلات ومخرجات', 'Input/output problem')}
-                            </option>
-                          ) : null}
-                          {codingEnabled && content.ide !== 'python' ? (
-                            <option value="CODING">
-                              {label('اختبارات سلوك', 'Behavior checks')}
-                            </option>
-                          ) : null}
-                          <option value="CHOICE">
-                            {label('اختيار من متعدد', 'Multiple choice')}
-                          </option>
-                        </select>
-                      </label>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          clearFeedback();
-                          setSaved(false);
-                          setContent((c) => ({
-                            ...c,
-                            questions: c.questions.filter((old) => old.id !== q.id),
-                          }));
-                          questionVersions.current.delete(q.id);
-                          setActiveQuestion(
-                            content.questions.find((old) => old.id !== q.id)?.id ?? null,
-                          );
-                        }}
-                      >
-                        {label('حذف السؤال', 'Remove question')}
-                      </Button>
-                      <p className="basis-full text-sm text-muted">
-                        {label(
-                          'يمكن تغيير النوع دون فقد العناوين. إعدادات كل نوع تبقى خلال جلسة التحرير؛ يُحفظ النوع المختار فقط.',
-                          'Switch freely without losing titles. Each type’s settings stay in this editing session; only the selected type is saved.',
-                        )}
-                      </p>
-                    </div>
-
-                    <div className="grid gap-3 md:grid-cols-2">
-                      {input(
-                        'السؤال بالعربية',
-                        q.titleAr,
-                        (v) => updateQuestion(index, { ...q, titleAr: v }),
-                        'rtl',
-                      )}
-                      {input(
-                        'Question in English',
-                        q.titleEn,
-                        (v) => updateQuestion(index, { ...q, titleEn: v }),
-                        'ltr',
-                      )}
-                    </div>
-
-                    {q.type !== 'CHOICE' ? (
-                      <>
-                        {q.type === 'PROGRAM' ? (
-                          <ProgramSettings
-                            mode={content.ide ?? 'javascript'}
-                            value={q.program!}
-                            onChange={(program) => updateQuestion(index, { ...q, program })}
-                          />
-                        ) : null}
-                        <details>
-                          <summary className="cursor-pointer">
-                            {q.type === 'PROGRAM'
-                              ? label(
-                                  'كود ابتدائي اختياري للطالب — لا تضع الحل المرجعي هنا',
-                                  'Optional student starter — keep the reference solution separate',
-                                )
-                              : label('كود الإدارة الخاص', 'Private admin code')}
-                          </summary>
-                          <Suspense
-                            fallback={
-                              <Loading text={label('تحميل المحرر…', 'Loading editor…')} />
+                      </span>{' '}
+                      · {(ar ? q.titleAr : q.titleEn) || label('سؤال جديد', 'New question')}{' '}
+                      <span className="text-sm font-normal text-muted">
+                        ·{' '}
+                        {q.type === 'CHOICE'
+                          ? label('اختيار من متعدد', 'Multiple choice')
+                          : q.type === 'PROGRAM'
+                            ? label('مدخلات ومخرجات', 'Input/output')
+                            : label('اختبارات سلوك', 'Behavior checks')}
+                      </span>
+                    </summary>
+                    <div className="space-y-4 border-t border-border p-4">
+                      <div className="flex flex-wrap items-end gap-3">
+                        <h3 className="font-bold tabular-nums text-ink">
+                          {label('السؤال', 'Question')} {index + 1}
+                        </h3>
+                        <label className="block flex-1 text-start">
+                          <span className="text-sm font-semibold text-ink">
+                            {label('نوع السؤال', 'Question type')}
+                          </span>
+                          <select
+                            data-testid="question-type"
+                            aria-label={label('نوع السؤال', 'Question type')}
+                            className={`${textInputClassName(false)} mt-1.5`}
+                            value={q.type}
+                            onChange={(e) =>
+                              changeQuestionType(index, e.target.value as Question['type'])
                             }
                           >
-                            <WebIDE
-                              mode={content.ide ?? 'javascript'}
-                              value={q.starter!}
-                              onChange={(starter) => updateQuestion(index, { ...q, starter })}
-                            />
-                          </Suspense>
-                        </details>
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={q.shareStarter === true}
-                            onChange={(e) =>
-                              updateQuestion(index, {
-                                ...q,
-                                shareStarter: e.target.checked,
-                              })
-                            }
-                          />
-                          {label(
-                            'مشاركة هذا الكود ككود ابتدائي مع الطالب (لا تضع الحل الصحيح)',
-                            'Share this code as student starter code (do not include the solution)',
-                          )}
+                            {codingEnabled ? (
+                              <option value="PROGRAM">
+                                {label('مسألة مدخلات ومخرجات', 'Input/output problem')}
+                              </option>
+                            ) : null}
+                            {codingEnabled && content.ide !== 'python' ? (
+                              <option value="CODING">
+                                {label('اختبارات سلوك', 'Behavior checks')}
+                              </option>
+                            ) : null}
+                            <option value="CHOICE">
+                              {label('اختيار من متعدد', 'Multiple choice')}
+                            </option>
+                          </select>
                         </label>
-                        <p className="text-sm text-muted">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            clearFeedback();
+                            setSaved(false);
+                            setContent((c) => ({
+                              ...c,
+                              questions: c.questions.filter((old) => old.id !== q.id),
+                            }));
+                            questionVersions.current.delete(q.id);
+                            setActiveQuestion(
+                              content.questions.find((old) => old.id !== q.id)?.id ?? null,
+                            );
+                          }}
+                        >
+                          <IconTrash size={15} />
+                          <span>{label('حذف السؤال', 'Remove question')}</span>
+                        </Button>
+                        <p className="basis-full text-sm text-muted">
                           {label(
-                            'الكود خاص بالإدارة افتراضيًا. الطالب يبدأ بمحرر فارغ؛ التقييم يعتمد على الاختبارات الخاصة.',
-                            'Admin code is private by default. Students start with an empty editor; grading uses your private tests.',
+                            'تقدر تغيّر نوع السؤال من غير ما تخسر العناوين. إعدادات كل نوع بتفضل محفوظة خلال الجلسة، بس النوع المختار حاليًا هو اللي بيتحفظ.',
+                            'Switch freely without losing titles. Each type’s settings stay in this editing session; only the selected type is saved.',
                           )}
                         </p>
-                        {q.type === 'CODING' ? (
-                          <CheckBuilder
-                            mode={content.ide ?? 'javascript'}
-                            checks={q.checks!}
-                            onChange={(checks) => updateQuestion(index, { ...q, checks })}
-                          />
-                        ) : null}
-                      </>
-                    ) : (
-                      <ChoiceOptionsEditor
-                        question={q}
-                        ar={ar}
-                        onChange={(next) => updateQuestion(index, next)}
-                      />
-                    )}
-                  </div>
-                </details>
-              ))}
+                      </div>
+
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {input(
+                          'السؤال بالعربية',
+                          q.titleAr,
+                          (v) => updateQuestion(index, { ...q, titleAr: v }),
+                          'rtl',
+                        )}
+                        {input(
+                          'Question in English',
+                          q.titleEn,
+                          (v) => updateQuestion(index, { ...q, titleEn: v }),
+                          'ltr',
+                        )}
+                      </div>
+
+                      {q.type !== 'CHOICE' ? (
+                        <>
+                          {q.type === 'PROGRAM' ? (
+                            <ProgramSettings
+                              mode={content.ide ?? 'javascript'}
+                              value={q.program!}
+                              onChange={(program) => updateQuestion(index, { ...q, program })}
+                            />
+                          ) : null}
+                          <details className="rounded-xl border border-border bg-field/40 p-3">
+                            <summary className="cursor-pointer font-semibold text-ink">
+                              {q.type === 'PROGRAM'
+                                ? label(
+                                    'كود مبدئي اختياري للطالب — ما تحطش الحل الصحيح هنا',
+                                    'Optional student starter — keep the reference solution separate',
+                                  )
+                                : label('كود الإدارة الخاص', 'Private admin code')}
+                            </summary>
+                            <Suspense
+                              fallback={
+                                <Loading text={label('جاري تحميل المحرر…', 'Loading editor…')} />
+                              }
+                            >
+                              <WebIDE
+                                mode={content.ide ?? 'javascript'}
+                                value={q.starter!}
+                                onChange={(starter) => updateQuestion(index, { ...q, starter })}
+                              />
+                            </Suspense>
+                          </details>
+                          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
+                            <input
+                              type="checkbox"
+                              checked={q.shareStarter === true}
+                              onChange={(e) =>
+                                updateQuestion(index, {
+                                  ...q,
+                                  shareStarter: e.target.checked,
+                                })
+                              }
+                            />
+                            <span>
+                              {label(
+                                'مشاركة الكود ده كبداية للطالب (ما تحطش الحل الصحيح)',
+                                'Share this code as student starter code (do not include the solution)',
+                              )}
+                            </span>
+                          </label>
+                          <p className="text-sm text-muted">
+                            {label(
+                              'الكود ده خاص بالإدارة افتراضيًا. الطالب بيبدأ بمحرر فاضي، والتصحيح بيعتمد على الاختبارات الخاصة.',
+                              'Admin code is private by default. Students start with an empty editor; grading uses your private tests.',
+                            )}
+                          </p>
+                          {q.type === 'CODING' ? (
+                            <CheckBuilder
+                              mode={content.ide ?? 'javascript'}
+                              checks={q.checks!}
+                              onChange={(checks) => updateQuestion(index, { ...q, checks })}
+                            />
+                          ) : null}
+                        </>
+                      ) : (
+                        <ChoiceOptionsEditor
+                          question={q}
+                          ar={ar}
+                          onChange={(next) => updateQuestion(index, next)}
+                        />
+                      )}
+                    </div>
+                  </details>
+                );
+              })}
 
               <FormActions className="mt-4">
                 <Button
@@ -781,7 +809,7 @@ export function AdminAssessmentPanel({
                     busy
                       ? undefined
                       : {
-                          ar: 'الحد الأقصى ١٠ أسئلة للتقييم.',
+                          ar: 'الحد الأقصى ١٠ أسئلة في التقييم الواحد.',
                           en: 'Maximum: 10 questions per assessment.',
                         }
                   }
@@ -811,10 +839,12 @@ export function AdminAssessmentPanel({
                     setActiveQuestion(next.id);
                   }}
                 >
-                  {label('إضافة سؤال', 'Add question')}
+                  <IconPlus size={16} />
+                  <span>{label('إضافة سؤال', 'Add question')}</span>
                 </Button>
-                <Button type="button" disabled={busy} onClick={() => void save()}>
-                  {label('حفظ مسودة', 'Save draft')}
+                <Button type="button" variant="admin" disabled={busy} onClick={() => void save()}>
+                  <IconCheck size={16} />
+                  <span>{label('حفظ مسودة', 'Save draft')}</span>
                 </Button>
                 <Button disabled={busy} variant="secondary" onClick={() => closeEditor()}>
                   {label('إلغاء', 'Cancel')}

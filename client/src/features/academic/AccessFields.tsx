@@ -19,20 +19,20 @@ export function AccessFields({
   const ar = lang === 'ar';
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field id={`${prefix}-mode`} label={ar ? 'الوصول للكورس' : 'Course access'}>
+      <Field id={`${prefix}-mode`} label={ar ? 'مدة الاشتراك في الكورس' : 'Course access'}>
         <select
           id={`${prefix}-mode`}
           className={textInputClassName(false)}
           value={value.mode}
           onChange={(e) => onChange({ ...value, mode: e.target.value as AccessMode })}
         >
-          <option value="DURATION">{ar ? 'مدة من وقت الشراء' : 'Duration from purchase'}</option>
+          <option value="DURATION">{ar ? 'مدة بالأيام' : 'Duration from purchase'}</option>
           <option value="TERM_END">{ar ? 'حتى نهاية الترم' : 'Until term end'}</option>
           <option value="YEAR_END">
-            {ar ? 'حتى نهاية السنة الدراسية' : 'Until academic-year end'}
+            {ar ? 'حتى نهاية السنة' : 'Until academic-year end'}
           </option>
           <option value="UNTIL_REMOVAL">
-            {ar ? 'حتى الحذف النهائي، بدون مدة' : 'Until permanent removal, no expiry'}
+            {ar ? 'مفتوح بدون انتهاء' : 'Until permanent removal, no expiry'}
           </option>
         </select>
       </Field>
@@ -52,7 +52,7 @@ export function AccessFields({
       ) : value.mode === 'UNTIL_REMOVAL' ? (
         <p className="text-sm">
           {ar
-            ? 'بدون موعد انتهاء، حتى الحذف النهائي للكورس من الإدارة.'
+            ? 'مفتوح بدون موعد انتهاء، لحد ما الإدارة تحذف الكورس نهائيًا.'
             : 'No expiry, until the admin permanently removes this course.'}
         </p>
       ) : (

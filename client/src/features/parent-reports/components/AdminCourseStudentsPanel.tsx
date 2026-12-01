@@ -7,6 +7,8 @@
 import { useCallback, useState } from 'react';
 import { useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
+import { Button } from '../../../components/ui/Button';
+import { IconChevronDown, IconEye } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { AdminCourseRoster, type RosterSelection } from './AdminCourseRoster';
 import { AdminStudentVideoViews } from './AdminStudentVideoViews';
@@ -23,9 +25,9 @@ export function AdminCourseStudentsPanel({ courseId }: { courseId: string }): JS
   // UI-only visit markers; never retain report text, phone or delivery claims.
   const [openedReports, setOpenedReports] = useState<ReadonlySet<string>>(() => new Set());
   const markOpened = useCallback(({ studentId, courseIds }: OpenedReportSelection) => {
-    setOpenedReports(current => {
+    setOpenedReports((current) => {
       const next = new Set(current);
-      courseIds.forEach(id => next.add(`${id}:${studentId}`));
+      courseIds.forEach((id) => next.add(`${id}:${studentId}`));
       return next;
     });
   }, []);
@@ -42,7 +44,7 @@ export function AdminCourseStudentsPanel({ courseId }: { courseId: string }): JS
   }
 
   return (
-    <div className="grid gap-3" data-testid="admin-course-students">
+    <div className="grid gap-4" data-testid="admin-course-students">
       <AdminCourseRoster
         courseId={courseId}
         selectedStudentId={selected?.studentId ?? null}
@@ -61,12 +63,28 @@ export function AdminCourseStudentsPanel({ courseId }: { courseId: string }): JS
             guardianContactAvailable={selected.guardianContactAvailable}
             onReportOpened={markOpened}
           />
-          <div>
-            <button type="button" aria-expanded={showViews} onClick={() => setShowViews(value => !value)}
-              className="min-h-[44px] text-sm text-muted underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-              {ar ? 'تفاصيل المشاهدات' : 'View details'}
-            </button>
-            {showViews ? <AdminStudentVideoViews key={`${courseId}:${selected.studentId}`} courseId={courseId} studentId={selected.studentId} /> : null}
+          <div className="space-y-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-expanded={showViews}
+              onClick={() => setShowViews((value) => !value)}
+            >
+              <IconEye size={15} />
+              <span>{ar ? 'تفاصيل المشاهدات' : 'View details'}</span>
+              <IconChevronDown
+                size={15}
+                className={`transition-transform duration-150 ${showViews ? 'rotate-180' : ''}`}
+              />
+            </Button>
+            {showViews ? (
+              <AdminStudentVideoViews
+                key={`${courseId}:${selected.studentId}`}
+                courseId={courseId}
+                studentId={selected.studentId}
+              />
+            ) : null}
           </div>
         </>
       )}

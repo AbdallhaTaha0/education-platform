@@ -3,6 +3,7 @@ import { publicHref } from '../../seo/paths';
 import { useEffect, useState } from 'react';
 import { useLang } from '../../i18n';
 import { Card } from '../../components/ui/Card';
+import { IconArrowEnd, IconClock, IconPackage, IconUser } from '../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../components/ui/Notice';
 import { Button } from '../../components/ui/Button';
 import { PaginatedCollection } from '../../components/ui/Pagination';
@@ -68,13 +69,13 @@ export function PackageCards({
   );
 
   return (
-    <section className="mt-12 border-t border-border/70 pt-10 text-start" aria-labelledby="package-heading">
+    <section className="mt-12 border-t border-border pt-10 text-start" aria-labelledby="package-heading">
       <h2 id="package-heading" className="section-title text-ink">
-        {ar ? 'باقة واحدة. ٣ كورسات شهور محددة.' : 'One package. Three specified monthly courses.'}
+        {ar ? 'باقة واحدة. ٣ كورسات شهرية محددة.' : 'One package. Three specified monthly courses.'}
       </h2>
       <p className="mt-2 text-sm text-muted sm:text-base">
         {ar
-          ? 'كل باقة تضم ٣ كورسات محددة وتنتهي في موعد واحد واضح.'
+          ? 'كل باقة بتضم ٣ كورسات محددة وبتنتهي في موعد واحد واضح.'
           : 'Each package includes three specified courses with one clear end date.'}
       </p>
       {loading ? (
@@ -82,8 +83,8 @@ export function PackageCards({
           <Loading text={t.loading} />
         </div>
       ) : failed ? (
-        <div className="mt-4">
-          <Notice kind="error">{ar ? 'تعذّر تحميل الباقات.' : 'Could not load packages.'}</Notice>
+        <div className="mt-4 space-y-3">
+          <Notice kind="error">{ar ? 'ما قدرناش نحمّل الباقات دلوقتي.' : 'Could not load packages.'}</Notice>
           <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
             {t.retryLabel}
           </Button>
@@ -91,7 +92,7 @@ export function PackageCards({
       ) : visible.length === 0 ? (
         <div className="mt-4">
           <EmptyState
-            text={ar ? 'لا توجد باقات مناسبة حاليًا.' : 'No matching packages available yet.'}
+            text={ar ? 'مفيش باقات مناسبة دلوقتي.' : 'No matching packages available yet.'}
           />
         </div>
       ) : null}
@@ -105,20 +106,22 @@ export function PackageCards({
           visible.map((p) => (
             <Card
               key={p.id}
-              className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary/70 hover:shadow-lift"
+              className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60"
             >
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center rounded-full border border-border-strong bg-field px-2.5 py-0.5 text-xs font-bold text-ink">
-                  {ar ? '٣ كورسات · دفعة واحدة' : '3 courses · One payment'}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink">
+                  <IconPackage size={13} className="text-primary-strong" />
+                  <span>{ar ? '٣ كورسات · دفع مرة واحدة' : '3 courses · One payment'}</span>
                 </span>
                 {p.subject ? (
-                  <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary-strong">
+                  <span className="inline-flex items-center rounded-full border border-primary-strong/30 bg-selected px-2.5 py-0.5 text-xs font-bold text-primary-strong">
                     {ar ? p.subject.nameAr : p.subject.nameEn}
                   </span>
                 ) : null}
                 {p.teacher ? (
-                  <span className="inline-flex items-center rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
-                    {ar ? p.teacher.nameAr : p.teacher.nameEn}
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
+                    <IconUser size={12} className="text-muted" />
+                    <span>{ar ? p.teacher.nameAr : p.teacher.nameEn}</span>
                   </span>
                 ) : null}
               </div>
@@ -128,41 +131,52 @@ export function PackageCards({
               <p className="text-pretty text-sm leading-relaxed text-muted">
                 {ar ? p.descriptionAr : p.descriptionEn}
               </p>
-              <ol className="list-inside list-decimal space-y-1.5 rounded-xl border border-border/70 bg-field/70 p-3.5 text-sm text-ink">
-                {p.courses.map((c) => (
-                  <li key={c.id} className="leading-snug">
-                    <span className="font-semibold">{ar ? c.titleAr : c.titleEn}</span>
-                    {!c.published ? (
-                      <span className="mt-0.5 block text-xs text-muted">
-                        {ar
-                          ? 'لم يُنشر بعد — غير متاح للمشاهدة حاليًا'
-                          : 'Not published yet — unavailable to watch'}
-                      </span>
-                    ) : null}
+              <ol className="space-y-2 rounded-xl border border-border bg-field p-3.5 text-sm text-ink">
+                {p.courses.map((c, idx) => (
+                  <li key={c.id} className="flex items-start gap-2.5 leading-snug">
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-elevated text-xs font-extrabold tabular-nums text-primary-strong"
+                    >
+                      {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="font-semibold">{ar ? c.titleAr : c.titleEn}</span>
+                      {!c.published ? (
+                        <span className="mt-0.5 block text-xs text-muted">
+                          {ar
+                            ? 'لسه ما اتنشرش — مش متاح للمشاهدة دلوقتي'
+                            : 'Not published yet — unavailable to watch'}
+                        </span>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ol>
-              <div className="mt-auto space-y-2.5 border-t border-border/60 pt-3.5 tabular-nums">
+              <div className="mt-auto space-y-3 border-t border-border pt-3.5 tabular-nums">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-xl font-extrabold text-ink">
+                  <p className="text-xl font-extrabold tabular-nums text-ink">
                     {formatEgp(p.pricePiastres, lang)}
                   </p>
-                  <p className="text-xs font-semibold text-muted">
-                    {t.validUntil}: {displayDeadline(p.endsAt, lang)} ({ar ? 'القاهرة' : 'Cairo'})
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
+                    <IconClock size={14} className="shrink-0 text-muted" />
+                    <span>
+                      {t.validUntil}: {displayDeadline(p.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
+                    </span>
                   </p>
                 </div>
                 {p.available ? (
                   <a
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                     href={publicHref(`#/package/${p.id}`, lang)}
                   >
-                    <span>{ar ? 'عرض الباقة والاشتراك' : 'Review package and subscribe'}</span>
-                    <span className="inline-block rtl:rotate-180" aria-hidden="true">→</span>
+                    <span>{ar ? 'تفاصيل الباقة والاشتراك' : 'Review package and subscribe'}</span>
+                    <IconArrowEnd size={16} />
                   </a>
                 ) : (
                   <Notice kind="info">
                     {ar
-                      ? 'هذه الباقة غير متاحة للشراء حاليًا.'
+                      ? 'الباقة دي مش متاحة للشراء دلوقتي.'
                       : 'This package is currently unavailable for purchase.'}
                   </Notice>
                 )}

@@ -5,6 +5,14 @@ import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { fetchMySubscriptions } from '../../purchase/api/client';
 import { localizeCode, useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
+import {
+  IconArrowEnd,
+  IconArrowStart,
+  IconBook,
+  IconCheck,
+  IconSpark,
+  IconUser,
+} from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { PriceDisplay } from '../components/PriceDisplay';
 import type { PublicCourse } from '../types/models';
@@ -75,6 +83,13 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   }, [slug, initial]);
 
   const title = course ? (ar ? course.titleAr : course.titleEn) : '';
+  const kindOrMonth = course
+    ? course.academic?.courseKind === 'REVISION'
+      ? ar
+        ? 'مراجعة'
+        : 'Revision'
+      : course.academic?.teachingMonth ?? null
+    : null;
 
   return (
     <main id="main">
@@ -84,8 +99,12 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
             aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'}
             className="mb-5 flex flex-wrap items-center gap-2 text-sm text-muted"
           >
-            <a href={publicHref('#/courses', lang)} className="footer-discovery hover:text-primary-strong">
-              {t.courseDetailBack}
+            <a
+              href={publicHref('#/courses', lang)}
+              className="footer-discovery inline-flex items-center gap-1.5 hover:text-primary-strong"
+            >
+              <IconArrowStart size={16} />
+              <span>{t.courseDetailBack}</span>
             </a>
             {course ? (
               <span aria-current="page" className="font-semibold text-ink">
@@ -104,7 +123,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                   <div className="relative overflow-hidden rounded-xl">
                     <CourseCover path={course.coverUrl} title={title} />
                     {course.academic?.grade ? (
-                      <span className="pointer-events-none absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-3 py-1 text-xs font-bold text-ink shadow-rest backdrop-blur-md">
+                      <span className="pointer-events-none absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-3 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md">
                         {gradeLabel(course.academic.grade, lang)}
                         {course.academic.term
                           ? ` · ${ar ? 'ترم' : 'Term'} ${course.academic.term}`
@@ -113,16 +132,28 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                     ) : null}
                   </div>
                   <div className="mt-5 space-y-3.5">
-                    {course.subject || course.teacher ? (
+                    {course.subject || course.teacher || kindOrMonth || course.academic?.academicYear ? (
                       <div className="flex flex-wrap items-center gap-2">
                         {course.subject ? (
-                          <span className="inline-flex items-center rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary-strong">
-                            {ar ? course.subject.nameAr : course.subject.nameEn}
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-strong/30 bg-selected px-3 py-1 text-xs font-bold text-primary-strong">
+                            <IconBook size={13} />
+                            <span>{ar ? course.subject.nameAr : course.subject.nameEn}</span>
                           </span>
                         ) : null}
                         {course.teacher ? (
-                          <span className="inline-flex items-center rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-ink">
-                            {ar ? course.teacher.nameAr : course.teacher.nameEn}
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-ink">
+                            <IconUser size={13} className="text-muted" />
+                            <span>{ar ? course.teacher.nameAr : course.teacher.nameEn}</span>
+                          </span>
+                        ) : null}
+                        {kindOrMonth ? (
+                          <span className="inline-flex items-center rounded-full border border-border bg-field px-3 py-1 text-xs font-semibold text-muted">
+                            {kindOrMonth}
+                          </span>
+                        ) : null}
+                        {course.academic?.academicYear ? (
+                          <span className="inline-flex items-center rounded-full border border-border bg-field px-3 py-1 text-xs font-semibold tabular-nums text-muted">
+                            {course.academic.academicYear}
                           </span>
                         ) : null}
                       </div>
@@ -134,9 +165,12 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                       {ar ? course.descriptionAr : course.descriptionEn}
                     </p>
                     {course.teacher && (ar ? course.teacher.bioAr : course.teacher.bioEn) ? (
-                      <div className="rounded-xl border border-border bg-elevated/60 px-4 py-3.5 text-sm leading-relaxed text-muted">
-                        <strong className="mb-1 block text-ink">{t.teacherBio}</strong>
-                        {ar ? course.teacher.bioAr : course.teacher.bioEn}
+                      <div className="mt-5 border-t border-border pt-4 text-sm leading-relaxed text-muted">
+                        <strong className="mb-1 flex items-center gap-1.5 text-ink">
+                          <IconUser size={15} className="text-primary-strong" />
+                          <span>{t.teacherBio}</span>
+                        </strong>
+                        <p className="m-0">{ar ? course.teacher.bioAr : course.teacher.bioEn}</p>
                       </div>
                     ) : null}
                   </div>
@@ -146,47 +180,75 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
               </div>
 
               <aside className="min-w-0 lg:sticky lg:top-24">
-                <Card className="rounded-2xl border-border-strong bg-surface !p-5 text-start shadow-lift tabular-nums sm:!p-6">
-                  <p className="text-xs font-extrabold uppercase tracking-wide text-primary-strong">
-                    {owned
-                      ? ar
-                        ? 'اشتراكك سارٍ'
-                        : 'Active subscription'
-                      : ar
-                        ? 'تفاصيل الاشتراك'
-                        : 'Enrollment details'}
-                  </p>
+                <Card
+                  elevated
+                  className="rounded-2xl border-border-strong bg-surface !p-5 text-start tabular-nums sm:!p-6"
+                >
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-ink">
+                    {owned ? (
+                      <IconCheck size={17} className="text-success-fg" />
+                    ) : (
+                      <IconSpark size={17} className="text-primary-strong" />
+                    )}
+                    <span>
+                      {owned
+                        ? ar
+                          ? 'اشتراكك نشط'
+                          : 'Active subscription'
+                        : ar
+                          ? 'تفاصيل الاشتراك'
+                          : 'Enrollment details'}
+                    </span>
+                  </h2>
                   {owned ? (
-                    <div className="mt-4">
+                    <div className="mt-4 space-y-4">
+                      <p className="text-sm leading-relaxed text-muted">
+                        {ar
+                          ? 'اشتراكك في الكورس ده نشط دلوقتي. تقدر تفتح قائمة الدروس وتكمّل مذاكرة على طول.'
+                          : 'You have active access to this course. Open the curriculum and continue learning.'}
+                      </p>
                       <a
                         href={`#/learn/${encodeURIComponent(course.slug)}`}
-                        className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-primary px-6 py-3 text-base font-extrabold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                       >
-                        {ar ? 'تابع التعلم' : 'Continue learning'}
+                        <span>{ar ? 'كمّل مذاكرة' : 'Continue learning'}</span>
+                        <IconArrowEnd size={18} />
                       </a>
                     </div>
+                  ) : course.plans.length === 0 ? (
+                    <div className="mt-4">
+                      <Notice kind="info">{t.planUnavailable}</Notice>
+                    </div>
                   ) : (
-                    <div className="mt-4 space-y-4">
-                      {course.plans.map((p) => (
-                        <div
-                          key={p.id}
-                          className="space-y-4 rounded-xl border border-border bg-field/80 p-4"
-                        >
-                          <PriceDisplay
-                            current={p.currentPricePiastres}
-                            previous={p.previousPricePiastres}
-                            durationDays={p.durationDays}
-                            accessMode={p.accessMode}
-                            accessEndsAt={p.accessEndsAt}
-                          />
-                          <a
-                            className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
-                            href={`#/purchase/${encodeURIComponent(p.id)}`}
+                    <div className="mt-4 divide-y divide-border">
+                      {course.plans.map((p, index) => {
+                        const isPrimary = index === 0;
+                        return (
+                          <div
+                            key={p.id}
+                            className={`space-y-4 ${index > 0 ? 'pt-4' : ''} ${index < course.plans.length - 1 ? 'pb-4' : ''}`.trim()}
                           >
-                            {t.subscribeAction}
-                          </a>
-                        </div>
-                      ))}
+                            <PriceDisplay
+                              current={p.currentPricePiastres}
+                              previous={p.previousPricePiastres}
+                              durationDays={p.durationDays}
+                              accessMode={p.accessMode}
+                              accessEndsAt={p.accessEndsAt}
+                            />
+                            <a
+                              className={
+                                isPrimary
+                                  ? 'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed'
+                                  : 'inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-elevated px-5 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive'
+                              }
+                              href={`#/purchase/${encodeURIComponent(p.id)}`}
+                            >
+                              <span>{t.subscribeAction}</span>
+                              <IconArrowEnd size={isPrimary ? 18 : 16} />
+                            </a>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </Card>
@@ -209,7 +271,7 @@ function OwnedCurriculum({ slug }: { slug: string }): JSX.Element {
       <ErrorBlock
         message={
           lang === 'ar'
-            ? 'تعذّر تحميل خطة الكورس. تحقق من الاشتراك وحاول مرة أخرى.'
+            ? 'ما قدرناش نحمّل محتوى الكورس دلوقتي. اتأكد من اشتراكك وجرّب تاني.'
             : 'Could not load the course plan. Check your subscription and try again.'
         }
         retryLabel={t.retry}

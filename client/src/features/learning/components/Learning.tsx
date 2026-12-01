@@ -1,8 +1,17 @@
 /** Small presentational pieces shared by the learning pages (M5). */
 import type { ReactNode } from 'react';
-import { FormActions } from '../../../components/ui/FormActions';
-import { StatusBadge } from '../../../components/ui/Dialog';
 import { BrandMark } from '../../../components/ui/BrandMark';
+import { Button } from '../../../components/ui/Button';
+import { StatusBadge } from '../../../components/ui/Dialog';
+import {
+  IconAlert,
+  IconArrowEnd,
+  IconCheck,
+  IconChevronDown,
+  IconClock,
+  IconLock,
+  IconPlay,
+} from '../../../components/ui/Icons';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { formatDuration, formatDurationTotal, sumDurations } from '../materials/duration';
 import type { DashboardSubscription, OutlineSection } from '../types/models';
@@ -39,20 +48,33 @@ export function SubscriptionCard({
 }): JSX.Element {
   const title = lang === 'ar' ? item.titleAr : item.titleEn;
   const isActive = item.state === 'ACTIVE';
+  const expiryLabel = item.expiresAt
+    ? `${labels.expiresOn} ${formatDate(item.expiresAt, lang)} (${lang === 'ar' ? 'القاهرة' : 'Cairo'})`
+    : lang === 'ar'
+      ? 'مفتوح من غير مدة انتهاء — لحد الحذف النهائي'
+      : 'No expiry, until permanent removal';
+
   return (
     <li
       data-testid={`subscription-${item.state.toLowerCase()}`}
-      className="flex flex-col rounded-2xl border border-border bg-surface p-5 text-start shadow-rest transition-colors hover:border-border-strong"
+      className={`group flex flex-col rounded-2xl border p-5 text-start transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift ${
+        isActive
+          ? 'border-border bg-surface hover:border-primary/70'
+          : 'border-border bg-surface/85 hover:border-border-strong'
+      }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-lg font-extrabold text-ink">{title}</h3>
-          <p className="mt-1.5 inline-flex items-center rounded-lg border border-border bg-field px-2.5 py-1 text-xs font-semibold text-muted">
-            {item.expiresAt
-              ? `${labels.expiresOn} ${formatDate(item.expiresAt, lang)} (${lang === 'ar' ? 'القاهرة' : 'Cairo'})`
-              : lang === 'ar'
-                ? 'بدون انتهاء، حتى الحذف النهائي'
-                : 'No expiry, until permanent removal'}
+          <h3 className="truncate text-lg font-extrabold leading-snug text-ink">{title}</h3>
+          <p
+            className={`mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums ${
+              isActive
+                ? 'border-border bg-field text-muted'
+                : 'border-error-fg/40 bg-error-bg/40 text-error-fg'
+            }`}
+          >
+            {isActive ? <IconClock size={14} /> : <IconAlert size={14} />}
+            <span className="truncate">{expiryLabel}</span>
           </p>
         </div>
         <StatusBadge
@@ -60,44 +82,58 @@ export function SubscriptionCard({
           tone={isActive ? 'success' : 'error'}
         />
       </div>
-      <div className="mt-4 rounded-xl border border-border/70 bg-field/60 p-3.5 tabular-nums">
+
+      <div className="mt-4 rounded-xl border border-border/80 bg-field/70 p-3.5 tabular-nums">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-muted">
-            {labels.lessonCount}: {item.completedLessons}/{item.totalLessons}
+            {labels.lessonCount}:{' '}
+            <strong className="font-bold text-ink">
+              {item.completedLessons}/{item.totalLessons}
+            </strong>
           </span>
-          <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 font-extrabold text-ink">
+          <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 font-extrabold text-primary-strong">
             {item.percentComplete}%
           </span>
         </div>
-        <ProgressBar value={item.percentComplete} label={`${title} — ${labels.progress}`} className="mt-2" />
+        <ProgressBar
+          value={item.percentComplete}
+          label={`${title} — ${labels.progress}`}
+          className="mt-2.5"
+        />
       </div>
-      <FormActions className="mt-auto pt-4">
+
+      <div className="mt-auto flex flex-col gap-2 pt-4">
         {isActive && item.availableForLearning === false ? (
-          <p className="w-full text-sm text-muted">
-            {lang === 'ar'
-              ? 'المشاهدة غير متاحة حاليًا؛ ستظهر بعد نشر الكورس.'
-              : 'Viewing is currently unavailable; it opens when the course is published.'}
+          <p className="flex items-start gap-2 rounded-control border border-pending-fg/40 bg-pending-bg/50 px-3 py-2.5 text-sm font-medium text-pending-fg">
+            <IconClock size={16} className="mt-0.5 shrink-0" />
+            <span>
+              {lang === 'ar'
+                ? 'المشاهدة مش متاحة دلوقتي — الكورس هيفتح أول ما يتنشر.'
+                : 'Viewing is currently unavailable; it opens when the course is published.'}
+            </span>
           </p>
         ) : null}
         {isActive && item.availableForLearning !== false && onContinue ? (
-          <button
-            type="button"
-            className="min-h-[44px] w-full rounded-xl bg-primary px-5 py-2.5 font-extrabold text-primary-ink shadow-rest transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+          <Button
+            variant="primary"
+            className="w-full font-extrabold"
             onClick={() => onContinue(item.slug)}
           >
-            {item.lastLessonId ? labels.resume : labels.continueLearning}
-          </button>
+            <IconPlay size={16} />
+            <span>{item.lastLessonId ? labels.resume : labels.continueLearning}</span>
+          </Button>
         ) : null}
         {!isActive && onRenew ? (
-          <button
-            type="button"
-            className="min-h-[44px] w-full rounded-xl border border-primary bg-elevated px-5 py-2.5 font-bold text-primary-strong transition-colors hover:bg-interactive focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+          <Button
+            variant="secondary"
+            className="w-full border-primary-strong/50 text-primary-strong hover:border-primary-strong"
             onClick={() => onRenew(item.slug)}
           >
-            {labels.renew}
-          </button>
+            <span>{labels.renew}</span>
+            <IconArrowEnd size={16} />
+          </Button>
         ) : null}
-      </FormActions>
+      </div>
     </li>
   );
 }
@@ -122,30 +158,49 @@ export function CourseOutline({
   onToggleSection?: (sectionId: string, open: boolean) => void;
 }): JSX.Element {
   return (
-    <div className="space-y-4" data-testid="course-outline">
-      {sections.length === 0 ? <p className="text-muted">{labels.notStarted}</p> : null}
+    <div className="space-y-3.5" data-testid="course-outline">
+      {sections.length === 0 ? (
+        <p className="text-sm text-muted">
+          {lang === 'ar' ? 'مفيش دروس في الكورس ده لسه.' : labels.notStarted}
+        </p>
+      ) : null}
       {sections.map((section) => {
         const controlled = expanded?.[section.sectionId];
         const open = controlled ?? true;
         const sectionTotal = sumDurations(section.lessons.map((l) => l.durationSeconds));
+        const completedCount = section.lessons.filter((l) => l.completed).length;
         return (
           <details
             key={section.sectionId}
             open={open}
             onToggle={(e) => onToggleSection?.(section.sectionId, (e.target as HTMLDetailsElement).open)}
-            className="rounded-card border border-border bg-surface p-4"
+            className="group rounded-card border border-border bg-surface p-3.5 sm:p-4"
           >
-            <summary className="min-h-[44px] cursor-pointer rounded-control py-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-              {lang === 'ar' ? section.titleAr : section.titleEn}
-              <span className="ms-2 text-xs font-medium text-muted">
-                {section.lessons.filter((l) => l.completed).length}/{section.lessons.length}{' '}
-                {labels.completed}
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-control px-1 py-1.5 font-bold text-ink transition-colors hover:text-primary-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-extrabold sm:text-base">
+                  {lang === 'ar' ? section.titleAr : section.titleEn}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-muted">
+                  <span className="tabular-nums">
+                    {completedCount}/{section.lessons.length} {labels.completed}
+                  </span>
+                  <span
+                    data-testid="section-duration"
+                    dir="ltr"
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-field px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted"
+                  >
+                    <IconClock size={12} />
+                    <span>{formatDurationTotal(sectionTotal, lang)}</span>
+                  </span>
+                </span>
               </span>
-              <span data-testid="section-duration" dir="ltr" className="ms-2 text-xs font-medium text-muted">
-                {formatDurationTotal(sectionTotal, lang)}
-              </span>
+              <IconChevronDown
+                size={18}
+                className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+              />
             </summary>
-            <ol className="mt-2 space-y-1">
+            <ol className="mt-3 space-y-2 border-t border-border/70 pt-3">
               {section.lessons.map((lesson) => {
                 const selected = lesson.lessonId === selectedLessonId;
                 const state = lesson.completed
@@ -154,6 +209,29 @@ export function CourseOutline({
                     ? 'current'
                     : 'not-started';
                 const durationLabel = formatDuration(lesson.durationSeconds ?? null);
+                const statusText = disabled
+                  ? lang === 'ar'
+                    ? 'استنّى لحد ما الفيديو يجهز…'
+                    : 'Wait for the playback request to finish.'
+                  : lesson.locked
+                    ? lang === 'ar'
+                      ? 'مقفول — خلّص الاختبار المطلوب الأول'
+                      : 'Pass required assessments'
+                    : !lesson.playable
+                      ? lang === 'ar'
+                        ? 'الفيديو مش متاح دلوقتي'
+                        : 'Video currently unavailable'
+                      : state === 'completed'
+                        ? labels.completed
+                        : lang === 'ar'
+                          ? selected
+                            ? 'شغّال دلوقتي'
+                            : state === 'current'
+                              ? 'كمّل من مكان ما وقفت'
+                              : labels.notStarted
+                          : state === 'current'
+                            ? labels.resume
+                            : labels.notStarted;
                 return (
                   <li key={lesson.lessonId}>
                     <button
@@ -165,58 +243,90 @@ export function CourseOutline({
                       disabled={disabled === true || !lesson.playable}
                       aria-describedby={`lesson-status-${lesson.lessonId}`}
                       onClick={() => onSelect(lesson.lessonId)}
-                      className={`flex min-h-[64px] w-full items-center gap-3 rounded-control border px-3 py-3 text-start text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
+                      className={`group/row flex min-h-[60px] w-full items-center gap-3 rounded-control border px-3 py-2.5 text-start text-sm transition-[background-color,border-color,color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
                         selected
-                          ? 'border-primary bg-elevated text-ink'
-                          : 'border-border bg-canvas text-ink'
-                      } ${lesson.playable ? '' : 'opacity-60'}`}
+                          ? 'border-primary-strong/40 bg-selected font-bold text-primary-strong'
+                          : 'border-border bg-field/60 font-medium text-ink enabled:hover:border-border-strong enabled:hover:bg-elevated/80'
+                      } ${lesson.playable ? 'enabled:cursor-pointer' : 'cursor-not-allowed opacity-65'}`}
                     >
                       <span
                         aria-hidden="true"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border text-base"
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-extrabold tabular-nums transition-colors ${
+                          selected
+                            ? 'border-primary-strong/40 bg-primary text-primary-ink'
+                            : lesson.locked
+                              ? 'border-pending-fg/40 bg-pending-bg/70 text-pending-fg'
+                              : lesson.completed
+                                ? 'border-success-fg/50 bg-success-bg text-success-fg'
+                                : 'border-border-strong bg-surface text-muted group-hover/row:border-primary-strong/50 group-hover/row:text-ink'
+                        }`}
                       >
-                        {lesson.locked ? '↳' : lesson.completed ? '✓' : selected ? '▶' : lesson.position}
+                        {lesson.locked ? (
+                          <IconLock size={14} />
+                        ) : lesson.completed ? (
+                          <IconCheck size={15} />
+                        ) : selected ? (
+                          <IconPlay size={14} />
+                        ) : (
+                          lesson.position
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words font-semibold">
+                        <span
+                          className={`block break-words text-sm leading-snug ${
+                            selected ? 'font-extrabold text-primary-strong' : 'font-semibold text-ink'
+                          }`}
+                        >
                           {lang === 'ar' ? lesson.titleAr : lesson.titleEn}
                         </span>
-                        <span id={`lesson-status-${lesson.lessonId}`} className="mt-1 block text-xs text-muted">
-                          {disabled
-                            ? lang === 'ar'
-                              ? 'انتظر اكتمال طلب المشاهدة.'
-                              : 'Wait for the playback request to finish.'
-                            : lesson.locked
-                              ? lang === 'ar'
-                                ? 'اجتز التقييمات المطلوبة'
-                                : 'Pass required assessments'
-                              : !lesson.playable
-                                ? lang === 'ar'
-                                  ? 'الفيديو غير متاح حاليًا'
-                                  : 'Video currently unavailable'
-                                : state === 'completed'
-                                  ? labels.completed
-                                  : state === 'current'
-                                    ? labels.resume
-                                    : labels.notStarted}
-                        </span>
-                        <span data-testid="lesson-duration" dir="ltr" className="mt-1 block text-xs text-muted">
-                          {durationLabel ?? (lang === 'ar' ? 'المدة غير معروفة' : 'Duration unknown')}
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            id={`lesson-status-${lesson.lessonId}`}
+                            className={`text-xs ${
+                              selected
+                                ? 'font-semibold text-primary-strong/90'
+                                : lesson.locked
+                                  ? 'font-semibold text-pending-fg'
+                                  : lesson.completed
+                                    ? 'font-semibold text-success-fg'
+                                    : 'text-muted'
+                            }`}
+                          >
+                            {statusText}
+                          </span>
+                          <span
+                            data-testid="lesson-duration"
+                            dir="ltr"
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                              selected
+                                ? 'border-primary-strong/30 bg-surface/80 text-primary-strong'
+                                : 'border-border bg-surface text-muted'
+                            }`}
+                          >
+                            <IconClock size={11} />
+                            <span>
+                              {durationLabel ?? (lang === 'ar' ? 'المدة غير معروفة' : 'Duration unknown')}
+                            </span>
+                          </span>
                         </span>
                       </span>
                     </button>
                     {lesson.locked && !disabled ? (
-                      <ul className="mt-2 space-y-1">
+                      <ul className="mt-2 space-y-1.5 ps-2">
                         {lesson.blockingAssessmentIds?.map((id, i) => (
                           <li key={id}>
                             <a
                               href={`#/assessment/${id}`}
-                              className="inline-block min-h-[44px] px-3 py-2 text-sm font-semibold underline"
+                              className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-pending-fg/40 bg-pending-bg/40 px-3 py-1.5 text-xs font-bold text-pending-fg no-underline transition-colors hover:bg-pending-bg/70"
                             >
-                              {lang === 'ar'
-                                ? 'حل التقييم المطلوب لفتح الدرس'
-                                : 'Solve the required assessment to unlock this lesson'}{' '}
-                              {i + 1}
+                              <IconLock size={13} />
+                              <span>
+                                {lang === 'ar'
+                                  ? 'خلّص الاختبار المطلوب عشان تفتح الدرس · رقم'
+                                  : 'Solve the required assessment to unlock this lesson'}{' '}
+                                <span className="tabular-nums">{i + 1}</span>
+                              </span>
+                              <IconArrowEnd size={13} />
                             </a>
                           </li>
                         ))}
@@ -245,17 +355,28 @@ export function RenewalRequired({
   return (
     <div
       data-testid="renewal-required"
-      className="rounded-card border border-error-fg bg-error-bg p-4 text-error-fg"
+      className="flex flex-col gap-4 rounded-card border border-error-fg/70 bg-error-bg p-5 text-error-fg"
     >
-      <p className="font-bold">{message}</p>
-      {action && actionLabel ? (
-        <button
-          type="button"
-          className="mt-3 min-h-[44px] rounded-control border border-error-fg px-4 py-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-          onClick={action}
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-current/30 bg-canvas/20"
         >
-          {actionLabel}
-        </button>
+          <IconAlert size={16} />
+        </span>
+        <p className="min-w-0 flex-1 text-base font-bold leading-relaxed">{message}</p>
+      </div>
+      {action && actionLabel ? (
+        <div>
+          <button
+            type="button"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-error-fg bg-surface/90 px-4 py-2 text-sm font-bold text-error-fg transition-colors hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            onClick={action}
+          >
+            <span>{actionLabel}</span>
+            <IconArrowEnd size={16} />
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -265,32 +386,38 @@ export function LoadingBlock({ label }: { label: string }): JSX.Element {
   return (
     <div
       data-testid="learning-loading"
-      className="rounded-card border border-border bg-surface p-6"
+      className="flex flex-col gap-3 rounded-card border border-border bg-surface p-6"
       aria-live="polite"
+      aria-busy="true"
     >
       <BrandMark size="sm" withSlogan={false} />
-      <p className="mt-2 text-muted">{label}</p>
+      <div aria-hidden="true" className="flex flex-col gap-2">
+        <span className="fayq-skeleton block h-3 w-52 max-w-full rounded-full" />
+        <span className="fayq-skeleton block h-2.5 w-36 max-w-full rounded-full" />
+      </div>
+      <p className="text-sm font-medium text-muted">{label}</p>
     </div>
   );
 }
 
 export function SignInRequired({ lang }: { lang: 'ar' | 'en' }): JSX.Element {
   return (
-    <>
+    <div className="space-y-4">
       <ErrorBlock
         message={
           lang === 'ar'
-            ? 'انتهت جلسة الدخول. سجل الدخول مجددًا لمتابعة التعلّم.'
+            ? 'انتهت جلسة الدخول. سجّل دخولك تاني عشان تكمّل مذاكرة.'
             : 'Your sign-in session has ended. Sign in again to continue learning.'
         }
       />
       <a
         href="#/login"
-        className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-primary px-5 py-2.5 font-bold text-primary-ink no-underline hover:bg-primary-hover"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
       >
-        {lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}
+        <span>{lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}</span>
+        <IconArrowEnd size={16} />
       </a>
-    </>
+    </div>
   );
 }
 
@@ -306,19 +433,26 @@ export function ErrorBlock({
   return (
     <div
       data-testid="learning-error"
-      className="rounded-card border border-error-fg bg-error-bg p-6"
+      className="flex flex-col gap-3 rounded-card border border-error-fg/70 bg-error-bg p-5 text-error-fg"
       role="alert"
     >
-      <BrandMark size="sm" withSlogan={false} />
-      <p className="mt-2 font-bold text-error-fg">{message}</p>
+      <div className="flex items-center gap-3">
+        <BrandMark size="sm" withSlogan={false} />
+      </div>
+      <div className="flex items-start gap-2.5">
+        <IconAlert size={18} className="mt-0.5 shrink-0" />
+        <p className="font-bold leading-relaxed text-error-fg">{message}</p>
+      </div>
       {onRetry && retryLabel ? (
-        <button
-          type="button"
-          className="mt-3 min-h-[44px] rounded-control border border-error-fg px-4 py-2 font-bold text-error-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-          onClick={onRetry}
-        >
-          {retryLabel}
-        </button>
+        <div>
+          <button
+            type="button"
+            className="inline-flex min-h-[44px] items-center rounded-control border border-error-fg bg-surface/90 px-4 py-2 text-sm font-bold text-error-fg transition-colors hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            onClick={onRetry}
+          >
+            {retryLabel}
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -337,6 +471,21 @@ export function formatDate(value: string, lang: 'ar' | 'en'): string {
   }).format(date);
 }
 
-export function SectionHeading({ children }: { children: ReactNode }): JSX.Element {
-  return <h2 className="mb-3 text-xl font-bold">{children}</h2>;
+export function SectionHeading({
+  children,
+  count,
+}: {
+  children: ReactNode;
+  count?: number;
+}): JSX.Element {
+  return (
+    <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="section-title text-ink">{children}</h2>
+      {count !== undefined ? (
+        <span className="inline-flex min-w-[28px] items-center justify-center rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-muted">
+          {count}
+        </span>
+      ) : null}
+    </div>
+  );
 }

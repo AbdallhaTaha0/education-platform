@@ -3,9 +3,19 @@ import { ApiError, useAuth } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
-import { Field, textInputClassName } from '../../../components/ui/Field';
+import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
 import { StatusBadge } from '../../../components/ui/Dialog';
+import {
+  IconClose,
+  IconCourses,
+  IconEdit,
+  IconHome,
+  IconLock,
+  IconPackage,
+  IconPlus,
+  IconSearch,
+} from '../../../components/ui/Icons';
 import { createAdminCourse, fetchAdminCourses } from '../api/client';
 import type { AdminCourseSummary } from '../types/models';
 import { CourseForm } from './CourseForm';
@@ -14,6 +24,34 @@ import { PaginatedCollection } from '../../../components/ui/Pagination';
 import { AdminCourseTabs } from '../components/AdminCourseTabs';
 import { AdminTaxonomyPanels } from '../components/AdminTaxonomyPanels';
 import { gradeLabel } from '../../academic/model';
+
+function CourseStatusPill({ status, ar }: { status: string; ar: boolean }): JSX.Element {
+  const text = businessState(status, ar);
+  if (status === 'PUBLISHED') return <StatusBadge tone="success" text={text} />;
+  if (status === 'PROCESSING') return <StatusBadge tone="pending" text={text} />;
+  if (status === 'READY') return <StatusBadge tone="info" text={text} />;
+  if (status === 'FAILED' || status === 'DELETION_FAILED') return <StatusBadge tone="error" text={text} />;
+  if (status === 'ARCHIVED') {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 text-xs font-bold text-muted sm:text-sm"
+        aria-label={text}
+      >
+        <IconLock size={14} />
+        <span>{text}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border border-admin-border bg-admin-selected px-3 py-1 text-xs font-bold text-admin sm:text-sm"
+      aria-label={text}
+    >
+      <IconEdit size={14} />
+      <span>{text}</span>
+    </span>
+  );
+}
 
 export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element {
   const { t, lang } = useLang();
@@ -111,25 +149,36 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
         <Container>
           {/* Structured Admin Catalog Header Toolbar */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
-            <div>
-              <h1 className="page-title text-ink">{t.adminCatalogTitle}</h1>
-              <p className="mt-1.5 text-sm text-muted sm:text-base">{t.adminCatalogBody}</p>
+            <div className="flex items-start gap-3">
+              <span
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+                aria-hidden="true"
+              >
+                <IconCourses size={20} />
+              </span>
+              <div>
+                <h1 className="page-title text-ink">{t.adminCatalogTitle}</h1>
+                <p className="mt-1.5 text-sm text-muted sm:text-base">{t.adminCatalogBody}</p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <a
                 href="#/admin/packages"
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary hover:bg-interactive"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
               >
-                {ar ? 'إدارة باقات الشهور' : 'Manage monthly packages'}
+                <IconPackage size={16} />
+                <span>{ar ? 'إدارة باقات الشهور' : 'Manage monthly packages'}</span>
               </a>
               <a
                 href="#/admin/summary"
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-surface px-4 py-2 text-sm font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink"
               >
-                {ar ? 'ملخص المنصة' : 'Platform overview'}
+                <IconHome size={16} />
+                <span>{ar ? 'ملخص المنصة' : 'Platform overview'}</span>
               </a>
-              <Button onClick={() => setCreating((v) => !v)}>
-                {creating ? t.cancel : t.courseCreateTitle}
+              <Button variant={creating ? 'secondary' : 'admin'} onClick={() => setCreating((v) => !v)}>
+                {creating ? <IconClose size={16} /> : <IconPlus size={16} />}
+                <span>{creating ? t.cancel : t.courseCreateTitle}</span>
               </Button>
             </div>
           </div>
@@ -154,6 +203,7 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
             {hasFilters ? (
               <Button
                 variant="secondary"
+                size="sm"
                 onClick={() => {
                   setQuery('');
                   setState('');
@@ -161,7 +211,8 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
                   setTerm('');
                 }}
               >
-                {ar ? 'مسح البحث والتصفية' : 'Clear search and filters'}
+                <IconClose size={15} />
+                <span>{ar ? 'مسح البحث والتصفية' : 'Clear search and filters'}</span>
               </Button>
             ) : null}
           </div>
@@ -196,10 +247,10 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
                         : i === 1
                           ? s === 'FIRST_SECONDARY'
                             ? ar
-                              ? 'الأول الثانوي'
+                              ? 'أولى ثانوي'
                               : 'First secondary'
                             : ar
-                              ? 'الثاني الثانوي'
+                              ? 'تانية ثانوي'
                               : 'Second secondary'
                           : s}
                     </option>
@@ -214,7 +265,7 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
             <EmptyState
               text={
                 ar
-                  ? 'لا توجد نتائج. غيّر البحث أو امسح التصفية.'
+                  ? 'مفيش كورسات مطابقة. جرّب تغيّر البحث أو تمسح التصفية.'
                   : 'No matching courses. Change your search or clear the filters.'
               }
             />
@@ -231,22 +282,19 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
               return (
                 <Card
                   key={c.id}
-                  className="flex flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-colors hover:border-border-strong"
+                  className="flex flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-colors hover:border-admin-border"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <h3 className="m-0 min-w-0 flex-1 text-lg font-extrabold leading-snug text-ink">
                       {ar ? c.titleAr : c.titleEn}
                     </h3>
-                    <StatusBadge
-                      text={businessState(c.status, ar)}
-                      tone={c.status === 'PUBLISHED' ? 'success' : 'info'}
-                    />
+                    <CourseStatusPill status={c.status} ar={ar} />
                   </div>
 
                   {subjectName || teacherName || c.grade ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {subjectName ? (
-                        <span className="inline-flex rounded-full border border-primary/35 bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary-strong">
+                        <span className="inline-flex rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin">
                           {subjectName}
                         </span>
                       ) : null}
@@ -256,7 +304,7 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
                         </span>
                       ) : null}
                       {c.grade ? (
-                        <span className="inline-flex rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-semibold text-muted">
+                        <span className="inline-flex rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted">
                           {gradeLabel(c.grade, lang)}
                           {c.term ? ` · ${ar ? 'ترم' : 'Term'} ${c.term}` : ''}
                         </span>
@@ -271,10 +319,12 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
                   <div className="mt-auto border-t border-border/60 pt-3">
                     <Button
                       variant="secondary"
+                      size="sm"
                       className="w-full"
                       onClick={() => go(`#/admin/courses/${c.id}`)}
                     >
-                      {t.actionEdit}
+                      <IconEdit size={15} />
+                      <span>{t.actionEdit}</span>
                     </Button>
                   </div>
                 </Card>
@@ -299,13 +349,14 @@ export function AdminSearchField({
     <form onSubmit={(e: FormEvent) => e.preventDefault()} noValidate>
       <Field
         id="admin-search"
-        label={lang === 'ar' ? 'البحث بالاسم أو المعرّف' : 'Search by name or slug'}
+        label={lang === 'ar' ? 'ابحث باسم الكورس أو الرابط المختصر' : 'Search by name or slug'}
+        startAdornment={<IconSearch size={18} />}
         className="!mb-0"
       >
         <input
           id="admin-search"
           dir="ltr"
-          className={textInputClassName(false)}
+          className={adornedInputClassName()}
           value={value}
           onChange={(e) => onChange(e.target.value)}
         />

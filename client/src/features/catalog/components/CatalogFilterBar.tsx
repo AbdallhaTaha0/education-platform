@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { Container } from '../../../components/ui/Card';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
+import {
+  IconCheck,
+  IconChevronDown,
+  IconClose,
+  IconFilter,
+  IconSearch,
+} from '../../../components/ui/Icons';
 import { gradeLabel } from '../../academic/model';
 import { useLang } from '../../../i18n';
 import type { PublicSubject, PublicTeacher } from '../types/models';
@@ -54,34 +61,29 @@ export function CatalogFilterBar({
     <section className="brand-banner py-8 md:py-10">
       <Container>
         <div className="text-start">
-          <p className="mb-3 inline-block rounded-full border border-primary/50 bg-primary/10 px-3.5 py-1 text-xs font-extrabold text-primary-strong">
-            {t.brand}
-          </p>
           <h1 className="page-title text-ink">{t.catalogTitle}</h1>
           <p className="mt-2.5 max-w-[66ch] text-base text-muted md:text-lg">{t.catalogBody}</p>
         </div>
 
         {/* 1-tap teen discovery row: search + instant Grade pills + Subject chips */}
-        <div className="mt-6 rounded-2xl border border-border bg-surface/95 p-4 shadow-rest sm:p-5">
+        <div className="mt-6 rounded-2xl border border-border bg-surface p-4 sm:p-5">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_auto] lg:items-end">
             <Field
               id="catalog-search"
               label={ar ? 'ابحث عن كورسك' : 'Find your course'}
               className="!mb-0"
-              startAdornment={
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
+              startAdornment={<IconSearch size={17} />}
+              endAdornment={
+                query ? (
+                  <button
+                    type="button"
+                    onClick={() => onQueryChange('')}
+                    aria-label={ar ? 'مسح البحث' : 'Clear search'}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
+                  >
+                    <IconClose size={16} />
+                  </button>
+                ) : undefined
               }
             >
               <input
@@ -96,7 +98,7 @@ export function CatalogFilterBar({
 
             <div className="flex flex-wrap items-center gap-2">
               <div
-                className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-elevated p-1"
+                className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-elevated p-1"
                 role="group"
                 aria-label={ar ? 'تصفية سريعة حسب الصف' : 'Quick filter by grade'}
               >
@@ -106,7 +108,7 @@ export function CatalogFilterBar({
                     type="button"
                     aria-pressed={grade === value}
                     onClick={() => onGradeChange(value)}
-                    className="min-h-[42px] rounded-lg px-3.5 py-1.5 text-sm font-bold text-muted transition-colors hover:text-ink aria-pressed:bg-primary aria-pressed:text-primary-ink aria-pressed:shadow-rest"
+                    className="min-h-[44px] rounded-lg px-3.5 py-1.5 text-sm font-bold text-muted transition-colors hover:text-ink aria-pressed:bg-primary aria-pressed:font-extrabold aria-pressed:text-primary-ink"
                   >
                     {value ? gradeLabel(value, lang) : ar ? 'كل الصفوف' : 'All grades'}
                   </button>
@@ -125,34 +127,40 @@ export function CatalogFilterBar({
                 type="button"
                 aria-pressed={subjectId === ''}
                 onClick={() => onSubjectChange('')}
-                className="min-h-[38px] shrink-0 rounded-full border border-border bg-field px-3.5 py-1 text-xs font-bold text-muted transition-colors hover:border-border-strong hover:text-ink aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-primary-strong"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-border bg-field px-3.5 py-1 text-xs font-bold text-muted transition-colors hover:border-border-strong hover:text-ink aria-pressed:border-primary-strong/60 aria-pressed:bg-selected aria-pressed:text-primary-strong"
               >
-                {t.allSubjects}
+                {subjectId === '' ? <IconCheck size={13} /> : null}
+                <span>{t.allSubjects}</span>
               </button>
-              {subjects.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={subjectId === s.id}
-                  onClick={() => onSubjectChange(subjectId === s.id ? '' : s.id)}
-                  className="min-h-[38px] shrink-0 rounded-full border border-border bg-field px-3.5 py-1 text-xs font-bold text-muted transition-colors hover:border-border-strong hover:text-ink aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-primary-strong"
-                >
-                  {ar ? s.nameAr : s.nameEn}
-                </button>
-              ))}
+              {subjects.map((s) => {
+                const pressed = subjectId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={pressed}
+                    onClick={() => onSubjectChange(pressed ? '' : s.id)}
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-border bg-field px-3.5 py-1 text-xs font-bold text-muted transition-colors hover:border-border-strong hover:text-ink aria-pressed:border-primary-strong/60 aria-pressed:bg-selected aria-pressed:text-primary-strong"
+                  >
+                    {pressed ? <IconCheck size={13} /> : null}
+                    <span>{ar ? s.nameAr : s.nameEn}</span>
+                  </button>
+                );
+              })}
             </div>
           ) : null}
 
           {/* Mobile disclosure toggle so mobile students see course cards above the fold */}
-          <div className="mt-3.5 border-t border-border/70 pt-3 md:hidden">
+          <div className="mt-3.5 border-t border-border pt-3 md:hidden">
             <button
               type="button"
               aria-expanded={mobileFiltersOpen}
               aria-controls="catalog-advanced-filters"
               onClick={() => setMobileFiltersOpen((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink"
+              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-primary-strong/60"
             >
               <span className="inline-flex items-center gap-2">
+                <IconFilter size={16} className="text-primary-strong" />
                 <span>{ar ? 'تصفية إضافية' : 'More filters'}</span>
                 {activeAdvancedCount > 0 ? (
                   <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 text-xs font-extrabold tabular-nums text-primary-ink">
@@ -160,9 +168,10 @@ export function CatalogFilterBar({
                   </span>
                 ) : null}
               </span>
-              <span aria-hidden="true" className="text-muted">
-                {mobileFiltersOpen ? '▲' : '▼'}
-              </span>
+              <IconChevronDown
+                size={18}
+                className={`text-muted transition-transform duration-150 ${mobileFiltersOpen ? 'rotate-180' : ''}`}
+              />
             </button>
           </div>
 
@@ -171,7 +180,7 @@ export function CatalogFilterBar({
             id="catalog-advanced-filters"
             className={`${
               mobileFiltersOpen ? 'grid' : 'hidden md:grid'
-            } mt-4 gap-3 border-t border-border/60 pt-4 sm:grid-cols-2 lg:grid-cols-3`}
+            } mt-4 gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3`}
           >
             <Field id="catalog-grade" label={ar ? 'صفّك الدراسي' : 'Your grade'} className="!mb-0">
               <select
@@ -221,7 +230,7 @@ export function CatalogFilterBar({
             <Field id="catalog-term" label={ar ? 'الترم' : 'Term'} className="!mb-0">
               <select
                 id="catalog-term"
-                className={textInputClassName(false)}
+                className={textInputClassName(false, 'tabular-nums')}
                 value={term}
                 onChange={(e) => onTermChange(e.target.value)}
               >
@@ -233,7 +242,7 @@ export function CatalogFilterBar({
             <Field id="catalog-year" label={ar ? 'السنة الدراسية' : 'Academic year'} className="!mb-0">
               <select
                 id="catalog-year"
-                className={textInputClassName(false)}
+                className={textInputClassName(false, 'tabular-nums')}
                 value={year}
                 onChange={(e) => onYearChange(e.target.value)}
               >

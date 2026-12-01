@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrandMark } from './BrandMark';
 import { ErrorFeedback, SuccessFeedback } from './ErrorFeedback';
+import { IconCheck, IconClock, IconInfo } from './Icons';
 
 type Kind = 'error' | 'success' | 'info' | 'pending';
 
@@ -25,14 +26,20 @@ export function Notice({
   if (kind === 'success' && !inline) return <SuccessFeedback>{children}</SuccessFeedback>;
   return (
     <div
-      className={`mb-4 flex items-start gap-3 rounded-card border px-4 py-3.5 text-sm font-semibold leading-relaxed shadow-rest [&:empty]:hidden ${CLASSES[kind]}`}
+      className={`mb-4 flex items-start gap-3 rounded-card border px-4 py-3.5 text-sm font-semibold leading-relaxed [&:empty]:hidden ${CLASSES[kind]}`}
       role="status"
     >
       <span
         aria-hidden="true"
-        className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 bg-canvas/30 text-xs font-extrabold"
+        className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 bg-canvas/30"
       >
-        {kind === 'success' ? '✓' : kind === 'pending' ? '…' : 'i'}
+        {kind === 'success' ? (
+          <IconCheck size={14} />
+        ) : kind === 'pending' ? (
+          <IconClock size={14} />
+        ) : (
+          <IconInfo size={14} />
+        )}
       </span>
       <span className="min-w-0 flex-1">{children}</span>
     </div>
@@ -41,18 +48,29 @@ export function Notice({
 
 export function Loading({ text }: { text: string }): JSX.Element {
   return (
-    <div role="status" aria-live="polite" aria-busy="true" className="flex flex-col gap-2">
-      <BrandMark size="sm" withSlogan={false} />
-      <p className="text-muted">{text}</p>
-    </div>
+    <span
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="flex flex-col gap-3 rounded-card border border-border bg-surface/70 p-5 [button_&]:flex-row [button_&]:items-center [button_&]:gap-2 [button_&]:border-0 [button_&]:bg-transparent [button_&]:p-0"
+    >
+      <span className="inline-flex items-center [button_&]:hidden">
+        <BrandMark size="sm" withSlogan={false} />
+      </span>
+      <span aria-hidden="true" className="flex flex-col gap-2 [button_&]:hidden">
+        <span className="fayq-skeleton block h-3 w-48 max-w-full rounded-full" />
+        <span className="fayq-skeleton block h-2.5 w-32 max-w-full rounded-full" />
+      </span>
+      <span className="text-sm font-medium text-muted [button_&]:text-current">{text}</span>
+    </span>
   );
 }
 
 export function EmptyState({ text }: { text: string }): JSX.Element {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border-strong bg-surface/60 px-6 py-8 text-center">
       <BrandMark size="sm" withSlogan={false} />
-      <p className="text-muted">{text}</p>
+      <p className="max-w-md text-sm font-medium text-muted">{text}</p>
     </div>
   );
 }

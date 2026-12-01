@@ -1,5 +1,286 @@
+import { useState, type FormEvent } from 'react';
+import { ApiError, apiFetch, useAuth, type SafeUser } from './auth';
+import { Button } from './components/ui/Button';
+import { Card, Container } from './components/ui/Card';
+import { Field, adornedInputClassName, textInputClassName } from './components/ui/Field';
+import { FormActions } from './components/ui/FormActions';
+import { IconEye, IconEyeOff, IconPlus, IconShield } from './components/ui/Icons';
+import { Loading, Notice } from './components/ui/Notice';
+import { useLang } from './i18n';
+import { localize, useTitleFocus } from './features/identity/components/IdentityForm';
+
 /** M2 identity screens (re-exported from feature pages; behavior preserved). */
 export { RegisterScreen } from './features/identity/pages/RegisterPage';
 export { LoginScreen } from './features/identity/pages/LoginPage';
 export { AccountScreen } from './features/identity/pages/AccountPage';
-export { AdminScreen } from './features/identity/pages/AdminUsersPage';
+
+export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Element {
+  const { t, lang } = useLang();
+  const ar = lang === 'ar';
+  const { status, user } = useAuth();
+  const titleRef = useTitleFocus();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<'name' | 'email' | 'phone' | 'password' | null>(null);
+  const [createdEmail, setCreatedEmail] = useState<string | null>(null);
+
+  if (status === 'loading') {
+    return (
+      <Container>
+        <div className="mx-auto max-w-[640px]">
+          <Loading text={t.authChecking} />
+        </div>
+      </Container>
+    );
+  }
+
+  if (status === 'anonymous' || !user) {
+    return (
+      <Container>
+        <Card className="form-card mx-auto max-w-[640px] rounded-2xl border-border bg-surface !p-6 text-start sm:!p-8">
+          <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
+            {ar ? 'إضافة مشرف جديد' : 'Create an admin account'}
+          </h1>
+          <div className="mt-4">
+            <Notice kind="info">{t.adminLoginRequired}</Notice>
+          </div>
+          <FormActions>
+            <Button variant="secondary" onClick={() => go('#/login')}>
+              {t.navLogin}
+            </Button>
+          </FormActions>
+        </Card>
+      </Container>
+    );
+  }
+
+  if (user.role !== 'ADMIN') {
+    return (
+      <Container>
+        <Card className="form-card mx-auto max-w-[640px] rounded-2xl border-border bg-surface !p-6 text-start sm:!p-8">
+          <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
+            {t.forbiddenTitle}
+          </h1>
+          <div className="mt-4">
+            <Notice kind="error">{t.forbiddenBody}</Notice>
+          </div>
+        </Card>
+      </Container>
+    );
+  }
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setErrorCode(null);
+    setFieldError(null);
+    setCreatedEmail(null);
+    try {
+      const body = await apiFetch<{ data: { user: SafeUser } }>('/admin/users', {
+        method: 'POST',
+        retryOnAuth: false,
+        body: { displayName: name, email, phone, password },
+      });
+      setCreatedEmail(body.data.user.email);
+      setName('');
+      setEmail('');
+      setPhone('');
+      setPassword('');
+    } catch (err) {
+      setErrorCode(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      const apiField = err instanceof ApiError ? err.details?.['field'] : null;
+      const field =
+        err instanceof ApiError && err.code === 'EMAIL_TAKEN'
+          ? 'email'
+          : err instanceof ApiError && err.code === 'PHONE_TAKEN'
+            ? 'phone'
+            : apiField === 'displayName'
+              ? 'name'
+              : apiField === 'email' || apiField === 'phone' || apiField === 'password'
+                ? apiField
+                : null;
+      setFieldError(field);
+      if (field) document.getElementById(`adm-${field}`)?.focus();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Container>
+      <Card className="form-card mx-auto max-w-[640px] rounded-2xl border-border bg-surface !p-6 text-start sm:!p-8">
+        <div className="mb-5 flex items-start gap-3 border-b border-border/70 pb-4">
+          <span
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+            aria-hidden="true"
+          >
+            <IconShield size={20} />
+          </span>
+          <div>
+            <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
+              {ar ? 'إضافة مشرف جديد' : 'Create an admin account'}
+            </h1>
+            <p className="mt-1 text-sm text-muted">{t.adminBody}</p>
+          </div>
+        </div>
+
+        <Notice kind="error">{errorCode ? localize(t, errorCode) : null}</Notice>
+        <Notice kind="success">
+          {createdEmail ? `${t.successAdminCreate} (${createdEmail})` : null}
+        </Notice>
+
+        <form onSubmit={(e) => void submit(e)}>
+          <Field
+            id="adm-name"
+            label={t.fieldName}
+            error={
+              fieldError === 'name'
+                ? ar
+                  ? 'راجع الاسم بالكامل وحاول تاني.'
+                  : 'Check the display name and try again.'
+                : undefined
+            }
+          >
+            <input
+              id="adm-name"
+              aria-invalid={fieldError === 'name' || undefined}
+              aria-describedby={fieldError === 'name' ? 'adm-name-error' : undefined}
+              name="name"
+              autoComplete="off"
+              required
+              minLength={2}
+              maxLength={100}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className={textInputClassName(fieldError === 'name')}
+            />
+          </Field>
+
+          <Field
+            id="adm-email"
+            label={t.fieldEmail}
+            dir="ltr"
+            error={
+              fieldError === 'email'
+                ? errorCode === 'EMAIL_TAKEN'
+                  ? ar
+                    ? 'البريد الإلكتروني ده متسجّل بالفعل.'
+                    : 'This email is already registered.'
+                  : ar
+                    ? 'راجع البريد الإلكتروني وحاول تاني.'
+                    : 'Check the email and try again.'
+                : undefined
+            }
+          >
+            <input
+              id="adm-email"
+              aria-invalid={fieldError === 'email' || undefined}
+              aria-describedby={fieldError === 'email' ? 'adm-email-error' : undefined}
+              name="email"
+              type="email"
+              autoComplete="off"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={textInputClassName(fieldError === 'email')}
+            />
+          </Field>
+
+          <Field
+            id="adm-phone"
+            label={t.fieldPhone}
+            dir="ltr"
+            error={
+              fieldError === 'phone'
+                ? errorCode === 'PHONE_TAKEN'
+                  ? ar
+                    ? 'رقم الموبايل ده متسجّل بالفعل.'
+                    : 'This phone number is already registered.'
+                  : ar
+                    ? 'راجع رقم الموبايل وحاول تاني.'
+                    : 'Check the phone number and try again.'
+                : undefined
+            }
+          >
+            <input
+              id="adm-phone"
+              aria-invalid={fieldError === 'phone' || undefined}
+              aria-describedby={fieldError === 'phone' ? 'adm-phone-error' : undefined}
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className={textInputClassName(fieldError === 'phone')}
+            />
+          </Field>
+
+          <Field
+            id="adm-password"
+            label={t.fieldPassword}
+            dir="ltr"
+            hint={t.passwordHint}
+            error={
+              fieldError === 'password'
+                ? ar
+                  ? 'راجع كلمة المرور وحاول تاني.'
+                  : 'Check the password and try again.'
+                : undefined
+            }
+            endAdornment={
+              <button
+                type="button"
+                aria-pressed={showPassword}
+                aria-label={
+                  ar
+                    ? showPassword
+                      ? 'إخفاء كلمة المرور'
+                      : 'إظهار كلمة المرور'
+                    : showPassword
+                      ? 'Hide password'
+                      : 'Show password'
+                }
+                onClick={() => setShowPassword((v) => !v)}
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg px-2 text-muted transition-colors hover:bg-elevated hover:text-ink"
+              >
+                {showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+              </button>
+            }
+          >
+            <input
+              id="adm-password"
+              aria-invalid={fieldError === 'password' || undefined}
+              name="new-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              required
+              minLength={12}
+              maxLength={256}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              aria-describedby={
+                fieldError === 'password' ? 'adm-password-hint adm-password-error' : 'adm-password-hint'
+              }
+              className={adornedInputClassName()}
+            />
+          </Field>
+
+          <FormActions>
+            <Button type="submit" variant="admin" disabled={busy}>
+              <IconPlus size={17} />
+              <span>{t.submitAdminCreate}</span>
+            </Button>
+          </FormActions>
+        </form>
+      </Card>
+    </Container>
+  );
+}

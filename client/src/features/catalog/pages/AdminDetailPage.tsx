@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
-import { Container } from '../../../components/ui/Card';
+import { Card, Container } from '../../../components/ui/Card';
+import { StatusBadge } from '../../../components/ui/Dialog';
+import {
+  IconCheck,
+  IconClock,
+  IconCourses,
+  IconEdit,
+  IconLock,
+} from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { useAdminCourse } from '../hooks/useAdminCourse';
 import { patchAdminCourse, syncCourseMedia } from '../api/client';
@@ -24,7 +32,7 @@ const courseTabs: SectionTab[] = [
     ar: 'الأقسام والدروس',
     en: 'Sections & lessons',
     descriptionAr:
-      'اختَر قسمًا ودرسًا لتعديل الفيديو أو الاسم. إضافة الأقسام والدروس وترتيبها لها أدوات مستقلة.',
+      'اختار القسم والدرس عشان ترفع الفيديو أو تعدّل الاسم. إضافة الأقسام والدروس وترتيبهم ليها أدوات لوحدها.',
     descriptionEn:
       'Choose a section and lesson to edit its video or title. Adding and ordering content has separate controls.',
   },
@@ -33,7 +41,7 @@ const courseTabs: SectionTab[] = [
     ar: 'طلاب الكورس وتقارير أولياء الأمور',
     en: 'Students & parent reports',
     descriptionAr:
-      'تصفّح طلاب هذا الكورس وأعداد المشاهدة لأغراض المتابعة، ثم ولّد تقريرًا مؤقتًا لولي الأمر وافتح محادثة واتساب. التوليد يتم عند الضغط فقط.',
+      'تابع طلاب الكورس ده وعدد مشاهداتهم، واعمل تقرير مؤقت لولي الأمر وافتحه في واتساب بضغطة زر.',
     descriptionEn:
       'Browse this course roster and tracking view counts, then generate a temporary parent report and open a WhatsApp chat. Generation happens only when you press the button.',
   },
@@ -42,7 +50,7 @@ const courseTabs: SectionTab[] = [
     ar: 'الاختبارات والواجبات',
     en: 'Assessments',
     descriptionAr:
-      'اختَر القسم والدرس ثم أدر الاختبارات والواجبات وحلول الطلاب، دون ازدحام أدوات الفيديو.',
+      'اختار القسم والدرس عشان تجهّز الاختبارات والواجبات وتراجع حلول الطلاب بسهولة.',
     descriptionEn:
       'Choose the section and lesson, then manage quizzes, assignments and submissions in a dedicated area.',
   },
@@ -50,7 +58,7 @@ const courseTabs: SectionTab[] = [
     id: 'materials',
     ar: 'ملفات الدروس',
     en: 'Lesson files',
-    descriptionAr: 'اختَر درسًا لإرفاق الملفات أو إزالتها. الملفات متاحة للمشتركين فقط.',
+    descriptionAr: 'اختار الدرس عشان ترفع ملفاته المرفقة أو تمسحها. الملفات متاحة للمشتركين بس.',
     descriptionEn:
       'Choose a lesson to upload or remove files. Files are available only to entitled students.',
   },
@@ -58,7 +66,7 @@ const courseTabs: SectionTab[] = [
     id: 'details',
     ar: 'تعديل بيانات الكورس',
     en: 'Edit course details',
-    descriptionAr: 'عدّل العنوان والوصف والتصنيف الدراسي باللغتين، ثم احفظ بيانات الكورس.',
+    descriptionAr: 'عدّل اسم الكورس ووصفه والصف والمادة والمدرس بالعربي والإنجليزي، وبعدين احفظ.',
     descriptionEn:
       'Edit bilingual titles, descriptions and academic classification, then save the course details.',
   },
@@ -66,7 +74,7 @@ const courseTabs: SectionTab[] = [
     id: 'access',
     ar: 'الأسعار ومدة الاشتراك',
     en: 'Prices & subscription access',
-    descriptionAr: 'أضف أو عدّل عروض السعر ومدة أو نهاية الوصول. تغييرات كل عرض تُحفظ من نموذجه.',
+    descriptionAr: 'أضف أو عدّل عروض السعر ومدة الاشتراك. كل عرض ليه زر حفظ لوحده.',
     descriptionEn:
       'Add or edit price offers and access duration/deadline. Save each offer using its own form.',
   },
@@ -75,14 +83,37 @@ const courseTabs: SectionTab[] = [
     ar: 'النشر والأرشفة والحذف',
     en: 'Publish, archive & delete',
     descriptionAr:
-      'راجع جاهزية النشر. الأرشفة قابلة للتراجع؛ الحذف النهائي يزيل المحتوى عبر التأكيد المطلوب.',
+      'راجع قائمة جاهزية النشر. الأرشفة تقدر ترجع فيها في أي وقت، أما الحذف النهائي بيمسح الكورس نهائيًا بعد التأكيد.',
     descriptionEn:
       'Review publication readiness. Archiving can be reversed; permanent deletion removes content through the required confirmation.',
   },
 ];
 
+function DetailStatusBadge({ status, ar }: { status: string; ar: boolean }): JSX.Element {
+  const text = businessState(status, ar);
+  if (status === 'PUBLISHED') return <StatusBadge tone="success" text={text} />;
+  if (status === 'PROCESSING') return <StatusBadge tone="pending" text={text} />;
+  if (status === 'READY') return <StatusBadge tone="info" text={text} />;
+  if (status === 'FAILED' || status === 'DELETION_FAILED') return <StatusBadge tone="error" text={text} />;
+  if (status === 'ARCHIVED') {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 text-xs font-bold text-muted sm:text-sm">
+        <IconLock size={14} />
+        <span>{text}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-admin-border bg-admin-selected px-3 py-1 text-xs font-bold text-admin sm:text-sm">
+      <IconEdit size={14} />
+      <span>{text}</span>
+    </span>
+  );
+}
+
 export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element {
   const { t, lang } = useLang();
+  const ar = lang === 'ar';
   const { loading, course, error, reload } = useAdminCourse(courseId);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -136,41 +167,110 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
     await reload();
   }
 
+  const readinessItems: Array<[boolean, string]> = [
+    [
+      !!(
+        course.titleAr.trim() &&
+        course.titleEn.trim() &&
+        course.descriptionAr.trim() &&
+        course.descriptionEn.trim()
+      ),
+      ar ? 'العنوان والوصف بالعربي والإنجليزي' : 'Titles and descriptions in both languages',
+    ],
+    [
+      course.plans.length > 0,
+      ar ? 'عرض سعر واشتراك واحد على الأقل' : 'At least one price/access offer',
+    ],
+    [
+      course.sections.length > 0 && course.sections.some((s) => s.lessons.length > 0),
+      ar ? 'قسم واحد ودرس واحد على الأقل' : 'Sections and lessons',
+    ],
+    [
+      course.sections.every(
+        (s) =>
+          s.titleAr.trim() &&
+          s.titleEn.trim() &&
+          s.lessons.every((l) => l.titleAr.trim() && l.titleEn.trim()),
+      ),
+      ar ? 'أسماء الأقسام والدروس بالعربي والإنجليزي' : 'Bilingual section and lesson names',
+    ],
+    [
+      course.sections.some((s) => s.lessons.length > 0) &&
+        course.sections.every((s) =>
+          s.lessons.every((l) => l.media?.status === 'READY' && l.media.assetId),
+        ),
+      ar ? 'كل الفيديوهات جاهزة للمشاهدة' : 'Every video ready for playback',
+    ],
+  ];
+
   return (
     <main id="main">
-      <section className="py-8">
+      <section className="py-6 text-start md:py-8">
         <Container>
           <AdminCourseTabs
             current={course.revisionOwnerId ?? courseId}
             currentTitle={{ ar: course.titleAr, en: course.titleEn }}
           />
-          <h1 className="text-3xl font-bold">{lang === 'ar' ? course.titleAr : course.titleEn}</h1>
-          <p className="text-muted" dir="ltr">
-            {course.slug} — {businessState(course.status, lang === 'ar')}
-          </p>
-          {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
-          {course.revisionOwnerId ? (
-            <Notice kind="info">
-              {lang === 'ar'
-                ? 'أنت تعدّل مسودة مستقلة. النسخة المنشورة ما زالت متاحة للطلاب حتى نشر هذه المسودة.'
-                : 'You are editing a separate draft. Students keep the published version until you publish this draft.'}{' '}
-              <a className="underline" href={`#/admin/courses/${course.revisionOwnerId}`}>
-                {lang === 'ar' ? 'النسخة المنشورة' : 'Published version'}
-              </a>
-            </Notice>
-          ) : course.workingCopyId ? (
-            <Notice kind="info">
-              {lang === 'ar'
-                ? 'هذا هو الإصدار المنشور. تابع التعديل في المسودة.'
-                : 'This is the published version. Continue editing in its draft.'}{' '}
-              <a className="underline" href={`#/admin/courses/${course.workingCopyId}`}>
-                {lang === 'ar' ? 'فتح المسودة' : 'Open draft'}
-              </a>
-            </Notice>
+
+          <Card tone="admin" className="mt-4 rounded-2xl !p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+                  aria-hidden="true"
+                >
+                  <IconCourses size={20} />
+                </span>
+                <div>
+                  <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">
+                    {ar ? course.titleAr : course.titleEn}
+                  </h1>
+                  <p className="mt-1 font-mono text-xs text-muted sm:text-sm" dir="ltr">
+                    {course.slug}
+                  </p>
+                </div>
+              </div>
+              <DetailStatusBadge status={course.status} ar={ar} />
+            </div>
+          </Card>
+
+          {error !== null ? (
+            <div className="mt-4">
+              <Notice kind="error">{localizeCode(t, error)}</Notice>
+            </div>
           ) : null}
-          {saveError !== null ? <Notice kind="error">{localizeCode(t, saveError)}</Notice> : null}
+          {course.revisionOwnerId ? (
+            <div className="mt-4">
+              <Notice kind="info">
+                {ar
+                  ? 'إنت دلوقتي بتعدّل على مسودة مستقلة. النسخة المنشورة بتفضل متاحة للطلاب زي ما هي لحد ما تنشر المسودة دي.'
+                  : 'You are editing a separate draft. Students keep the published version until you publish this draft.'}{' '}
+                <a className="font-bold underline" href={`#/admin/courses/${course.revisionOwnerId}`}>
+                  {ar ? 'النسخة المنشورة' : 'Published version'}
+                </a>
+              </Notice>
+            </div>
+          ) : course.workingCopyId ? (
+            <div className="mt-4">
+              <Notice kind="info">
+                {ar
+                  ? 'دي النسخة المنشورة حاليًا. لو عايز تعدّل، كمّل في المسودة.'
+                  : 'This is the published version. Continue editing in its draft.'}{' '}
+                <a className="font-bold underline" href={`#/admin/courses/${course.workingCopyId}`}>
+                  {ar ? 'فتح المسودة' : 'Open draft'}
+                </a>
+              </Notice>
+            </div>
+          ) : null}
+          {saveError !== null ? (
+            <div className="mt-4">
+              <Notice kind="error">{localizeCode(t, saveError)}</Notice>
+            </div>
+          ) : null}
           {course.deletionRequestedAt !== null ? (
-            <Notice kind="pending">{t.deleteProgress}</Notice>
+            <div className="mt-4">
+              <Notice kind="pending">{t.deleteProgress}</Notice>
+            </div>
           ) : null}
 
           <SectionTabs
@@ -178,7 +278,7 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
             tabs={courseTabs}
             value={workspace}
             prefix="course-workspace"
-            label={lang === 'ar' ? 'أقسام إدارة الكورس' : 'Course workspace'}
+            label={ar ? 'أقسام إدارة الكورس' : 'Course workspace'}
             disabled={saving}
             onChange={(id) => {
               if (workspace === id) return true;
@@ -209,7 +309,9 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
                         descriptionEn: course.descriptionEn,
                         subjectId: course.subjectId ?? null,
                         teacherId: course.teacherId ?? null,
-                        coverPath: course.coverId ? `/admin/catalog/courses/${course.id}/cover?v=${course.coverId}` : null,
+                        coverPath: course.coverId
+                          ? `/admin/catalog/courses/${course.id}/cover?v=${course.coverId}`
+                          : null,
                         academic: course.grade
                           ? {
                               grade: course.grade,
@@ -226,71 +328,51 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
 
                   {workspace === 'publish' ? (
                     <>
-                      <h2 className="text-xl font-bold">
-                        {lang === 'ar' ? 'جاهزية النشر' : 'Publication readiness'}
+                      <h2 className="text-xl font-extrabold text-ink">
+                        {ar ? 'جاهزية النشر' : 'Publication readiness'}
                       </h2>
-                      <ul className="my-4 space-y-2" data-testid="course-readiness">
-                        {[
-                          [
-                            !!(
-                              course.titleAr.trim() &&
-                              course.titleEn.trim() &&
-                              course.descriptionAr.trim() &&
-                              course.descriptionEn.trim()
-                            ),
-                            lang === 'ar'
-                              ? 'عنوان ووصف باللغتين'
-                              : 'Titles and descriptions in both languages',
-                          ],
-                          [
-                            course.plans.length > 0,
-                            lang === 'ar'
-                              ? 'عرض سعر ووصول واحد على الأقل'
-                              : 'At least one price/access offer',
-                          ],
-                          [
-                            course.sections.length > 0 &&
-                              course.sections.some((s) => s.lessons.length > 0),
-                            lang === 'ar' ? 'قسم ودروس' : 'Sections and lessons',
-                          ],
-                          [
-                            course.sections.every(
-                              (s) =>
-                                s.titleAr.trim() &&
-                                s.titleEn.trim() &&
-                                s.lessons.every((l) => l.titleAr.trim() && l.titleEn.trim()),
-                            ),
-                            lang === 'ar'
-                              ? 'أسماء الأقسام والدروس باللغتين'
-                              : 'Bilingual section and lesson names',
-                          ],
-                          [
-                            course.sections.some((s) => s.lessons.length > 0) &&
-                              course.sections.every((s) =>
-                                s.lessons.every(
-                                  (l) => l.media?.status === 'READY' && l.media.assetId,
-                                ),
-                              ),
-                            lang === 'ar'
-                              ? 'كل فيديو جاهز للمشاهدة'
-                              : 'Every video ready for playback',
-                          ],
-                        ].map(([ok, label], i) => (
-                          <li key={i}>
-                            {ok ? '✓' : '○'} {label} —{' '}
-                            {ok
-                              ? lang === 'ar'
-                                ? 'مكتمل'
-                                : 'Complete'
-                              : lang === 'ar'
-                                ? 'يحتاج إكمال'
-                                : 'Needs attention'}
+                      <ul className="my-4 space-y-2.5" data-testid="course-readiness">
+                        {readinessItems.map(([ok, label], i) => (
+                          <li
+                            key={i}
+                            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm ${
+                              ok
+                                ? 'border-success-fg/40 bg-success-bg/50 text-ink'
+                                : 'border-border bg-field/60 text-ink'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 font-semibold">
+                              <span
+                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                                  ok
+                                    ? 'border-success-fg/60 bg-success-bg text-success-fg'
+                                    : 'border-pending-fg/60 bg-pending-bg text-pending-fg'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {ok ? <IconCheck size={14} /> : <IconClock size={14} />}
+                              </span>
+                              <span>{label}</span>
+                            </span>
+                            <span
+                              className={`text-xs font-bold ${
+                                ok ? 'text-success-fg' : 'text-pending-fg'
+                              }`}
+                            >
+                              {ok
+                                ? ar
+                                  ? 'مكتمل'
+                                  : 'Complete'
+                                : ar
+                                  ? 'لسه ناقص'
+                                  : 'Needs attention'}
+                            </span>
                           </li>
                         ))}
                       </ul>
                       <p className="text-sm text-muted">
-                        {lang === 'ar'
-                          ? 'توضح القائمة ما يحتاج إكمالًا؛ يتحقق الخادم من الشروط عند كل انتقال.'
+                        {ar
+                          ? 'القائمة دي بتوضح اللي لسه ناقص قبل النشر؛ والخادم بيتأكد من كل الشروط في كل خطوة.'
                           : 'This checklist explains what needs attention. The server verifies every transition.'}
                       </p>
                       <LifecycleControls
@@ -306,7 +388,7 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
                       <DeletionPanel
                         kind="courses"
                         targetId={course.id}
-                        entityName={lang === 'ar' ? course.titleAr : course.titleEn}
+                        entityName={ar ? course.titleAr : course.titleEn}
                         expectedConfirmation={course.slug}
                         onChanged={reload}
                       />
@@ -349,12 +431,12 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
                       onChanged={reload}
                       blockedReason={
                         course.workingCopyId
-                          ? lang === 'ar'
-                            ? 'افتح مسودة التعديل لإدارة الملفات؛ الإصدار المنشور محفوظ.'
+                          ? ar
+                            ? 'افتح مسودة التعديل عشان تدير الملفات؛ النسخة المنشورة بتفضل محفوظة.'
                             : 'Open the working draft to manage files; the published version is retained.'
                           : course.status === 'ARCHIVED' || course.deletionRequestedAt
-                            ? lang === 'ar'
-                              ? 'إدارة الملفات غير متاحة أثناء الأرشفة أو الحذف.'
+                            ? ar
+                              ? 'تعديل الملفات موقوف والكورس مؤرشف أو بيتحذف.'
                               : 'File changes are unavailable while archived or deleting.'
                             : undefined
                       }
@@ -363,11 +445,11 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
                   {workspace === 'students' ? (
                     course.revisionOwnerId ? (
                       <Notice kind="info">
-                        {lang === 'ar'
-                          ? 'الطلاب والاشتراكات وتقارير أولياء الأمور تخص النسخة المنشورة؛ افتحها من الشريط أعلى الصفحة.'
+                        {ar
+                          ? 'الطلاب والاشتراكات وتقارير أولياء الأمور تابعة للنسخة المنشورة؛ افتحها من هنا أو من الشريط فوق.'
                           : 'Students, memberships and parent reports belong to the published version; open it from the switcher above.'}{' '}
-                        <a className="underline" href={`#/admin/courses/${course.revisionOwnerId}`}>
-                          {lang === 'ar' ? 'فتح النسخة المنشورة' : 'Open published version'}
+                        <a className="font-bold underline" href={`#/admin/courses/${course.revisionOwnerId}`}>
+                          {ar ? 'فتح النسخة المنشورة' : 'Open published version'}
                         </a>
                       </Notice>
                     ) : (

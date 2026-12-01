@@ -1,5 +1,5 @@
 /** Tailwind v3 pinned toolchain (local build, no CDN).
- * Semantic tokens mirror the FAYQ identity (forest / lime / amber / cream /
+ * Semantic tokens mirror the FAYQ identity (obsidian / cyan / white / ice /
  * charcoal). Colors stay centrally defined in styles.css so owner review
  * revises one file; this config only maps roles to those variables.
  * @type {import('tailwindcss').Config}
@@ -16,10 +16,9 @@ export default {
           strong: 'var(--color-primary-strong)',
           ink: 'var(--color-primary-ink)',
         },
-        forest: 'var(--fayq-forest)',
-        lime: 'var(--fayq-lime)',
-        amber: 'var(--fayq-amber)',
-        cream: 'var(--fayq-cream)',
+        obsidian: 'var(--fayq-obsidian)',
+        'cyan-brand': 'var(--fayq-cyan)',
+        ice: 'var(--fayq-ice)',
         charcoal: 'var(--fayq-charcoal)',
         ink: 'var(--color-ink)',
         canvas: 'var(--color-bg)',
@@ -32,12 +31,28 @@ export default {
         muted: 'var(--color-muted)',
         border: { DEFAULT: 'var(--color-border)', strong: 'var(--color-border-strong)' },
         accent: { DEFAULT: 'var(--color-accent)', ink: 'var(--color-accent-ink)' },
+        admin: {
+          DEFAULT: 'var(--color-admin-accent)',
+          ink: 'var(--color-admin-accent-ink)',
+          hover: 'var(--color-admin-hover)',
+          pressed: 'var(--color-admin-pressed)',
+          surface: 'var(--color-admin-surface)',
+          selected: 'var(--color-admin-selected)',
+          border: 'var(--color-admin-border)',
+        },
         focus: 'var(--color-focus)',
         success: { fg: 'var(--color-success-fg)', bg: 'var(--color-success-bg)' },
         pending: { fg: 'var(--color-pending-fg)', bg: 'var(--color-pending-bg)' },
         error: { fg: 'var(--color-error-fg)', bg: 'var(--color-error-bg)' },
         info: { fg: 'var(--color-info-fg)', bg: 'var(--color-info-bg)' },
-        player: { DEFAULT: 'var(--color-player)', text: 'var(--color-player-text)' },
+        player: {
+          DEFAULT: 'var(--color-player)',
+          text: 'var(--color-player-text)',
+          surface: 'var(--color-player-surface)',
+          elevated: 'var(--color-player-elevated)',
+          border: 'var(--color-player-border)',
+          muted: 'var(--color-player-muted)',
+        },
         scrim: 'var(--color-scrim)',
       },
       fontFamily: {

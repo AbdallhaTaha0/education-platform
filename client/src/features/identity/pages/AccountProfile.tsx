@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useAuth, type SafeUser } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
-import { Container } from '../../../components/ui/Card';
+import { Card, Container } from '../../../components/ui/Card';
 import { Notice } from '../../../components/ui/Notice';
 import { FormActions } from '../../../components/ui/FormActions';
+import { IconLock, IconShield } from '../../../components/ui/Icons';
+import { Loading } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { localize, useTitleFocus } from '../components/IdentityForm';
 import { AccountSettings } from './AccountSettings';
@@ -39,7 +41,7 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
       <main id="main">
         <section className="py-10">
           <Container>
-            <p className="text-muted">{t.authChecking}</p>
+            <Loading text={t.authChecking} />
           </Container>
         </section>
       </main>
@@ -51,7 +53,7 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
       <main id="main">
         <section className="py-10">
           <Container>
-            <div className="mx-auto max-w-[560px] rounded-2xl border border-border bg-surface p-6 text-start shadow-rest">
+            <Card elevated className="mx-auto max-w-[560px] rounded-2xl !p-6 text-start">
               <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
                 {ar ? 'الملف والأمان' : 'Profile & security'}
               </h1>
@@ -65,7 +67,7 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
                   {t.navLogin}
                 </Button>
               </FormActions>
-            </div>
+            </Card>
           </Container>
         </section>
       </main>
@@ -101,17 +103,21 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
   return (
     <main id="main">
       <Container>
-        <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 text-start shadow-rest sm:p-6">
-          <p className="text-xs font-extrabold text-primary-strong">
-            {ar ? 'حسابي — الملف والأمان' : 'My account — profile & security'}
-          </p>
-          <h1 ref={titleRef} tabIndex={-1} className="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">
-            {ar ? 'الملف والأمان' : 'Profile & security'}
-          </h1>
+        <Card elevated className="mx-auto max-w-2xl rounded-2xl !p-5 text-start sm:!p-6">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-primary/30 bg-primary/15 text-primary-strong">
+              <IconShield size={18} />
+            </span>
+            <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
+              {ar ? 'الملف والأمان' : 'Profile & security'}
+            </h1>
+          </div>
+
           <div className="mt-4">
             <Notice kind={message?.kind ?? 'success'}>{message?.text ?? null}</Notice>
           </div>
-          <dl className="mb-6 divide-y divide-border/70 rounded-xl border border-border bg-field/60 px-4">
+
+          <dl className="mb-4 divide-y divide-border/70 rounded-control border border-border bg-field px-4">
             <div className="grid grid-cols-[140px_1fr] gap-3 py-3 max-sm:grid-cols-1 max-sm:gap-1">
               <dt className="text-sm font-semibold text-muted">{t.fieldName}</dt>
               <dd className="m-0 font-bold text-ink [overflow-wrap:anywhere]">{person.displayName}</dd>
@@ -141,12 +147,18 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
               </dd>
             </div>
           </dl>
-          <p className="text-sm text-muted">
-            {ar
-              ? 'البريد ورقم الهاتف للقراءة فقط. استعادة كلمة المرور بمساعدة الإدارة.'
-              : 'Email and phone are read-only. Password recovery requires admin assistance.'}
+
+          <p className="flex items-start gap-2 text-sm text-muted">
+            <IconLock size={15} className="mt-1 shrink-0 text-muted" />
+            <span>
+              {ar
+                ? 'البريد الإلكتروني ورقم الموبايل للعرض بس ومش بيتعدلوا من هنا. ولو نسيت كلمة المرور، تواصل مع فريق الدعم وهنساعدك.'
+                : 'Email and phone are read-only. Password recovery requires admin assistance.'}
+            </span>
           </p>
+
           <AccountSettings key={person.id} displayName={person.displayName} />
+
           <FormActions>
             <Button variant="secondary" onClick={() => void doLogout()} disabled={busy}>
               {t.logout}
@@ -155,7 +167,7 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
               {t.logoutAll}
             </Button>
           </FormActions>
-        </div>
+        </Card>
       </Container>
     </main>
   );

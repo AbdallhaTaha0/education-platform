@@ -3,6 +3,7 @@ import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { Field } from '../../../components/ui/Field';
+import { IconTrash, IconUpload } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { completeMedia, registerMedia, syncLessonMedia, removeLessonVideo } from '../api/client';
 import { ConfirmDialog } from '../../../components/ui/Dialog';
@@ -13,8 +14,9 @@ import { uploadVideo } from '../api/upload';
 import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
 
 function mimeFor(file: File): string {
-  if (file.type === 'video/quicktime' || file.name.toLowerCase().endsWith('.mov'))
+  if (file.type === 'video/quicktime' || file.name.toLowerCase().endsWith('.mov')) {
     return 'video/quicktime';
+  }
   return file.type;
 }
 
@@ -32,7 +34,8 @@ export function MediaUploader({
   blockedReason?: string;
   canReplace?: boolean;
 }): JSX.Element {
-  const { t,lang } = useLang();
+  const { t, lang } = useLang();
+  const ar = lang === 'ar';
   const fileRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | undefined>(undefined);
@@ -41,16 +44,34 @@ export function MediaUploader({
   const [checking, setChecking] = useState(false);
   const syncInFlight = useRef(false);
   const changed = useRef(onChanged);
-  useEffect(() => { changed.current = onChanged; }, [onChanged]);
+  useEffect(() => {
+    changed.current = onChanged;
+  }, [onChanged]);
   const [confirmRemove, setConfirmRemove] = useState(false);
+
   async function remove(): Promise<void> {
     if (busy || syncInFlight.current || !canReplace) return;
-    setBusy(true); setError(null);
-    try { await removeLessonVideo(lessonId); setPhase(null); setConfirmRemove(false); if (fileRef.current) fileRef.current.value = ''; await onChanged(); }
-    catch (e) { setError(e instanceof ApiError ? e.code : 'SERVICE_ERROR'); }
-    finally { setBusy(false); }
+    setBusy(true);
+    setError(null);
+    try {
+      await removeLessonVideo(lessonId);
+      setPhase(null);
+      setConfirmRemove(false);
+      if (fileRef.current) fileRef.current.value = '';
+      await onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.code : 'SERVICE_ERROR');
+    } finally {
+      setBusy(false);
+    }
   }
-  useUnsavedChanges(busy, lang === 'ar' ? 'رفع الفيديو قيد التنفيذ. ترك الدرس سيوقف الرفع. هل تريد المتابعة؟' : 'Video upload is in progress. Leaving this lesson will stop the upload. Continue?');
+
+  useUnsavedChanges(
+    busy,
+    ar
+      ? 'الفيديو بيتحمل دلوقتي. لو سبت الدرس الرفع هيقف. متأكد إنك عايز تخرج؟'
+      : 'Video upload is in progress. Leaving this lesson will stop the upload. Continue?',
+  );
   const operation = useRef<AbortController | null>(null);
   const lastMediaStatus = useRef(mediaStatus);
   useEffect(() => () => operation.current?.abort(), []);
@@ -63,15 +84,26 @@ export function MediaUploader({
   }, [mediaStatus, phase]);
 
   useEffect(() => {
-    if (busy || phase === 'ready' || phase === 'failed' ||
-      (phase !== 'syncing' && mediaStatus !== 'PROCESSING' && mediaStatus !== 'UPLOADED')) return;
+    if (
+      busy ||
+      phase === 'ready' ||
+      phase === 'failed' ||
+      (phase !== 'syncing' && mediaStatus !== 'PROCESSING' && mediaStatus !== 'UPLOADED')
+    ) {
+      return;
+    }
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     let failures = 0;
-    const schedule = (delay: number) => { if (live) timer = setTimeout(() => void poll(), delay); };
+    const schedule = (delay: number) => {
+      if (live) timer = setTimeout(() => void poll(), delay);
+    };
     async function poll(): Promise<void> {
       if (!live) return;
-      if (document.hidden || syncInFlight.current) { schedule(3000); return; }
+      if (document.hidden || syncInFlight.current) {
+        schedule(3000);
+        return;
+      }
       syncInFlight.current = true;
       setChecking(true);
       try {
@@ -97,7 +129,11 @@ export function MediaUploader({
       schedule(failures ? Math.min(3000 * 2 ** failures, 30000) : 3000);
     }
     schedule(0);
-    return () => { live = false; clearTimeout(timer); setChecking(false); };
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      setChecking(false);
+    };
   }, [lessonId, mediaStatus, phase, busy]);
 
   function selectedFile(): File | null {
@@ -166,17 +202,28 @@ export function MediaUploader({
   }
 
   const registrationBlocked = mediaStatus !== null && mediaStatus !== 'UPLOAD_PENDING';
-  const registrationReason = blockedReason || (busy
-    ? (lang === 'ar' ? 'انتظر انتهاء الطلب الحالي، ثم حاول مجددًا.' : 'Wait for the current request to finish, then try again.')
-    : registrationBlocked
-      ? (canReplace
-        ? (lang === 'ar' ? 'يوجد فيديو لهذا الدرس. استخدم إزالة / استبدال الفيديو أولًا.' : 'This lesson already has a video. Use Remove / replace video first.')
-        : (lang === 'ar' ? 'يوجد فيديو لهذا الدرس. افتح مسودة تعديل الكورس لاستبداله.' : 'This lesson already has a video. Open a course editing draft to replace it.'))
-      : undefined);
+  const registrationReason =
+    blockedReason ||
+    (busy
+      ? ar
+        ? 'استنّى لحد ما الطلب الحالي يخلص، وبعدين جرّب تاني.'
+        : 'Wait for the current request to finish, then try again.'
+      : registrationBlocked
+        ? canReplace
+          ? ar
+            ? 'الدرس ده فيه فيديو بالفعل. اضغط «إزالة / استبدال الفيديو» الأول.'
+            : 'This lesson already has a video. Use Remove / replace video first.'
+          : ar
+            ? 'الدرس ده فيه فيديو بالفعل. افتح مسودة تعديل الكورس عشان تقدر تستبدله.'
+            : 'This lesson already has a video. Open a course editing draft to replace it.'
+        : undefined);
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2 [&>div]:min-w-0 [&>div]:max-w-full" data-testid={`uploader-${lessonId}`}>
-      <Field id={`file-${lessonId}`} label={t.fieldVideoFile}>
+    <div
+      className="mt-3 flex flex-wrap items-end gap-2.5 rounded-xl border border-border bg-surface p-3.5 [&>div]:min-w-0 [&>div]:max-w-full"
+      data-testid={`uploader-${lessonId}`}
+    >
+      <Field id={`file-${lessonId}`} label={t.fieldVideoFile} className="!mb-0 flex-1 min-w-[220px]">
         <input
           ref={fileRef}
           id={`file-${lessonId}`}
@@ -184,32 +231,101 @@ export function MediaUploader({
           disabled={busy || !!blockedReason || registrationBlocked}
           aria-describedby={registrationReason ? `video-registration-reason-${lessonId}` : undefined}
           accept="video/mp4,video/webm,video/quicktime,.mov"
-          className="min-h-[44px] max-w-full"
+          className="min-h-[44px] w-full max-w-full cursor-pointer rounded-xl border border-dashed border-border-strong bg-field px-3 py-2 text-xs text-ink file:me-3 file:rounded-lg file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink"
         />
       </Field>
-      <Button variant="secondary" disabled={busy || !!blockedReason || registrationBlocked} disabledReason={registrationReason} onClick={() => void run()}>
-        {t.actionRegister}
-      </Button>
-      {registrationReason ? <span id={`video-registration-reason-${lessonId}`} className="sr-only">{registrationReason}</span> : null}
-      {mediaStatus && canReplace ? <Button variant="secondary" disabled={busy || checking} data-testid="remove-draft-video" onClick={() => setConfirmRemove(true)}>{lang === 'ar' ? 'إزالة / استبدال الفيديو' : 'Remove / replace video'}</Button> : null}
-      <ConfirmDialog open={confirmRemove} title={lang === 'ar' ? 'إزالة فيديو المسودة' : 'Remove draft video'} body={lang === 'ar' ? 'يبقى فيديو الإصدار المنشور متاحًا. يجب رفع بديل جاهز قبل نشر المسودة. ستُحذف الفيديوهات القديمة غير المستخدمة بأمان.' : 'The published video stays available. Upload a ready replacement before publishing this draft. Unused old videos will be cleaned up safely.'} confirmLabel={lang === 'ar' ? 'إزالة من المسودة' : 'Remove from draft'} cancelLabel={t.actionCancel} onConfirm={() => void remove()} onCancel={() => { if (!busy) setConfirmRemove(false); }} />
-      <Button variant="secondary" disabled={busy || checking} onClick={() => void sync()}>
-        {t.actionSync}
-      </Button>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="admin"
+          size="sm"
+          disabled={busy || !!blockedReason || registrationBlocked}
+          disabledReason={registrationReason}
+          onClick={() => void run()}
+        >
+          <IconUpload size={15} />
+          <span>{t.actionRegister}</span>
+        </Button>
+        {registrationReason ? (
+          <span id={`video-registration-reason-${lessonId}`} className="sr-only">
+            {registrationReason}
+          </span>
+        ) : null}
+        {mediaStatus && canReplace ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy || checking}
+            data-testid="remove-draft-video"
+            onClick={() => setConfirmRemove(true)}
+          >
+            <IconTrash size={15} />
+            <span>{ar ? 'إزالة / استبدال الفيديو' : 'Remove / replace video'}</span>
+          </Button>
+        ) : null}
+        <Button variant="secondary" size="sm" disabled={busy || checking} onClick={() => void sync()}>
+          {t.actionSync}
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={confirmRemove}
+        title={ar ? 'إزالة فيديو المسودة' : 'Remove draft video'}
+        body={
+          ar
+            ? 'فيديو النسخة المنشورة هيفضل شغّال للطلاب. لازم ترفع فيديو بديل ويكون جاهز قبل ما تنشر المسودة، والفيديوهات القديمة غير المستخدمة هتتحذف بأمان.'
+            : 'The published video stays available. Upload a ready replacement before publishing this draft. Unused old videos will be cleaned up safely.'
+        }
+        confirmLabel={ar ? 'إزالة من المسودة' : 'Remove from draft'}
+        cancelLabel={t.actionCancel}
+        onConfirm={() => void remove()}
+        onCancel={() => {
+          if (!busy) setConfirmRemove(false);
+        }}
+      />
+
       {phase !== null ? (
-        <span role="status" aria-live="polite" className="text-sm text-muted">
-          {({registering:lang==='ar'?'تسجيل الفيديو':'Registering video',uploading:lang==='ar'?'رفع الفيديو':'Uploading video',completing:lang==='ar'?'تأكيد الرفع':'Confirming upload',syncing:lang==='ar'?'اكتمل الرفع؛ نتحقق من الفيديو.':'Upload complete; checking the video.',ready:lang==='ar'?'الفيديو جاهز':'Video ready',failed:lang==='ar'?'فشل الرفع أو التجهيز':'Upload or processing failed'} as Record<string,string>)[phase] ?? (lang==='ar'?'تحديث الفيديو':'Updating video')}
+        <span role="status" aria-live="polite" className="basis-full text-sm font-semibold tabular-nums text-muted">
+          {({
+            registering: ar ? 'جاري تسجيل الفيديو…' : 'Registering video',
+            uploading: ar ? 'جاري رفع الفيديو…' : 'Uploading video',
+            completing: ar ? 'جاري تأكيد الرفع…' : 'Confirming upload',
+            syncing: ar
+              ? 'الرفع خلص؛ جاري فحص وتجهيز الفيديو…'
+              : 'Upload complete; checking the video.',
+            ready: ar ? 'الفيديو جاهز' : 'Video ready',
+            failed: ar ? 'فشل الرفع أو التجهيز' : 'Upload or processing failed',
+          } as Record<string, string>)[phase] ?? (ar ? 'جاري تحديث حالة الفيديو' : 'Updating video')}
           {phase === 'uploading' && progress !== undefined ? ` ${progress}%` : ''}
-          {mediaStatus !== null ? ` (${businessState(mediaStatus,lang==='ar')})` : ''}
+          {mediaStatus !== null ? ` (${businessState(mediaStatus, ar)})` : ''}
         </span>
       ) : (
-        <span className="text-sm text-muted">
-          {t.mediaStatusLabel}: ({mediaStatus ? businessState(mediaStatus,lang==='ar') : '—'})
+        <span className="basis-full text-xs text-muted">
+          {t.mediaStatusLabel}: ({mediaStatus ? businessState(mediaStatus, ar) : '—'})
         </span>
       )}
-      {phase && phase !== 'failed' ? <ProgressBar value={phase === 'uploading' ? progress : phase === 'ready' ? 100 : undefined}
-        label={phase === 'uploading' ? (lang === 'ar' ? 'تقدم رفع الفيديو' : 'Video upload progress') : (lang === 'ar' ? 'تجهيز الفيديو' : 'Video preparation')} className="basis-full" /> : null}
-      {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
+
+      {phase && phase !== 'failed' ? (
+        <ProgressBar
+          value={phase === 'uploading' ? progress : phase === 'ready' ? 100 : undefined}
+          label={
+            phase === 'uploading'
+              ? ar
+                ? 'تقدم رفع الفيديو'
+                : 'Video upload progress'
+              : ar
+                ? 'تجهيز الفيديو'
+                : 'Video preparation'
+          }
+          className="basis-full"
+        />
+      ) : null}
+
+      {error !== null ? (
+        <div className="basis-full">
+          <Notice kind="error">{localizeCode(t, error)}</Notice>
+        </div>
+      ) : null}
     </div>
   );
 }

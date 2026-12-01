@@ -1,6 +1,17 @@
 /** Protected course learning page (M5): outline + player + expiry states. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container } from '../../../components/ui/Card';
+import {
+  IconAlert,
+  IconArrowEnd,
+  IconArrowStart,
+  IconBook,
+  IconCheck,
+  IconClock,
+  IconCourses,
+  IconLock,
+  IconPlay,
+} from '../../../components/ui/Icons';
 import { useLang, useTranslate } from '../../../i18n';
 import { useOutline, usePlayback } from '../hooks/useLearning';
 import { ErrorBlock, LoadingBlock, RenewalRequired, SignInRequired, formatDate } from '../components/Learning';
@@ -10,6 +21,7 @@ import { LessonAssessments } from '../../assessments/LessonAssessments';
 import { CoursePlan, useLearningLabels } from '../components/CoursePlan';
 import { ResourcesPanel } from '../materials/LessonMaterials';
 import { useLessonMaterials } from '../materials/useLessonMaterials';
+import { formatDuration } from '../materials/duration';
 import { OwnSessionRecovery } from '../sessions/OwnSessionRecovery';
 import { Button } from '../../../components/ui/Button';
 import { selectedLessonHash } from '../lessonLocation';
@@ -191,7 +203,7 @@ export function CourseLearningPage({
     return (
       <Container id="main">
         <main className="py-8">
-          <h1 className="mb-4 text-3xl font-bold">{t('learningTitle')}</h1>
+          <h1 className="mb-4 page-title text-ink">{t('learningTitle')}</h1>
           <SignInRequired lang={lang} />
         </main>
       </Container>
@@ -207,7 +219,7 @@ export function CourseLearningPage({
     return (
       <Container id="main">
         <main className="py-8">
-          <h1 className="mb-4 text-3xl font-bold">{t('learningTitle')}</h1>
+          <h1 className="mb-4 page-title text-ink">{t('learningTitle')}</h1>
           <RenewalRequired
             message={
               errorCode === 'SUBSCRIPTION_EXPIRED'
@@ -226,8 +238,12 @@ export function CourseLearningPage({
     return (
       <Container id="main">
         <main className="py-8">
-          <h1 className="mb-4 text-3xl font-bold">{t('learningTitle')}</h1>
-          <ErrorBlock message={t('learningLoadError')} retryLabel={t('retry')} onRetry={reload} />
+          <h1 className="mb-4 page-title text-ink">{t('learningTitle')}</h1>
+          <ErrorBlock
+            message={t('learningLoadError')}
+            retryLabel={lang === 'ar' ? 'إعادة المحاولة' : t('retry')}
+            onRetry={reload}
+          />
         </main>
       </Container>
     );
@@ -245,41 +261,49 @@ export function CourseLearningPage({
   const selectedIndex = lessons.findIndex((lesson) => lesson.lessonId === selectedLessonId);
   const previousLesson = lessons[selectedIndex - 1];
   const nextLesson = lessons[selectedIndex + 1];
+  const selectedDuration = formatDuration(selectedLesson?.durationSeconds ?? null);
 
   return (
     <Container id="main">
-      <main className="py-5 text-start md:py-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <main className="py-5 text-start md:py-7">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <a
             href="#/dashboard"
-            className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-control px-2.5 text-sm font-bold text-primary-strong no-underline transition-colors hover:bg-interactive hover:underline underline-offset-4"
           >
-            {lang === 'ar' ? 'العودة إلى كورساتي' : 'Back to my courses'}
+            <IconArrowStart size={16} />
+            <span>{lang === 'ar' ? 'رجوع لكورساتي' : 'Back to my courses'}</span>
           </a>
           {course.expiresAt !== null ? (
             <p
               data-testid="learning-expiry"
-              className="inline-flex items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold tabular-nums text-muted"
             >
-              {labels.expiresOn} {formatDate(course.expiresAt, lang)} (
-              {lang === 'ar' ? 'القاهرة' : 'Cairo'})
+              <IconClock size={14} className="text-primary-strong" />
+              <span>
+                {labels.expiresOn} {formatDate(course.expiresAt, lang)} (
+                {lang === 'ar' ? 'القاهرة' : 'Cairo'})
+              </span>
             </p>
           ) : (
             <p
               data-testid="learning-expiry"
-              className="inline-flex items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted"
             >
-              {lang === 'ar'
-                ? 'بدون انتهاء، حتى الحذف النهائي للكورس'
-                : 'No expiry, until permanent course removal'}
+              <IconCheck size={14} className="text-success-fg" />
+              <span>
+                {lang === 'ar'
+                  ? 'مفتوح من غير مدة انتهاء — لحد الحذف النهائي للكورس'
+                  : 'No expiry, until permanent course removal'}
+              </span>
             </p>
           )}
         </div>
-        <div className="mb-5">
+        <div className="mb-5 border-b border-border/70 pb-4">
           <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">
             {lang === 'ar' ? course.titleAr : course.titleEn}
           </h1>
-          <p className="mt-1 line-clamp-2 max-w-[70ch] text-sm text-muted">
+          <p className="mt-1.5 line-clamp-2 max-w-[70ch] text-sm leading-relaxed text-muted">
             {lang === 'ar' ? course.descriptionAr : course.descriptionEn}
           </p>
         </div>
@@ -287,31 +311,48 @@ export function CourseLearningPage({
         {playback.progressError ? (
           <div
             role="status"
-            className="mb-4 rounded-card border border-border bg-surface p-4"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-pending-fg/60 bg-pending-bg/50 px-4 py-3 text-sm font-semibold text-pending-fg"
             data-testid="progress-save-error"
           >
-            <p>
-              {lang === 'ar'
-                ? 'تعذّر حفظ آخر تقدم. يمكنك متابعة المشاهدة وإعادة محاولة الحفظ.'
-                : 'Your latest progress could not be saved. You can keep watching and retry saving.'}
-            </p>
-            <Button variant="secondary" onClick={playback.retryProgress}>
-              {lang === 'ar' ? 'إعادة حفظ التقدم' : 'Retry saving progress'}
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <IconAlert size={18} className="mt-0.5 shrink-0" />
+              <p>
+                {lang === 'ar'
+                  ? 'ما قدرناش نحفظ مكانك الأخير في الدرس. تقدر تكمّل مشاهدة وتجرّب تحفظ تاني.'
+                  : 'Your latest progress could not be saved. You can keep watching and retry saving.'}
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={playback.retryProgress}>
+              {lang === 'ar' ? 'حفظ التقدم تاني' : 'Retry saving progress'}
             </Button>
           </div>
         ) : null}
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0">
             {selectedLesson !== null ? (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-primary-strong">
-                    {lang === 'ar'
-                      ? `الدرس ${selectedIndex + 1} من ${lessons.length}`
-                      : `Lesson ${selectedIndex + 1} of ${lessons.length}`}
-                  </p>
-                  <h2 className="mt-0.5 break-words text-base font-extrabold text-ink sm:text-lg">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-strong/30 bg-selected px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-primary-strong">
+                      <IconBook size={13} />
+                      <span>
+                        {lang === 'ar'
+                          ? `الدرس ${selectedIndex + 1} من ${lessons.length}`
+                          : `Lesson ${selectedIndex + 1} of ${lessons.length}`}
+                      </span>
+                    </span>
+                    {selectedDuration ? (
+                      <span
+                        dir="ltr"
+                        className="inline-flex items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted"
+                      >
+                        <IconClock size={12} />
+                        <span>{selectedDuration}</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <h2 className="mt-1.5 break-words text-base font-extrabold text-ink sm:text-lg">
                     {lang === 'ar' ? selectedLesson.titleAr : selectedLesson.titleEn}
                   </h2>
                 </div>
@@ -326,9 +367,10 @@ export function CourseLearningPage({
                       .querySelector<HTMLElement>('#course-plan summary')
                       ?.focus({ preventScroll: true });
                   }}
-                  className="inline-flex min-h-[44px] items-center rounded-xl border border-border-strong bg-elevated px-3.5 text-sm font-bold text-ink lg:hidden"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-3.5 text-sm font-bold text-ink transition-colors hover:border-primary-strong hover:bg-interactive lg:hidden"
                 >
-                  {lang === 'ar' ? 'خطة الكورس' : 'Course plan'}
+                  <IconCourses size={16} />
+                  <span>{lang === 'ar' ? 'محتوى الكورس' : 'Course plan'}</span>
                 </button>
               </div>
             ) : null}
@@ -340,7 +382,7 @@ export function CourseLearningPage({
                 entitlementLost={entitlementLost}
                 courseRef={courseSlug}
                 lessonId={selectedLesson.lessonId}
-                labels={playerLabels(t)}
+                labels={playerLabels(t, lang)}
                 onRetry={() => void playback.start(selectedLesson.lessonId)}
                 onProgress={(position, duration, completed, keepalive) =>
                   playback.reportProgress(
@@ -368,26 +410,53 @@ export function CourseLearningPage({
             ) : (
               <div
                 data-testid="player-placeholder"
-                className="flex aspect-video w-full flex-col items-center justify-center gap-4 rounded-card border border-border learning-video-surface p-6 text-center text-white"
+                className="relative flex aspect-video w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-card border border-player-border/70 learning-video-surface p-6 text-center text-player-text shadow-lift"
               >
-                <span className="text-base font-semibold">
-                  {selectedLesson
-                    ? lang === 'ar'
-                      ? selectedLesson.titleAr
-                      : selectedLesson.titleEn
-                    : t('learningSelectLesson')}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgb(201_242_77_/_0.14),transparent_60%)]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="relative flex h-14 w-14 items-center justify-center rounded-full border border-player-border bg-player-elevated/90 text-primary shadow-rest"
+                >
+                  <IconPlay size={24} />
                 </span>
+                <div className="relative max-w-lg space-y-1.5">
+                  <span className="block text-base font-bold text-player-text sm:text-lg">
+                    {selectedLesson
+                      ? lang === 'ar'
+                        ? selectedLesson.titleAr
+                        : selectedLesson.titleEn
+                      : t('learningSelectLesson')}
+                  </span>
+                  {selectedDuration ? (
+                    <span
+                      dir="ltr"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-player-border/70 bg-player-surface/90 px-3 py-0.5 text-xs font-semibold tabular-nums text-player-muted"
+                    >
+                      <IconClock size={12} />
+                      <span>{selectedDuration}</span>
+                    </span>
+                  ) : null}
+                </div>
                 {selectedLesson?.playable ? (
                   <Button
                     data-testid="learning-start-playback"
                     disabled={playback.requesting}
+                    className="relative"
                     onClick={() => void playback.start(selectedLesson.lessonId)}
                   >
-                    {playback.requesting
-                      ? t('learningRequesting')
-                      : selectedLesson.resumePositionSeconds > 0
-                        ? labels.resume
-                        : t('learningStartLesson')}
+                    <IconPlay size={17} />
+                    <span>
+                      {playback.requesting
+                        ? t('learningRequesting')
+                        : selectedLesson.resumePositionSeconds > 0
+                          ? lang === 'ar'
+                            ? 'كمّل الدرس'
+                            : labels.resume
+                          : t('learningStartLesson')}
+                    </span>
                   </Button>
                 ) : null}
               </div>
@@ -422,11 +491,12 @@ export function CourseLearningPage({
             ) : null}
             {selectedLesson !== null ? (
               <div
-                className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3"
+                className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface p-3.5"
                 aria-label={lang === 'ar' ? 'التنقل بين الدروس' : 'Lesson navigation'}
               >
                 <Button
                   variant="secondary"
+                  size="sm"
                   data-testid="previous-lesson"
                   disabled={!previousLesson?.playable || playback.requesting}
                   disabledReason={
@@ -434,25 +504,27 @@ export function CourseLearningPage({
                       ? undefined
                       : !previousLesson
                         ? {
-                            ar: 'أنت في أول درس؛ لا يوجد درس سابق.',
+                            ar: 'ده أول درس — مفيش درس قبله.',
                             en: 'You are at the first lesson; there is no previous lesson.',
                           }
                         : previousLesson.locked
                           ? {
-                              ar: 'اجتز التقييمات المطلوبة لفتح هذا الدرس.',
+                              ar: 'خلّص الاختبارات المطلوبة الأول عشان الدرس ده يتفتح.',
                               en: 'Pass the required assessments to unlock this lesson.',
                             }
                           : {
-                              ar: 'فيديو هذا الدرس غير متاح حاليًا.',
+                              ar: 'فيديو الدرس ده مش متاح دلوقتي.',
                               en: 'This lessons video is currently unavailable.',
                             }
                   }
                   onClick={() => previousLesson && selectLesson(previousLesson.lessonId)}
                 >
-                  {lang === 'ar' ? 'الدرس السابق' : 'Previous lesson'}
+                  <IconArrowStart size={16} />
+                  <span>{lang === 'ar' ? 'الدرس السابق' : 'Previous lesson'}</span>
                 </Button>
                 <Button
                   variant="secondary"
+                  size="sm"
                   data-testid="next-lesson"
                   disabled={!nextLesson?.playable || playback.requesting}
                   disabledReason={
@@ -460,28 +532,32 @@ export function CourseLearningPage({
                       ? undefined
                       : !nextLesson
                         ? {
-                            ar: 'أنت في آخر درس؛ لا يوجد درس تالٍ.',
+                            ar: 'ده آخر درس — مفيش درس بعده.',
                             en: 'You are at the last lesson; there is no next lesson.',
                           }
                         : nextLesson.locked
                           ? {
-                              ar: 'اجتز التقييمات المطلوبة لفتح هذا الدرس.',
+                              ar: 'خلّص الاختبارات المطلوبة الأول عشان الدرس اللي بعده يتفتح.',
                               en: 'Pass the required assessments to unlock this lesson.',
                             }
                           : {
-                              ar: 'فيديو هذا الدرس غير متاح حاليًا.',
+                              ar: 'فيديو الدرس ده مش متاح دلوقتي.',
                               en: 'This lessons video is currently unavailable.',
                             }
                   }
                   onClick={() => nextLesson && selectLesson(nextLesson.lessonId)}
                 >
-                  {lang === 'ar' ? 'الدرس التالي' : 'Next lesson'}
+                  <span>{lang === 'ar' ? 'الدرس اللي بعده' : 'Next lesson'}</span>
+                  <IconArrowEnd size={16} />
                 </Button>
                 {nextLesson?.locked ? (
-                  <p className="w-full text-sm text-muted">
-                    {lang === 'ar'
-                      ? 'اجتز التقييمات المطلوبة أدناه قبل الانتقال للدرس التالي.'
-                      : 'Pass the required assessments below before moving to the next lesson.'}
+                  <p className="flex w-full items-center gap-2 rounded-control border border-pending-fg/40 bg-pending-bg/40 px-3 py-2 text-xs font-semibold text-pending-fg sm:text-sm">
+                    <IconLock size={15} className="shrink-0" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'خلّص الاختبارات المطلوبة تحت الأول عشان يتفتحلك الدرس اللي بعده.'
+                        : 'Pass the required assessments below before moving to the next lesson.'}
+                    </span>
                   </p>
                 ) : null}
               </div>
@@ -518,7 +594,7 @@ export function CourseLearningPage({
 
 type Translate = ReturnType<typeof useTranslate>;
 
-function playerLabels(t: Translate): {
+function playerLabels(t: Translate, lang: 'ar' | 'en'): {
   loading: string;
   ready: string;
   playing: string;
@@ -554,7 +630,7 @@ function playerLabels(t: Translate): {
     play: t('playerPlay'),
     pause: t('playerPause'),
     resume: t('playerResume'),
-    retry: t('retry'),
+    retry: lang === 'ar' ? 'إعادة المحاولة' : t('retry'),
     playerLabel: t('playerLabel'),
     unsupported: t('playerUnsupported'),
     fullscreen: t('playerFullscreen'),

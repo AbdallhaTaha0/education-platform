@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Button } from './Button';
 import { FormActions } from './FormActions';
+import { IconAlert, IconCheck, IconClock, IconInfo } from './Icons';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -64,14 +65,14 @@ export function ConfirmDialog({
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-card border border-border-strong bg-elevated p-6 shadow-lift">
-        <h2 className="mb-2 text-xl font-bold">{title}</h2>
-        <p className="mb-6 text-muted">{body}</p>
+        <h2 className="mb-2 text-xl font-bold text-ink">{title}</h2>
+        <p className="mb-6 text-sm leading-relaxed text-muted">{body}</p>
         <FormActions className="mt-0">
           <Button variant="primary" onClick={onConfirm}>
             {confirmLabel}
@@ -101,13 +102,13 @@ export function Dialog({ open, title, onClose, children }: DialogProps): JSX.Ele
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div className="max-h-[calc(100dvh-2rem)] min-w-0 w-full max-w-lg overflow-y-auto overscroll-contain rounded-card border border-border-strong bg-elevated p-4 shadow-lift sm:p-6">
-        <h2 data-dialog-initial tabIndex={-1} className="mb-2 text-xl font-bold">
+        <h2 data-dialog-initial tabIndex={-1} className="mb-3 text-xl font-bold text-ink">
           {title}
         </h2>
         {children}
@@ -125,17 +126,28 @@ export function StatusBadge({
   label?: string;
 }): JSX.Element {
   const tones = {
-    success: 'border-success-fg bg-success-bg text-success-fg',
-    pending: 'border-pending-fg bg-pending-bg text-pending-fg',
-    error: 'border-error-fg bg-error-bg text-error-fg',
-    info: 'border-info-fg bg-info-bg text-info-fg',
+    success: 'border-success-fg/60 bg-success-bg text-success-fg',
+    pending: 'border-pending-fg/60 bg-pending-bg text-pending-fg',
+    error: 'border-error-fg/60 bg-error-bg text-error-fg',
+    info: 'border-info-fg/60 bg-info-bg text-info-fg',
   } as const;
+  const icon =
+    tone === 'success' ? (
+      <IconCheck size={14} />
+    ) : tone === 'pending' ? (
+      <IconClock size={14} />
+    ) : tone === 'error' ? (
+      <IconAlert size={14} />
+    ) : (
+      <IconInfo size={14} />
+    );
   return (
     <span
-      className={`inline-block rounded-full border px-3 py-1 text-sm font-bold ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold sm:text-sm ${tones[tone]}`}
       aria-label={text}
     >
-      {text as ReactNode}
+      {icon}
+      <span>{text as ReactNode}</span>
     </span>
   );
 }

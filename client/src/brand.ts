@@ -42,9 +42,9 @@ export interface BrandStrings {
 const AR: BrandStrings = {
   name: PRODUCT_NAME,
   tagline: SLOGAN_AR,
-  sub: 'دورات برمجية مسجلة',
-  footer: `${PRODUCT_NAME} — دورات برمجية مسجلة.`,
-  description: `${PRODUCT_NAME} — منصة مصرية لتقديم دورات برمجية مسجلة باشتراكات محددة المدة. ${SLOGAN_AR}`,
+  sub: 'كورسات برمجة مسجّلة',
+  footer: `${PRODUCT_NAME} — كورسات برمجة مسجّلة.`,
+  description: `${PRODUCT_NAME} — منصة مصرية لكورسات البرمجة المسجّلة لطلاب المرحلة الثانوية. ${SLOGAN_AR}`,
   htmlLang: 'ar',
 };
 
