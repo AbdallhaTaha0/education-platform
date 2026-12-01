@@ -11,6 +11,6 @@ export function AdminNavigation(): JSX.Element | null {
 }
 
 export function businessState(state: string, ar: boolean): string {
-  const labels: Record<string,[string,string]> = {UNREGISTERED:['لم يبدأ الرفع','Upload not started'],UPLOAD_PENDING:['بانتظار الرفع','Awaiting upload'],DELETION_PENDING:['جارٍ الحذف','Deleting'],DELETION_FAILED:['تعذر الحذف','Deletion failed'],RUNNING:['جارٍ التنفيذ','Running'],DRAFT:['مسودة','Draft'],PROCESSING:['جارٍ تجهيز الفيديو','Processing'],READY:['جاهز','Ready'],PUBLISHED:['منشور','Published'],ARCHIVED:['مؤرشف','Archived'],UPLOADED:['تم رفع الفيديو','Uploaded'],PENDING:['قيد الانتظار','Pending'],FAILED:['فشل','Failed'],COMPLETED:['مكتمل','Completed']};
+  const labels: Record<string,[string,string]> = {UNREGISTERED:['لم يبدأ الرفع','Upload not started'],UPLOAD_PENDING:['في انتظار الرفع','Awaiting upload'],DELETION_PENDING:['جاري الحذف','Deleting'],DELETION_FAILED:['تعذّر الحذف','Deletion failed'],RUNNING:['جاري التنفيذ','Running'],DRAFT:['مسودة','Draft'],PROCESSING:['جاري تجهيز الفيديو','Processing'],READY:['جاهز','Ready'],PUBLISHED:['منشور','Published'],ARCHIVED:['مؤرشف','Archived'],UPLOADED:['تم رفع الفيديو','Uploaded'],PENDING:['قيد الانتظار','Pending'],FAILED:['فشل','Failed'],COMPLETED:['مكتمل','Completed']};
   return labels[state]?.[ar?0:1] ?? (ar?'حالة غير معروفة':'Unknown state');
 }

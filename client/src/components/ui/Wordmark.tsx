@@ -11,10 +11,10 @@ export function FayqMark({ size = 40 }: { size?: number }): JSX.Element {
         stroke="var(--color-primary-strong)"
         strokeWidth="18"
       />
-      <path d="M48 49 87 86H61L34 57Z" fill="var(--fayq-lime)" />
+      <path d="M48 49 87 86H61L34 57Z" fill="var(--color-primary)" />
       <path
         d="m29 15-4-8m24 4V2m18 14 6-7"
-        stroke="var(--fayq-amber)"
+        stroke="currentColor"
         strokeWidth="6"
         strokeLinecap="round"
       />
@@ -63,10 +63,10 @@ export function Wordmark({
           stroke="var(--color-primary-strong)"
           strokeWidth="18"
         />
-        <path d="M218 50 260 86H235L204 57Z" fill="var(--fayq-lime)" />
+        <path d="M218 50 260 86H235L204 57Z" fill="var(--color-primary)" />
         <path
           d="m200 15-4-8m23 4V2m19 14 6-7"
-          stroke="var(--fayq-amber)"
+          stroke="currentColor"
           strokeWidth="6"
           strokeLinecap="round"
         />

@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
+import { IconArrowEnd, IconArrowStart, IconClock, IconEye } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { parentReportsApi, ParentReportsApiError } from '../api';
 import { copy, tr } from '../copy';
@@ -66,92 +67,124 @@ export function AdminStudentVideoViews({
     <section
       aria-labelledby={`views-heading-${studentId}`}
       data-testid="admin-student-views"
-      className="rounded-card border border-border bg-surface p-4"
+      className="rounded-card border border-border bg-surface p-4 sm:p-5"
     >
-      <h3 id={`views-heading-${studentId}`} className="text-lg font-bold">
-        {tr('perVideoTitle', lang)}
+      <h3 id={`views-heading-${studentId}`} className="flex items-center gap-2 text-lg font-extrabold text-ink">
+        <IconEye size={18} className="text-admin" />
+        <span>{tr('perVideoTitle', lang)}</span>
       </h3>
       <p className="mt-1 text-sm text-muted">{tr('perVideoIntro', lang)}</p>
       {data === null ? null : (
-        <p className="mt-1 text-sm text-muted" data-testid="views-tracking-start">
-          {data.trackingStartedAt
-            ? `${tr('trackingStarted', lang)} ${formatDateTime(data.trackingStartedAt, lang)}`
-            : tr('trackingNotStarted', lang)}
+        <p
+          className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted"
+          data-testid="views-tracking-start"
+        >
+          <IconClock size={13} />
+          <span>
+            {data.trackingStartedAt
+              ? `${tr('trackingStarted', lang)} ${formatDateTime(data.trackingStartedAt, lang)}`
+              : tr('trackingNotStarted', lang)}
+          </span>
         </p>
       )}
 
       {error ? (
         <div className="mt-4">
           <Notice kind="error">{tr('viewsFailed', lang)}</Notice>
-          <p className="text-sm text-muted" dir="ltr" data-testid="views-error-code">
+          <p className="text-sm font-mono text-muted" dir="ltr" data-testid="views-error-code">
             {error}
           </p>
           <div className="mt-2">
-            <Button variant="secondary" onClick={() => setNonce((value) => value + 1)}>
+            <Button variant="secondary" size="sm" onClick={() => setNonce((value) => value + 1)}>
               {tr('retry', lang)}
             </Button>
           </div>
         </div>
       ) : data === null ? (
-        <Loading text={tr('loading', lang)} />
+        <div className="mt-4">
+          <Loading text={tr('loading', lang)} />
+        </div>
       ) : (
         <>
           {data.lessons.length === 0 ? (
-            <p className="mt-4" data-testid="views-empty">
-              {ar ? 'لا توجد دروس في هذا الكورس بعد.' : 'This course has no lessons yet.'}
+            <p className="mt-4 text-sm text-muted" data-testid="views-empty">
+              {ar ? 'مفيش دروس في الكورس ده لحد دلوقتي.' : 'This course has no lessons yet.'}
             </p>
           ) : (
             <ul className="mt-4 grid gap-3 md:grid-cols-2" data-testid="views-list">
               {data.lessons.map((lesson) => (
                 <li
                   key={lesson.lessonId}
-                  className="rounded-control border border-border p-3"
+                  className="rounded-xl border border-border bg-field/50 p-3.5"
                   data-testid={`lesson-views-${lesson.lessonId}`}
                 >
-                  <h4 className="text-base font-bold">{lessonTitle(lesson.title, lang)}</h4>
+                  <h4 className="text-base font-extrabold text-ink">{lessonTitle(lesson.title, lang)}</h4>
                   <p
-                    className="mt-1 text-xs text-muted"
+                    className="mt-1 font-mono text-xs text-muted"
                     dir="ltr"
                     data-testid={`media-asset-${lesson.lessonId}`}
                   >
-                    {lesson.mediaAssetId ?? (ar ? 'بدون فيديو' : 'No video')}
+                    {lesson.mediaAssetId ?? (ar ? 'مفيش فيديو' : 'No video')}
                   </p>
-                  <dl className="mt-2 grid gap-1 text-sm">
+                  <dl className="mt-2.5 grid gap-1.5 text-sm tabular-nums">
                     <div className="flex flex-wrap gap-2">
-                      <dt className="text-muted">{ar ? 'المشاهدات لكل نسخ الفيديو' : 'Views across all video versions'}: </dt>
-                      <dd className="font-bold" data-testid={`lesson-count-${lesson.lessonId}`}>
+                      <dt className="text-muted">
+                        {ar ? 'المشاهدات (كل نسخ الفيديو)' : 'Views across all video versions'}:{' '}
+                      </dt>
+                      <dd className="font-extrabold text-ink" data-testid={`lesson-count-${lesson.lessonId}`}>
                         {formatCount(lesson.totalViews, lang)}
                       </dd>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <dt className="text-muted">{tr('lastViewed', lang)}: </dt>
-                      <dd dir="auto">
+                      <dd dir="auto" className="font-semibold text-ink">
                         {lesson.lastViewedAt === null
-                          ? (lesson.totalViews === null ? tr('unknownCount', lang) : tr('noActivity', lang))
+                          ? lesson.totalViews === null
+                            ? tr('unknownCount', lang)
+                            : tr('noActivity', lang)
                           : formatDateTime(lesson.lastViewedAt, lang)}
                       </dd>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <dt className="text-muted">{ar ? 'التغطية' : 'Coverage'}: </dt>
-                      <dd data-testid={`lesson-coverage-${lesson.lessonId}`}>
+                      <dd className="font-semibold text-ink" data-testid={`lesson-coverage-${lesson.lessonId}`}>
                         {coverageCopy[lesson.coverage][lang]}
                       </dd>
                     </div>
                   </dl>
                   {lesson.currentMediaViews !== undefined ? (
-                    <p className="mt-2 text-sm" data-testid={`current-media-count-${lesson.lessonId}`}>
-                      {ar ? 'مشاهدات الفيديو الحالي' : 'Current video views'}: {formatCount(lesson.currentMediaViews, lang)}
+                    <p
+                      className="mt-2 text-sm font-semibold tabular-nums text-ink"
+                      data-testid={`current-media-count-${lesson.lessonId}`}
+                    >
+                      {ar ? 'مشاهدات الفيديو الحالي' : 'Current video views'}:{' '}
+                      {formatCount(lesson.currentMediaViews, lang)}
                     </p>
                   ) : null}
                   {lesson.mediaVersions?.length ? (
-                    <details className="mt-2 text-sm">
-                      <summary>{ar ? 'المشاهدات حسب نسخة الفيديو' : 'Views by video version'}</summary>
-                      <ul className="mt-2 grid gap-2">
-                        {lesson.mediaVersions.map(version => (
-                          <li key={version.mediaAssetId} className="break-all" data-testid={`version-${version.mediaAssetId}`}>
-                            <span dir="ltr">{version.mediaAssetId}</span>{' '}
-                            {version.mediaAssetId === lesson.mediaAssetId ? (ar ? '(الحالي)' : '(current)') : (ar ? '(سابق)' : '(previous)')}
-                            : {formatCount(version.totalViews, lang)} · {formatDateTime(version.lastViewedAt, lang)}
+                    <details className="mt-2.5 rounded-control border border-border bg-surface p-2.5 text-sm">
+                      <summary className="cursor-pointer font-semibold text-ink">
+                        {ar ? 'المشاهدات حسب نسخة الفيديو' : 'Views by video version'}
+                      </summary>
+                      <ul className="mt-2 grid gap-1.5 tabular-nums text-xs text-muted">
+                        {lesson.mediaVersions.map((version) => (
+                          <li
+                            key={version.mediaAssetId}
+                            className="break-all"
+                            data-testid={`version-${version.mediaAssetId}`}
+                          >
+                            <span dir="ltr" className="font-mono text-ink">
+                              {version.mediaAssetId}
+                            </span>{' '}
+                            {version.mediaAssetId === lesson.mediaAssetId
+                              ? ar
+                                ? '(الحالي)'
+                                : '(current)'
+                              : ar
+                                ? '(سابق)'
+                                : '(previous)'}
+                            : {formatCount(version.totalViews, lang)} ·{' '}
+                            {formatDateTime(version.lastViewedAt, lang)}
                           </li>
                         ))}
                       </ul>
@@ -164,10 +197,10 @@ export function AdminStudentVideoViews({
           {data.lessons.length > 0 ? (
             <nav
               aria-label={ar ? 'صفحات الدروس' : 'Lesson pages'}
-              className="mt-4 flex flex-wrap items-center gap-3"
+              className="mt-4 flex flex-wrap items-center gap-3 tabular-nums"
               data-testid="views-pagination"
             >
-              <p className="text-sm text-muted">
+              <p className="text-sm font-semibold text-muted">
                 {tr('viewsPageLabel', lang)}{' '}
                 {new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB').format(cursors.length)} ·{' '}
                 {tr('paginationNote', lang)}
@@ -175,6 +208,7 @@ export function AdminStudentVideoViews({
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 data-testid="views-previous"
                 disabled={cursors.length <= 1}
                 disabledReason={tr('firstPage', lang)}
@@ -182,20 +216,24 @@ export function AdminStudentVideoViews({
                   setCursors((current) => (current.length > 1 ? current.slice(0, -1) : current))
                 }
               >
-                {tr('previous', lang)}
+                <IconArrowStart size={15} />
+                <span>{tr('previous', lang)}</span>
               </Button>
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 data-testid="views-next"
                 disabled={data.nextCursor === null}
                 disabledReason={tr('lastPage', lang)}
                 onClick={() => {
-                  if (data.nextCursor !== null)
+                  if (data.nextCursor !== null) {
                     setCursors((current) => [...current, data.nextCursor]);
+                  }
                 }}
               >
-                {tr('next', lang)}
+                <span>{tr('next', lang)}</span>
+                <IconArrowEnd size={15} />
               </Button>
             </nav>
           ) : null}

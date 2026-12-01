@@ -115,7 +115,7 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
               onChange={(e) => setName(e.target.value)}
               className={textInputClassName(false)}
             />
-            {fieldError === 'name' ? <p id="adm-name-error" className="text-sm text-error-fg">{lang === 'ar' ? 'راجع الاسم المعروض وأعد المحاولة.' : 'Check the display name and try again.'}</p> : null}
+            {fieldError === 'name' ? <p id="adm-name-error" className="text-sm text-error-fg">{lang === 'ar' ? 'راجع الاسم بالكامل وجرّب تاني.' : 'Check the display name and try again.'}</p> : null}
           </Field>
           <Field id="adm-email" label={t.fieldEmail} dir="ltr">
             <input

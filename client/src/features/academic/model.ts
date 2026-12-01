@@ -57,6 +57,6 @@ export function displayDeadline(iso: string, lang: string): string {
 }
 export function gradeLabel(grade: string | null | undefined, lang: string): string {
   if (grade === 'FIRST_SECONDARY') return lang === 'ar' ? 'أولى ثانوي' : 'First secondary';
-  if (grade === 'SECOND_SECONDARY') return lang === 'ar' ? 'ثانية ثانوي' : 'Second secondary';
-  return lang === 'ar' ? 'دورات أخرى' : 'Other courses';
+  if (grade === 'SECOND_SECONDARY') return lang === 'ar' ? 'تانية ثانوي' : 'Second secondary';
+  return lang === 'ar' ? 'كورسات أخرى' : 'Other courses';
 }

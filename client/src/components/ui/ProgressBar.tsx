@@ -10,8 +10,8 @@ export function ProgressBar({ value, label, className = '' }: {
 }): JSX.Element {
   const percent = value === undefined ? undefined : progressPercent(value);
   return <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100}
-    aria-valuenow={percent} className={`h-2 w-full overflow-hidden rounded-full bg-canvas ${className}`}>
-    <div className={`h-full rounded-full bg-primary ${percent === undefined ? 'w-1/3 motion-safe:animate-pulse' : 'motion-safe:transition-[width]'}`}
+    aria-valuenow={percent} className={`h-2.5 w-full overflow-hidden rounded-full border border-border/60 bg-elevated ${className}`}>
+    <div className={`h-full rounded-full bg-primary-strong ${percent === undefined ? 'w-1/3 motion-safe:animate-pulse' : 'motion-safe:transition-[width] motion-safe:duration-[var(--duration-base)] motion-safe:ease-[var(--ease-out)]'}`}
       style={percent === undefined ? undefined : { width: `${percent}%` }} />
   </div>;
 }

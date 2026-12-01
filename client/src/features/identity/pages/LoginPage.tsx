@@ -3,8 +3,9 @@ import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { BrandMark } from '../../../components/ui/BrandMark';
-import { Container } from '../../../components/ui/Card';
+import { Card, Container } from '../../../components/ui/Card';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
+import { IconEye, IconEyeOff } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { localize, useTitleFocus } from '../components/IdentityForm';
@@ -42,7 +43,10 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
 
   return (
     <Container>
-      <div className="form-card mx-auto my-6 w-full max-w-[540px] rounded-2xl border border-border bg-surface p-6 text-start shadow-rest sm:my-10 sm:p-8">
+      <Card
+        elevated
+        className="form-card mx-auto my-6 w-full max-w-[540px] rounded-2xl !p-6 text-start sm:my-10 sm:!p-8"
+      >
         <div className="auth-form-header mb-6">
           <div className="mb-4 flex justify-center">
             <BrandMark size="md" />
@@ -79,16 +83,16 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
                 aria-label={
                   ar
                     ? showPassword
-                      ? 'إخفاء أحرف السر'
-                      : 'إظهار أحرف السر'
+                      ? 'إخفاء كلمة المرور'
+                      : 'إظهار كلمة المرور'
                     : showPassword
                       ? 'Hide secret text'
                       : 'Show secret text'
                 }
                 onClick={() => setShowPassword((v) => !v)}
-                className="inline-flex min-h-[36px] items-center rounded-lg px-2.5 text-xs font-bold text-muted transition-colors hover:bg-elevated hover:text-ink"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
               >
-                {ar ? (showPassword ? 'إخفاء' : 'إظهار') : showPassword ? 'Hide' : 'Show'}
+                {showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}
               </button>
             }
           >
@@ -107,25 +111,25 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
 
           <FormActions className="mt-6">
             <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
-              {t.submitLogin}
+              {busy ? t.loading : t.submitLogin}
             </Button>
           </FormActions>
         </form>
 
         <div className="mt-6 border-t border-border/70 pt-5 text-center" data-testid="login-help">
           <p className="text-sm">
-            <a href="#/register" className="font-bold text-primary-strong underline underline-offset-4">
-              {ar ? 'ليس لديك حساب؟ أنشئ حساب طالب' : 'New here? Create a student account'}
+            <a href="#/register" className="font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
+              {ar ? 'معندكش حساب لسه؟ اعمل حساب طالب' : 'New here? Create a student account'}
             </a>
           </p>
           <a
             href="#/support"
-            className="mt-2 inline-flex min-h-[40px] items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-primary-strong"
+            className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-primary-strong"
           >
-            {ar ? 'نسيت كلمة المرور؟ تواصل مع الدعم' : 'Forgot password? Contact support'}
+            {ar ? 'نسيت كلمة المرور؟ تواصل مع فريق الدعم' : 'Forgot password? Contact support'}
           </a>
         </div>
-      </div>
+      </Card>
     </Container>
   );
 }

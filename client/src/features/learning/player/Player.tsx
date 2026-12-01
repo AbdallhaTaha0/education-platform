@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as DashJsTypes from 'dashjs';
+import { IconAlert, IconCheck, IconClock, IconPlay } from '../../../components/ui/Icons';
 import { useLang } from '../../../i18n';
 import { INITIAL_PLAYER_STATE, reducePlayerState, shouldFlushProgress } from './state';
 import { authHeaders, clear as clearSession, isExpired, setSession } from './session';
@@ -573,7 +574,7 @@ export function DashLessonPlayer({
     <div className="w-full">
       <div
         ref={frameRef}
-        className={`relative aspect-video w-full overflow-hidden rounded-card border border-border learning-video-surface learning-video-frame ${expanded ? 'learning-video-frame--expanded' : ''}`}
+        className={`relative aspect-video w-full overflow-hidden rounded-card border border-player-border/70 shadow-lift learning-video-surface learning-video-frame ${expanded ? 'learning-video-frame--expanded' : ''}`}
         // The platform-side reference id is a non-secret row identifier, already
         // visible in the API response the browser received. The playback bearer
         // token is NEVER placed in the DOM.
@@ -622,23 +623,43 @@ export function DashLessonPlayer({
         {/* Watermark last: it must stay visible over every state overlay. */}
         <WatermarkOverlay grant={grant} />
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        {state.phase === 'error' && onRetry ? (
-          <button
-            type="button"
-            data-testid="player-retry"
-            onClick={onRetry}
-            className="min-h-[44px] rounded-control border border-border px-4 py-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            {labels.retry}
-          </button>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {state.phase === 'error' && onRetry ? (
+            <button
+              type="button"
+              data-testid="player-retry"
+              onClick={onRetry}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-primary-strong hover:bg-interactive focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              {labels.retry}
+            </button>
+          ) : null}
+          <span aria-live="polite" className="inline-flex items-center gap-2 text-sm font-medium text-muted">
+            <span aria-hidden="true" className="text-primary-strong">
+              {state.phase === 'error' ? (
+                <IconAlert size={15} className="text-error-fg" />
+              ) : state.phase === 'ended' ? (
+                <IconCheck size={15} className="text-success-fg" />
+              ) : state.phase === 'loading' || state.phase === 'requesting' || state.phase === 'expired' ? (
+                <IconClock size={15} />
+              ) : (
+                <IconPlay size={14} />
+              )}
+            </span>
+            <span>
+              {needsGesture && labels.needsGesture
+                ? labels.needsGesture
+                : phaseLabel(state.phase, labels)}
+            </span>
+          </span>
+        </div>
+        {qualityFailed ? (
+          <span role="status" className="inline-flex items-center gap-1.5 text-sm font-semibold text-error-fg">
+            <IconAlert size={15} />
+            <span>{lang === 'ar' ? 'ما قدرناش نغيّر الجودة دلوقتي. جرّب تاني.' : 'Could not change quality. Try again.'}</span>
+          </span>
         ) : null}
-        <span aria-live="polite" className="text-sm text-muted">
-          {needsGesture && labels.needsGesture
-            ? labels.needsGesture
-            : phaseLabel(state.phase, labels)}
-        </span>
-        {qualityFailed ? <span role="status" className="text-sm text-error-fg">{lang === 'ar' ? 'تعذّر تغيير الجودة. حاول مجددًا.' : 'Could not change quality. Try again.'}</span> : null}
       </div>
     </div>
   );

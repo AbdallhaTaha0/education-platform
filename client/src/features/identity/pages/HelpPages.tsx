@@ -6,8 +6,29 @@ import { Button } from '../../../components/ui/Button';
 import type { PublicContact } from './SupportSettings';
 import { useLang } from '../../../i18n';
 import { useCodingIde } from '../../../features';
-import { Container } from '../../../components/ui/Card';
-import { Notice } from '../../../components/ui/Notice';
+import { Card, Container } from '../../../components/ui/Card';
+import {
+  IconArrowEnd,
+  IconInfo,
+  IconLock,
+  IconShield,
+  IconSpark,
+  IconWallet,
+} from '../../../components/ui/Icons';
+import { Loading, Notice } from '../../../components/ui/Notice';
+
+type TopicKind = 'wallet' | 'locked' | 'ide';
+
+function TopicIcon({ kind }: { kind: TopicKind }): JSX.Element {
+  switch (kind) {
+    case 'wallet':
+      return <IconWallet size={18} />;
+    case 'locked':
+      return <IconLock size={18} />;
+    case 'ide':
+      return <IconSpark size={18} />;
+  }
+}
 
 export function SupportPage(): JSX.Element {
   const codingEnabled = useCodingIde();
@@ -41,63 +62,71 @@ export function SupportPage(): JSX.Element {
     };
   }, [retry, initial]);
 
-  const helpTopics = [
+  const helpTopics: { title: string; text: string; href: string; kind: TopicKind }[] = (
     [
-      ar ? 'الشحن والاشتراك' : 'Recharge and access',
-      ar
-        ? 'تُراجع الإدارة إثبات التحويل قبل إضافة الرصيد. بعد الموافقة اختر الكورس واشترِ العرض المناسب.'
-        : 'An admin verifies your transfer before crediting the wallet. After approval, choose a course and purchase the appropriate offer.',
-      '#/wallet',
-    ],
-    [
-      ar ? 'الدروس المقفلة' : 'Locked lessons',
-      ar
-        ? 'افتح التقييم المطلوب من قائمة الدروس واجتزه. المشاهدة تحتاج وصولًا ساريًا ونشر الكورس.'
-        : 'Open the required assessment from the lesson outline and pass it. Playback needs active access and a published course.',
-      '#/dashboard',
-    ],
-    [
-      ar ? 'تشغيل الكود وإرسال الحل' : 'Run and Submit',
-      ar
-        ? 'التشغيل تجربة محلية. الإرسال يراجع الحل رسميًا؛ يمكنك إعادة المحاولة. التدريب اليومي منفصل عن التقييمات.'
-        : 'Run is a local experiment. Submit checks your answer officially; you can retry. Daily practice is separate from assessments.',
-      '#/practice',
-    ],
-  ].filter(([, , href]) => codingEnabled || href !== '#/practice');
+      {
+        title: ar ? 'الشحن والاشتراك' : 'Recharge and access',
+        text: ar
+          ? 'الإدارة بتراجع صورة الإيصال الأول قبل ما تنزّل الرصيد. بعد الموافقة تقدر تختار الكورس وتشترك فيه.'
+          : 'An admin verifies your transfer before crediting the wallet. After approval, choose a course and purchase the appropriate offer.',
+        href: '#/wallet',
+        kind: 'wallet' as const,
+      },
+      {
+        title: ar ? 'الدروس المقفلة' : 'Locked lessons',
+        text: ar
+          ? 'افتح التقييم المطلوب من قائمة الدروس وعدّيه عشان الدرس يفتح. لازم كمان اشتراكك يكون سارٍ والكورس منشور.'
+          : 'Open the required assessment from the lesson outline and pass it. Playback needs active access and a published course.',
+        href: '#/dashboard',
+        kind: 'locked' as const,
+      },
+      {
+        title: ar ? 'تشغيل الكود وإرسال الحل' : 'Run and Submit',
+        text: ar
+          ? 'زر «تشغيل» لتجربة الكود عندك، أما «إرسال الحل» فبيصحّح إجابتك رسميًا وتقدر تحاول تاني لو حبيت. والتدريب اليومي منفصل عن تقييمات الدروس.'
+          : 'Run is a local experiment. Submit checks your answer officially; you can retry. Daily practice is separate from assessments.',
+        href: '#/practice',
+        kind: 'ide' as const,
+      },
+    ] satisfies { title: string; text: string; href: string; kind: TopicKind }[]
+  ).filter((topic) => codingEnabled || topic.href !== '#/practice');
 
   return (
     <Container>
       <main id="main" className="mx-auto max-w-5xl py-8 text-start md:py-10">
-        <div className="mb-6">
-          <p className="text-xs font-extrabold text-primary-strong">
-            {ar ? 'مركز المساعدة' : 'Help center'}
+        <div className="mb-6 max-w-[68ch]">
+          <h1 className="page-title text-ink">{ar ? 'المساعدة والدعم' : 'Help and support'}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
+            {ar
+              ? 'إجابات سريعة وطرق التواصل الرسمية عشان نساعدك في حسابك والشحن والدروس.'
+              : 'Quick guidance and official support contacts for account access, wallet recharge, and lessons.'}
           </p>
-          <h1 className="mt-1 page-title text-ink">{ar ? 'المساعدة والدعم' : 'Help and support'}</h1>
         </div>
 
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-rest sm:p-6">
-          <h2 className="text-xl font-extrabold text-ink">
-            {ar ? 'الدخول وكلمة المرور' : 'Sign-in and password help'}
+        <Card elevated className="rounded-2xl !p-5 sm:!p-6">
+          <h2 className="flex items-center gap-2.5 text-xl font-extrabold text-ink">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-primary/30 bg-primary/15 text-primary-strong">
+              <IconShield size={17} />
+            </span>
+            <span>{ar ? 'تسجيل الدخول وكلمة المرور' : 'Sign-in and password help'}</span>
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
+          <p className="mt-2.5 max-w-[68ch] text-sm leading-relaxed text-muted sm:text-base">
             {contact
               ? ar
-                ? 'استعادة كلمة المرور حاليًا بمساعدة الإدارة. تواصل معنا بالبيانات أدناه، ولا تشارك كلمة المرور أو رموز الجلسة.'
+                ? 'لو نسيت كلمة المرور، تواصل مع فريق الدعم بالبيانات اللي تحت وهنساعدك تسترجع حسابك. طبعًا ما تشاركش كلمة المرور بتاعتك مع أي حد.'
                 : 'Password recovery currently requires admin assistance. Contact us using the details below; never share passwords or session tokens.'
               : ar
-                ? 'استعادة كلمة المرور حاليًا بمساعدة الإدارة. لا تشارك كلمة المرور أو رموز الجلسة مع أي شخص.'
+                ? 'لو نسيت كلمة المرور، استعادة الحساب حاليًا بتكون عن طريق فريق الدعم. وطبعًا ما تشاركش كلمة المرور بتاعتك مع أي حد.'
                 : 'Password recovery currently requires admin assistance. Never share passwords or session tokens with anyone.'}
           </p>
-          <div className="mt-4">
+          <div className="mt-5">
             {loading ? (
-              <p role="status" className="text-sm text-muted">
-                {ar ? 'تحميل بيانات التواصل…' : 'Loading contact details…'}
-              </p>
+              <Loading text={ar ? 'جاري تحميل بيانات التواصل…' : 'Loading contact details…'} />
             ) : failed ? (
               <div>
                 <Notice kind="error">
                   {ar
-                    ? 'تعذر تحميل بيانات التواصل. حاول مجددًا.'
+                    ? 'ما قدرناش نحمّل بيانات التواصل دلوقتي. جرّب تاني.'
                     : 'Could not load contact details. Please retry.'}
                 </Notice>
                 <Button variant="secondary" onClick={() => setRetry((n) => n + 1)}>
@@ -107,16 +136,16 @@ export function SupportPage(): JSX.Element {
             ) : contact ? (
               <dl
                 data-testid="public-support-contact"
-                className="grid gap-4 rounded-xl border border-border bg-field p-4 sm:grid-cols-2"
+                className="grid gap-4 rounded-control border border-border bg-field p-4 sm:grid-cols-2"
               >
                 <div>
-                  <dt className="text-xs font-semibold text-muted">
+                  <dt className="text-xs font-bold text-muted">
                     {ar ? 'البريد الإلكتروني' : 'Email'}
                   </dt>
                   <dd className="mt-1">
                     <a
                       dir="ltr"
-                      className="inline-block break-all font-bold text-primary-strong underline underline-offset-4"
+                      className="inline-block break-all font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
                       href={`mailto:${encodeURIComponent(contact.email)}`}
                     >
                       {contact.email}
@@ -124,11 +153,11 @@ export function SupportPage(): JSX.Element {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold text-muted">{ar ? 'الهاتف' : 'Phone'}</dt>
+                  <dt className="text-xs font-bold text-muted">{ar ? 'رقم الموبايل' : 'Phone'}</dt>
                   <dd className="mt-1">
                     <a
                       dir="ltr"
-                      className="inline-block font-bold text-primary-strong underline underline-offset-4"
+                      className="inline-block font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
                       href={`tel:${contact.phone}`}
                     >
                       {contact.phone}
@@ -139,28 +168,33 @@ export function SupportPage(): JSX.Element {
             ) : (
               <Notice kind="info">
                 {ar
-                  ? 'لم تُضف بيانات تواصل الدعم بعد. عند إضافتها من الإدارة ستظهر هنا مباشرة.'
+                  ? 'لسه بيانات تواصل الدعم ما اتضافتش. أول ما الإدارة تضيفها هتظهر هنا على طول.'
                   : 'Support contact details are not configured yet. Once added by an admin, they will appear here.'}
               </Notice>
             )}
           </div>
-        </section>
+        </Card>
 
         <div className="mt-6 grid gap-4 md:grid-cols-2">
-          {helpTopics.map(([title, text, href]) => (
-            <section
-              key={href}
-              className="flex flex-col rounded-2xl border border-border bg-surface p-5 shadow-rest"
-            >
-              <h2 className="text-lg font-extrabold text-ink">{title}</h2>
-              <p className="my-3 flex-1 text-sm leading-relaxed text-muted">{text}</p>
+          {helpTopics.map((topic) => (
+            <Card key={topic.href} className="flex flex-col rounded-2xl !p-5">
+              <h2 className="flex items-center gap-2.5 text-lg font-extrabold text-ink">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-elevated text-primary-strong">
+                  <TopicIcon kind={topic.kind} />
+                </span>
+                <span>{topic.title}</span>
+              </h2>
+              <p className="my-3 max-w-[68ch] flex-1 text-sm leading-relaxed text-muted">
+                {topic.text}
+              </p>
               <a
-                href={href}
-                className="inline-flex min-h-[44px] w-fit items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+                href={topic.href}
+                className="inline-flex min-h-[44px] w-fit items-center gap-1.5 font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
               >
-                {ar ? 'فتح الصفحة' : 'Open page'}
+                <span>{ar ? 'افتح الصفحة' : 'Open page'}</span>
+                <IconArrowEnd size={16} />
               </a>
-            </section>
+            </Card>
           ))}
         </div>
       </main>
@@ -174,7 +208,7 @@ const policyDrafts = [
     ar: 'شروط الاستخدام',
     en: 'Terms of use',
     bodyAr:
-      'FAYQ يقدم كورسات برمجة مسجلة. يشترط حساب طالب ووصول ساري للمشاهدة. يعرض كل عرض سعره وشروط مدته قبل الشراء. العربية والإنجليزية متاحتان. مطلوب من المالك: اسم الجهة القانونية وبيانات التواصل، شروط الأهلية وموافقة ولي الأمر عند الحاجة، حقوق استخدام المحتوى، قواعد الحساب والمنازعات والقانون المختص.',
+      'تقدم منصة FAYQ كورسات برمجة مسجلة. تتطلب المشاهدة حساب طالب واشتراكًا ساريًا. يوضح كل عرض سعره ومدة اشتراكه قبل الشراء، وتتوفر المنصة باللغتين العربية والإنجليزية. ما زال مطلوبًا من المالك استكمال: اسم الجهة القانونية وبيانات التواصل الرسمية، وشروط الأهلية وموافقة ولي الأمر عند اللزوم، وحقوق استخدام المحتوى، وقواعد الحساب وتسوية المنازعات والقانون المختص.',
     bodyEn:
       'FAYQ offers recorded programming courses. Viewing requires a student account and active access. Each offer displays its price and access terms before purchase. Arabic and English are available. Owner input required: legal entity/contact details, eligibility and any parental-consent requirements, content-use rights, account rules, dispute handling and governing law.',
   },
@@ -183,7 +217,7 @@ const policyDrafts = [
     ar: 'الخصوصية',
     en: 'Privacy',
     bodyAr:
-      'تستخدم المنصة بيانات الحساب وسجلات الشحن والشراء والاشتراك وتقدم التعلم وحلول التقييم لتقديم الخدمة. رموز الجلسة في ملفات تعريف ارتباط؛ تفضيلات اللغة والمظهر تُحفظ في المتصفح. حماية الفيديو خدمة خارجية مستقلة. مطلوب من المالك: هوية مسؤول البيانات وطرق التواصل، أسماء مقدمي الخدمة الفعليين ومواقع المعالجة، مدد الاحتفاظ والأساس القانوني وحقوق الطلبات وسياسة بيانات القاصرين.',
+      'تستخدم المنصة بيانات الحساب وسجلات الشحن والشراء والاشتراك وتقدّم التعلم وإجابات التقييمات لتقديم الخدمة. تُحفظ بيانات تسجيل الدخول في ملفات تعريف ارتباط آمنة (Cookies)، بينما تُحفظ تفضيلات اللغة والمظهر في المتصفح. وتتم حماية الفيديو عبر خدمة خارجية مستقلة. ما زال مطلوبًا من المالك تحديد: هوية مسؤول البيانات وطرق التواصل معه، وأسماء مزوّدي الخدمة الفعليين ومواقع المعالجة، ومدد الاحتفاظ والأساس القانوني وآليات طلبات البيانات وسياسة التعامل مع بيانات الطلاب دون سن الرشد.',
     bodyEn:
       "The platform uses account information, recharge/purchase/subscription records, learning progress and assessment answers to provide the service. Session credentials use cookies; language/theme preferences are stored in the browser. Video protection is an independent external service. Owner input required: data-controller identity/contact, actual providers and processing locations, retention schedules, legal basis, request procedures and handling of minors' information.",
   },
@@ -192,7 +226,7 @@ const policyDrafts = [
     ar: 'الاسترداد',
     en: 'Refunds',
     bodyAr:
-      'الشحن يدوي بالجنيه المصري ويحتاج تحقق الإدارة قبل إضافة الرصيد. إيصال الشراء يحفظ السعر وشروط الوصول المدفوعة. لا تحدد هذه المسودة حقًا أو مهلة أو مبلغًا للاسترداد. مطلوب من المالك: شروط الأهلية والمهلة والاستثناءات وخطوات الطلب وقناة التواصل ومدة المعالجة وآلية الدفع، بعد المراجعة القانونية.',
+      'شحن المحفظة يتم يدويًا بالجنيه المصري ويتطلب مراجعة الإدارة قبل إضافة الرصيد. يحتفظ إيصال الشراء بالسعر وشروط الاشتراك المدفوعة وقت الشراء. ولا تحدد هذه المسودة حقًا أو مهلة أو مبلغًا للاسترداد. ما زال مطلوبًا من المالك تحديد: شروط الاستحقاق، والمهلة الزمنية، والاستثناءات، وخطوات تقديم الطلب، وقناة التواصل، ومدة المعالجة، وآلية رد المبالغ، وذلك بعد المراجعة القانونية.',
     bodyEn:
       'Recharge is manual in EGP and requires admin verification before wallet credit. Purchase receipts retain paid price/access terms. This draft does not set a refund entitlement, deadline or amount. Owner input required after legal review: eligibility, time limits, exceptions, request steps/contact channel, processing time and payment method.',
   },
@@ -204,7 +238,7 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
   const { user } = useAuth();
   return (
     <Container>
-      <main id="main" className="mx-auto max-w-3xl space-y-5 py-10 text-start">
+      <main id="main" className="mx-auto max-w-[68ch] space-y-5 py-10 text-start">
         <h1 className="page-title text-ink">
           {review
             ? ar
@@ -224,30 +258,30 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
             </Notice>
             {review ? (
               policyDrafts.map((p) => (
-                <section
-                  key={p.key}
-                  className="rounded-2xl border border-border bg-surface p-5 shadow-rest"
-                >
+                <Card key={p.key} className="rounded-2xl !p-5 sm:!p-6">
                   <h2 className="text-xl font-bold text-ink">
                     {ar ? p.ar : p.en} — {ar ? 'مسودة للمراجعة' : 'Draft for review'}
                   </h2>
-                  <p className="my-3 text-sm leading-relaxed text-muted">
+                  <p className="mt-3 max-w-[68ch] text-sm leading-relaxed text-muted sm:text-base">
                     {ar ? p.bodyAr : p.bodyEn}
                   </p>
-                </section>
+                </Card>
               ))
             ) : (
-              <p className="text-muted">
-                {ar
-                  ? 'النص المعتمد سيظهر بعد مراجعة المالك.'
-                  : 'Approved text will appear after owner review.'}
-              </p>
+              <Card className="rounded-2xl !p-5 sm:!p-6">
+                <p className="max-w-[68ch] text-base leading-relaxed text-muted">
+                  {ar
+                    ? 'سيظهر النص المعتمد هنا بعد مراجعة المالك واعتماده للسياسات.'
+                    : 'Approved text will appear after owner review.'}
+                </p>
+              </Card>
             )}
             <a
               href={publicHref('#/support', lang)}
-              className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4"
+              className="inline-flex min-h-[44px] items-center gap-1.5 font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
             >
-              {ar ? 'المساعدة والدعم' : 'Help and support'}
+              <span>{ar ? 'المساعدة والدعم' : 'Help and support'}</span>
+              <IconArrowEnd size={16} />
             </a>
           </>
         )}
@@ -258,23 +292,28 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
 
 export function NotFoundPage(): JSX.Element {
   const { lang } = useLang();
+  const ar = lang === 'ar';
   return (
     <Container>
       <main id="main" className="py-14 text-start">
-        <h1 className="page-title text-ink">
-          {lang === 'ar' ? 'الصفحة غير موجودة' : 'Page not found'}
-        </h1>
-        <p className="my-4 text-muted">
-          {lang === 'ar'
-            ? 'تحقق من الرابط أو انتقل إلى الكورسات.'
-            : 'Check the link or browse the courses.'}
-        </p>
-        <a
-          className="inline-flex min-h-[44px] items-center rounded-xl bg-primary px-5 py-2.5 font-bold text-primary-ink no-underline hover:bg-primary-hover"
-          href={publicHref('#/courses', lang)}
-        >
-          {lang === 'ar' ? 'تصفح الكورسات' : 'Browse courses'}
-        </a>
+        <Card elevated className="mx-auto max-w-[68ch] rounded-2xl !p-6 sm:!p-8">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-pending-fg/40 bg-pending-bg text-pending-fg">
+              <IconInfo size={20} />
+            </span>
+            <h1 className="page-title text-ink">{ar ? 'الصفحة غير موجودة' : 'Page not found'}</h1>
+          </div>
+          <p className="my-4 max-w-[68ch] text-base leading-relaxed text-muted">
+            {ar ? 'اتأكد من الرابط أو تصفّح الكورسات المتاحة.' : 'Check the link or browse the courses.'}
+          </p>
+          <a
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2.5 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+            href={publicHref('#/courses', lang)}
+          >
+            <span>{ar ? 'تصفّح الكورسات' : 'Browse courses'}</span>
+            <IconArrowEnd size={17} />
+          </a>
+        </Card>
       </main>
     </Container>
   );

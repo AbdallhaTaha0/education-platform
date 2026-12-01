@@ -4,6 +4,7 @@ import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { ConfirmDialog } from '../../../components/ui/Dialog';
+import { IconLock } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { archiveCourse, unarchiveCourse } from '../api/client';
 
@@ -36,22 +37,23 @@ export function ArchiveControls({
   }
 
   return (
-    <div className="mt-4">
+    <div className="mt-5 rounded-xl border border-border bg-field/60 p-4">
       {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
-      <FormActions className="mt-4">
-      {!archived ? (
-        <Button variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
-          {t.actionArchive}
-        </Button>
-      ) : (
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={() => void run(() => unarchiveCourse(courseId))}
-        >
-          {t.actionUnarchive}
-        </Button>
-      )}
+      <FormActions className="mt-0">
+        {!archived ? (
+          <Button variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
+            <IconLock size={15} />
+            <span>{t.actionArchive}</span>
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void run(() => unarchiveCourse(courseId))}
+          >
+            {t.actionUnarchive}
+          </Button>
+        )}
       </FormActions>
       <ConfirmDialog
         open={confirming}

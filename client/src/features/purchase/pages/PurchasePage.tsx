@@ -5,6 +5,8 @@ import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
+import { StatusBadge } from '../../../components/ui/Dialog';
+import { IconBook, IconClock, IconPlay, IconReceipt, IconUser, IconWallet } from '../../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
 import { fetchPublicCourses } from '../../catalog/api/client';
 import { fetchWallet } from '../../wallet/api/client';
@@ -14,6 +16,49 @@ import type { PurchaseReceipt } from '../types/models';
 import { displayDeadline, type AccessMode } from '../../academic/model';
 
 type Phase = 'loading' | 'review' | 'confirming' | 'receipt' | 'failed';
+
+function accessModeLabel(mode: AccessMode | undefined, durationDays: number | null, ar: boolean): string {
+  if (mode === 'UNTIL_REMOVAL') return ar ? 'بدون تاريخ انتهاء' : 'No expiry';
+  if (mode === 'TERM_END') return ar ? 'حتى نهاية الترم' : 'Term end';
+  if (mode === 'YEAR_END') return ar ? 'حتى نهاية السنة' : 'Year end';
+  if (durationDays !== null) return ar ? 'مدة محددة' : 'Fixed duration';
+  return ar ? 'اشتراك بمدة محددة' : 'Timed access';
+}
+
+function SnapshotBadges({
+  subjectName,
+  teacherName,
+  accessMode,
+  durationDays,
+  ar,
+}: {
+  subjectName: string | null;
+  teacherName: string | null;
+  accessMode?: AccessMode;
+  durationDays: number | null;
+  ar: boolean;
+}): JSX.Element {
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {subjectName ? (
+        <span className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary-strong">
+          <IconBook size={12} />
+          <span>{subjectName}</span>
+        </span>
+      ) : null}
+      {teacherName ? (
+        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
+          <IconUser size={12} />
+          <span>{teacherName}</span>
+        </span>
+      ) : null}
+      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-semibold text-muted">
+        <IconClock size={12} />
+        <span>{accessModeLabel(accessMode, durationDays, ar)}</span>
+      </span>
+    </div>
+  );
+}
 
 export function PurchasePage({
   planId,
@@ -32,6 +77,8 @@ export function PurchasePage({
   const [deadline, setDeadline] = useState<string | null>(null);
   const [courseTitle, setCourseTitle] = useState('');
   const [courseId, setCourseId] = useState('');
+  const [subjectName, setSubjectName] = useState<string | null>(null);
+  const [teacherName, setTeacherName] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<PurchaseReceipt | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -57,6 +104,12 @@ export function PurchasePage({
           if (plan) {
             setCourseId(course.id);
             setCourseTitle(ar ? course.titleAr : course.titleEn);
+            setSubjectName(
+              course.subject ? (ar ? course.subject.nameAr : course.subject.nameEn) : null,
+            );
+            setTeacherName(
+              course.teacher ? (ar ? course.teacher.nameAr : course.teacher.nameEn) : null,
+            );
             if (
               subscriptions.some(
                 (s) =>
@@ -72,7 +125,6 @@ export function PurchasePage({
             setDuration(plan.durationDays);
             setMode(plan.accessMode ?? 'DURATION');
             setDeadline(plan.accessEndsAt ?? null);
-            setCourseTitle(ar ? course.titleAr : course.titleEn);
             break;
           }
         }
@@ -127,20 +179,34 @@ export function PurchasePage({
   }
 
   if (phase === 'receipt' && receipt !== null) {
+    const receiptSubject = (ar ? receipt.subjectNameAr : receipt.subjectNameEn) ?? subjectName;
+    const receiptTeacher = (ar ? receipt.teacherNameAr : receipt.teacherNameEn) ?? teacherName;
     return (
       <main id="main">
         <section className="py-8">
           <Container>
-            <Card className="mx-auto max-w-[640px] rounded-2xl border-border-strong bg-surface !p-6 text-start shadow-lift tabular-nums">
-              <p className="inline-flex rounded-full border border-success-fg/40 bg-success-bg px-3 py-1 text-xs font-extrabold text-success-fg">
-                {ar ? 'تم الاشتراك بنجاح' : 'Enrollment confirmed'}
-              </p>
+            <Card
+              tone="elevated"
+              elevated
+              className="mx-auto max-w-[640px] rounded-2xl border-border-strong !p-6 text-start tabular-nums"
+            >
+              <StatusBadge
+                text={ar ? 'تم الاشتراك بنجاح' : 'Enrollment confirmed'}
+                tone="success"
+              />
               <h1 className="mt-3 text-2xl font-extrabold text-ink">{t.purchaseReceipt}</h1>
-              <p className="mt-1.5 text-base font-bold text-ink">{courseTitle}</p>
-              <dl className="mt-5 divide-y divide-border/70 rounded-xl border border-border bg-field/60 px-4">
+              <p className="mt-1.5 text-lg font-extrabold text-ink">{courseTitle}</p>
+              <SnapshotBadges
+                subjectName={receiptSubject}
+                teacherName={receiptTeacher}
+                accessMode={receipt.accessMode ?? mode}
+                durationDays={receipt.durationDays}
+                ar={ar}
+              />
+              <dl className="mt-5 divide-y divide-border/70 rounded-control border border-border bg-field px-4">
                 <div className="flex items-center justify-between gap-4 py-3">
                   <dt className="text-sm text-muted">{t.priceLabel}</dt>
-                  <dd className="font-extrabold text-ink">
+                  <dd className="text-lg font-extrabold text-primary-strong">
                     {receipt.pricePiastres === 0 ? (
                       ar ? (
                         'مجاني'
@@ -161,19 +227,28 @@ export function PurchasePage({
                   </div>
                 ) : null}
                 <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-muted">{t.validUntil}</dt>
+                  <dt className="text-sm text-muted">{ar ? 'الاشتراك سارٍ حتى' : t.validUntil}</dt>
                   <dd className="text-end font-bold text-ink">
                     {receipt.subscription.expiresAt
                       ? `${displayDeadline(receipt.subscription.expiresAt, lang)} (${ar ? 'القاهرة' : 'Cairo'})`
                       : ar
-                        ? 'بدون انتهاء، حتى الحذف النهائي للكورس'
+                        ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للكورس'
                         : 'No expiry, until permanent course removal'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <dt className="text-sm text-muted">
+                    {ar ? 'رقم الإيصال' : 'Receipt reference'}
+                  </dt>
+                  <dd className="break-all font-mono text-xs font-semibold text-muted" dir="ltr">
+                    {receipt.id}
                   </dd>
                 </div>
               </dl>
               <FormActions>
                 <Button onClick={() => go(`#/learn/${receipt.courseId}`)}>
-                  {ar ? 'تابع التعلم' : 'Continue learning'}
+                  <IconPlay size={16} />
+                  <span>{ar ? 'كمّل مذاكرة' : 'Continue learning'}</span>
                 </Button>
                 <Button variant="secondary" onClick={() => go('#/courses')}>
                   {t.backToCourses}
@@ -194,25 +269,26 @@ export function PurchasePage({
       <main id="main">
         <section className="py-8">
           <Container>
-            <div className="mx-auto max-w-[640px] rounded-2xl border border-border bg-surface p-6 text-start shadow-rest">
+            <Card className="mx-auto max-w-[640px] rounded-2xl !p-6 text-start">
               <h1 className="text-2xl font-extrabold text-ink">{t.purchaseTitle}</h1>
               {courseId && errorCode === 'COURSE_ALREADY_SUBSCRIBED' ? (
                 <a
                   href={`#/learn/${courseId}`}
-                  className="my-4 inline-flex min-h-[48px] items-center rounded-xl bg-primary px-5 py-3 font-bold text-primary-ink no-underline hover:bg-primary-hover"
+                  className="my-4 inline-flex min-h-[48px] items-center gap-2 rounded-control bg-primary px-5 py-3 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
                 >
-                  {ar ? 'تابع التعلم' : 'Continue learning'}
+                  <IconPlay size={16} />
+                  <span>{ar ? 'كمّل مذاكرة' : 'Continue learning'}</span>
                 </a>
               ) : null}
               <div className="mt-4">
                 <Notice kind="error">
                   {errorCode === 'COURSE_ALREADY_SUBSCRIBED'
                     ? ar
-                      ? 'أنت مشترك بالفعل في هذا الكورس. لم يتم خصم أي مبلغ. يمكنك التجديد بعد انتهاء الاشتراك.'
+                      ? 'أنت مشترك في الكورس ده بالفعل، وما اتخصمش منك أي مبلغ. تقدر تجدّد الاشتراك بعد ما مدته تخلص.'
                       : 'You already have access to this course. No payment was taken. You can renew after access expires.'
                     : errorCode === 'NO_ACCESS_EXTENSION'
                       ? ar
-                        ? 'عندك وصول يغطي هذا العرض بالفعل. لم يتم خصم أي مبلغ.'
+                        ? 'اشتراكك الحالي بيغطي العرض ده بالفعل، وما اتخصمش منك أي مبلغ.'
                         : 'Your existing access already covers this offer. No payment was taken.'
                       : localizeCode(t, errorCode ?? 'SERVICE_ERROR')}
                 </Notice>
@@ -222,7 +298,7 @@ export function PurchasePage({
                   {t.backToCourses}
                 </Button>
               </FormActions>
-            </div>
+            </Card>
           </Container>
         </section>
       </main>
@@ -246,19 +322,33 @@ export function PurchasePage({
 
   const short = balance !== null && balance < price;
   const needsRecharge = short || errorCode === 'INSUFFICIENT_FUNDS';
+  const shortfall = short && balance !== null ? price - balance : null;
 
   return (
     <main id="main">
       <section className="py-8">
         <Container>
-          <Card className="mx-auto max-w-[640px] rounded-2xl border-border-strong bg-surface !p-6 text-start shadow-lift tabular-nums">
-            <p className="text-xs font-extrabold text-primary-strong">
-              {ar ? 'مراجعة الطلب قبل التأكيد' : 'Order review'}
-            </p>
-            <h1 className="mt-1 text-2xl font-extrabold text-ink">{t.purchaseTitle}</h1>
-            <p className="mt-1.5 text-base font-bold text-ink">{courseTitle}</p>
+          <Card
+            tone="elevated"
+            elevated
+            className="mx-auto max-w-[640px] rounded-2xl border-primary/35 !p-6 text-start tabular-nums"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-primary/30 bg-primary/15 text-primary-strong">
+                <IconReceipt size={18} />
+              </span>
+              <h1 className="text-2xl font-extrabold text-ink">{t.purchaseTitle}</h1>
+            </div>
+            <p className="mt-3 text-lg font-extrabold text-ink">{courseTitle}</p>
+            <SnapshotBadges
+              subjectName={subjectName}
+              teacherName={teacherName}
+              accessMode={mode}
+              durationDays={duration}
+              ar={ar}
+            />
 
-            <dl className="mt-5 divide-y divide-border/70 rounded-xl border border-border bg-field/60 px-4">
+            <dl className="mt-5 divide-y divide-border/70 rounded-control border border-border bg-field px-4">
               <div className="flex items-center justify-between gap-4 py-3">
                 <dt className="text-sm text-muted">{t.priceLabel}</dt>
                 <dd className="text-lg font-extrabold text-ink">
@@ -270,7 +360,7 @@ export function PurchasePage({
                 <dd className="text-end text-sm font-bold text-ink">
                   {mode === 'UNTIL_REMOVAL'
                     ? ar
-                      ? 'بدون انتهاء، حتى الحذف النهائي للكورس'
+                      ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للكورس'
                       : 'No expiry, until permanent course removal'
                     : duration !== null
                       ? `${duration} ${t.daysUnit}`
@@ -282,7 +372,7 @@ export function PurchasePage({
               {price > 0 ? (
                 <div className="flex items-center justify-between gap-4 py-3">
                   <dt className="text-sm text-muted">{t.walletBalance}</dt>
-                  <dd className="font-bold text-ink">
+                  <dd className={`font-bold ${short ? 'text-error-fg' : 'text-ink'}`}>
                     {balance !== null ? <Money piastres={balance} /> : '…'}
                   </dd>
                 </div>
@@ -298,10 +388,24 @@ export function PurchasePage({
             </dl>
 
             {needsRecharge ? (
-              <div className="mt-4">
-                <Notice kind="info">{localizeCode(t, 'INSUFFICIENT_FUNDS')}</Notice>
+              <div className="mt-5 space-y-3">
+                {shortfall !== null ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-pending-fg/50 bg-pending-bg px-4 py-3 text-sm font-bold text-pending-fg">
+                    <span className="inline-flex items-center gap-2">
+                      <IconWallet size={17} />
+                      <span>{ar ? 'المبلغ الناقص عشان تكمّل الاشتراك' : 'Amount needed to enroll'}</span>
+                    </span>
+                    <Money piastres={shortfall} className="text-base font-extrabold" />
+                  </div>
+                ) : null}
+                <Notice kind="info" inline>
+                  {localizeCode(t, 'INSUFFICIENT_FUNDS')}
+                </Notice>
                 <FormActions className="mt-3">
-                  <Button onClick={() => go('#/wallet')}>{t.goRecharge}</Button>
+                  <Button onClick={() => go('#/wallet')}>
+                    <IconWallet size={16} />
+                    <span>{t.goRecharge}</span>
+                  </Button>
                   <Button variant="secondary" onClick={() => go('#/courses')}>
                     {t.cancel}
                   </Button>

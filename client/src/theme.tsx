@@ -37,6 +37,9 @@ export function ThemeProvider({ children, initialTheme }: { children: ReactNode;
   useEffect(() => {
     if (!restored) return;
     document.documentElement.dataset['theme'] = theme;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'light' ? '#f7fafb' : '#070a0d');
     try {
       window.localStorage.setItem(STORAGE_KEY, theme);
     } catch {

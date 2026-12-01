@@ -5,7 +5,16 @@ import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
 import { Dialog } from '../../../components/ui/Dialog';
-import { Field, textInputClassName } from '../../../components/ui/Field';
+import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
+import {
+  IconCheck,
+  IconClock,
+  IconClose,
+  IconExternalLink,
+  IconReceipt,
+  IconSearch,
+  IconWallet,
+} from '../../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
 import { fetchReviewPage, proofUrl, reviewRequest } from '../api/client';
 import { Pagination, type PageInfo } from '../../../components/ui/Pagination';
@@ -20,21 +29,21 @@ const paymentTabs: SectionTab[] = [
     id: 'review',
     ar: 'مراجعة طلبات الشحن',
     en: 'Review recharge requests',
-    descriptionAr: 'راجع الطلب وإثبات التحويل قبل اعتماد الرصيد. إرسال الطلب لا يضيف رصيدًا.',
+    descriptionAr: 'راجع بيانات الطلب وصورة الإيصال الأول قبل الموافقة. إرسال الطالب للطلب مش بيضيف رصيد تلقائي.',
     descriptionEn: 'Check the request and transfer receipt before approving credit. Submission alone never adds credit.',
   },
   {
     id: 'instapay',
-    ar: 'بيانات استقبال InstaPay',
+    ar: 'إعدادات استقبال إنستاباي',
     en: 'InstaPay receiving details',
-    descriptionAr: 'عدّل رقم أو عنوان الاستقبال واسم المستلم والتعليمات باللغتين، ثم احفظ التغييرات.',
+    descriptionAr: 'عدّل رقم أو عنوان الاستقبال واسم المستلم والتعليمات بالعربي والإنجليزي، وبعدين احفظ.',
     descriptionEn: 'Edit the receiving number/address, recipient and bilingual instructions, then save your changes.',
   },
   {
     id: 'vodafone',
-    ar: 'بيانات استقبال فودافون كاش',
+    ar: 'إعدادات استقبال فودافون كاش',
     en: 'Vodafone Cash receiving details',
-    descriptionAr: 'عدّل بيانات فودافون كاش مستقلة عن InstaPay. تعطيل الطريقة يمنع الطلبات الجديدة فقط.',
+    descriptionAr: 'عدّل بيانات فودافون كاش بشكل مستقل عن إنستاباي. لو عطّلت الطريقة دي، هتتمنع الطلبات الجديدة بس.',
     descriptionEn: 'Edit Vodafone Cash independently of InstaPay. Disabling it prevents only new requests.',
   },
 ];
@@ -137,7 +146,16 @@ export function AdminRechargePage(): JSX.Element {
     <main id="main">
       <section className="py-6 text-start md:py-8">
         <Container>
-          <h1 className="page-title text-ink">{t.adminRechargeTitle}</h1>
+          <div className="flex items-center gap-3 border-b border-border/70 pb-4">
+            <span
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+              aria-hidden="true"
+            >
+              <IconWallet size={20} />
+            </span>
+            <h1 className="page-title text-ink">{t.adminRechargeTitle}</h1>
+          </div>
+
           <SectionTabs
             tabs={paymentTabs}
             value={paymentTab}
@@ -155,71 +173,98 @@ export function AdminRechargePage(): JSX.Element {
           <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={paymentTab === 'review'}>
             <p className="mt-2 text-sm text-muted sm:text-base">{t.adminRechargeBody}</p>
 
-            <div className="my-4 rounded-2xl border border-border bg-surface p-4">
+            <div className="my-4 rounded-2xl border border-border bg-field/40 p-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-semibold text-ink">
-                    {ar ? 'البحث في جميع الطلبات بالاسم أو المرجع' : 'Search all requests by name/reference'}
-                  </span>
+                <Field
+                  id="recharge-request-search"
+                  label={
+                    ar
+                      ? 'ابحث في الطلبات بالاسم أو رقم العملية / المرجع'
+                      : 'Search all requests by name/reference'
+                  }
+                  startAdornment={<IconSearch size={16} />}
+                  className="!mb-0"
+                >
                   <input
                     id="recharge-request-search"
                     maxLength={100}
-                    className={textInputClassName(false)}
+                    className={adornedInputClassName()}
                     value={search}
                     onChange={(e) => {
                       setSearch(e.target.value);
                       setPage(1);
                     }}
                   />
-                </label>
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-semibold text-ink">
-                    {ar ? 'تاريخ التحويل' : 'Transfer date'}
-                  </span>
+                </Field>
+                <Field
+                  id="recharge-request-date"
+                  label={ar ? 'تاريخ التحويل' : 'Transfer date'}
+                  className="!mb-0"
+                >
                   <input
+                    id="recharge-request-date"
                     type="date"
-                    className={textInputClassName(false)}
+                    className={`${textInputClassName(false)} tabular-nums`}
                     value={date}
                     onChange={(e) => {
                       setDate(e.target.value);
                       setPage(1);
                     }}
                   />
-                </label>
+                </Field>
               </div>
               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3.5">
                 <div className="flex flex-wrap gap-2" role="group" aria-label={t.filterStatus}>
-                  {(['PENDING', 'APPROVED', 'REJECTED', ''] as Filter[]).map((value) => (
+                  {(['PENDING', 'APPROVED', 'REJECTED', ''] as Filter[]).map((value) => {
+                    const active = filter === value;
+                    return (
+                      <Button
+                        key={value === '' ? 'all' : value}
+                        size="sm"
+                        variant={active ? 'admin' : 'secondary'}
+                        aria-pressed={active}
+                        className={
+                          active
+                            ? '!border-admin/60 !bg-admin-selected !text-admin !shadow-none hover:!bg-admin-selected'
+                            : ''
+                        }
+                        onClick={() => {
+                          setFilter(value);
+                          setPage(1);
+                        }}
+                      >
+                        {value === ''
+                          ? t.filterAll
+                          : value === 'PENDING'
+                            ? t.rechargePending
+                            : value === 'APPROVED'
+                              ? t.rechargeApproved
+                              : t.rechargeRejected}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {search || date ? (
                     <Button
-                      key={value === '' ? 'all' : value}
-                      variant={filter === value ? 'primary' : 'secondary'}
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
-                        setFilter(value);
+                        setSearch('');
+                        setDate('');
                         setPage(1);
                       }}
                     >
-                      {value === ''
-                        ? t.filterAll
-                        : value === 'PENDING'
-                          ? t.rechargePending
-                          : value === 'APPROVED'
-                            ? t.rechargeApproved
-                            : t.rechargeRejected}
+                      <IconClose size={15} />
+                      <span>{ar ? 'مسح التصفية' : 'Clear filters'}</span>
                     </Button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
+                  ) : null}
                   <Button
                     variant="secondary"
-                    onClick={() => {
-                      setSearch('');
-                      setDate('');
-                      setPage(1);
-                    }}
+                    size="sm"
+                    disabled={loading || busy}
+                    onClick={() => void reload()}
                   >
-                    {ar ? 'مسح التصفية' : 'Clear filters'}
-                  </Button>
-                  <Button variant="secondary" disabled={loading || busy} onClick={() => void reload()}>
                     {ar ? 'تحديث الطلبات' : 'Refresh requests'}
                   </Button>
                 </div>
@@ -240,43 +285,51 @@ export function AdminRechargePage(): JSX.Element {
 
             <ul className="mt-4 space-y-3">
               {rows.length > 0 && !shown.length ? (
-                <li>
+                <li className="text-sm text-muted">
                   {ar
-                    ? 'لا توجد طلبات مطابقة بين الطلبات المحملة. امسح البحث أو التاريخ.'
+                    ? 'مفيش طلبات مطابقة للبحث ده. امسح البحث أو التاريخ عشان تشوف كل الطلبات.'
                     : 'No matching loaded requests. Clear search or date.'}
                 </li>
               ) : null}
               {shown.map((row) => (
                 <li key={row.id}>
-                  <Card className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-border bg-surface !p-4 transition-colors hover:border-border-strong">
+                  <Card className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-border bg-surface !p-4 transition-colors hover:border-admin-border">
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-lg font-extrabold tabular-nums text-ink">
                           <Money piastres={row.amountPiastres} />
                         </span>
-                        <span className="inline-flex rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-bold text-ink">
+                        <span className="inline-flex rounded-full border border-admin-border/70 bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin">
                           {channelBadgeLabel(row.channel)}
                         </span>
-                        <span className="text-sm font-semibold text-ink">{row.senderName}</span>
+                        <span className="text-sm font-bold text-ink">{row.senderName}</span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                        <span className="font-mono" dir="ltr">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-muted">
+                        <span className="font-mono font-semibold text-ink/85" dir="ltr">
                           {row.referenceNorm}
                         </span>
                         <span>·</span>
-                        <span>
-                          {new Date(row.transferDate).toLocaleDateString(ar ? 'ar-EG' : 'en-GB', {
-                            timeZone: 'Africa/Cairo',
-                          })}
+                        <span className="inline-flex items-center gap-1">
+                          <IconClock size={12} />
+                          <span>
+                            {new Date(row.transferDate).toLocaleDateString(ar ? 'ar-EG' : 'en-GB', {
+                              timeZone: 'Africa/Cairo',
+                            })}
+                          </span>
                         </span>
                         <span>·</span>
                         <span className="truncate">{row.proofFilename}</span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <RequestStatus status={row.status} />
-                      <Button variant="secondary" onClick={() => open(row)}>
-                        {t.reviewAction}
+                      <Button
+                        variant={row.status === 'PENDING' ? 'admin' : 'secondary'}
+                        size="sm"
+                        onClick={() => open(row)}
+                      >
+                        <IconReceipt size={15} />
+                        <span>{t.reviewAction}</span>
                       </Button>
                     </div>
                   </Card>
@@ -300,18 +353,18 @@ export function AdminRechargePage(): JSX.Element {
                 <div className="text-start">
                   <div className={`grid gap-4 ${isPreviewableImage ? 'sm:grid-cols-2' : ''}`}>
                     <div className="space-y-3">
-                      <div className="rounded-xl border border-border bg-field/60 p-3.5">
-                        <p className="text-lg font-extrabold tabular-nums text-ink">
+                      <div className="rounded-xl border border-admin-border bg-admin-surface p-3.5">
+                        <p className="text-xl font-extrabold tabular-nums text-ink">
                           <Money piastres={selected.amountPiastres} />
                         </p>
                         <p className="mt-0.5 text-sm font-semibold text-muted">
                           {selected.senderName} · {channelBadgeLabel(selected.channel)}
                         </p>
-                        <p className="mt-1 break-all font-mono text-xs text-muted" dir="ltr">
+                        <p className="mt-1 break-all font-mono text-xs tabular-nums text-admin" dir="ltr">
                           {selected.referenceNorm}
                         </p>
                       </div>
-                      <dl className="divide-y divide-border/70 rounded-xl border border-border bg-field/40 px-3.5 text-xs sm:text-sm">
+                      <dl className="divide-y divide-border/70 rounded-xl border border-border bg-field/40 px-3.5 text-xs tabular-nums sm:text-sm">
                         <div className="py-2">
                           <dt className="text-muted">{ar ? 'تاريخ التحويل' : 'Transfer date'}</dt>
                           <dd className="mt-0.5 font-semibold text-ink">
@@ -327,19 +380,22 @@ export function AdminRechargePage(): JSX.Element {
                           </dd>
                         </div>
                         <div className="py-2">
-                          <dt className="text-muted">{ar ? 'حجم الإثبات' : 'Proof size'}</dt>
+                          <dt className="text-muted">{ar ? 'حجم ملف الإيصال' : 'Proof size'}</dt>
                           <dd className="mt-0.5 font-semibold text-ink">
                             {Math.ceil(selected.proofSize / 1024)} KB
                           </dd>
                         </div>
                       </dl>
                       <a
-                        className="inline-flex min-h-[40px] max-w-full items-center break-all text-sm font-bold text-primary-strong underline underline-offset-4"
+                        className="inline-flex min-h-[44px] max-w-full items-center gap-1.5 break-all text-sm font-bold text-admin underline underline-offset-4"
                         href={proofUrl(selected.id)}
                         target="_blank"
                         rel="noreferrer"
                       >
-                        {t.proofOpen} ({selected.proofFilename})
+                        <span className="min-w-0 break-all">
+                          {t.proofOpen} ({selected.proofFilename})
+                        </span>
+                        <IconExternalLink size={15} />
                       </a>
                     </div>
                     {isPreviewableImage ? (
@@ -348,7 +404,7 @@ export function AdminRechargePage(): JSX.Element {
                           src={proofUrl(selected.id)}
                           alt={
                             ar
-                              ? 'إثبات التحويل المرسل؛ تحقق من الاستلام بشكل مستقل'
+                              ? 'صورة الإيصال المرفوعة؛ اتأكد من وصول التحويل فعليًا قبل الموافقة'
                               : 'Submitted transfer proof; verify receipt independently'
                           }
                           className="max-h-72 w-full rounded-lg object-contain"
@@ -374,15 +430,21 @@ export function AdminRechargePage(): JSX.Element {
                       <RequestStatus status={selected.status} />
                       <p className="text-sm text-muted">
                         {ar
-                          ? 'تمت مراجعة هذا الطلب بالفعل. القرار محفوظ ولا يمكن تغييره.'
+                          ? 'الطلب ده اتراجع بالفعل. القرار محفوظ وما ينفعش يتغيّر.'
                           : 'This request has already been reviewed. Its decision is saved and cannot be changed.'}
                       </p>
                     </div>
                   ) : null}
                   {selected.status === 'PENDING' && dialogDone === null ? (
                     <div className="mt-4 border-t border-border/70 pt-4">
-                      <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={t.reviewDecision}>
-                        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 font-semibold">
+                      <div className="flex flex-wrap gap-3" role="radiogroup" aria-label={t.reviewDecision}>
+                        <label
+                          className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control border px-3.5 py-2 text-sm font-bold transition-colors ${
+                            decision === 'APPROVE'
+                              ? 'border-admin bg-admin-selected text-admin'
+                              : 'border-border bg-field text-ink'
+                          }`}
+                        >
                           <input
                             type="radio"
                             name="decision"
@@ -392,20 +454,26 @@ export function AdminRechargePage(): JSX.Element {
                               setReasonMissing(false);
                             }}
                           />
-                          {t.approveAction}
+                          <span>{t.approveAction}</span>
                         </label>
-                        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 font-semibold">
+                        <label
+                          className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control border px-3.5 py-2 text-sm font-bold transition-colors ${
+                            decision === 'REJECT'
+                              ? 'border-error-fg bg-error-bg text-error-fg'
+                              : 'border-border bg-field text-ink'
+                          }`}
+                        >
                           <input
                             type="radio"
                             name="decision"
                             checked={decision === 'REJECT'}
                             onChange={() => setDecision('REJECT')}
                           />
-                          {t.rejectAction}
+                          <span>{t.rejectAction}</span>
                         </label>
                       </div>
                       {decision === 'REJECT' ? (
-                        <Field id="review-reason" label={t.rejectReason} className="mt-2">
+                        <Field id="review-reason" label={t.rejectReason} className="mt-3">
                           <textarea
                             id="review-reason"
                             ref={reasonRef}
@@ -420,26 +488,26 @@ export function AdminRechargePage(): JSX.Element {
                             className={textInputClassName(reasonMissing)}
                           />
                           {reasonMissing ? (
-                            <p id="review-reason-error" role="alert" className="mt-2 text-sm text-error-fg">
+                            <p id="review-reason-error" role="alert" className="mt-2 text-sm font-semibold text-error-fg">
                               {ar
-                                ? 'اكتب سبب الرفض قبل تأكيد القرار.'
+                                ? 'اكتب سبب الرفض الأول قبل ما تأكد القرار.'
                                 : 'Enter a rejection reason before confirming the decision.'}
                             </p>
                           ) : null}
                         </Field>
                       ) : null}
                       {decision === 'APPROVE' ? (
-                        <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-2.5">
+                        <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-control border border-admin-border/70 bg-admin-surface p-3">
                           <input
                             type="checkbox"
                             checked={verified}
                             onChange={(e) => setVerified(e.target.checked)}
-                            className="mt-1"
+                            className="mt-1 h-4 w-4"
                           />
-                          <span className="text-sm">{t.receiptVerified}</span>
+                          <span className="text-sm font-semibold text-ink">{t.receiptVerified}</span>
                         </label>
                       ) : null}
-                      <p className="mt-1 text-xs text-muted sm:text-sm">
+                      <p className="mt-2 text-xs text-muted sm:text-sm">
                         {decision === 'APPROVE' ? t.approveEffect : t.rejectEffect}
                       </p>
                     </div>
@@ -447,6 +515,7 @@ export function AdminRechargePage(): JSX.Element {
                   <FormActions className="mt-4">
                     {selected.status === 'PENDING' && dialogDone === null ? (
                       <Button
+                        variant={decision === 'REJECT' ? 'danger' : 'admin'}
                         onClick={() => void submitReview()}
                         disabled={busy || dialogDone !== null || (decision === 'APPROVE' && !verified)}
                         disabledReason={
@@ -454,16 +523,17 @@ export function AdminRechargePage(): JSX.Element {
                             ? undefined
                             : dialogDone !== null
                               ? {
-                                  ar: 'تمت معالجة هذا الطلب. أغلق النافذة للاطلاع على النتيجة.',
+                                  ar: 'الطلب ده اتنفّذ خلاص. اقفل النافذة دي.',
                                   en: 'This request has been processed. Close this dialog to view the result.',
                                 }
                               : {
-                                  ar: 'تحقق من استلام التحويل وحدد مربع التأكيد قبل الموافقة.',
+                                  ar: 'اتأكد الأول إن التحويل وصلك وعلّم على مربع التأكيد قبل الموافقة.',
                                   en: 'Verify the transfer was received and check the confirmation box before approving.',
                                 }
                         }
                       >
-                        {t.confirmReview}
+                        <IconCheck size={16} />
+                        <span>{t.confirmReview}</span>
                       </Button>
                     ) : null}
                     <Button variant="secondary" onClick={() => setSelected(null)}>

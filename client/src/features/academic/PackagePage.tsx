@@ -6,6 +6,14 @@ import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { FormActions } from '../../components/ui/FormActions';
+import {
+  IconArrowEnd,
+  IconArrowStart,
+  IconCheck,
+  IconClock,
+  IconPackage,
+  IconUser,
+} from '../../components/ui/Icons';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { fetchWallet } from '../wallet/api/client';
 import { formatEgp } from '../catalog/types/models';
@@ -79,15 +87,15 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
   const message =
     error === 'OFFER_CHANGED'
       ? ar
-        ? 'العرض اتغيّر. راجع السعر والشروط الجديدة قبل الشراء.'
+        ? 'تفاصيل الباقة اتغيّرت. راجع السعر وموعد الانتهاء الجداد قبل ما تأكّد الشراء.'
         : 'The offer changed. Review the new price and terms before purchase.'
       : error === 'INSUFFICIENT_FUNDS'
         ? ar
-          ? 'رصيدك غير كافٍ. اشحن المحفظة أولًا.'
+          ? 'رصيد محفظتك مش مكفّي. اشحن المحفظة الأول وبعدين كمّل.'
           : 'Your balance is insufficient. Recharge your wallet first.'
         : error
           ? ar
-            ? 'تعذّر إكمال الطلب. حاول مرة أخرى.'
+            ? 'ما قدرناش نكمّل الطلب دلوقتي. جرّب تاني.'
             : 'Could not complete the request. Please retry.'
           : '';
 
@@ -99,8 +107,12 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
             aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'}
             className="mb-5 flex flex-wrap items-center gap-2 text-sm text-muted"
           >
-            <a href={publicHref('#/courses', lang)} className="footer-discovery">
-              ← {t.navCourses}
+            <a
+              href={publicHref('#/courses', lang)}
+              className="footer-discovery inline-flex items-center gap-1.5 hover:text-primary-strong"
+            >
+              <IconArrowStart size={16} />
+              <span>{t.navCourses}</span>
             </a>
             {pkg ? (
               <span aria-current="page" className="font-semibold text-ink">
@@ -111,7 +123,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
 
           {loading ? <Loading text={t.loading} /> : null}
           {error ? (
-            <div className="mb-4">
+            <div className="mb-4 space-y-3">
               <Notice kind="error">{message}</Notice>
               {error === 'OFFER_CHANGED' ? (
                 <Button variant="secondary" onClick={() => void load()}>
@@ -122,9 +134,13 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
           ) : null}
 
           {receipt ? (
-            <Card className="mx-auto mt-6 max-w-2xl rounded-2xl border-border-strong bg-surface !p-6 text-start shadow-lift">
-              <p className="inline-flex rounded-full border border-success-fg/40 bg-success-bg px-3 py-1 text-xs font-extrabold text-success-fg">
-                {ar ? 'تم الاشتراك بنجاح' : 'Purchase complete'}
+            <Card
+              elevated
+              className="mx-auto mt-6 max-w-2xl rounded-2xl border-border-strong bg-surface !p-6 text-start"
+            >
+              <p className="inline-flex items-center gap-1.5 rounded-full border border-success-fg/40 bg-success-bg px-3 py-1 text-xs font-extrabold text-success-fg">
+                <IconCheck size={14} />
+                <span>{ar ? 'تم الاشتراك بنجاح' : 'Purchase complete'}</span>
               </p>
               <h1 className="mt-3 text-2xl font-extrabold text-ink sm:text-3xl">
                 {ar ? 'الباقة بقت في حسابك' : 'Your package is ready'}
@@ -132,17 +148,17 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
               <p className="mt-2 text-base font-semibold text-ink">
                 {ar ? receipt.titleAr : receipt.titleEn}
               </p>
-              <div className="mt-4 flex flex-wrap gap-4 rounded-xl border border-border bg-field p-4 tabular-nums">
+              <div className="mt-4 flex flex-wrap gap-6 rounded-xl border border-border bg-field p-4 tabular-nums">
                 <div>
                   <span className="block text-xs text-muted">{t.priceLabel}</span>
-                  <strong className="text-lg font-extrabold text-ink">
+                  <strong className="text-lg font-extrabold tabular-nums text-ink">
                     {formatEgp(receipt.pricePiastres, lang)}
                   </strong>
                 </div>
                 <div>
                   <span className="block text-xs text-muted">{t.validUntil}</span>
-                  <strong className="text-sm font-bold text-ink">
-                    {displayDeadline(receipt.endsAt, lang)} ({ar ? 'القاهرة' : 'Cairo'})
+                  <strong className="text-sm font-bold tabular-nums text-ink">
+                    {displayDeadline(receipt.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
                   </strong>
                 </div>
               </div>
@@ -153,57 +169,59 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
               </ul>
               <a
                 href="#/dashboard"
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
               >
-                <span>{ar ? 'اذهب إلى تعلّمي' : 'Go to My learning'}</span>
-                <span className="inline-block rtl:rotate-180" aria-hidden="true">→</span>
+                <span>{ar ? 'افتح كورساتي' : 'Go to My learning'}</span>
+                <IconArrowEnd size={18} />
               </a>
             </Card>
           ) : !loading && pkg ? (
             <div className="grid items-start gap-7 lg:grid-cols-[1.35fr_0.85fr] lg:gap-8">
               <Card className="rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6">
-                <p className="text-sm font-bold text-primary-strong">
-                  {ar ? 'ثلاثة كورسات. عملية شراء واحدة.' : 'Three courses. One purchase.'}
-                </p>
-                {pkg.subject || pkg.teacher ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                    {pkg.subject ? (
-                      <span className="rounded-full border border-primary/40 bg-primary/15 px-3 py-1 font-bold text-primary-strong">
-                        {t.subject}: {ar ? pkg.subject.nameAr : pkg.subject.nameEn}
-                      </span>
-                    ) : null}
-                    {pkg.teacher ? (
-                      <span className="rounded-full border border-border-strong bg-elevated px-3 py-1 font-semibold text-ink">
-                        {t.teacher}: {ar ? pkg.teacher.nameAr : pkg.teacher.nameEn}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-                <h1 className="mt-3 text-balance text-2xl font-extrabold text-ink sm:text-3xl">
+                <h1 className="text-balance text-2xl font-extrabold text-ink sm:text-3xl">
                   {ar ? pkg.titleAr : pkg.titleEn}
                 </h1>
-                <p className="mt-3 text-base leading-relaxed text-muted">
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-3 py-1 font-bold tabular-nums text-ink">
+                    <IconPackage size={13} className="text-primary-strong" />
+                    <span>{ar ? '٣ كورسات · عملية شراء واحدة' : 'Three courses · One purchase'}</span>
+                  </span>
+                  {pkg.subject ? (
+                    <span className="rounded-full border border-primary-strong/30 bg-selected px-3 py-1 font-bold text-primary-strong">
+                      {t.subject}: {ar ? pkg.subject.nameAr : pkg.subject.nameEn}
+                    </span>
+                  ) : null}
+                  {pkg.teacher ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 font-semibold text-ink">
+                      <IconUser size={13} className="text-muted" />
+                      <span>
+                        {t.teacher}: {ar ? pkg.teacher.nameAr : pkg.teacher.nameEn}
+                      </span>
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-4 max-w-[65ch] text-base leading-relaxed text-muted">
                   {ar ? pkg.descriptionAr : pkg.descriptionEn}
                 </p>
                 {pkg.teacher && (ar ? pkg.teacher.bioAr : pkg.teacher.bioEn) ? (
-                  <div className="mt-4 rounded-xl border border-border bg-elevated/60 px-4 py-3 text-sm leading-relaxed text-muted">
-                    <strong className="mb-1 block text-ink">{t.teacherBio}</strong>
-                    {ar ? pkg.teacher.bioAr : pkg.teacher.bioEn}
+                  <div className="mt-5 border-t border-border pt-4 text-sm leading-relaxed text-muted">
+                    <strong className="mb-1 flex items-center gap-1.5 text-ink">
+                      <IconUser size={15} className="text-primary-strong" />
+                      <span>{t.teacherBio}</span>
+                    </strong>
+                    <p className="m-0">{ar ? pkg.teacher.bioAr : pkg.teacher.bioEn}</p>
                   </div>
                 ) : null}
 
-                <div className="mt-6 border-t border-border/70 pt-5">
+                <div className="mt-6 border-t border-border pt-5">
                   <h2 className="text-base font-extrabold text-ink">
-                    {ar ? 'الكورسات المشمولة في الباقة' : 'Included courses in this package'}
+                    {ar ? 'الكورسات الموجودة في الباقة' : 'Included courses in this package'}
                   </h2>
-                  <ol className="mt-3 space-y-3">
+                  <ol className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-field">
                     {pkg.courses.map((c, idx) => (
-                      <li
-                        key={c.id}
-                        className="rounded-xl border border-border bg-field/80 p-3.5 text-sm"
-                      >
+                      <li key={c.id} className="p-3.5 text-sm">
                         <div className="flex items-start gap-3">
-                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-xs font-extrabold text-primary-strong">
+                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary-strong/30 bg-selected text-xs font-extrabold tabular-nums text-primary-strong">
                             {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
@@ -223,7 +241,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                               <div className="mt-2">
                                 <Notice kind="info">
                                   {ar
-                                    ? 'الكورس لم يُنشر بعد ولن يكون متاحًا للمشاهدة حتى نشره. موعد انتهاء الباقة لا يتغيّر.'
+                                    ? 'الكورس ده لسه ما اتنشرش، ومش هتقدر تشوفه غير لما ينزل. وخلي بالك إن موعد انتهاء الباقة ثابت ومش بيتغيّر.'
                                     : 'This course is not published and cannot be watched until publication. The package end date stays the same.'}
                                 </Notice>
                               </div>
@@ -239,7 +257,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   <div className="mt-5">
                     <Notice kind="info">
                       {ar
-                        ? 'عندك وصول ساري لبعض كورسات الباقة. تقدر تشتريها بالسعر الموضّح؛ اشتراكك السابق لن يتقصّر.'
+                        ? 'عندك اشتراك نشط بالفعل في كورس أو أكتر من كورسات الباقة دي. تقدر تشتري الباقة بالسعر الموضّح، وأي مدة اشتراك أطول عندك هتفضل محفوظة زي ما هي.'
                         : 'You already have access to some included courses. You may buy at the displayed price; existing longer access is preserved.'}
                     </Notice>
                   </div>
@@ -247,29 +265,36 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
               </Card>
 
               <aside className="min-w-0 lg:sticky lg:top-24">
-                <Card className="rounded-2xl border-border-strong bg-surface !p-5 text-start shadow-lift tabular-nums sm:!p-6">
-                  <p className="text-xs font-extrabold uppercase tracking-wide text-primary-strong">
-                    {ar ? 'ملخص الباقة والاشتراك' : 'Package summary'}
-                  </p>
-                  <dl className="mt-4 divide-y divide-border/70">
+                <Card
+                  elevated
+                  className="rounded-2xl border-border-strong bg-surface !p-5 text-start tabular-nums sm:!p-6"
+                >
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-ink">
+                    <IconPackage size={17} className="text-primary-strong" />
+                    <span>{ar ? 'ملخص الباقة والاشتراك' : 'Package summary'}</span>
+                  </h2>
+                  <dl className="mt-4 divide-y divide-border tabular-nums">
                     <div className="pb-3">
                       <dt className="text-xs font-semibold text-muted">{t.priceLabel}</dt>
-                      <dd className="mt-1 text-2xl font-extrabold text-ink">
+                      <dd className="mt-1 text-2xl font-extrabold tabular-nums text-ink">
                         {formatEgp(pkg.pricePiastres, lang)}
                       </dd>
                     </div>
                     <div className="py-3">
                       <dt className="text-xs font-semibold text-muted">
-                        {ar ? 'كل الكورسات تنتهي معًا' : 'All included courses end together'}
+                        {ar ? 'موعد انتهاء كل كورسات الباقة' : 'All included courses end together'}
                       </dt>
-                      <dd className="mt-1 text-sm font-bold text-ink">
-                        {displayDeadline(pkg.endsAt, lang)} ({ar ? 'القاهرة' : 'Cairo'})
+                      <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-ink">
+                        <IconClock size={14} className="shrink-0 text-muted" />
+                        <span>
+                          {displayDeadline(pkg.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
+                        </span>
                       </dd>
                     </div>
                     {balance !== null ? (
                       <div className="pt-3">
                         <dt className="text-xs font-semibold text-muted">{t.walletBalance}</dt>
-                        <dd className="mt-1 text-base font-extrabold text-ink">
+                        <dd className="mt-1 text-base font-extrabold tabular-nums text-ink">
                           {formatEgp(balance, lang)}
                         </dd>
                       </div>
@@ -279,29 +304,31 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   <div className="mt-5">
                     {status === 'anonymous' ? (
                       <a
-                        className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                         href="#/login"
                       >
-                        {t.needLogin}
+                        <span>{t.needLogin}</span>
+                        <IconArrowEnd size={18} />
                       </a>
                     ) : user?.role === 'ADMIN' ? (
                       <Notice kind="info">
                         {ar
-                          ? 'شراء الباقات متاح لحسابات الطلاب.'
+                          ? 'شراء الباقات متاح لحسابات الطلاب بس.'
                           : 'Package purchases are available to student accounts.'}
                       </Notice>
                     ) : !pkg.available ? (
                       <Notice kind="info">
                         {ar
-                          ? 'الباقة غير متاحة للشراء حاليًا.'
+                          ? 'الباقة دي مش متاحة للشراء دلوقتي.'
                           : 'This package cannot currently be purchased.'}
                       </Notice>
                     ) : balance !== null && balance < pkg.pricePiastres ? (
                       <a
                         href="#/wallet/recharge"
-                        className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                       >
-                        {t.goRecharge}
+                        <span>{t.goRecharge}</span>
+                        <IconArrowEnd size={18} />
                       </a>
                     ) : (
                       <FormActions className="!mt-2">
@@ -312,7 +339,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                             busy
                               ? undefined
                               : {
-                                  ar: 'انتظر تحميل مراجعة الباقة قبل تأكيد الشراء.',
+                                  ar: 'استنّى لحظة لحد ما بيانات الباقة تتحمّل الأول قبل ما تأكّد الشراء.',
                                   en: 'Wait for the package review to load before confirming purchase.',
                                 }
                           }

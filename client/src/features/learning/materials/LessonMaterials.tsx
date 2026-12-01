@@ -1,4 +1,5 @@
 import { Button } from "../../../components/ui/Button";
+import { IconAlert, IconCourses, IconDownload, IconPackage } from "../../../components/ui/Icons";
 import { PaginatedCollection } from "../../../components/ui/Pagination";
 /** Entitlement-protected student lesson-file downloads. */
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import { safeDownloadName } from "./downloads";
 function downloadErrorMessage(code: string, lang: "ar" | "en"): string {
   if (code === "MATERIAL_NOT_FOUND")
     return lang === "ar"
-      ? "لم يعد هذا الملف متاحًا. جارٍ تحديث قائمة ملفات الدرس."
+      ? "الملف ده ما بقاش متاح. بنحدّث قائمة ملفات الدرس دلوقتي."
       : "This file is no longer available. Refreshing the lesson file list.";
   if (
     [
@@ -23,10 +24,10 @@ function downloadErrorMessage(code: string, lang: "ar" | "en"): string {
     ].includes(code)
   )
     return lang === "ar"
-      ? "تعذّر تحميل الملف بسبب مشكلة في الوصول. تحقق من صلاحية الاشتراك أو أعد تسجيل الدخول."
+      ? "ما قدرناش نحمّل الملف عشان صلاحية الدخول مش متاحة. اتأكد من اشتراكك أو سجّل دخولك تاني."
       : "You can’t access this file. Check your subscription or sign in again.";
   return lang === "ar"
-    ? "تعذّر تحميل الملف. حاول مرة أخرى."
+    ? "ما قدرناش نحمّل الملف دلوقتي. جرّب تاني."
     : "Could not download the file. Please retry.";
 }
 
@@ -111,88 +112,130 @@ export function ResourcesPanel({
     <section
       aria-label={lang === "ar" ? "ملفات الدرس" : "Lesson files"}
       data-testid="resources-panel"
-      className="mt-4 rounded-card border border-border bg-surface p-4"
+      className="mt-5 rounded-card border border-border bg-surface p-4 sm:p-5"
     >
-      <h3 className="text-base font-bold">
-        {lang === "ar" ? "ملفات الدرس" : "Lesson files"}
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-lg font-extrabold text-ink">
+          <IconPackage size={18} className="text-primary-strong" />
+          <span>{lang === "ar" ? "ملفات الدرس" : "Lesson files"}</span>
+        </h3>
+        {!loading && errorCode === null && resources.length > 0 ? (
+          <span className="inline-flex min-w-[28px] items-center justify-center rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-muted">
+            {resources.length}
+          </span>
+        ) : null}
+      </div>
+
       {loading ? (
-        <p role="status" className="mt-2 text-sm text-muted">
-          {lang === "ar" ? "جارٍ تحميل الملفات…" : "Loading files…"}
-        </p>
-      ) : null}
-      {errorCode !== null && !loading ? (
-        <div className="mt-2">
-          <p role="alert" className="text-sm font-semibold text-error-fg">
-            {lang === "ar"
-              ? "تعذّر تحميل الملفات. حاول مرة أخرى."
-              : "Could not load files. Please retry."}
+        <div role="status" className="mt-3 flex flex-col gap-2">
+          <span aria-hidden="true" className="fayq-skeleton block h-3 w-40 max-w-full rounded-full" />
+          <p className="text-sm text-muted">
+            {lang === "ar" ? "جاري تحميل الملفات…" : "Loading files…"}
           </p>
-          <button
-            type="button"
-            data-testid="resources-retry"
-            onClick={onRetry}
-            className="mt-2 inline-flex min-h-[44px] items-center rounded-control border border-border px-3 text-sm font-bold"
-          >
-            {lang === "ar" ? "إعادة المحاولة" : "Retry"}
-          </button>
         </div>
       ) : null}
+
+      {errorCode !== null && !loading ? (
+        <div className="mt-3 flex flex-col gap-2.5 rounded-control border border-error-fg/60 bg-error-bg/70 p-3.5 text-error-fg">
+          <p role="alert" className="flex items-start gap-2 text-sm font-semibold">
+            <IconAlert size={16} className="mt-0.5 shrink-0" />
+            <span>
+              {lang === "ar"
+                ? "ما قدرناش نحمّل الملفات دلوقتي. جرّب تاني."
+                : "Could not load files. Please retry."}
+            </span>
+          </p>
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              data-testid="resources-retry"
+              onClick={onRetry}
+              className="border-error-fg/60 text-error-fg hover:border-error-fg"
+            >
+              {lang === "ar" ? "إعادة المحاولة" : "Retry"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {!loading && errorCode === null && resources.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-3 rounded-control border border-dashed border-border bg-field/40 px-3.5 py-4 text-sm text-muted">
           {lang === "ar"
-            ? "لا توجد ملفات مرفقة لهذا الدرس."
+            ? "مفيش ملفات مرفقة للدرس ده."
             : "No files attached to this lesson."}
         </p>
       ) : null}
+
       {resources.length > 0 ? (
         <PaginatedCollection
           as="ul"
           id="lesson-resources"
-          className="mt-2 space-y-2"
+          className="mt-3 space-y-2.5"
         >
           {resources.map((resource) => (
             <li
               key={resource.id}
               data-testid="resource-row"
-              className="flex flex-wrap items-center gap-3 rounded-control border border-border bg-canvas px-3 py-2"
+              className="flex flex-wrap items-center gap-3 rounded-control border border-border bg-field/60 px-3.5 py-3 transition-colors hover:border-border-strong"
             >
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-primary-strong"
+              >
+                <IconCourses size={18} />
+              </span>
               <span className="min-w-0 flex-1">
-                <span className="block break-words text-sm font-semibold">
+                <span className="block break-words text-sm font-bold text-ink">
                   {resourceLabel(resource, lang)}
                 </span>
-                <span dir="ltr" className="mt-1 block text-xs text-muted">
-                  {resource.fileName} · {resource.mimeType} ·{" "}
-                  {formatByteSize(resource.byteSize, lang)}
+                <span
+                  dir="ltr"
+                  className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums"
+                >
+                  <span className="truncate font-medium">{resource.fileName}</span>
+                  <span className="rounded-md border border-border bg-surface px-1.5 py-0.5 text-[11px] font-semibold">
+                    {resource.mimeType}
+                  </span>
+                  <span className="rounded-md border border-border bg-surface px-1.5 py-0.5 text-[11px] font-bold text-ink tabular-nums">
+                    {formatByteSize(resource.byteSize, lang)}
+                  </span>
                 </span>
               </span>
               <Button
-                unstyled
+                variant="secondary"
+                size="sm"
                 type="button"
                 data-testid={`resource-download-${resource.id}`}
                 disabled={downloadingId !== null}
                 onClick={() => void download(resource)}
-                className="inline-flex min-h-[44px] items-center rounded-control border border-border px-3 text-sm font-bold"
+                className="shrink-0"
               >
-                {downloadingId === resource.id
-                  ? lang === "ar"
-                    ? "جارٍ التحميل…"
-                    : "Downloading…"
-                  : lang === "ar"
-                    ? "تحميل"
-                    : "Download"}
+                <IconDownload size={15} />
+                <span>
+                  {downloadingId === resource.id
+                    ? lang === "ar"
+                      ? "جاري التحميل…"
+                      : "Downloading…"
+                    : lang === "ar"
+                      ? "تحميل"
+                      : "Download"}
+                </span>
               </Button>
             </li>
           ))}
         </PaginatedCollection>
       ) : null}
+
       {downloadError !== null ? (
         <p
           role="alert"
           data-testid="resource-download-error"
-          className="mt-2 text-sm font-semibold text-error-fg"
+          className="mt-3 flex items-start gap-2 rounded-control border border-error-fg/60 bg-error-bg px-3.5 py-2.5 text-sm font-semibold text-error-fg"
         >
-          {downloadErrorMessage(downloadError, lang)}
+          <IconAlert size={16} className="mt-0.5 shrink-0" />
+          <span>{downloadErrorMessage(downloadError, lang)}</span>
         </p>
       ) : null}
     </section>

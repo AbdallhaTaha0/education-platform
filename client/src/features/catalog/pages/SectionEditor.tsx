@@ -6,6 +6,7 @@ import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card } from '../../../components/ui/Card';
 import { Field, textInputClassName } from '../../../components/ui/Field';
+import { IconPlus } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { OrderingControls } from '../components/OrderingControls';
 import { createSection, patchSection, reorderSections } from '../api/client';
@@ -31,7 +32,12 @@ export function SectionEditor({
   const [titleEn, setTitleEn] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useUnsavedChanges(!!(titleAr || titleEn),lang==='ar'?'اسم القسم الجديد غير محفوظ. هل تريد تركه؟':'The new section name is unsaved. Leave without saving?');
+  useUnsavedChanges(
+    !!(titleAr || titleEn),
+    lang === 'ar'
+      ? 'اسم القسم الجديد لسه ما اتحفظش. متأكد إنك عايز تخرج؟'
+      : 'The new section name is unsaved. Leave without saving?',
+  );
 
   async function submit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
@@ -72,33 +78,48 @@ export function SectionEditor({
   }
 
   return (
-    <Card className="mt-4">
-      <h2 className="text-xl font-bold">{lang==='ar'?'الأقسام':'Sections'}</h2>
+    <Card className="mt-4 rounded-xl border-border bg-surface !p-4 sm:!p-5">
+      <h2 className="text-lg font-extrabold text-ink">{lang === 'ar' ? 'الأقسام' : 'Sections'}</h2>
       {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
-      <PaginatedCollection as="ul" id="section-ordering" className="mt-2 space-y-3">
+      <PaginatedCollection as="ul" id="section-ordering" className="mt-3 space-y-2.5">
         {sections.map((s, i) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">
-              #{s.position} {lang === 'ar' ? s.titleAr : s.titleEn}
+          <li
+            key={s.id}
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-field/60 p-3"
+          >
+            <span className="font-bold tabular-nums text-ink">
+              <span className="text-admin">#{s.position}</span>{' '}
+              {lang === 'ar' ? s.titleAr : s.titleEn}
             </span>
-            <EntityRename titleAr={s.titleAr} titleEn={s.titleEn} blockedReason={blockedReason} onSave={async body=>{await patchSection(s.id,body);await onChanged();}} />
-            <OrderingControls
-              onMoveUp={() => void move(i, -1)}
-              onMoveDown={() => void move(i, 1)}
-              upDisabled={i === 0}
-              downDisabled={i === sections.length - 1}
-              busy={busy}
-              blockedReason={blockedReason}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <EntityRename
+                titleAr={s.titleAr}
+                titleEn={s.titleEn}
+                blockedReason={blockedReason}
+                onSave={async (body) => {
+                  await patchSection(s.id, body);
+                  await onChanged();
+                }}
+              />
+              <OrderingControls
+                onMoveUp={() => void move(i, -1)}
+                onMoveDown={() => void move(i, 1)}
+                upDisabled={i === 0}
+                downDisabled={i === sections.length - 1}
+                busy={busy}
+                blockedReason={blockedReason}
+              />
+            </div>
           </li>
         ))}
       </PaginatedCollection>
+
       <form
         onSubmit={(e) => void submit(e)}
         noValidate
-        className="mt-4 grid grid-cols-2 gap-3 max-sm:grid-cols-1"
+        className="mt-4 grid grid-cols-2 gap-3 border-t border-border/70 pt-4 max-sm:grid-cols-1"
       >
-        <Field id="sec-ta" label={t.fieldTitleAr}>
+        <Field id="sec-ta" label={t.fieldTitleAr} className="!mb-0">
           <input
             id="sec-ta"
             disabled={busy || !!blockedReason}
@@ -109,7 +130,7 @@ export function SectionEditor({
             onChange={(e) => setTitleAr(e.target.value)}
           />
         </Field>
-        <Field id="sec-te" label={t.fieldTitleEn} dir="ltr">
+        <Field id="sec-te" label={t.fieldTitleEn} dir="ltr" className="!mb-0">
           <input
             id="sec-te"
             disabled={busy || !!blockedReason}
@@ -122,9 +143,15 @@ export function SectionEditor({
           />
         </Field>
         <div className="col-span-2 max-sm:col-span-1">
-          <FormActions className="mt-0">
-            <Button type="submit" disabled={busy || !!blockedReason} disabledReason={blockedReason}>
-              {t.actionAddSection}
+          <FormActions className="mt-1">
+            <Button
+              type="submit"
+              variant="admin"
+              disabled={busy || !!blockedReason}
+              disabledReason={blockedReason}
+            >
+              <IconPlus size={16} />
+              <span>{t.actionAddSection}</span>
             </Button>
           </FormActions>
         </div>

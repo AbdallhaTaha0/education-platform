@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#101318" />
+    <meta name="theme-color" content="#070a0d" />
     <meta name="robots" content="noindex, follow" />
     <!-- Product name is a proper noun: the literal string FAYQ, never translated. -->
     <meta name="application-name" content="FAYQ" />
@@ -13,14 +13,14 @@
     <title>FAYQ — تعلمها. برمجها. حققها.</title>
     <meta
       name="description"
-      content="FAYQ — دورات برمجة مسجلة لطلاب المرحلة الثانوية. راجع السعر وشروط الوصول لكل دورة."
+      content="FAYQ — كورسات برمجة مسجّلة لطلاب المرحلة الثانوية. راجع السعر وتفاصيل الاشتراك لكل كورس."
     />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="FAYQ" />
     <meta property="og:title" content="FAYQ — تعلمها. برمجها. حققها." />
     <meta
       property="og:description"
-      content="FAYQ — دورات برمجة مسجلة لطلاب المرحلة الثانوية. راجع السعر وشروط الوصول لكل دورة."
+      content="FAYQ — كورسات برمجة مسجّلة لطلاب المرحلة الثانوية. راجع السعر وتفاصيل الاشتراك لكل كورس."
     />
     <meta property="og:locale" content="ar_EG" />
     <meta property="og:locale:alternate" content="en_US" />
@@ -38,8 +38,12 @@
       // authentication data must never live in browser storage.
       try {
         var stored = window.localStorage.getItem('edu-platform-theme');
-        document.documentElement.dataset.theme =
-          stored === 'light' || stored === 'dark' ? stored : 'dark';
+        var resolvedTheme = stored === 'light' || stored === 'dark' ? stored : 'dark';
+        document.documentElement.dataset.theme = resolvedTheme;
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+          themeMeta.setAttribute('content', resolvedTheme === 'light' ? '#f7fafb' : '#070a0d');
+        }
       } catch (e) {
         document.documentElement.dataset.theme = 'dark';
       }

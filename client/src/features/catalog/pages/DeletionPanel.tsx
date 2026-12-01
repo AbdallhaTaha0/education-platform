@@ -3,7 +3,7 @@ import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
-import { Field, textInputClassName } from '../../../components/ui/Field';
+import { IconAlert, IconTrash } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { fetchDeletion, requestDeletion, retryDeletion } from '../api/client';
 import type { DeletionOperation } from '../types/models';
@@ -25,12 +25,13 @@ export function DeletionPanel({
   entityName,
   onChanged,
 }: DeletionPanelProps): JSX.Element {
-  const { t, lang } = useLang(); const ar = lang === 'ar';
-  const [confirmation, setConfirmation] = useState('');
+  const { t, lang } = useLang();
+  const ar = lang === 'ar';
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [courseConfirmed, setCourseConfirmed] = useState(false);
   const [operation, setOperation] = useState<DeletionOperation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmLesson, setConfirmLesson] = useState(false);
 
   useEffect(() => {
     if (operation === null || operation.status === 'COMPLETED') return;
@@ -46,14 +47,15 @@ export function DeletionPanel({
     return () => clearTimeout(timer);
   }, [operation]);
 
-  async function request(value = confirmation): Promise<void> {
+  async function request(): Promise<void> {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const op = await requestDeletion(kind, targetId, value);
+      const op = await requestDeletion(kind, targetId, expectedConfirmation);
       setOperation(op);
-      setConfirmLesson(false);
+      setDialogOpen(false);
+      setCourseConfirmed(false);
       await onChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
@@ -76,69 +78,174 @@ export function DeletionPanel({
     }
   }
 
-  if (kind === 'lessons') return <div className="mt-4" data-testid={`deletion-${targetId}`}>
-    {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
-    <Button variant="danger" disabled={busy || operation !== null} onClick={() => { setError(null); setConfirmLesson(true); }} data-testid="lesson-delete-open">
-      {ar ? 'حذف الدرس' : 'Delete lesson'}
-    </Button>
-    <Dialog open={confirmLesson} title={`${ar ? 'حذف الدرس' : 'Delete lesson'}: ${entityName ?? targetId}`} onClose={() => { if (!busy) setConfirmLesson(false); }}>
-      <p className="my-4 text-muted">{ar ? 'سيُحذف هذا الدرس وفيديوه نهائيًا. لا يمكن التراجع عن الحذف.' : 'This lesson and its video will be permanently deleted. This cannot be undone.'}</p>
-      {error !== null ? <p role="alert" className="text-error-fg">{localizeCode(t, error)}</p> : null}
-      <FormActions>
-        <Button variant="secondary" disabled={busy} onClick={() => setConfirmLesson(false)}>{t.actionCancel}</Button>
-        <Button variant="danger" disabled={busy} onClick={() => void request(expectedConfirmation)} data-testid="deletion-submit">{ar ? 'حذف نهائي' : 'Delete permanently'}</Button>
-      </FormActions>
-    </Dialog>
-    {operation !== null ? <p role="status" className="mt-3 text-sm">{operation.status === 'COMPLETED' ? t.deleteCompleted : operation.status === 'FAILED' ? t.deleteFailed : t.deleteProgress}</p> : null}
-    {operation?.status === 'FAILED' ? <Button variant="secondary" disabled={busy} onClick={() => void retry()}>{t.actionRetry}</Button> : null}
-  </div>;
+  const actionLabel =
+    kind === 'courses'
+      ? ar
+        ? 'حذف الكورس نهائيًا'
+        : 'Delete course permanently'
+      : kind === 'sections'
+        ? ar
+          ? 'حذف القسم'
+          : 'Delete section'
+        : ar
+          ? 'حذف الدرس'
+          : 'Delete lesson';
+
+  const dialogTitle =
+    kind === 'courses'
+      ? `${ar ? 'حذف الكورس' : 'Delete course'}: ${entityName ?? expectedConfirmation}`
+      : kind === 'sections'
+        ? `${ar ? 'حذف القسم' : 'Delete section'}: ${entityName ?? targetId}`
+        : `${ar ? 'حذف الدرس' : 'Delete lesson'}: ${entityName ?? targetId}`;
+
+  const warningCopy =
+    kind === 'courses'
+      ? ar
+        ? 'الوصول للكورس هيقف وكل أقسامه ودروسه وفيديوهاته هتتحذف نهائيًا ومش هتقدر ترجعها. السجلات المالية بتفضل محفوظة.'
+        : 'Access stops and all sections, lessons and videos in this course are permanently removed. This cannot be undone; financial records remain.'
+      : kind === 'sections'
+        ? ar
+          ? 'القسم ده وكل دروسه وفيديوهاته هتتحذف نهائيًا ومش هتقدر ترجعها.'
+          : 'This section and all its lessons and videos will be permanently deleted. This cannot be undone.'
+        : ar
+          ? 'الدرس ده والفيديو بتاعه هيتحذفوا نهائيًا ومش هتقدر ترجعهم.'
+          : 'This lesson and its video will be permanently deleted. This cannot be undone.';
+
+  const requiresCheckbox = kind === 'courses';
+  const submitDisabled = busy || (requiresCheckbox && !courseConfirmed);
+
+  const openDialog = (): void => {
+    setError(null);
+    setCourseConfirmed(false);
+    setDialogOpen(true);
+  };
 
   return (
-    <details className="mt-4 rounded-control border border-border p-3" data-testid={`deletion-${targetId}`}>
-      <summary className="cursor-pointer font-bold text-error-fg">{ar?'حذف':'Delete'} {kind==='courses'?(ar?'الكورس':'course'):kind==='sections'?(ar?'القسم':'section'):(ar?'الدرس':'lesson')}: {entityName ?? targetId}</summary>
-      <p className="my-3 text-muted">{ar ? (kind==='courses'?'سيُمنع الوصول إلى الكورس وتُحذف دروسه وفيديوهاته نهائيًا. تبقى السجلات المالية.':kind==='sections'?'سيُحذف هذا القسم وكل دروسه وفيديوهاته نهائيًا.':'سيُحذف هذا الدرس وفيديوه نهائيًا.') : (kind==='courses'?'Access stops and the course, lessons and videos are permanently removed. Financial records remain.':kind==='sections'?'This section and all its lessons/videos are permanently removed.':'This lesson and its video are permanently removed.')} {t.confirmDelete}</p>
-      {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
-      <Field id={`del-${targetId}`} label={kind==='courses'?t.fieldSlug:(ar?'معرّف التأكيد (UUID)':'Confirmation ID (UUID)')} dir="ltr">
-        <input
-          id={`del-${targetId}`}
-          dir="ltr"
-          data-testid="deletion-confirm"
-          className={textInputClassName(false)}
-          value={confirmation}
-          onChange={(e) => setConfirmation(e.target.value)}
-          placeholder={expectedConfirmation}
-        />
-      </Field>
-      <FormActions className="mt-4">
+    <div
+      className={
+        kind === 'lessons'
+          ? 'mt-6 border-t border-error-fg/35 pt-4'
+          : 'mt-6 rounded-xl border border-error-fg/40 bg-error-bg/15 p-4'
+      }
+      data-testid={`deletion-${targetId}`}
+    >
+      {kind !== 'lessons' ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 text-start">
+            <p className="inline-flex items-center gap-2 text-sm font-extrabold text-error-fg">
+              <IconAlert size={16} />
+              <span>{dialogTitle}</span>
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">{warningCopy}</p>
+          </div>
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={busy || operation !== null}
+            onClick={openDialog}
+            data-testid={`${kind.slice(0, -1)}-delete-open`}
+          >
+            <IconTrash size={15} />
+            <span>{actionLabel}</span>
+          </Button>
+        </div>
+      ) : (
         <Button
           variant="danger"
-          disabled={busy || confirmation !== expectedConfirmation} disabledReason={busy ? undefined : { ar: `اكتب نص التأكيد بالضبط: ${expectedConfirmation}`, en: `Type the confirmation exactly: ${expectedConfirmation}` }}
-          onClick={() => void request()}
-          data-testid="deletion-submit"
+          size="sm"
+          disabled={busy || operation !== null}
+          onClick={openDialog}
+          data-testid="lesson-delete-open"
         >
-          {t.actionDelete}
+          <IconTrash size={15} />
+          <span>{actionLabel}</span>
         </Button>
-        {operation !== null && operation.status !== 'COMPLETED' ? (
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void retry()}
-            data-testid="deletion-retry"
+      )}
+
+      {error !== null && !dialogOpen ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
+
+      <Dialog
+        open={dialogOpen}
+        title={dialogTitle}
+        onClose={() => {
+          if (!busy) setDialogOpen(false);
+        }}
+      >
+        <p className="my-4 text-sm leading-relaxed text-muted">{warningCopy}</p>
+        {requiresCheckbox ? (
+          <label
+            htmlFor={`del-ack-${targetId}`}
+            className="mb-4 flex cursor-pointer items-start gap-3 rounded-control border border-error-fg/40 bg-error-bg/20 p-3 text-start text-sm font-semibold text-ink"
           >
-            {t.actionRetry}
-          </Button>
+            <input
+              id={`del-ack-${targetId}`}
+              type="checkbox"
+              checked={courseConfirmed}
+              disabled={busy}
+              onChange={(e) => setCourseConfirmed(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-error-fg)]"
+            />
+            <span>
+              {ar
+                ? 'أنا متأكد إني عايز أحذف الكورس ده وكل محتواه نهائيًا.'
+                : 'I confirm that I want to permanently delete this course and all of its content.'}
+            </span>
+          </label>
         ) : null}
-        {operation !== null ? (
-          <span role="status" aria-live="polite" className="w-full text-sm font-semibold">
+        {error !== null ? (
+          <p role="alert" className="mb-3 text-sm font-semibold text-error-fg">
+            {localizeCode(t, error)}
+          </p>
+        ) : null}
+        <FormActions>
+          <Button variant="secondary" disabled={busy} onClick={() => setDialogOpen(false)}>
+            {t.actionCancel}
+          </Button>
+          <Button
+            variant="danger"
+            disabled={submitDisabled}
+            disabledReason={
+              busy
+                ? undefined
+                : requiresCheckbox
+                  ? {
+                      ar: 'علّم على مربع التأكيد الأول عشان يتفعّل زر الحذف النهائي.',
+                      en: 'Check the confirmation box first to enable permanent deletion.',
+                    }
+                  : undefined
+            }
+            onClick={() => void request()}
+            data-testid="deletion-submit"
+          >
+            <IconTrash size={15} />
+            <span>{ar ? 'حذف نهائي' : 'Delete permanently'}</span>
+          </Button>
+        </FormActions>
+      </Dialog>
+
+      {operation !== null ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p role="status" aria-live="polite" className="text-sm font-semibold text-ink">
             {operation.status === 'COMPLETED'
               ? t.deleteCompleted
               : operation.status === 'FAILED'
                 ? t.deleteFailed
                 : t.deleteProgress}{' '}
-            ({businessState(operation.status,ar)})
-          </span>
-        ) : null}
-      </FormActions>
-    </details>
+            ({businessState(operation.status, ar)})
+          </p>
+          {operation.status !== 'COMPLETED' ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void retry()}
+              data-testid="deletion-retry"
+            >
+              {t.actionRetry}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

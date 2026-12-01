@@ -3,17 +3,252 @@ import { apiFetch, useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
-import { Loading, Notice } from '../../../components/ui/Notice';
-import { textInputClassName } from '../../../components/ui/Field';
+import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
+import { Field, adornedInputClassName } from '../../../components/ui/Field';
+import {
+  IconArrowEnd,
+  IconArrowStart,
+  IconClock,
+  IconExternalLink,
+  IconSearch,
+  IconUser,
+  IconUsers,
+} from '../../../components/ui/Icons';
 import { AdminStudentDevices } from '../../learning/devices/AdminStudentDevices';
 import { StudentProfileForm } from '../components/StudentProfileForm';
 import { useCodingIde } from '../../../features';
-interface Page {students:Array<{id:string;displayName:string;email:string;createdAt:string}>;nextCursor:string|null}
-export function StudentDirectoryPage():JSX.Element {
+
+interface Page {
+  students: Array<{ id: string; displayName: string; email: string; createdAt: string }>;
+  nextCursor: string | null;
+}
+
+export function StudentDirectoryPage(): JSX.Element {
   const codingEnabled = useCodingIde();
-  const {user}=useAuth(); const {lang}=useLang(); const ar=lang==='ar';const [search,setSearch]=useState('');const [cursors,setCursors]=useState<Array<string|null>>([null]);const [data,setData]=useState<Page|null>(null);const [error,setError]=useState(false);const [retry,setRetry]=useState(0);const [selected,setSelected]=useState<string|null>(null);
-  const [profileStudent,setProfileStudent]=useState<string|null>(null);
-  const cursor=cursors[cursors.length-1];
-  useEffect(()=>{if(user?.role!=='ADMIN')return;let active=true;setData(null);setError(false);const timer=setTimeout(()=>{void apiFetch<{data:Page}>(`/admin/students?limit=10&q=${encodeURIComponent(search)}${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`).then(r=>{if(active)setData(r.data);}).catch(()=>{if(active)setError(true);});},250);return()=>{active=false;clearTimeout(timer);};},[search,cursor,retry,user?.role]);
-  return <Container><main id="main" className="py-8"><h1 className="text-3xl font-bold">{ar?'دليل الطلاب':'Student directory'}</h1>{user?.role!=='ADMIN'?<Notice kind="error">{ar?'للإدارة فقط':'ADMIN only'}</Notice>:<><label className="my-5 block">{ar?'البحث بالاسم أو البريد':'Search by name or email'}<input maxLength={100} className={textInputClassName(false)} value={search} onChange={e=>{setSearch(e.target.value);setCursors([null]);}}/></label>{error?<><Notice kind="error">{ar?'تعذر تحميل الطلاب.':'Could not load students.'}</Notice><Button onClick={()=>setRetry(v=>v+1)}>{ar?'إعادة المحاولة':'Retry'}</Button></>:!data?<Loading text={ar?'تحميل…':'Loading…'}/>:<><p>{ar?'صفحة':'Page'} {cursors.length} · {data.students.length} {ar?'طالب':'students'}</p><ul className="my-5 grid gap-3 md:grid-cols-2">{data.students.map(s=><li key={s.id}><Card><h2 className="font-bold">{s.displayName}</h2><p dir="ltr" className="break-all text-sm">{s.email}</p><p className="mt-2 text-sm text-muted">{new Date(s.createdAt).toLocaleDateString(ar?'ar-EG':'en-GB')}</p><div className="mt-2 flex flex-wrap gap-3">{codingEnabled ? <a className="inline-block underline" href="#/admin/practice">{ar?'إدارة حدود التدريب':'Manage practice limits'}</a> : null}<button type="button" className="underline" onClick={()=>setSelected(v=>v===s.id?null:s.id)}>{ar?'الأجهزة':'Devices'}</button></div><Button type="button" variant="secondary" onClick={()=>{if(document.querySelector('[data-testid=student-profile-form][data-dirty=true]')&&!window.confirm(ar?'قد تفقد تعديلات بيانات الطالب غير المحفوظة. متابعة؟':'Unsaved student details may be lost. Continue?'))return;setProfileStudent(v=>v===s.id?null:s.id);}}>{ar?'بيانات الطالب':'Student details'}</Button>{profileStudent===s.id?<StudentProfileForm key={s.id} studentId={s.id}/>:null}{selected===s.id?<AdminStudentDevices studentId={s.id}/>:null}</Card></li>)}</ul>{!data.students.length?<p>{ar?'لا توجد نتائج. غيّر البحث.':'No matching students. Change the search.'}</p>:null}<nav className="flex gap-3"><Button variant="secondary" disabled={cursors.length===1} disabledReason={{ ar: "أنت في أول صفحة من الطلاب.", en: "You are on the first page of students." }} onClick={()=>setCursors(c=>c.slice(0,-1))}>{ar?'السابق':'Previous'}</Button><Button variant="secondary" disabled={!data.nextCursor} disabledReason={{ ar: "لا توجد صفحة أخرى من الطلاب.", en: "There are no more pages of students." }} onClick={()=>setCursors(c=>[...c,data.nextCursor])}>{ar?'التالي':'Next'}</Button></nav></>}</>}</main></Container>;
+  const { user } = useAuth();
+  const { lang } = useLang();
+  const ar = lang === 'ar';
+  const [search, setSearch] = useState('');
+  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+  const [data, setData] = useState<Page | null>(null);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [profileStudent, setProfileStudent] = useState<string | null>(null);
+  const cursor = cursors[cursors.length - 1];
+  const number = (value: number): string => new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB').format(value);
+
+  useEffect(() => {
+    if (user?.role !== 'ADMIN') return;
+    let active = true;
+    setData(null);
+    setError(false);
+    const timer = setTimeout(() => {
+      void apiFetch<{ data: Page }>(
+        `/admin/students?limit=10&q=${encodeURIComponent(search)}${
+          cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+        }`,
+      )
+        .then((r) => {
+          if (active) setData(r.data);
+        })
+        .catch(() => {
+          if (active) setError(true);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [search, cursor, retry, user?.role]);
+
+  return (
+    <main id="main">
+      <section className="py-6 text-start md:py-8">
+        <Container>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-5">
+            <div className="flex items-center gap-3">
+              <span
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+                aria-hidden="true"
+              >
+                <IconUsers size={20} />
+              </span>
+              <div>
+                <h1 className="page-title text-ink">{ar ? 'دليل الطلاب' : 'Student directory'}</h1>
+                <p className="mt-1 text-sm text-muted">
+                  {ar
+                    ? 'ابحث عن أي طالب وراجع بياناته والأجهزة المسجّلة على حسابه.'
+                    : 'Search students and inspect registered devices or student details.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {user?.role !== 'ADMIN' ? (
+            <div className="mt-5">
+              <Notice kind="error">{ar ? 'متاح لحسابات الإدارة فقط' : 'ADMIN only'}</Notice>
+            </div>
+          ) : (
+            <>
+              <div className="my-5 rounded-2xl border border-border bg-surface p-4">
+                <Field
+                  id="student-directory-search"
+                  label={ar ? 'ابحث بالاسم أو البريد الإلكتروني' : 'Search by name or email'}
+                  startAdornment={<IconSearch size={18} />}
+                  className="!mb-0"
+                >
+                  <input
+                    id="student-directory-search"
+                    maxLength={100}
+                    className={adornedInputClassName()}
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCursors([null]);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              {error ? (
+                <div className="mt-4 space-y-3">
+                  <Notice kind="error">{ar ? 'ما قدرناش نحمّل قائمة الطلاب دلوقتي.' : 'Could not load students.'}</Notice>
+                  <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
+                    {ar ? 'إعادة المحاولة' : 'Retry'}
+                  </Button>
+                </div>
+              ) : !data ? (
+                <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} />
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-muted tabular-nums">
+                    {ar ? 'صفحة' : 'Page'} {number(cursors.length)} · {number(data.students.length)}{' '}
+                    {ar ? 'طالب' : 'students'}
+                  </p>
+
+                  {!data.students.length ? (
+                    <div className="mt-4">
+                      <EmptyState
+                        text={ar ? 'مفيش طلاب مطابقين للبحث ده. جرّب اسم أو بريد تاني.' : 'No matching students. Change the search.'}
+                      />
+                    </div>
+                  ) : (
+                    <ul className="my-4 grid gap-4 md:grid-cols-2">
+                      {data.students.map((s) => {
+                        const devicesOpen = selected === s.id;
+                        const profileOpen = profileStudent === s.id;
+                        return (
+                          <li key={s.id}>
+                            <Card
+                              className={`flex h-full flex-col gap-3 rounded-2xl !p-5 transition-colors ${
+                                devicesOpen || profileOpen
+                                  ? 'border-admin-border bg-admin-surface'
+                                  : 'border-border bg-surface hover:border-border-strong'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <h2 className="text-lg font-extrabold text-ink">{s.displayName}</h2>
+                                  <p dir="ltr" className="mt-0.5 break-all font-mono text-xs text-muted sm:text-sm">
+                                    {s.email}
+                                  </p>
+                                </div>
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
+                                  <IconClock size={13} />
+                                  <span>{new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-GB')}</span>
+                                </span>
+                              </div>
+
+                              <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={profileOpen ? 'admin' : 'secondary'}
+                                  aria-expanded={profileOpen}
+                                  onClick={() => {
+                                    if (
+                                      document.querySelector('[data-testid=student-profile-form][data-dirty=true]') &&
+                                      !window.confirm(
+                                        ar
+                                          ? 'في تعديلات على بيانات الطالب لسه ما اتحفظتش وهتضيع لو كمّلت. متأكد؟'
+                                          : 'Unsaved student details may be lost. Continue?',
+                                      )
+                                    ) {
+                                      return;
+                                    }
+                                    setProfileStudent((v) => (v === s.id ? null : s.id));
+                                  }}
+                                >
+                                  <IconUser size={15} />
+                                  <span>{ar ? 'بيانات الطالب' : 'Student details'}</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={devicesOpen ? 'admin' : 'secondary'}
+                                  aria-expanded={devicesOpen}
+                                  onClick={() => setSelected((v) => (v === s.id ? null : s.id))}
+                                >
+                                  <span>{ar ? 'الأجهزة المسجّلة' : 'Devices'}</span>
+                                </Button>
+                                {codingEnabled ? (
+                                  <a
+                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border bg-field px-3 text-xs font-bold text-ink no-underline transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
+                                    href="#/admin/practice"
+                                  >
+                                    <span>{ar ? 'إدارة حدود التدريب' : 'Manage practice limits'}</span>
+                                    <IconExternalLink size={14} />
+                                  </a>
+                                ) : null}
+                              </div>
+
+                              {profileOpen ? <StudentProfileForm key={s.id} studentId={s.id} /> : null}
+                              {devicesOpen ? <AdminStudentDevices studentId={s.id} /> : null}
+                            </Card>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  <nav
+                    aria-label={ar ? 'صفحات دليل الطلاب' : 'Student directory pages'}
+                    className="mt-4 flex flex-wrap items-center gap-3 tabular-nums"
+                  >
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={cursors.length === 1}
+                      disabledReason={{
+                        ar: 'دي أول صفحة في قائمة الطلاب.',
+                        en: 'You are on the first page of students.',
+                      }}
+                      onClick={() => setCursors((c) => c.slice(0, -1))}
+                    >
+                      <IconArrowStart size={16} />
+                      <span>{ar ? 'السابق' : 'Previous'}</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={!data.nextCursor}
+                      disabledReason={{
+                        ar: 'مفيش صفحات تانية من الطلاب.',
+                        en: 'There are no more pages of students.',
+                      }}
+                      onClick={() => setCursors((c) => [...c, data.nextCursor])}
+                    >
+                      <span>{ar ? 'التالي' : 'Next'}</span>
+                      <IconArrowEnd size={16} />
+                    </Button>
+                  </nav>
+                </>
+              )}
+            </>
+          )}
+        </Container>
+      </section>
+    </main>
+  );
 }

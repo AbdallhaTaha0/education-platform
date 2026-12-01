@@ -5,25 +5,93 @@ import type { Route } from '../../../routes';
 import { AdminWorkspace } from './AdminWorkspace';
 import { useCodingIde } from '../../../features';
 import { Container } from '../../../components/ui/Card';
+import {
+  IconArrowEnd,
+  IconBell,
+  IconBook,
+  IconReceipt,
+  IconShield,
+  IconSpark,
+  IconUser,
+  IconWallet,
+} from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
+
+type LinkIcon = 'account' | 'learning' | 'ide' | 'wallet' | 'purchases' | 'notifications' | 'profile';
 
 interface WorkspaceLink {
   href: string;
   ar: string;
   en: string;
   active: boolean;
+  icon: LinkIcon;
+}
+
+function WorkspaceLinkIcon({ kind, size = 17 }: { kind: LinkIcon; size?: number }): JSX.Element {
+  switch (kind) {
+    case 'account':
+      return <IconUser size={size} />;
+    case 'learning':
+      return <IconBook size={size} />;
+    case 'ide':
+      return <IconSpark size={size} />;
+    case 'wallet':
+      return <IconWallet size={size} />;
+    case 'purchases':
+      return <IconReceipt size={size} />;
+    case 'notifications':
+      return <IconBell size={size} />;
+    case 'profile':
+      return <IconShield size={size} />;
+  }
 }
 
 function StudentLinks(route: Route): WorkspaceLink[] {
   const r = route as string;
   return [
-    { href: '#/account', ar: 'حسابي', en: 'My account', active: r === 'account' },
-    { href: '#/dashboard', ar: 'تعلّمي', en: 'My learning', active: r === 'dashboard' || r === 'learn' },
-    { href: '#/practice', ar: 'IDE', en: 'IDE', active: r === 'practice' || r === 'assessment' },
-    { href: '#/wallet', ar: 'المحفظة', en: 'Wallet', active: r === 'wallet' || r === 'wallet-recharge' },
-    { href: '#/purchases', ar: 'مشترياتي', en: 'My purchases', active: r === 'purchases' },
-    { href: '#/notifications', ar: 'الإشعارات', en: 'Notifications', active: r === 'notifications' },
-    { href: '#/account/profile', ar: 'الملف والأمان', en: 'Profile & security', active: r === 'account-profile' },
+    { href: '#/account', ar: 'حسابي', en: 'My account', active: r === 'account', icon: 'account' },
+    {
+      href: '#/dashboard',
+      ar: 'كورساتي',
+      en: 'My learning',
+      active: r === 'dashboard' || r === 'learn',
+      icon: 'learning',
+    },
+    {
+      href: '#/practice',
+      ar: 'IDE',
+      en: 'IDE',
+      active: r === 'practice' || r === 'assessment',
+      icon: 'ide',
+    },
+    {
+      href: '#/wallet',
+      ar: 'المحفظة',
+      en: 'Wallet',
+      active: r === 'wallet' || r === 'wallet-recharge',
+      icon: 'wallet',
+    },
+    {
+      href: '#/purchases',
+      ar: 'مشترياتي',
+      en: 'My purchases',
+      active: r === 'purchases',
+      icon: 'purchases',
+    },
+    {
+      href: '#/notifications',
+      ar: 'الإشعارات',
+      en: 'Notifications',
+      active: r === 'notifications',
+      icon: 'notifications',
+    },
+    {
+      href: '#/account/profile',
+      ar: 'الملف والأمان',
+      en: 'Profile & security',
+      active: r === 'account-profile',
+      icon: 'profile',
+    },
   ];
 }
 
@@ -59,9 +127,10 @@ export function AccountWorkspace({
                 <Notice kind="info">{t.needLogin}</Notice>
                 <a
                   href="#/login"
-                  className="mt-4 inline-flex min-h-[48px] items-center rounded-control bg-primary px-5 py-3 font-bold text-primary-ink no-underline hover:bg-primary-hover"
+                  className="mt-4 inline-flex min-h-[48px] items-center gap-2 rounded-control bg-primary px-5 py-3 font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
                 >
-                  {ar ? 'تسجيل الدخول' : 'Log in'}
+                  <span>{ar ? 'تسجيل الدخول' : 'Log in'}</span>
+                  <IconArrowEnd size={17} />
                 </a>
               </>
             )}
@@ -79,7 +148,7 @@ export function AccountWorkspace({
 
   const links = StudentLinks(route).filter((l) => codingEnabled || l.href !== '#/practice');
   const menuLabel = ar ? 'أقسام الحساب' : 'Account sections';
-  const sidebarTitle = ar ? 'حسابي وتعلّمي' : 'My account and learning';
+  const sidebarTitle = ar ? 'حسابي وكورساتي' : 'My account and learning';
 
   return (
     <div className="account-workspace" data-testid="account-workspace">
@@ -90,8 +159,13 @@ export function AccountWorkspace({
             <ul>
               {links.map((link) => (
                 <li key={link.href}>
-                  <a href={link.href} aria-current={link.active ? 'page' : undefined}>
-                    {ar ? link.ar : link.en}
+                  <a
+                    href={link.href}
+                    aria-current={link.active ? 'page' : undefined}
+                    className="gap-2.5"
+                  >
+                    <WorkspaceLinkIcon kind={link.icon} size={17} />
+                    <span>{ar ? link.ar : link.en}</span>
                   </a>
                 </li>
               ))}
@@ -107,8 +181,13 @@ export function AccountWorkspace({
         <ul className="workspace-mobile-menu__strip">
           {links.map((link) => (
             <li key={link.href} className="shrink-0">
-              <a href={link.href} aria-current={link.active ? 'page' : undefined}>
-                {ar ? link.ar : link.en}
+              <a
+                href={link.href}
+                aria-current={link.active ? 'page' : undefined}
+                className="gap-2"
+              >
+                <WorkspaceLinkIcon kind={link.icon} size={15} />
+                <span>{ar ? link.ar : link.en}</span>
               </a>
             </li>
           ))}

@@ -1,5 +1,6 @@
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
+import { IconPlus, IconTrash } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { textInputClassName } from '../../../components/ui/Field';
 import type { IDEMode } from '../../ide/types';
@@ -24,13 +25,13 @@ export function CheckBuilder({
     typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v);
 
   return (
-    <div data-admin-checks className="space-y-3">
-      <h4 className="font-semibold">
+    <div data-admin-checks className="space-y-3 rounded-xl border border-border bg-field/40 p-3.5">
+      <h4 className="font-bold text-ink">
         {label('اختبارات السلوك الخاصة', 'Private behavior checks')}
       </h4>
       <p className="text-sm text-muted">
         {label(
-          'حدد مخرجات الطباعة أو ناتج الدالة أو سلوك الصفحة؛ لا تقارن نص الكود.',
+          'حدّد المخرجات المتوقعة أو ناتج الدالة أو سلوك الصفحة؛ ما تقارنش نص الكود نفسه.',
           'Define printed output, function results or web behavior. Never compare source text.',
         )}
       </p>
@@ -38,13 +39,13 @@ export function CheckBuilder({
         <div
           key={i}
           data-admin-check
-          className="space-y-2 rounded-control border border-border p-3"
+          className="space-y-3 rounded-control border border-border bg-surface p-3.5"
         >
           <label className="block text-start">
-            {label('نوع الاختبار', 'Check type')}
+            <span className="text-sm font-semibold text-ink">{label('نوع الاختبار', 'Check type')}</span>
             <select
               value={c.type}
-              className={textInputClassName(false)}
+              className={`${textInputClassName(false)} mt-1.5`}
               onChange={(e) =>
                 update(i, {
                   type: e.target.value,
@@ -73,7 +74,7 @@ export function CheckBuilder({
                     ? [[c.type, 'اختبار صفحة سابق', 'Existing page check']]
                     : []),
                 ['console', 'مخرجات console.log', 'Printed output (console.log)'],
-                ['function', 'القيمة التي ترجعها الدالة', 'Function return value'],
+                ['function', 'القيمة الراجعة من الدالة', 'Function return value'],
               ].map(([v, a, e]) => (
                 <option key={v} value={v}>
                   {label(a, e)}
@@ -83,12 +84,14 @@ export function CheckBuilder({
           </label>
           {!['console', 'function'].includes(c.type) ? (
             <label className="block text-start">
-              {label('محدد العنصر (مثل #result)', 'Element selector (e.g. #result)')}
+              <span className="text-sm font-semibold text-ink">
+                {label('محدّد العنصر (زي #result)', 'Element selector (e.g. #result)')}
+              </span>
               <input
                 required
                 maxLength={256}
                 dir="ltr"
-                className={textInputClassName(false)}
+                className={`${textInputClassName(false)} mt-1.5 font-mono`}
                 value={c.selector ?? ''}
                 onChange={(e) => update(i, { ...c, selector: e.target.value })}
               />
@@ -96,7 +99,9 @@ export function CheckBuilder({
           ) : null}
           {['attribute', 'style', 'function'].includes(c.type) ? (
             <label className="block text-start">
-              {label('اسم الخاصية أو الدالة', 'Property or function name')}
+              <span className="text-sm font-semibold text-ink">
+                {label('اسم الخاصية أو الدالة', 'Property or function name')}
+              </span>
               <input
                 required
                 maxLength={100}
@@ -106,7 +111,7 @@ export function CheckBuilder({
                     : '[A-Za-z_$][A-Za-z0-9_$\\-]*'
                 }
                 dir="ltr"
-                className={textInputClassName(false)}
+                className={`${textInputClassName(false)} mt-1.5 font-mono`}
                 value={c.name ?? ''}
                 onChange={(e) => update(i, { ...c, name: e.target.value })}
               />
@@ -116,16 +121,16 @@ export function CheckBuilder({
             <>
               <p className="text-sm text-muted">
                 {label(
-                  'مثال: الدالة sum ومدخلان 2 و3 والناتج المتوقع رقم 5. كل مدخل قيمة منفصلة؛ لا تكتب اسم الدالة أو الأقواس في المدخلات.',
+                  'مثال: الدالة sum والمدخلات 2 و3 والناتج المتوقع رقم 5. اكتب كل قيمة لوحدها؛ ما تكتبش اسم الدالة أو الأقواس جوه المدخلات.',
                   'Example: function sum, two inputs 2 and 3, expected Number 5. Each input is a separate value; do not enter the function name or parentheses as an input.',
                 )}
               </p>
               <div className="space-y-3">
-                <h5 className="font-semibold">
+                <h5 className="font-semibold text-ink">
                   {label('مدخلات الدالة', 'Function inputs')}
                 </h5>
                 {(c.args ?? []).map((argument, index) => (
-                  <div key={index} className="rounded-control border border-border p-3">
+                  <div key={index} className="space-y-2 rounded-control border border-border bg-field/40 p-3">
                     <TypedValueEditor
                       name={label(`المدخل ${index + 1}`, `Input ${index + 1}`)}
                       value={argument}
@@ -138,6 +143,7 @@ export function CheckBuilder({
                     />
                     <Button
                       variant="secondary"
+                      size="sm"
                       onClick={() =>
                         update(i, {
                           ...c,
@@ -145,12 +151,14 @@ export function CheckBuilder({
                         })
                       }
                     >
-                      {label('حذف المدخل', 'Remove input')}
+                      <IconTrash size={14} />
+                      <span>{label('حذف المدخل', 'Remove input')}</span>
                     </Button>
                   </div>
                 ))}
                 <Button
                   variant="secondary"
+                  size="sm"
                   disabled={(c.args?.length ?? 0) >= 10}
                   disabledReason={{
                     ar: 'الحد الأقصى ١٠ مدخلات للدالة.',
@@ -158,7 +166,8 @@ export function CheckBuilder({
                   }}
                   onClick={() => update(i, { ...c, args: [...(c.args ?? []), ''] })}
                 >
-                  {label('إضافة مدخل', 'Add input')}
+                  <IconPlus size={14} />
+                  <span>{label('إضافة مدخل', 'Add input')}</span>
                 </Button>
               </div>
             </>
@@ -172,10 +181,12 @@ export function CheckBuilder({
             />
           ) : c.type !== 'exists' ? (
             <label className="block text-start">
-              {label('الناتج المتوقع (كما يظهر للطالب)', 'Expected output (as printed or displayed)')}
+              <span className="text-sm font-semibold text-ink">
+                {label('الناتج المتوقع (زي ما بيظهر للطالب)', 'Expected output (as printed or displayed)')}
+              </span>
               <input
                 dir="ltr"
-                className={textInputClassName(false)}
+                className={`${textInputClassName(false)} mt-1.5`}
                 value={show(c.expected)}
                 onChange={(e) => update(i, { ...c, expected: e.target.value })}
               />
@@ -184,7 +195,7 @@ export function CheckBuilder({
           {c.type === 'console' ? (
             <p className="text-sm text-muted">
               {label(
-                'لطباعة console.log(2) اختر رقمًا وأدخل 2. للنص اختر نصًا واكتب Hello بدون علامات اقتباس. إذا توجد عدة طباعات، اختر نصًا وضع كل سطر كما يظهر.',
+                'عشان console.log(2)، اختار «رقم» واكتب 2. وللنص، اختار «نص» واكتب Hello من غير علامات تنصيص. لو في أكتر من سطر طباعة، اختار «نص» واكتب كل سطر زي ما بيظهر بالظبط.',
                 'For console.log(2), choose Number and enter 2. For text, choose Text and enter Hello without quotes. For several logs, choose Text and enter each output line exactly as displayed.',
               )}
             </p>
@@ -194,7 +205,7 @@ export function CheckBuilder({
           /^".*"$/.test(c.expected) ? (
             <Notice kind="info">
               {label(
-                'علامات الاقتباس في هذا الحقل جزء من المخرجات المتوقعة. لطباعة 2 احذف علامات الاقتباس.',
+                'علامات التنصيص هنا بتتحسب جزء من الناتج المتوقع. لو عايز يطبع 2، امسح علامات التنصيص.',
                 'Quotation marks in this field are part of the expected output. To print 2, remove those quotation marks.',
               )}
             </Notice>
@@ -203,7 +214,7 @@ export function CheckBuilder({
           (!['console', 'function'].includes(c.type) || (c.steps?.length ?? 0) > 0) ? (
             <Notice kind="info">
               {label(
-                'هذا الاختبار يحتوي على قواعد صفحة سابقة. JavaScript فقط حاليًا؛ احذف التفاعلات وحوّل القواعد إلى مخرجات أو ناتج دالة ثم احفظ وانشر. لا يتم حذف القواعد تلقائيًا.',
+                'الاختبار ده فيه قواعد صفحة قديمة. المتاح حاليًا JavaScript بس؛ امسح التفاعلات وحوّل القواعد لمخرجات طباعة أو ناتج دالة وبعدين احفظ وانشر. القواعد القديمة مش بتتمسح تلقائي.',
                 'This check contains earlier page rules. JavaScript is the current editor mode; remove interactions and use console or function checks, then save and publish. Existing rules are not removed automatically.',
               )}
             </Notice>
@@ -264,6 +275,7 @@ export function CheckBuilder({
               ) : null}
               <Button
                 variant="secondary"
+                size="sm"
                 aria-label={label('حذف التفاعل', 'Remove interaction')}
                 onClick={() =>
                   update(i, {
@@ -272,13 +284,15 @@ export function CheckBuilder({
                   })
                 }
               >
-                {label('حذف التفاعل', 'Remove interaction')}
+                <IconTrash size={14} />
+                <span>{label('حذف التفاعل', 'Remove interaction')}</span>
               </Button>
             </div>
           ))}
           {mode === 'web' ? (
             <Button
               variant="secondary"
+              size="sm"
               disabled={(c.steps?.length ?? 0) >= 10}
               disabledReason={{
                 ar: 'الحد الأقصى ١٠ تفاعلات لكل اختبار.',
@@ -291,30 +305,35 @@ export function CheckBuilder({
                 })
               }
             >
-              {label('إضافة تفاعل', 'Add interaction')}
+              <IconPlus size={14} />
+              <span>{label('إضافة تفاعل', 'Add interaction')}</span>
             </Button>
           ) : null}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 border-t border-border/60 pt-2">
             <Button
               variant="secondary"
+              size="sm"
               onClick={() => onChange(checks.filter((_, j) => j !== i))}
             >
-              {label('حذف الاختبار', 'Remove check')}
+              <IconTrash size={14} />
+              <span>{label('حذف الاختبار', 'Remove check')}</span>
             </Button>
           </div>
         </div>
       ))}
       <Button
         variant="secondary"
+        size="sm"
         disabled={checks.length >= 20}
         disabledReason={{
-          ar: 'الحد الأقصى ٢٠ اختبارًا للتقييم.',
+          ar: 'الحد الأقصى ٢٠ اختبار في التقييم الواحد.',
           en: 'Maximum: 20 checks per assessment.',
         }}
         data-admin-add-check
         onClick={() => onChange([...checks, { type: 'console', expected: '' }])}
       >
-        {label('إضافة اختبار', 'Add check')}
+        <IconPlus size={15} />
+        <span>{label('إضافة اختبار', 'Add check')}</span>
       </Button>
     </div>
   );

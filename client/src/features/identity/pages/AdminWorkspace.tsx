@@ -3,13 +3,22 @@ import { useLang } from '../../../i18n';
 import type { Route } from '../../../routes';
 import { useCodingIde } from '../../../features';
 import { useConfirmNavigation } from '../../../components/ui/UnsavedChanges';
+import {
+  IconCourses,
+  IconHome,
+  IconSettings,
+  IconShield,
+  IconUser,
+  IconUsers,
+  IconWallet,
+} from '../../../components/ui/Icons';
 
 const groups = [
   {
     id: 'overview',
     ar: 'نظرة عامة',
     en: 'Overview',
-    descriptionAr: 'أرقام المنصة والمهام التي تحتاج متابعة.',
+    descriptionAr: 'أرقام المنصة والمهام اللي محتاجة متابعة.',
     descriptionEn: 'Platform totals and tasks needing attention.',
     links: [{ href: '#/admin/summary', ar: 'ملخص المنصة', en: 'Platform summary', routes: ['admin-summary', 'account'] }],
   },
@@ -17,7 +26,7 @@ const groups = [
     id: 'content',
     ar: 'الكورسات والباقات',
     en: 'Courses & packages',
-    descriptionAr: 'عدّل بيانات الكورسات والدروس والتقييمات والأسعار، وأدر الباقات والنشر.',
+    descriptionAr: 'عدّل بيانات الكورسات والدروس والاختبارات والأسعار، ونظّم الباقات والنشر.',
     descriptionEn: 'Edit course details, lessons, assessments and prices; manage packages and publishing.',
     links: [
       { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Manage courses', routes: ['admin-catalog', 'admin-course'] },
@@ -28,7 +37,7 @@ const groups = [
     id: 'students',
     ar: 'الطلاب والتدريب',
     en: 'Students & practice',
-    descriptionAr: 'راجع بيانات الطلاب والاشتراكات وحدود تشغيل IDE لكل طالب.',
+    descriptionAr: 'راجع بيانات الطلاب واشتراكاتهم وحدود تشغيل IDE لكل طالب.',
     descriptionEn: 'Review student details, subscriptions and each student’s IDE allowance.',
     links: [
       { href: '#/admin/students', ar: 'بيانات الطلاب', en: 'Student details', routes: ['admin-students'] },
@@ -39,7 +48,7 @@ const groups = [
     id: 'payments',
     ar: 'الشحن والتحويلات',
     en: 'Recharge & payments',
-    descriptionAr: 'راجع إثباتات التحويل، واعتمد الشحن، وعدّل بيانات استقبال الدفع في تبويبات منفصلة.',
+    descriptionAr: 'راجع صور الإيصالات، واعتمد الشحن، وعدّل بيانات استقبال التحويل.',
     descriptionEn: 'Review transfer receipts, approve recharge and edit receiving details in separate tabs.',
     links: [{ href: '#/admin/recharge', ar: 'الشحن وطرق الدفع', en: 'Recharge & payments', routes: ['admin-recharge'] }],
   },
@@ -47,7 +56,7 @@ const groups = [
     id: 'settings',
     ar: 'إعدادات المنصة',
     en: 'Platform settings',
-    descriptionAr: 'عدّل بيانات الدعم، وراجع مسودات السياسات، وأضف حسابات الإدارة.',
+    descriptionAr: 'عدّل بيانات الدعم، راجع مسودات السياسات، وأضف حسابات إدارة جديدة.',
     descriptionEn: 'Edit support contacts, review policy drafts and create administrator accounts.',
     links: [
       { href: '#/admin/support', ar: 'تعديل بيانات الدعم', en: 'Edit support contacts', routes: ['admin-support'] },
@@ -59,7 +68,7 @@ const groups = [
     id: 'personal',
     ar: 'حسابي والإشعارات',
     en: 'My account & inbox',
-    descriptionAr: 'عدّل ملفك وكلمة المرور وتابع إشعارات حساب الإدارة.',
+    descriptionAr: 'عدّل بيانات حسابك وكلمة المرور وتابع إشعارات الإدارة.',
     descriptionEn: 'Edit your profile and password, and review your administrator notifications.',
     links: [
       { href: '#/account/profile', ar: 'الملف وكلمة المرور', en: 'Profile & password', routes: ['account-profile'] },
@@ -67,6 +76,23 @@ const groups = [
     ],
   },
 ];
+
+function GroupIcon({ id }: { id: string }): JSX.Element {
+  switch (id) {
+    case 'overview':
+      return <IconHome size={16} />;
+    case 'content':
+      return <IconCourses size={16} />;
+    case 'students':
+      return <IconUsers size={16} />;
+    case 'payments':
+      return <IconWallet size={16} />;
+    case 'settings':
+      return <IconSettings size={16} />;
+    default:
+      return <IconUser size={16} />;
+  }
+}
 
 export function AdminWorkspace({
   route,
@@ -98,11 +124,19 @@ export function AdminWorkspace({
 
   return (
     <div className="mx-auto w-full max-w-[1360px] px-4 pb-6 sm:px-6" data-testid="admin-workspace">
-      <header className="mt-4 rounded-2xl border border-border bg-surface p-3.5 text-start shadow-rest sm:px-5 sm:py-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-base font-extrabold text-ink sm:text-lg">
-            {ar ? 'لوحة الإدارة' : 'Admin dashboard'}
-          </p>
+      <header className="mt-4 rounded-2xl border border-admin-border bg-admin-surface p-3.5 text-start sm:px-5 sm:py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-admin-border bg-admin-selected text-admin"
+              aria-hidden="true"
+            >
+              <IconShield size={18} />
+            </span>
+            <p className="text-base font-extrabold text-ink sm:text-lg">
+              {ar ? 'لوحة الإدارة' : 'Admin dashboard'}
+            </p>
+          </div>
           {!compact ? (
             <p className="hidden truncate text-xs text-muted md:block sm:text-sm">
               {ar ? current.descriptionAr : current.descriptionEn}
@@ -110,12 +144,12 @@ export function AdminWorkspace({
           ) : null}
         </div>
 
-        <label htmlFor="admin-mobile-destination" className="mt-2.5 block text-xs font-bold text-muted sm:hidden">
+        <label htmlFor="admin-mobile-destination" className="mt-3 block text-xs font-bold text-muted sm:hidden">
           {ar ? 'الانتقال إلى' : 'Go to'}
           <select
             id="admin-mobile-destination"
             value={(current.links.find((link) => link.routes.includes(route)) ?? current.links[0]).href}
-            className="mt-1.5 min-h-[44px] w-full rounded-control border border-border-strong bg-field px-3 text-base text-ink"
+            className="mt-1.5 min-h-[48px] w-full rounded-control border border-admin-border bg-field px-3 text-base text-ink focus:border-admin focus:ring-2 focus:ring-admin/25"
             onChange={(event) => {
               if (confirmLeave()) window.location.hash = event.target.value;
             }}
@@ -134,28 +168,32 @@ export function AdminWorkspace({
 
         <nav
           aria-label={ar ? 'تبويبات لوحة الإدارة' : 'Admin dashboard tabs'}
-          className="mt-3 hidden gap-1.5 rounded-xl bg-field p-1.5 sm:grid sm:grid-cols-3 lg:grid-cols-6"
+          className="mt-3.5 hidden gap-1.5 rounded-xl border border-admin-border/60 bg-field p-1.5 sm:grid sm:grid-cols-3 lg:grid-cols-6"
           data-testid="admin-dashboard-tabs"
         >
-          {visibleGroups.map((group) => (
-            <a
-              key={group.id}
-              href={group.links[0].href}
-              aria-current={group.id === current.id ? 'page' : undefined}
-              className={`flex min-h-[40px] items-center justify-center rounded-lg px-2.5 py-1.5 text-center text-xs font-bold no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm ${
-                group.id === current.id
-                  ? 'bg-primary text-primary-ink shadow-rest'
-                  : 'text-muted hover:bg-elevated hover:text-ink'
-              }`}
-            >
-              {ar ? group.ar : group.en}
-            </a>
-          ))}
+          {visibleGroups.map((group) => {
+            const active = group.id === current.id;
+            return (
+              <a
+                key={group.id}
+                href={group.links[0].href}
+                aria-current={active ? 'page' : undefined}
+                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-center text-xs font-bold no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm ${
+                  active
+                    ? 'bg-admin text-admin-ink'
+                    : 'text-muted hover:bg-elevated hover:text-ink'
+                }`}
+              >
+                <GroupIcon id={group.id} />
+                <span className="truncate">{ar ? group.ar : group.en}</span>
+              </a>
+            );
+          })}
         </nav>
 
         <nav
-          aria-label={ar ? 'الأقسام القابلة للإدارة' : 'Management sections'}
-          className="mt-2.5 hidden flex-wrap items-center gap-2 sm:flex"
+          aria-label={ar ? 'أقسام لوحة الإدارة' : 'Management sections'}
+          className="mt-3 hidden flex-wrap items-center gap-2 sm:flex"
           data-testid="admin-section-links"
         >
           {current.links.map((link) => (
@@ -163,7 +201,7 @@ export function AdminWorkspace({
               key={link.href}
               href={link.href}
               aria-current={link.routes.includes(route) ? 'page' : undefined}
-              className="inline-flex min-h-[38px] items-center rounded-full border border-border px-3.5 py-1 text-xs font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink aria-[current=page]:border-primary/50 aria-[current=page]:bg-selected aria-[current=page]:text-primary-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
+              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-field/60 px-3.5 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink aria-[current=page]:border-admin/60 aria-[current=page]:bg-admin-selected aria-[current=page]:text-admin focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
             >
               {ar ? link.ar : link.en}
             </a>

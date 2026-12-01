@@ -14,7 +14,7 @@ export function AcademicFields({
   return (
     <fieldset className="mt-5 rounded-card border border-border p-4">
       <legend className="px-2 font-bold">
-        {ar ? 'مكان الكورس في السنة الدراسية' : 'Academic placement'}
+        {ar ? 'تصنيف الكورس الدراسي' : 'Academic placement'}
       </legend>
       <label className="flex items-center gap-2">
         <input
@@ -45,7 +45,7 @@ export function AcademicFields({
               onChange={(e) => update({ grade: e.target.value, term: value.term ?? 1 })}
             >
               <option value="FIRST_SECONDARY">{ar ? 'أولى ثانوي' : 'First secondary'}</option>
-              <option value="SECOND_SECONDARY">{ar ? 'ثانية ثانوي' : 'Second secondary'}</option>
+              <option value="SECOND_SECONDARY">{ar ? 'تانية ثانوي' : 'Second secondary'}</option>
             </select>
           </Field>
           <Field
@@ -109,7 +109,7 @@ export function AcademicFields({
       ) : (
         <p className="mt-2 text-sm text-muted">
           {ar
-            ? 'الكورسات القديمة تظل بدون تصنيف حتى تحدده الإدارة.'
+            ? 'الكورسات القديمة بتفضل من غير تصنيف لحد ما الإدارة تحدده.'
             : 'Existing courses stay unclassified until an admin assigns placement.'}
         </p>
       )}

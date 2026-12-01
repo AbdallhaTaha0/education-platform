@@ -10,32 +10,36 @@ import type { Route } from '../../routes';
 import { Wordmark } from '../ui/Wordmark';
 import { NotificationEntry } from '../../features/notifications/components/NotificationEntry';
 import { Button } from '../ui/Button';
+import {
+  IconBook,
+  IconCourses,
+  IconHome,
+  IconMoon,
+  IconSearch,
+  IconShield,
+  IconSun,
+  IconUser,
+  IconWallet,
+} from '../ui/Icons';
 import { Notice } from '../ui/Notice';
 import { useConfirmNavigation } from '../ui/UnsavedChanges';
 
 type Icon = 'home' | 'discover' | 'learning' | 'account' | 'courses' | 'recharge';
 function NavIcon({ kind }: { kind: Icon }): JSX.Element {
-  const paths: Record<Icon, string> = {
-    home: 'm3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9',
-    discover: 'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
-    learning: 'M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3V4Zm9 2v15',
-    account: 'M20 21a8 8 0 0 0-16 0M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
-    courses: 'M4 3h16v18H4V3Zm4 5h8M8 12h8M8 16h5',
-    recharge: 'M3 6h18v14H3V6Zm0 4h18M7 15h3',
-  };
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={paths[kind]} />
-    </svg>
-  );
+  switch (kind) {
+    case 'home':
+      return <IconHome size={21} />;
+    case 'discover':
+      return <IconSearch size={21} />;
+    case 'learning':
+      return <IconBook size={21} />;
+    case 'account':
+      return <IconUser size={21} />;
+    case 'courses':
+      return <IconCourses size={21} />;
+    case 'recharge':
+      return <IconWallet size={21} />;
+  }
 }
 export function Header({
   onSwitch,
@@ -72,7 +76,7 @@ export function Header({
         ...(codingEnabled ? [{ href: '#/admin/practice', label: label('التدريب', 'Practice'), icon: 'learning' as const, active: route === 'admin-practice' }] : []),
         {
           href: '#/admin/summary',
-          label: label('الإدارة', 'Overview'),
+          label: label('نظرة عامة', 'Overview'),
           icon: 'home',
           active: route === 'admin' || route === 'admin-summary',
         },
@@ -101,13 +105,13 @@ export function Header({
         { href: '#/', label: t.navHome, icon: 'home', active: route === 'home' },
         {
           href: '#/courses',
-          label: label('اكتشف', 'Discover'),
+          label: label('الكورسات', 'Discover'),
           icon: 'discover',
           active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
         },
         {
           href: signedIn ? '#/dashboard' : '#/login',
-          label: label('تعلّمي', 'My learning'),
+          label: label('كورساتي', 'My learning'),
           icon: 'learning',
           active: route === 'dashboard' || route === 'learn' || route === 'assessment',
         },
@@ -172,13 +176,13 @@ export function Header({
         { href: '#/', label: t.navHome, icon: 'home', active: route === 'home' },
         {
           href: '#/courses',
-          label: label('اكتشف', 'Discover'),
+          label: label('الكورسات', 'Discover'),
           icon: 'discover',
           active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
         },
         {
           href: signedIn ? '#/dashboard' : '#/login',
-          label: label('تعلّمي', 'My learning'),
+          label: label('كورساتي', 'My learning'),
           icon: 'learning',
           active: signedIn && ['dashboard', 'learn', 'practice', 'assessment'].includes(route),
         },
@@ -200,15 +204,26 @@ export function Header({
       ];
   return (
     <>
-      <header className="site-header">
+      <header className={`site-header${admin ? ' site-header--admin' : ''}`}>
         <Container>
           <div className="site-header__inner">
-            <a className="site-brand" href={publicHref("#/", lang)} aria-label={`${t.brand} — ${t.slogan}`}>
-              <Wordmark variant="compact" markSize={36} />
-            </a>
+            <div className="site-brand-group">
+              <a className="site-brand" href={publicHref("#/", lang)} aria-label={`${t.brand} — ${t.slogan}`}>
+                <Wordmark variant="compact" markSize={36} />
+              </a>
+              {admin ? (
+                <span
+                  className="hidden items-center gap-1 rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-extrabold text-admin sm:inline-flex"
+                  data-testid="header-admin-badge"
+                >
+                  <IconShield size={13} />
+                  <span>{label('إدارة', 'Admin')}</span>
+                </span>
+              ) : null}
+            </div>
             <nav
               className="desktop-navigation"
-              aria-label={label('التنقل الرئيسي', 'Main navigation')}
+              aria-label={label('القائمة الرئيسية', 'Main navigation')}
             >
               {desktopEntries.map((entry) => (
                 <a
@@ -234,7 +249,7 @@ export function Header({
               {signedIn ? <NotificationEntry current={route === 'notifications'} compact /> : null}
               <div className="header-auth-actions">
                 {status === 'anonymous' ? <a href="#/login" data-testid="header-login"
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-control bg-primary px-4 py-2 font-bold text-primary-ink shadow-rest transition-colors hover:bg-primary-hover active:bg-primary-pressed whitespace-nowrap">
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-control bg-primary px-4 py-2 font-bold text-primary-ink shadow-rest transition-[background-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.98] whitespace-nowrap">
                   <span className="hidden md:inline">{t.navLogin}</span><span className="md:hidden">{label('دخول', t.navLogin)}</span>
                 </a> : signedIn ? <Button variant="secondary" className="min-h-[44px] rounded-xl border-border/80 bg-transparent px-3.5 text-sm text-muted hover:border-border-strong hover:bg-elevated hover:text-ink whitespace-nowrap"
                   data-testid="header-logout" disabled={signingOut} onClick={() => void signOut()}>
@@ -249,7 +264,7 @@ export function Header({
                 aria-label={t.themeToggle}
                 title={t.themeToggle}
               >
-                <span aria-hidden="true">{theme === 'dark' ? '☾' : '☀'}</span>
+                {theme === 'dark' ? <IconMoon size={19} /> : <IconSun size={19} />}
               </button>
               {alternateHref ? <a className="header-tool language-tool" href={alternateHref} hrefLang={lang === "ar" ? "en" : "ar"}
                 lang={lang === "ar" ? "en" : "ar"} aria-label={lang === "ar" ? "EN — Switch to English" : "ع — التبديل إلى العربية"}>{lang === "ar" ? "EN" : "ع"}</a> : <button
@@ -263,13 +278,13 @@ export function Header({
               </button>}
             </div>
           </div>
-          {logoutError ? <Notice kind="error">{label('تعذّر تسجيل الخروج. حاول مرة أخرى.', 'Could not log out. Please retry.')}</Notice> : null}
+          {logoutError ? <Notice kind="error">{label('ما قدرناش نسجّل خروجك دلوقتي. جرّب تاني.', 'Could not log out. Please retry.')}</Notice> : null}
         </Container>
       </header>
       <nav
-        className="mobile-dock"
+        className={`mobile-dock${admin ? ' mobile-dock--admin' : ''}`}
         style={{ gridTemplateColumns: `repeat(${mobileEntries.length}, minmax(0, 1fr))` }}
-        aria-label={label('التنقل الرئيسي', 'Main navigation')}
+        aria-label={label('القائمة الرئيسية', 'Main navigation')}
         data-testid="mobile-dock"
       >
         {mobileEntries.map((entry) => (

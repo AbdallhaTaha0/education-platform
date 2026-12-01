@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../auth';
+import { IconAlert, IconCheck, IconClock, IconPlay } from '../../../components/ui/Icons';
 import { isWatermarkVisible, randomWatermarkPosition, WATERMARK_MOVE_INTERVAL_MS, watermarkText } from './watermark';
 import type { PlaybackGrant, PlayerPhase } from '../types/models';
 
@@ -161,13 +162,28 @@ export function PlayerOverlay({
   canPlay: boolean;
 }): JSX.Element | null {
   if (phase === 'ended' || phase === 'expired') {
+    const ended = phase === 'ended';
     return (
       <div
         data-testid="player-state"
         data-phase={phase}
-        className="absolute inset-0 flex items-center justify-center learning-video-overlay px-4 text-center text-sm font-bold text-white"
+        className="absolute inset-0 flex items-center justify-center learning-video-overlay px-4 pb-12 text-center text-player-text"
       >
-        {phase === 'ended' ? labels.ended : labels.expired}
+        <div className="flex max-w-sm flex-col items-center gap-2 rounded-card border border-player-border/80 bg-player-surface/95 px-5 py-4 shadow-lift">
+          <span
+            aria-hidden="true"
+            className={`flex h-10 w-10 items-center justify-center rounded-full border ${
+              ended
+                ? 'border-primary/50 bg-primary/15 text-primary'
+                : 'border-error-fg/50 bg-error-bg/90 text-error-fg'
+            }`}
+          >
+            {ended ? <IconCheck size={20} /> : <IconClock size={20} />}
+          </span>
+          <span className="text-sm font-bold leading-snug text-player-text">
+            {ended ? labels.ended : labels.expired}
+          </span>
+        </div>
       </div>
     );
   }
@@ -178,10 +194,24 @@ export function PlayerOverlay({
         data-testid="player-state"
         data-phase="error"
         data-code={code ?? 'UNKNOWN'}
-        className="absolute inset-0 flex flex-col items-center justify-center gap-2 learning-video-overlay px-4 text-center text-sm font-bold text-white"
+        className="absolute inset-0 flex items-center justify-center learning-video-overlay px-4 pb-12 text-center text-player-text"
       >
-        <span>{code === 'UNSUPPORTED_PROVIDER' ? labels.unsupported : labels.error}</span>
-        {detail ? <span className="max-w-md text-xs font-normal opacity-90">{detail}</span> : null}
+        <div className="flex max-w-md flex-col items-center gap-2 rounded-card border border-error-fg/60 bg-player-surface/95 px-5 py-4 shadow-lift">
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-error-fg/50 bg-error-bg/90 text-error-fg"
+          >
+            <IconAlert size={20} />
+          </span>
+          <span className="text-sm font-bold text-player-text">
+            {code === 'UNSUPPORTED_PROVIDER' ? labels.unsupported : labels.error}
+          </span>
+          {detail ? (
+            <span className="max-w-md text-xs font-normal leading-relaxed text-player-muted">
+              {detail}
+            </span>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -190,9 +220,15 @@ export function PlayerOverlay({
       <div
         data-testid="player-state"
         data-phase="loading"
-        className="absolute inset-0 flex items-center justify-center learning-video-overlay px-4 text-center text-sm text-white"
+        className="absolute inset-0 flex items-center justify-center learning-video-overlay px-4 pb-12 text-center text-player-text"
       >
-        {labels.loading}
+        <div className="inline-flex items-center gap-2.5 rounded-full border border-player-border/80 bg-player-surface/95 px-4 py-2.5 text-sm font-semibold text-player-text shadow-lift">
+          <span
+            aria-hidden="true"
+            className="h-4 w-4 rounded-full border-2 border-player-muted/35 border-t-primary motion-safe:animate-spin"
+          />
+          <span>{labels.loading}</span>
+        </div>
       </div>
     );
   }
@@ -201,9 +237,12 @@ export function PlayerOverlay({
       <div
         data-testid="player-state"
         data-phase="ready"
-        className="absolute inset-0 flex items-center justify-center learning-video-overlay px-4 text-center text-sm text-white"
+        className="absolute inset-0 flex items-center justify-center learning-video-overlay px-4 pb-12 text-center text-player-text"
       >
-        {labels.ready}
+        <div className="inline-flex items-center gap-2 rounded-full border border-player-border/80 bg-player-surface/95 px-4 py-2 text-sm font-semibold text-player-text shadow-lift">
+          <IconPlay size={15} className="text-primary" />
+          <span>{labels.ready}</span>
+        </div>
       </div>
     );
   }

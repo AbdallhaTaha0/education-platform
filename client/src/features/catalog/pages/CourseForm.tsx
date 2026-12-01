@@ -3,7 +3,9 @@ import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card } from '../../../components/ui/Card';
+import { StatusBadge } from '../../../components/ui/Dialog';
 import { Field, textInputClassName } from '../../../components/ui/Field';
+import { IconCheck, IconClose, IconCourses } from '../../../components/ui/Icons';
 import { AcademicFields } from '../../academic/AcademicFields';
 import type { Academic } from '../../academic/model';
 import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
@@ -41,7 +43,7 @@ export function CourseForm({
   const [slug, setSlug] = useState(initial?.slug ?? '');
   const [slugError, setSlugError] = useState(false);
   const slugHint = ar
-    ? 'استخدم من 3 إلى 120 حرفًا إنجليزيًا أو رقمًا، مع شرطات بين الكلمات؛ مثل aim أو a-i-m. النقاط والمسافات غير مسموحة.'
+    ? 'اكتب من 3 لـ 120 حرف إنجليزي أو رقم، مع شرطات بين الكلمات زي aim أو a-i-m. المسافات والنقط مش مسموحة.'
     : 'Use 3-120 English letters or digits, with hyphens between words, e.g. aim or a-i-m. Dots and spaces are not allowed.';
   const [titleAr, setTitleAr] = useState(initial?.titleAr ?? '');
   const [titleEn, setTitleEn] = useState(initial?.titleEn ?? '');
@@ -117,7 +119,7 @@ export function CourseForm({
   useUnsavedChanges(
     dirty,
     ar
-      ? 'لديك بيانات كورس غير محفوظة. هل تريد تركها؟'
+      ? 'في بيانات كورس لسه ما اتحفظتش. متأكد إنك عايز تخرج من غير حفظ؟'
       : 'You have unsaved course details. Leave without saving?',
   );
 
@@ -147,14 +149,14 @@ export function CourseForm({
     showSuccess(
       initial === undefined
         ? ar
-          ? 'تم إنشاء الدورة بنجاح.'
+          ? 'تم إنشاء الكورس بنجاح.'
           : 'Course created successfully.'
         : coverImage
           ? ar
-            ? 'تم حفظ صورة الدورة وبياناتها.'
+            ? 'تم حفظ صورة الكورس وبياناته.'
             : 'Course photo and details saved.'
           : ar
-            ? 'تم حفظ بيانات الدورة.'
+            ? 'تم حفظ بيانات الكورس.'
             : 'Course details saved.',
     );
     if (photoInput.current) photoInput.current.value = '';
@@ -185,40 +187,46 @@ export function CourseForm({
   return (
     <Card className="mx-auto mt-5 max-w-3xl rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-4">
-        <h2 className="text-xl font-extrabold text-ink">
-          {initial === undefined ? t.courseCreateTitle : t.courseEditTitle}
+        <h2 className="flex items-center gap-2 text-xl font-extrabold text-ink">
+          <IconCourses size={18} className="text-admin" />
+          <span>{initial === undefined ? t.courseCreateTitle : t.courseEditTitle}</span>
         </h2>
-        <p role="status" className="text-xs font-semibold text-muted sm:text-sm">
-          {dirty
-            ? ar
-              ? 'تعديلات غير محفوظة'
-              : 'Unsaved changes'
-            : ar
-              ? 'لا توجد تعديلات غير محفوظة'
-              : 'No unsaved changes'}
-        </p>
+        <div role="status">
+          <StatusBadge
+            tone={dirty ? 'pending' : 'success'}
+            text={
+              dirty
+                ? ar
+                  ? 'تعديلات غير محفوظة'
+                  : 'Unsaved changes'
+                : ar
+                  ? 'كل التعديلات محفوظة'
+                  : 'No unsaved changes'
+            }
+          />
+        </div>
       </div>
 
-      <form onSubmit={(e) => void submit(e)} noValidate className="mt-5 space-y-4">
+      <form onSubmit={(e) => void submit(e)} noValidate className="mt-5 space-y-5">
         <Field
           id="cf-photo"
           label={
             initial === undefined
               ? ar
-                ? 'صورة الدورة'
+                ? 'صورة الكورس'
                 : 'Course photo'
               : hasSavedPhoto
                 ? ar
-                  ? 'تغيير صورة الدورة'
+                  ? 'تغيير صورة الكورس'
                   : 'Change course photo'
                 : ar
-                  ? 'إضافة صورة للدورة'
+                  ? 'إضافة صورة للكورس'
                   : 'Add course photo'
           }
         >
           {initial !== undefined && !hasSavedPhoto && !coverImage ? (
             <p className="mb-2 text-sm text-muted">
-              {ar ? 'لم تتم إضافة صورة لهذه الدورة بعد.' : 'This course has no photo yet.'}
+              {ar ? 'لسه ما اترفعش صورة للكورس ده.' : 'This course has no photo yet.'}
             </p>
           ) : null}
           <input
@@ -230,7 +238,9 @@ export function CourseForm({
             disabled={busy || photoBusy}
             aria-invalid={photoError}
             aria-describedby="cf-photo-help"
-            className={textInputClassName(photoError)}
+            className={`w-full cursor-pointer rounded-xl border border-dashed bg-field px-4 py-3 text-sm text-ink file:me-3 file:rounded-lg file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink ${
+              photoError ? 'border-error-fg' : 'border-border-strong'
+            }`}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               if (!file) return;
@@ -245,28 +255,30 @@ export function CourseForm({
           />
           <p id="cf-photo-help" className="mt-2 text-xs text-muted sm:text-sm">
             {ar
-              ? 'اختر صورة JPG أو PNG أو WebP حتى 10 ميجابايت. سنجهزها تلقائيًا لعرضها على الموقع.'
+              ? 'اختار صورة بصيغة JPG أو PNG أو WebP بحد أقصى 10 م.ب، وهنجهّزها تلقائيًا للعرض على الموقع.'
               : 'Choose a JPG, PNG or WebP photo up to 10 MB. We’ll optimize it for the website.'}
           </p>
           {photoBusy ? (
             <p role="status" className="mt-1 text-sm text-muted">
-              {ar ? 'جارٍ تجهيز الصورة…' : 'Preparing photo…'}
+              {ar ? 'جاري تجهيز الصورة…' : 'Preparing photo…'}
             </p>
           ) : null}
           {photoError ? (
             <p role="alert" className="mt-2 text-sm font-semibold text-error-fg">
-              {ar ? 'اختر صورة صالحة للدورة قبل الحفظ.' : 'Choose a valid course photo before saving.'}
+              {ar ? 'اختار صورة صالحة للكورس الأول قبل الحفظ.' : 'Choose a valid course photo before saving.'}
             </p>
           ) : null}
           {previewPhoto ? (
-            <img
-              data-testid="course-photo-preview"
-              className="mt-3 max-h-[260px] w-full rounded-xl bg-elevated object-contain"
-              src={`data:${previewPhoto.mime};base64,${previewPhoto.base64}`}
-              alt={ar ? 'معاينة صورة الدورة' : 'Course photo preview'}
-            />
+            <div className="mt-3 overflow-hidden rounded-xl border border-border bg-field p-2">
+              <img
+                data-testid="course-photo-preview"
+                className="max-h-[260px] w-full rounded-lg bg-elevated object-contain"
+                src={`data:${previewPhoto.mime};base64,${previewPhoto.base64}`}
+                alt={ar ? 'معاينة صورة الكورس' : 'Course photo preview'}
+              />
+            </div>
           ) : initial?.coverPath ? (
-            <div className="mt-3 overflow-hidden rounded-xl">
+            <div className="mt-3 overflow-hidden rounded-xl border border-border bg-field p-2">
               <CourseCover path={initial.coverPath} title={ar ? titleAr : titleEn} />
             </div>
           ) : null}
@@ -275,6 +287,7 @@ export function CourseForm({
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 disabled={busy}
                 onClick={() => {
                   setCoverImage(undefined);
@@ -282,7 +295,8 @@ export function CourseForm({
                   if (photoInput.current) photoInput.current.value = '';
                 }}
               >
-                {ar ? 'إلغاء اختيار الصورة' : 'Cancel photo selection'}
+                <IconClose size={15} />
+                <span>{ar ? 'إلغاء اختيار الصورة' : 'Cancel photo selection'}</span>
               </Button>
             </div>
           ) : null}
@@ -293,7 +307,7 @@ export function CourseForm({
           label={t.fieldSlug}
           hint={slugHint}
           hintDir={ar ? 'rtl' : 'ltr'}
-          error={slugError ? (ar ? 'المعرّف غير صحيح. ' : 'Invalid slug. ') + slugHint : undefined}
+          error={slugError ? (ar ? 'رابط الكورس غير صحيح. ' : 'Invalid slug. ') + slugHint : undefined}
         >
           <input
             id="cf-slug"
@@ -301,7 +315,7 @@ export function CourseForm({
             required
             aria-invalid={slugError}
             aria-describedby={`cf-slug-hint${slugError ? ' cf-slug-error' : ''}`}
-            className={textInputClassName(slugError)}
+            className={`${textInputClassName(slugError)} font-mono`}
             value={slug}
             onChange={(e) => {
               setSlug(e.target.value);
@@ -367,11 +381,11 @@ export function CourseForm({
               value={subjectId}
               onChange={(e) => setSubjectId(e.target.value)}
             >
-              <option value="">{ar ? 'اختَر المادة' : 'Select subject'}</option>
+              <option value="">{ar ? 'اختار المادة…' : 'Select subject'}</option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id} disabled={!s.active && s.id !== subjectId}>
                   {ar ? s.nameAr : s.nameEn}
-                  {!s.active ? (ar ? ' (معطّل)' : ' (inactive)') : ''}
+                  {!s.active ? (ar ? ' (متوقف)' : ' (inactive)') : ''}
                 </option>
               ))}
             </select>
@@ -384,11 +398,11 @@ export function CourseForm({
               value={teacherId}
               onChange={(e) => setTeacherId(e.target.value)}
             >
-              <option value="">{ar ? 'اختَر المدرس' : 'Select teacher'}</option>
+              <option value="">{ar ? 'اختار المدرس…' : 'Select teacher'}</option>
               {teachers.map((te) => (
                 <option key={te.id} value={te.id} disabled={!te.active && te.id !== teacherId}>
                   {ar ? te.nameAr : te.nameEn}
-                  {!te.active ? (ar ? ' (معطّل)' : ' (inactive)') : ''}
+                  {!te.active ? (ar ? ' (متوقف)' : ' (inactive)') : ''}
                 </option>
               ))}
             </select>
@@ -400,10 +414,12 @@ export function CourseForm({
         <FormActions>
           <Button
             type="submit"
+            variant="admin"
             disabled={busy || photoBusy || Boolean(taxonomyReason)}
             disabledReason={busy || photoBusy ? undefined : taxonomyReason}
           >
-            {initial === undefined ? t.submitCreate : t.submitSave}
+            <IconCheck size={16} />
+            <span>{initial === undefined ? t.submitCreate : t.submitSave}</span>
           </Button>
         </FormActions>
       </form>

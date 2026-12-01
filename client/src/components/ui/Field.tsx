@@ -38,8 +38,10 @@ export function Field({
       </div>
       {hasAdornment ? (
         <div
-          className={`flex min-h-[48px] w-full items-center rounded-control border bg-field transition-colors hover:border-border-strong focus-within:border-primary ${
-            error ? 'border-error-fg' : 'border-border-strong'
+          className={`flex min-h-[48px] w-full items-center rounded-control border bg-field transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus-within:ring-2 ${
+            error
+              ? 'border-error-fg focus-within:border-error-fg focus-within:ring-error-fg/25'
+              : 'border-border-strong hover:border-ink/40 focus-within:border-primary-strong focus-within:ring-primary/25'
           }`}
         >
           {startAdornment !== undefined ? (
@@ -72,8 +74,10 @@ export function Field({
 }
 
 export function textInputClassName(invalid: boolean, extra = ''): string {
-  return `min-h-[48px] w-full rounded-control border bg-field px-4 py-2.5 text-start text-base text-ink transition-colors placeholder:text-muted hover:border-border-strong focus:border-primary ${
-    invalid ? 'border-error-fg' : 'border-border-strong'
+  return `min-h-[48px] w-full rounded-control border bg-field px-4 py-2.5 text-start text-base text-ink transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] placeholder:text-muted focus:ring-2 ${
+    invalid
+      ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
+      : 'border-border-strong hover:border-ink/40 focus:border-primary-strong focus:ring-primary/25'
   } ${extra}`.trim();
 }
 

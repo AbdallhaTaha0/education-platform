@@ -1,5 +1,6 @@
 import { useLang } from '../../../i18n';
 import { Field, textInputClassName } from '../../../components/ui/Field';
+import { IconShield, IconUser } from '../../../components/ui/Icons';
 
 export interface StudentDetails {
   nationalId: string;
@@ -19,7 +20,7 @@ export const emptyStudentDetails: StudentDetails = {
 
 const years = [
   ['SECONDARY_1', 'أولى ثانوي', 'First secondary'],
-  ['SECONDARY_2', 'ثانية ثانوي', 'Second secondary'],
+  ['SECONDARY_2', 'تانية ثانوي', 'Second secondary'],
 ];
 
 const governorates = [
@@ -56,22 +57,22 @@ const governorates = [
 export function studentDataError(code: string | undefined, ar: boolean): string {
   if (code === 'NATIONAL_ID_TAKEN')
     return ar
-      ? 'هذا الرقم القومي مسجل بحساب آخر. لا يمكن إنشاء حساب ثانٍ بنفس الرقم.'
+      ? 'الرقم القومي ده متسجّل بحساب تاني بالفعل. ما ينفعش تعمل حساب تاني بنفس الرقم.'
       : 'This national ID is already registered. A second account cannot use it.';
   if (code === 'PROFILE_CHANGED')
     return ar
-      ? 'تغيرت البيانات. أعد تحميلها قبل الحفظ؛ تعديلاتك ما زالت في النموذج.'
+      ? 'البيانات اتغيّرت. اعمل إعادة تحميل الأول قبل الحفظ؛ تعديلاتك لسه موجودة.'
       : 'The details changed. Reload before saving; your edits are still in the form.';
   if (code === 'NATIONAL_ID_ADMIN_ONLY')
     return ar
-      ? 'لتعديل الرقم القومي، تواصل مع الدعم.'
+      ? 'عشان تعدّل الرقم القومي، تواصل مع فريق الدعم.'
       : 'Contact support to update your national ID.';
   if (code === 'STUDENT_DATA_UNCONFIGURED')
     return ar
-      ? 'التسجيل غير متاح مؤقتًا. حاول لاحقًا.'
+      ? 'التسجيل متوقف مؤقتًا دلوقتي. جرّب تاني بعد شوية.'
       : 'Registration is temporarily unavailable. Please try later.';
   return ar
-    ? 'تعذر الحفظ. راجع البيانات المطلوبة وحاول مجددًا.'
+    ? 'ما قدرناش نحفظ. راجع البيانات المطلوبة وجرّب تاني.'
     : 'Could not save. Check the required details and retry.';
 }
 
@@ -105,23 +106,31 @@ export function StudentDetailsFields({
   return (
     <fieldset disabled={disabled} className="text-start" data-testid="student-details-fields">
       <legend className="mb-3 text-sm font-extrabold text-ink">
-        {label('بيانات الطالب', 'Student details')}
+        <span className="inline-flex items-center gap-2">
+          <IconUser size={16} className="text-primary-strong" />
+          <span>{label('بيانات الطالب', 'Student details')}</span>
+        </span>
       </legend>
       {maskedId ? (
-        <p className="mb-4 rounded-xl border border-border bg-field px-3.5 py-2.5 text-sm">
-          {label('الرقم القومي المسجل', 'Registered national ID')}:{' '}
-          <bdi dir="ltr" className="font-bold">
-            {maskedId}
-          </bdi>
-          {!admin ? (
-            <span className="mt-1 block text-xs text-muted">
-              {label(
-                'لتعديل الرقم القومي، تواصل مع الدعم.',
-                'Contact support to update your national ID.',
-              )}
-            </span>
-          ) : null}
-        </p>
+        <div className="mb-4 flex items-start gap-2.5 rounded-control border border-border bg-field px-3.5 py-3 text-sm">
+          <IconShield size={16} className="mt-0.5 shrink-0 text-primary-strong" />
+          <div className="min-w-0">
+            <p className="text-ink">
+              {label('الرقم القومي المسجّل', 'Registered national ID')}:{' '}
+              <bdi dir="ltr" className="font-mono font-bold">
+                {maskedId}
+              </bdi>
+            </p>
+            {!admin ? (
+              <p className="mt-1 text-xs text-muted">
+                {label(
+                  'لو محتاج تعدّل الرقم القومي، تواصل مع فريق الدعم.',
+                  'Contact support to update your national ID.',
+                )}
+              </p>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {!maskedId || admin ? (
@@ -130,7 +139,7 @@ export function StudentDetailsFields({
             label={
               admin && maskedId
                 ? label(
-                    'رقم قومي بديل (اتركه فارغًا للاحتفاظ بالحالي)',
+                    'رقم قومي بديل (اتركه فاضي للاحتفاظ بالحالي)',
                     'Replacement national ID (leave blank to keep current)',
                   )
                 : label('الرقم القومي', 'National ID')
@@ -149,9 +158,10 @@ export function StudentDetailsFields({
               maxLength={14}
               pattern="[0-9٠-٩۰-۹]{14}"
               value={value.nationalId}
-              placeholder={label('١٤ رقمًا', '14 digits')}
+              placeholder={label('14 رقم', '14 digits')}
               onChange={(e) => set('nationalId', e.target.value)}
               aria-invalid={errorField === 'nationalId'}
+              aria-describedby={errorField === 'nationalId' ? `${prefix}-national-id-error` : undefined}
               className={textInputClassName(errorField === 'nationalId')}
             />
           </Field>
@@ -159,7 +169,7 @@ export function StudentDetailsFields({
 
         <Field
           id={`${prefix}-parent-phone`}
-          label={label('رقم هاتف ولي الأمر', 'Parent/guardian phone')}
+          label={label('رقم موبايل ولي الأمر', 'Parent/guardian phone')}
           error={error('parentPhone')}
         >
           <input
@@ -175,6 +185,7 @@ export function StudentDetailsFields({
             value={value.parentPhone}
             onChange={(e) => set('parentPhone', e.target.value)}
             aria-invalid={errorField === 'parentPhone'}
+            aria-describedby={errorField === 'parentPhone' ? `${prefix}-parent-phone-error` : undefined}
             className={textInputClassName(errorField === 'parentPhone')}
           />
         </Field>
@@ -197,9 +208,10 @@ export function StudentDetailsFields({
               value={value[field]}
               onChange={(e) => set(field, e.target.value)}
               aria-invalid={errorField === field}
+              aria-describedby={errorField === field ? `${prefix}-${field}-error` : undefined}
               className={textInputClassName(errorField === field)}
             >
-              <option value="">{label('اختر…', 'Select…')}</option>
+              <option value="">{label('اختار…', 'Select…')}</option>
               {(field === 'schoolYear' ? years : governorates).map(([key, a, e]) => (
                 <option key={key} value={key}>
                   {ar ? a : e}
@@ -221,6 +233,8 @@ export function StudentDetailsFields({
             maxLength={150}
             value={value.schoolName}
             onChange={(e) => set('schoolName', e.target.value)}
+            aria-invalid={errorField === 'schoolName'}
+            aria-describedby={errorField === 'schoolName' ? `${prefix}-school-name-error` : undefined}
             className={textInputClassName(errorField === 'schoolName')}
           />
         </Field>

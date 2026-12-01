@@ -3,8 +3,9 @@ import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { BrandMark } from '../../../components/ui/BrandMark';
-import { Container } from '../../../components/ui/Card';
-import { Field, textInputClassName } from '../../../components/ui/Field';
+import { Card, Container } from '../../../components/ui/Card';
+import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
+import { IconEye, IconEyeOff, IconLock } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { fieldError, localize, useTitleFocus } from '../components/IdentityForm';
@@ -64,9 +65,38 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
     }
   }
 
+  const emailInvalid = errorField === 'email' || errorCode === 'EMAIL_TAKEN';
+  const phoneInvalid = errorField === 'phone' || errorCode === 'PHONE_TAKEN';
+  const nameInvalid = errorField === 'displayName';
+  const passwordInvalid = errorField === 'password';
+  const confirmInvalid = errorCode === 'MISMATCH';
+
+  const passwordToggle = (
+    <button
+      type="button"
+      aria-pressed={showPassword}
+      aria-label={
+        ar
+          ? showPassword
+            ? 'إخفاء كلمات المرور'
+            : 'إظهار كلمات المرور'
+          : showPassword
+            ? 'Hide passwords'
+            : 'Show passwords'
+      }
+      onClick={() => setShowPassword((v) => !v)}
+      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+    >
+      {showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+    </button>
+  );
+
   return (
     <Container>
-      <div className="form-card mx-auto my-6 w-full max-w-2xl rounded-2xl border border-border bg-surface p-6 text-start shadow-rest sm:my-10 sm:p-8">
+      <Card
+        elevated
+        className="form-card mx-auto my-6 w-full max-w-2xl rounded-2xl !p-6 text-start sm:my-10 sm:!p-8"
+      >
         <div className="auth-form-header mb-6">
           <div className="mb-4 flex justify-center">
             <BrandMark size="md" />
@@ -91,17 +121,13 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         </Notice>
         <Notice kind="success">{null}</Notice>
 
-        <form onSubmit={(e) => void submit(e)} noValidate className="space-y-5">
+        <form onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
           <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             <Field
               id="reg-name"
               label={ar ? 'اسم الطالب بالكامل' : 'Student full name'}
               className="sm:col-span-2"
-              error={
-                errorField === 'displayName'
-                  ? fieldError(t, errorCode ?? undefined, errorField)
-                  : undefined
-              }
+              error={nameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
             >
               <input
                 id="reg-name"
@@ -112,20 +138,16 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                 maxLength={100}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                aria-invalid={errorField === 'displayName'}
-                aria-describedby={errorField === 'displayName' ? 'reg-name-error' : undefined}
-                className={textInputClassName(errorField === 'displayName')}
+                aria-invalid={nameInvalid}
+                aria-describedby={nameInvalid ? 'reg-name-error' : undefined}
+                className={textInputClassName(nameInvalid)}
               />
             </Field>
 
             <Field
               id="reg-email"
               label={t.fieldEmail}
-              error={
-                errorField === 'email' || errorCode === 'EMAIL_TAKEN'
-                  ? fieldError(t, errorCode ?? undefined, 'email')
-                  : undefined
-              }
+              error={emailInvalid ? fieldError(t, errorCode ?? undefined, 'email') : undefined}
             >
               <input
                 id="reg-email"
@@ -137,21 +159,16 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                aria-invalid={errorField === 'email' || errorCode === 'EMAIL_TAKEN'}
-                className={textInputClassName(
-                  errorField === 'email' || errorCode === 'EMAIL_TAKEN',
-                )}
+                aria-invalid={emailInvalid}
+                aria-describedby={emailInvalid ? 'reg-email-error' : undefined}
+                className={textInputClassName(emailInvalid)}
               />
             </Field>
 
             <Field
               id="reg-phone"
               label={t.fieldPhone}
-              error={
-                errorField === 'phone' || errorCode === 'PHONE_TAKEN'
-                  ? fieldError(t, errorCode ?? undefined, 'phone')
-                  : undefined
-              }
+              error={phoneInvalid ? fieldError(t, errorCode ?? undefined, 'phone') : undefined}
             >
               <input
                 id="reg-phone"
@@ -164,10 +181,9 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                aria-invalid={errorField === 'phone' || errorCode === 'PHONE_TAKEN'}
-                className={textInputClassName(
-                  errorField === 'phone' || errorCode === 'PHONE_TAKEN',
-                )}
+                aria-invalid={phoneInvalid}
+                aria-describedby={phoneInvalid ? 'reg-phone-error' : undefined}
+                className={textInputClassName(phoneInvalid)}
               />
             </Field>
           </div>
@@ -184,34 +200,18 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
           </div>
 
           <div className="border-t border-border/70 pt-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-extrabold text-ink">
-                {ar ? 'كلمة المرور والأمان' : 'Password & security'}
-              </p>
-              <button
-                type="button"
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword((v) => !v)}
-                className="inline-flex min-h-[36px] items-center rounded-lg border border-border bg-elevated px-3 py-1 text-xs font-bold text-ink transition-colors hover:border-border-strong"
-              >
-                {ar
-                  ? showPassword
-                    ? 'إخفاء كلمات المرور'
-                    : 'إظهار كلمات المرور'
-                  : showPassword
-                    ? 'Hide passwords'
-                    : 'Show passwords'}
-              </button>
-            </div>
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink">
+              <IconLock size={16} className="text-primary-strong" />
+              <span>{ar ? 'كلمة المرور والأمان' : 'Password & security'}</span>
+            </h2>
             <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
               <Field
                 id="reg-password"
                 label={t.fieldPassword}
-                error={
-                  errorField === 'password'
-                    ? fieldError(t, errorCode ?? undefined, 'password')
-                    : undefined
-                }
+                hint={t.passwordHint}
+                hintDir={ar ? 'rtl' : 'ltr'}
+                endAdornment={passwordToggle}
+                error={passwordInvalid ? fieldError(t, errorCode ?? undefined, 'password') : undefined}
               >
                 <input
                   id="reg-password"
@@ -224,20 +224,20 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   maxLength={256}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  aria-describedby="reg-password-hint"
-                  aria-invalid={errorField === 'password'}
-                  className={textInputClassName(errorField === 'password')}
+                  aria-describedby={
+                    passwordInvalid ? 'reg-password-hint reg-password-error' : 'reg-password-hint'
+                  }
+                  aria-invalid={passwordInvalid}
+                  className={adornedInputClassName()}
                 />
-                <p
-                  className="mt-1.5 text-start text-xs text-muted sm:text-sm"
-                  id="reg-password-hint"
-                  dir={ar ? 'rtl' : 'ltr'}
-                >
-                  {t.passwordHint}
-                </p>
               </Field>
 
-              <Field id="reg-confirm" label={t.fieldPasswordConfirm}>
+              <Field
+                id="reg-confirm"
+                label={t.fieldPasswordConfirm}
+                endAdornment={passwordToggle}
+                error={confirmInvalid ? t.passwordsMismatch : undefined}
+              >
                 <input
                   id="reg-confirm"
                   name="confirm-password"
@@ -247,7 +247,9 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   required
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  className={textInputClassName(false)}
+                  aria-invalid={confirmInvalid}
+                  aria-describedby={confirmInvalid ? 'reg-confirm-error' : undefined}
+                  className={adornedInputClassName()}
                 />
               </Field>
             </div>
@@ -255,17 +257,17 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
 
           <FormActions>
             <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[220px]">
-              {t.submitRegister}
+              {busy ? t.loading : t.submitRegister}
             </Button>
           </FormActions>
         </form>
 
         <p className="mt-6 border-t border-border/70 pt-5 text-center text-sm">
-          <a href="#/login" className="font-bold text-primary-strong underline underline-offset-4">
-            {ar ? 'لديك حساب؟ سجل الدخول' : 'Already have an account? Sign in'}
+          <a href="#/login" className="font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
+            {ar ? 'عندك حساب بالفعل؟ سجّل دخولك' : 'Already have an account? Sign in'}
           </a>
         </p>
-      </div>
+      </Card>
     </Container>
   );
 }
