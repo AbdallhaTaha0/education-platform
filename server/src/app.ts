@@ -19,6 +19,7 @@ import type { DrmClient } from './modules/catalog/drmClient.js';
 import { createDrmClient } from './modules/catalog/drmClient.js';
 import type { Clock } from './modules/identity/tokens.js';
 import { createNotificationRouter } from './modules/notifications/index.js';
+import { createStorageClient } from './infra/storage.js';
 import { assessmentRouters } from './modules/assessments/routes.js';
 import { codingIdeEnabled } from './modules/assessments/availability.js';
 import { createSeoRouter } from './modules/seo/router.js';
@@ -92,9 +93,12 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   // second parser inside the wallet router would be too late.
   const standardJson = express.json({ limit: '256kb' });
   const proofJson = express.json({ limit: '8mb' });
+  const essayImagePath = /^\/assessments\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/essay-image$/i;
   app.use((req, res, next) => {
     const parser =
-      req.method === 'POST' && req.path === '/wallet/recharge-requests' ? proofJson : standardJson;
+      req.method === 'POST' && (req.path === '/wallet/recharge-requests' || essayImagePath.test(req.path))
+        ? proofJson
+        : standardJson;
     parser(req, res, next);
   });
 
@@ -172,7 +176,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   app.use('/learning', learning.router);
   app.use('/admin', learning.adminRouter);
 
-  const assessments = assessmentRouters(deps.prisma, tunables.clock ?? Date.now);
+  const assessments = assessmentRouters(deps.prisma, tunables.clock ?? Date.now, createStorageClient(deps.config));
   app.use('/assessments', assessments.studentRouter);
   app.use('/admin/assessments', assessments.adminRouter);
 

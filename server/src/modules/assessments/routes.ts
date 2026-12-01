@@ -1,18 +1,32 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { PrismaClient } from '@prisma/client';
+import type { StorageClient } from '../../infra/storage.js';
 import { ApiError, ok } from '../identity/errors.js';
 import { requireAuth, requireAdmin, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
 import { resolveCourse } from '../learning/access/service.js';
 import { assertLessonUnlocked } from './progression.js';
 import { key, object, files, invalid, answers, ideMode, type Content } from './contracts.js';
+import { essayStoragePrefix, isValidEssayStorageKey } from './essay-image.js';
 import { requestPythonRun } from './python-runs.js';
-import { adminLesson, assessmentAccess, publishAssessment, saveAssessment, saveDraft, studentAssessment, submitAssessment, completePendingChoice } from './service.js';
+import {
+  adminLesson,
+  assessmentAccess,
+  publishAssessment,
+  saveAssessment,
+  saveDraft,
+  studentAssessment,
+  submitAssessment,
+  completePendingChoice,
+  uploadEssayImage,
+  reviewEssaySubmission,
+  findAnswerImage,
+} from './service.js';
 import { practiceEligible, readQuota, reserveRun, adjustQuota } from './quota.js';
 import { LearningError } from '../learning/errors.js';
 import { getLogger } from '../../logger.js';
 import { parseListPage, pageInfo } from '../../list-pagination.js';
 import { requestPreparation, preparationStatus } from './preparation.js';
-import { codingIdeEnabled, choiceOnly, requireCodingIde, requireAvailableAssessment } from './availability.js';
+import { codingIdeEnabled, availableWithoutIde, requireCodingIde, requireAvailableAssessment } from './availability.js';
 
 const uuid = (v: unknown): string => { if (typeof v !== 'string' || !/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(v)) return invalid(); return v; };
 const asyncRoute = (f: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction): void => {
@@ -24,7 +38,7 @@ const asyncRoute = (f: (req: Request, res: Response) => Promise<void>) => (req: 
   });
 };
 const student = (req: Request): string => { if (req.auth?.role !== 'STUDENT') throw new ApiError(403, 'FORBIDDEN', 'Student access required.'); return req.auth.userId; };
-export function assessmentRouters(db: PrismaClient, now: () => number = Date.now) {
+export function assessmentRouters(db: PrismaClient, now: () => number = Date.now, storage?: StorageClient | null) {
   const r = Router(); const admin = Router();
   r.use(requireAuth); admin.use(requireAuth, requireAdmin);
   const codingOnly = (_req: Request, _res: Response, next: NextFunction): void => { try { requireCodingIde(); next(); } catch (e) { next(e); } };
@@ -63,7 +77,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const passes = new Set((await db.assessmentPass.findMany({ where: { studentId, assessmentId: { in: list.map((a) => a.id) } } })).map((p) => p.assessmentId));
     const versions = await db.assessmentVersion.findMany({ where: { OR: list.map((a) => ({ assessmentId: a.id, version: a.version })) }, select: { assessmentId: true, content: true } });
     const published = new Map(versions.map((v) => [v.assessmentId, v.content as unknown as Content]));
-    res.json(ok({ assessments: list.filter((a) => published.has(a.id) && (codingIdeEnabled() || choiceOnly(published.get(a.id)))).map((a) => { const c = published.get(a.id)!; return { id: a.id, ide: c.ide ?? 'javascript', kind: a.kind, required: a.required, titleAr: c.titleAr, titleEn: c.titleEn, passed: passes.has(a.id) }; }) }));
+    res.json(ok({ assessments: list.filter((a) => published.has(a.id) && (codingIdeEnabled() || availableWithoutIde(published.get(a.id)))).map((a) => { const c = published.get(a.id)!; return { id: a.id, ide: c.ide ?? 'javascript', kind: a.kind, required: a.required, titleAr: c.titleAr, titleEn: c.titleEn, passed: passes.has(a.id) }; }) }));
   }));
   r.get('/submissions/:id', asyncRoute(async (req, res) => {
     const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.id), studentId: student(req) }, select: { id: true, assessmentId: true, state: true, result: true, createdAt: true, answers: true } });
@@ -76,6 +90,38 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
       await completePendingChoice(db, found.id);
       res.json(ok(await db.assessmentSubmission.findUniqueOrThrow({ where: { id: found.id }, select: { id: true, assessmentId: true, state: true, result: true, createdAt: true, answers: true } })));
     } else res.json(ok(found));
+  }));
+  r.get('/submissions/:id/images/:questionId', asyncRoute(async (req, res) => {
+    if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
+    const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.id), studentId: student(req) }, select: { answers: true } });
+    if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+    const img = findAnswerImage(found.answers, key(req.params.questionId));
+    if (!img) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
+    const obj = await storage.getObject(img.storageKey);
+    res.setHeader('Content-Type', img.mime);
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(obj.body));
+  }));
+  r.get('/:id/essay-image', asyncRoute(async (req, res) => {
+    if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
+    const assessmentId = uuid(req.params.id);
+    const studentId = student(req);
+    await assessmentAccess(db, studentId, assessmentId, now());
+    const storageKey = typeof req.query.key === 'string' ? req.query.key : '';
+    if (!isValidEssayStorageKey(storageKey) || !storageKey.startsWith(essayStoragePrefix(studentId, assessmentId))) {
+      throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
+    }
+    const obj = await storage.getObject(storageKey);
+    res.setHeader('Content-Type', obj.contentType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(obj.body));
+  }));
+  r.post('/:id/essay-image', ...writes, asyncRoute(async (req, res) => {
+    res.status(201).json(ok(await uploadEssayImage(db, storage, student(req), uuid(req.params.id), object(req.body), now())));
   }));
   r.get('/:id/history', asyncRoute(async (req, res) => {
     const where = { studentId: student(req), assessmentId: uuid(req.params.id) }, input = parseListPage(req.query);
@@ -91,7 +137,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     // Incomplete choice selection is valid in a draft, but stored source and
     // question bindings still need validation before the editor receives them.
     const version = await db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId: id, version: a.version } } });
-    res.json(ok(await saveDraft(db, user, id, answers(b.content, version.content as unknown as Content, true), b.revision)));
+    res.json(ok(await saveDraft(db, user, id, answers(b.content, version.content as unknown as Content, true, essayStoragePrefix(user, id)), b.revision)));
   }));
   r.post('/:id/submit', ...writes, asyncRoute(async (req, res) => { res.status(202).json(ok(await submitAssessment(db, student(req), uuid(req.params.id), object(req.body), now()))); }));
 
@@ -149,6 +195,22 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.submissionId), assessmentId: uuid(req.params.id) }, select: { id: true, studentId: true, state: true, answers: true, result: true, createdAt: true, student: { select: { displayName: true, email: true } }, version: { select: { version: true } } } });
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
     res.json(ok(found));
+  }));
+  admin.get('/:id/submissions/:submissionId/images/:questionId', asyncRoute(async (req, res) => {
+    if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
+    const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.submissionId), assessmentId: uuid(req.params.id) }, select: { answers: true } });
+    if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+    const img = findAnswerImage(found.answers, key(req.params.questionId));
+    if (!img) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
+    const obj = await storage.getObject(img.storageKey);
+    res.setHeader('Content-Type', img.mime);
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(obj.body));
+  }));
+  admin.post('/:id/submissions/:submissionId/review', ...writes, asyncRoute(async (req, res) => {
+    res.json(ok(await reviewEssaySubmission(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), object(req.body))));
   }));
   return { studentRouter: r, adminRouter: admin };
 }

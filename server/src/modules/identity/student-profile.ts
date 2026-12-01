@@ -42,8 +42,16 @@ export async function editStudentProfile(ctx: IdentityContext, userId: string, a
   try {
     return await withEntityLocks([`user:${userId}`], async () =>
       ctx.prisma.$transaction(async tx => {
-        const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+        const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, phone: true } });
       if (user?.role !== 'STUDENT') throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+      if (details.parentPhone && user.phone && details.parentPhone === user.phone) {
+        throw new ApiError(
+          400,
+          'PARENT_PHONE_SAME_AS_STUDENT',
+          'Parent phone number cannot be the same as student phone number.',
+          { field: 'parentPhone' },
+        );
+      }
       const now = new Date(ctx.clock ? ctx.clock() : Date.now());
       const session = await tx.authSession.findUnique({ where: { id: sessionId }, include: { user: { select: { role: true } } } });
       if (!session || session.userId !== actorId || session.revokedAt || session.absoluteExpiresAt <= now || (admin ? session.user.role !== 'ADMIN' : actorId !== userId)) throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');

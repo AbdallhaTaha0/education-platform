@@ -16,14 +16,28 @@ export function choiceOnly(value: unknown): value is Content {
   const questions = (value as Partial<Content> | null)?.questions;
   return Array.isArray(questions) && questions.length > 0 && questions.every((q) => q.type === 'CHOICE');
 }
+export function hasEssay(value: unknown): boolean {
+  const questions = (value as Partial<Content> | null)?.questions;
+  return Array.isArray(questions) && questions.some((q) => q.type === 'ESSAY');
+}
+export function availableWithoutIde(value: unknown): value is Content {
+  const questions = (value as Partial<Content> | null)?.questions;
+  return (
+    Array.isArray(questions) &&
+    questions.length > 0 &&
+    questions.every((q) => q.type === 'CHOICE' || q.type === 'ESSAY')
+  );
+}
 export function requireAvailableAssessment(value: unknown): void {
-  if (!choiceOnly(value)) requireCodingIde();
+  if (!availableWithoutIde(value)) requireCodingIde();
 }
 /** Private answer keys stay on the server; safe per-question feedback only. */
 export function gradeChoices(c: Content, submitted: Answer[]) {
-  const questions = c.questions.map((q) => {
-    const correct = submitted.find((a) => a.questionId === q.id)?.choiceId === q.correctChoiceId;
-    return { questionId: q.id, correct, checksPassed: correct ? 1 : 0, checksTotal: 1 };
-  });
+  const questions = c.questions
+    .filter((q) => q.type === 'CHOICE')
+    .map((q) => {
+      const correct = submitted.find((a) => a.questionId === q.id)?.choiceId === q.correctChoiceId;
+      return { questionId: q.id, correct, checksPassed: correct ? 1 : 0, checksTotal: 1 };
+    });
   return { correct: questions.every((q) => q.correct), questions };
 }

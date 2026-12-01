@@ -5,6 +5,7 @@ import {
   normalizeEmail,
   normalizePhone,
   rejectPrivilegeFields,
+  resolveRegistrationDisplayName,
   validatePassword,
   PASSWORD_MIN_LENGTH,
 } from '../../src/modules/identity/validation.js';
@@ -55,14 +56,19 @@ describe('phone normalization (Egypt default region, E.164 canonical)', () => {
 });
 
 describe('display name and password policy', () => {
-  it('trims and bounds display names', () => {
+  it('trims and bounds display names and combines first/last name on registration', () => {
     expect(normalizeDisplayName('  Layla  Hassan ')).toBe('Layla Hassan');
     expect(codeOf(() => normalizeDisplayName('x'))).toBe('VALIDATION_ERROR');
+    expect(resolveRegistrationDisplayName({ firstName: '  Ahmed ', lastName: '  Ali ' })).toBe('Ahmed Ali');
+    expect(codeOf(() => resolveRegistrationDisplayName({ firstName: '   ', lastName: 'Ali' }))).toBe('VALIDATION_ERROR');
+    expect(codeOf(() => resolveRegistrationDisplayName({ firstName: 'Ahmed', lastName: '' }))).toBe('VALIDATION_ERROR');
+    expect(resolveRegistrationDisplayName({ displayName: 'Legacy User' })).toBe('Legacy User');
   });
 
-  it('requires 12+ characters, allows 128+, no composition rules', () => {
-    expect(PASSWORD_MIN_LENGTH).toBe(12);
+  it('requires 8+ characters, allows 128+, no composition rules', () => {
+    expect(PASSWORD_MIN_LENGTH).toBe(8);
     expect(codeOf(() => validatePassword('short1!'))).toBe('VALIDATION_ERROR');
+    expect(validatePassword('12345678')).toBe('12345678');
     // Passphrase without symbols/digits is fine.
     expect(validatePassword('correct horse battery staple extra')).toBe(
       'correct horse battery staple extra',

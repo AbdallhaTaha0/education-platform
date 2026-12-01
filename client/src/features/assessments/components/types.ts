@@ -18,7 +18,7 @@ export interface ChoiceOption {
 
 export interface Question {
   id: string;
-  type: 'CODING' | 'CHOICE' | 'PROGRAM';
+  type: 'CODING' | 'CHOICE' | 'PROGRAM' | 'ESSAY';
   program?: ProgramSettingsValue;
   titleAr: string;
   titleEn: string;

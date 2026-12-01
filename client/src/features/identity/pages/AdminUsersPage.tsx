@@ -156,7 +156,7 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
               type="password"
               autoComplete="new-password"
               required
-              minLength={12}
+              minLength={8}
               maxLength={256}
               value={password}
               onChange={(e) => setPassword(e.target.value)}

@@ -1,14 +1,16 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { withEntityLocks } from '../../infra/locks-do.js';
+import type { StorageClient } from '../../infra/storage.js';
 import { ApiError } from '../identity/errors.js';
 import { resolveCourse } from '../learning/access/service.js';
 import { assertLessonUnlocked } from './progression.js';
-import { answers, content, publicContent, type Content } from './contracts.js';
+import { answers, content, publicContent, type Answer, type Content } from './contracts.js';
+import { essayStoragePrefix, validateEssayImage } from './essay-image.js';
 import { preparationHash, freezePrograms } from './program-contracts.js';
 import { ensureMutable } from '../catalog/courses/service.js';
 import { withCourseLock } from '../catalog/courseTx.js';
-import { codingIdeEnabled, requireAvailableAssessment, requireCodingIde, choiceOnly, gradeChoices } from './availability.js';
+import { codingIdeEnabled, requireAvailableAssessment, requireCodingIde, choiceOnly, hasEssay, gradeChoices } from './availability.js';
 
 const json = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
 export async function adminLesson(db: PrismaClient, lessonId: string) {
@@ -90,7 +92,8 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
   const version = await db.assessmentVersion.findUnique({ where: { assessmentId_version: { assessmentId: id, version: body.version as number } } });
   if (!version) throw new ApiError(409, 'ASSESSMENT_CHANGED', 'Reload the current assessment before submitting.');
   requireAvailableAssessment(version.content);
-  const input = answers(body.answers, version.content as unknown as Content);
+  const parsedContent = version.content as unknown as Content;
+  const input = answers(body.answers, parsedContent, false, essayStoragePrefix(studentId, id));
   const hash = createHash('sha256').update(JSON.stringify({ id, version: version.id, input })).digest('hex');
   return withEntityLocks([`user:${studentId}`, `assessment:${id}`], () =>
     db.$transaction(async (tx) => {
@@ -98,20 +101,149 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
       if (prior) { if (prior.inputHash !== hash) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Submission key belongs to another answer.'); return { id: prior.id, state: prior.state, duplicate: true }; }
       const current = await tx.assessment.findUnique({ where: { id } });
       if (!current || current.status !== 'PUBLISHED' || current.version !== version.version) throw new ApiError(409, 'ASSESSMENT_CHANGED', 'Reload the current assessment before submitting.');
-      const inline = !codingIdeEnabled() && choiceOnly(version.content);
-      if (!inline) {
+      const essay = hasEssay(parsedContent);
+      const inline = !codingIdeEnabled() && choiceOnly(parsedContent);
+      if (!inline && !essay) {
         const pending = await tx.assessmentSubmission.findFirst({ where: { studentId, state: { in: ['PENDING', 'RUNNING'] } }, select: { id: true } });
         if (pending) throw new ApiError(429, 'CHECKING_IN_PROGRESS', 'Wait for the current check before submitting again.');
       }
-      const result = inline ? gradeChoices(version.content as unknown as Content, input) : null;
-      const submission = await tx.assessmentSubmission.create({ data: { studentId, assessmentId: id, versionId: version.id, idempotencyKey: body.idempotencyKey as string, inputHash: hash, answers: json(input), ...(result ? { state: result.correct ? 'CORRECT' : 'INCORRECT', result: json(result) } : {}) } });
-      if (result?.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId, assessmentId: id } }, create: { studentId, assessmentId: id, passedVersion: version.version }, update: {} });
+      const essayResult = essay
+        ? {
+            correct: false,
+            pendingReview: true,
+            questions: parsedContent.questions.some((q) => q.type === 'CHOICE')
+              ? gradeChoices(parsedContent, input).questions
+              : [],
+          }
+        : null;
+      const result = inline ? gradeChoices(parsedContent, input) : essayResult;
+      const stateOverride = essay ? 'PENDING_REVIEW' : result ? (result.correct ? 'CORRECT' : 'INCORRECT') : undefined;
+      const submission = await tx.assessmentSubmission.create({
+        data: {
+          studentId,
+          assessmentId: id,
+          versionId: version.id,
+          idempotencyKey: body.idempotencyKey as string,
+          inputHash: hash,
+          answers: json(input),
+          ...(stateOverride ? { state: stateOverride } : {}),
+          ...(result ? { result: json(result) } : {}),
+        },
+      });
+      const imageKeys = input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k));
+      if (imageKeys.length) {
+        await tx.materialObject.updateMany({ where: { storageKey: { in: imageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
+      }
+      if (!essay && result?.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId, assessmentId: id } }, create: { studentId, assessmentId: id, passedVersion: version.version }, update: {} });
       return { id: submission.id, state: submission.state, duplicate: false };
     }),
   ).catch((error: unknown) => {
     if (String((error as Error)?.message).includes('M9_QUEUE_BUSY')) throw new ApiError(503, 'CHECKING_BUSY', 'Checking is busy. Your answer has not been accepted; please retry.');
     throw error;
   });
+}
+
+export async function uploadEssayImage(
+  db: PrismaClient,
+  storage: StorageClient | null | undefined,
+  studentId: string,
+  assessmentId: string,
+  body: Record<string, unknown>,
+  now: number,
+) {
+  const a = await assessmentAccess(db, studentId, assessmentId, now);
+  if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
+  const version = await db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId, version: a.version } } });
+  const parsedContent = version.content as unknown as Content;
+  const question = parsedContent.questions.find((q) => q.id === body.questionId && q.type === 'ESSAY');
+  if (!question) throw new ApiError(400, 'VALIDATION_ERROR', 'Essay question not found.');
+  const img = validateEssayImage(body.filename, body.mime, body.base64);
+  const storageKey = `${essayStoragePrefix(studentId, assessmentId)}${randomUUID()}.${img.ext}`;
+  await db.materialObject.create({ data: { storageKey, state: 'PENDING' } });
+  try {
+    await storage.putObject(storageKey, Uint8Array.from(img.bytes), img.mime);
+  } catch (err) {
+    await db.materialObject.updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE_REQUIRED' } }).catch(() => {});
+    throw err;
+  }
+  return { storageKey, filename: img.filename, mime: img.mime, size: img.size };
+}
+
+export async function reviewEssaySubmission(
+  db: PrismaClient,
+  actorId: string,
+  assessmentId: string,
+  submissionId: string,
+  body: Record<string, unknown>,
+) {
+  const decision = body.decision;
+  if (decision !== 'CORRECT' && decision !== 'INCORRECT') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Decision must be CORRECT or INCORRECT.');
+  }
+  const feedback =
+    body.feedback === undefined || body.feedback === null
+      ? ''
+      : typeof body.feedback === 'string' && body.feedback.length <= 2000
+        ? body.feedback.trim()
+        : (() => { throw new ApiError(400, 'VALIDATION_ERROR', 'Feedback is invalid.'); })();
+
+  return withEntityLocks([`submission:${submissionId}`], () =>
+    db.$transaction(async (tx) => {
+      const sub = await tx.assessmentSubmission.findFirst({
+        where: { id: submissionId, assessmentId },
+        include: { version: true, student: { select: { displayName: true, email: true } } },
+      });
+      if (!sub) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+      const existingResult = (sub.result && typeof sub.result === 'object' && !Array.isArray(sub.result)
+        ? sub.result
+        : {}) as Record<string, unknown>;
+      const nextResult = {
+        ...existingResult,
+        correct: decision === 'CORRECT',
+        pendingReview: false,
+        ...(feedback ? { feedback } : {}),
+        reviewedBy: actorId,
+        reviewedAt: new Date().toISOString(),
+      };
+      const updated = await tx.assessmentSubmission.update({
+        where: { id: submissionId },
+        data: { state: decision, result: json(nextResult), leasedUntil: null, leaseToken: null },
+        select: {
+          id: true,
+          studentId: true,
+          state: true,
+          answers: true,
+          result: true,
+          createdAt: true,
+          student: { select: { displayName: true, email: true } },
+          version: { select: { version: true } },
+        },
+      });
+      if (decision === 'CORRECT') {
+        await tx.assessmentPass.upsert({
+          where: { studentId_assessmentId: { studentId: sub.studentId, assessmentId } },
+          create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
+          update: {},
+        });
+      }
+      await tx.auditEvent.create({
+        data: {
+          actorUserId: actorId,
+          action: 'ASSESSMENT_SUBMISSION_REVIEWED',
+          entityType: 'AssessmentSubmission',
+          entityId: submissionId,
+          metadata: { assessmentId, decision },
+        },
+      });
+      return updated;
+    }),
+  );
+}
+
+export function findAnswerImage(rawAnswers: unknown, questionId: string) {
+  if (!Array.isArray(rawAnswers)) return null;
+  const entry = (rawAnswers as Answer[]).find((a) => a && typeof a === 'object' && a.questionId === questionId);
+  return entry?.image ?? null;
 }
 export async function saveDraft(db: PrismaClient, studentId: string, context: string, data: unknown, revision: unknown) {
   if (context.startsWith('practice')) requireCodingIde();

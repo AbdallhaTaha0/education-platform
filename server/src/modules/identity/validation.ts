@@ -1,12 +1,13 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { ApiError } from './errors.js';
 
-/** Password policy: at least 12 chars, up to 256. No composition rules, so
+/** Password policy: at least 8 chars, up to 256. No composition rules, so
  * password managers and passphrases work. Never log passwords. */
-export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 256;
 export const DISPLAY_NAME_MIN_LENGTH = 2;
 export const DISPLAY_NAME_MAX_LENGTH = 100;
+export const NAME_PART_MAX_LENGTH = 50;
 const EMAIL_MAX_LENGTH = 254;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -88,6 +89,30 @@ export function normalizeDisplayName(raw: unknown): string {
     });
   }
   return name;
+}
+
+export function normalizeNamePart(raw: unknown, field: 'firstName' | 'lastName'): string {
+  if (typeof raw !== 'string') {
+    throw new ApiError(400, 'VALIDATION_ERROR', `${field} is required.`, { field });
+  }
+  const part = raw.trim().replace(/\s+/g, ' ');
+  if (part.length < 1 || part.length > NAME_PART_MAX_LENGTH) {
+    throw new ApiError(400, 'VALIDATION_ERROR', `${field} is invalid.`, { field });
+  }
+  return part;
+}
+
+export function resolveRegistrationDisplayName(body: {
+  firstName?: unknown;
+  lastName?: unknown;
+  displayName?: unknown;
+}): string {
+  if (body.firstName !== undefined || body.lastName !== undefined) {
+    const first = normalizeNamePart(body.firstName, 'firstName');
+    const last = normalizeNamePart(body.lastName, 'lastName');
+    return normalizeDisplayName(`${first} ${last}`);
+  }
+  return normalizeDisplayName(body.displayName);
 }
 
 export function validatePassword(raw: unknown): string {

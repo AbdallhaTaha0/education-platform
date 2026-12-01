@@ -18,12 +18,19 @@ import {
 import { assessmentApi, errorLabel } from './api';
 import { modeName, type IDEMode, type SourceFiles } from '../ide/types';
 import { useDraftSave } from './useDraftSave';
-import { unansweredChoices } from './choiceValidation';
+import { unansweredChoices, unansweredEssays } from './choiceValidation';
 import { ApiError } from '../../auth';
+import { textInputClassName } from '../../components/ui/Field';
 const WebIDE = lazy(() => import('../ide/WebIDE').then((m) => ({ default: m.WebIDE })));
+interface EssayImageRef {
+  storageKey: string;
+  filename: string;
+  mime: string;
+  size: number;
+}
 interface Question {
   id: string;
-  type: 'CODING' | 'CHOICE' | 'PROGRAM';
+  type: 'CODING' | 'CHOICE' | 'PROGRAM' | 'ESSAY';
   program?: {
     inputAr: string;
     inputEn: string;
@@ -41,6 +48,8 @@ interface Answer {
   questionId: string;
   source?: SourceFiles;
   choiceId?: string;
+  text?: string;
+  image?: EssayImageRef;
 }
 interface Assessment {
   id: string;
@@ -64,6 +73,8 @@ interface Result {
   state: string;
   result: {
     error?: string;
+    feedback?: string;
+    pendingReview?: boolean;
     questions?: Array<{
       questionId: string;
       correct: boolean;
@@ -71,6 +82,18 @@ interface Result {
       checksTotal: number;
     }>;
   } | null;
+}
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = typeof reader.result === 'string' ? reader.result : '';
+      const idx = value.indexOf(',');
+      resolve(idx >= 0 ? value.slice(idx + 1) : value);
+    };
+    reader.onerror = () => reject(new Error('READ_FAILED'));
+    reader.readAsDataURL(file);
+  });
 }
 export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const { lang } = useLang();
@@ -96,6 +119,8 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   });
   const [checking, setChecking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingQuestion, setUploadingQuestion] = useState<string | null>(null);
+  const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Result | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<Array<{ id: string; state: string; createdAt: string }>>(
@@ -160,6 +185,13 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setAnswers(
           data.content.questions.map((q) => {
             const saved = data.draft?.content.find((a) => a.questionId === q.id);
+            if (q.type === 'ESSAY') {
+              return {
+                questionId: q.id,
+                text: saved?.text ?? '',
+                ...(saved?.image ? { image: saved.image } : {}),
+              };
+            }
             return q.type !== 'CHOICE'
               ? { questionId: q.id, source: saved?.source ?? q.starter! }
               : { questionId: q.id, choiceId: saved?.choiceId ?? '' };
@@ -221,22 +253,72 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       window.removeEventListener('fayq-assessment-completed', hint);
     };
   }, [checking, ar]);
-  function change(id: string, patch: Partial<Answer>): void {
-    setAnswers((old) => old.map((a) => (a.questionId === id ? { ...a, ...patch } : a)));
-    if (patch.choiceId) setUnanswered((old) => old.filter((questionId) => questionId !== id));
+  function change(questionId: string, patch: Partial<Answer>): void {
+    setAnswers((old) => old.map((a) => (a.questionId === questionId ? { ...a, ...patch } : a)));
+    if (patch.choiceId || patch.text?.trim() || patch.image) {
+      setUnanswered((old) => old.filter((idItem) => idItem !== questionId));
+    }
     setDirty(true);
   }
+  async function uploadPhoto(questionId: string, file: File): Promise<void> {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError(
+        label(
+          'الصيغة غير مدعومة. ارفع صورة JPG أو PNG أو WebP فقط.',
+          'Unsupported format. Please upload a JPG, PNG, or WebP image.',
+        ),
+      );
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError(
+        label(
+          'حجم الصورة أكبر من 5 ميجا. صغّرها أو صوّرها بدقة أقل وجرّب تاني.',
+          'Image exceeds 5 MiB. Choose a smaller photo and retry.',
+        ),
+      );
+      return;
+    }
+    setUploadingQuestion(questionId);
+    setError('');
+    try {
+      const base64 = await fileToBase64(file);
+      const uploaded = await assessmentApi<EssayImageRef>(
+        `/assessments/${id}/essay-image`,
+        'POST',
+        { questionId, filename: file.name, mime: file.type, base64 },
+      );
+      const previewUrl = URL.createObjectURL(file);
+      setLocalPreviews((old) => {
+        if (old[questionId]) URL.revokeObjectURL(old[questionId]);
+        return { ...old, [questionId]: previewUrl };
+      });
+      change(questionId, { image: uploaded });
+    } catch (e) {
+      setError(errorLabel(e, ar));
+    } finally {
+      setUploadingQuestion(null);
+    }
+  }
   async function submit(): Promise<void> {
-    if (!assessment || busy || checking || result?.state === 'CORRECT') return;
-    const missing = unansweredChoices(assessment.content.questions, answers);
+    if (!assessment || busy || uploadingQuestion || checking || result?.state === 'CORRECT') return;
+    const missingChoices = unansweredChoices(assessment.content.questions, answers);
+    const missingEssays = unansweredEssays(assessment.content.questions, answers);
+    const missing = [...missingChoices, ...missingEssays];
     setUnanswered(missing);
     if (missing.length) {
       const index = assessment.content.questions.findIndex((question) => question.id === missing[0]);
+      const isEssay = assessment.content.questions[index]?.type === 'ESSAY';
       setError(
-        label(
-          `اختار إجابة للسؤال ${index + 1} قبل ما تبعت الحل.`,
-          `Choose an answer for question ${index + 1} before submitting.`,
-        ),
+        isEssay
+          ? label(
+              `اكتب إجابة أو ارفع صورة الحل للسؤال ${index + 1} قبل ما تبعت.`,
+              `Write an answer or upload a photo for question ${index + 1} before submitting.`,
+            )
+          : label(
+              `اختار إجابة للسؤال ${index + 1} قبل ما تبعت الحل.`,
+              `Choose an answer for question ${index + 1} before submitting.`,
+            ),
       );
       const first = questionRefs.current.get(missing[0]);
       first?.focus({ preventScroll: true });
@@ -246,13 +328,20 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     setBusy(true);
     setError('');
     try {
-      const response = await assessmentApi<{ id: string }>(`/assessments/${id}/submit`, 'POST', {
+      const response = await assessmentApi<{ id: string; state?: string }>(`/assessments/${id}/submit`, 'POST', {
         version: assessment.version,
         answers,
         idempotencyKey: crypto.randomUUID(),
       });
-      setResult(null);
-      setChecking(response.id);
+      if (response.state === 'PENDING_REVIEW') {
+        setChecking(null);
+        setResult({ id: response.id, state: 'PENDING_REVIEW', result: { pendingReview: true } });
+        setHistoryPage(1);
+        setHistoryRetry((v) => v + 1);
+      } else {
+        setResult(null);
+        setChecking(response.id);
+      }
     } catch (e) {
       setError(errorLabel(e, ar));
     } finally {
@@ -288,7 +377,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   <span>{label('رجوع لدروس الكورس', 'Return to course lessons')}</span>
                 </a>
                 <div className="flex flex-wrap items-center gap-2">
-                  {assessment.content.questions.some((q) => q.type !== 'CHOICE') ? (
+                  {assessment.content.questions.some((q) => q.type === 'CODING' || q.type === 'PROGRAM') ? (
                     <span
                       dir="ltr"
                       className="inline-flex items-center rounded-full border border-border bg-elevated px-3 py-1 text-xs font-extrabold text-ink"
@@ -327,15 +416,20 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
             </Card>
 
             <Notice kind="info">
-              {assessment.content.questions.every((q) => q.type === 'CHOICE')
+              {assessment.content.questions.some((q) => q.type === 'ESSAY')
                 ? label(
-                    'اختار إجابة لكل سؤال وبعدين ابعت الحل. تقدر تحاول تاني لو حبيت — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
-                    'Select an answer for each question, then submit. You can retry; passing a required quiz unlocks later lessons.',
+                    'في الأسئلة المقالية تقدر تكتب إجابتك بالكيبورد أو تصوّر حلك في الكشكول وترفعه كصورة (JPG / PNG / WebP). المدرس هيراجع الحل ويديك النتيجة.',
+                    'For essay questions, you can type your answer or take a photo of your handwritten solution and upload it (JPG / PNG / WebP). Your teacher will review and grade it.',
                   )
-                : label(
-                    'زر «تشغيل» للتجربة بس ومش بيتحسب في الدرجة، أما «إرسال الحل» فهو التسليم الرسمي. تقدر تحاول تاني براحتك — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
-                    'Run is for experimenting and awards no grade. Submit is the official check. You can retry; passing a required assessment unlocks later lessons.',
-                  )}
+                : assessment.content.questions.every((q) => q.type === 'CHOICE')
+                  ? label(
+                      'اختار إجابة لكل سؤال وبعدين ابعت الحل. تقدر تحاول تاني لو حبيت — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
+                      'Select an answer for each question, then submit. You can retry; passing a required quiz unlocks later lessons.',
+                    )
+                  : label(
+                      'زر «تشغيل» للتجربة بس ومش بيتحسب في الدرجة، أما «إرسال الحل» فهو التسليم الرسمي. تقدر تحاول تاني براحتك — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
+                      'Run is for experimenting and awards no grade. Submit is the official check. You can retry; passing a required assessment unlocks later lessons.',
+                    )}
             </Notice>
 
             {assessment.content.questions.map((q, questionIndex) => {
@@ -434,7 +528,111 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     </div>
                   ) : null}
 
-                  {q.type !== 'CHOICE' ? (
+                  {q.type === 'ESSAY' ? (
+                    <div className="space-y-4">
+                      {isUnanswered ? (
+                        <p
+                          id={`question-error-${q.id}`}
+                          role="alert"
+                          className="flex items-center gap-2 rounded-control border border-error-fg/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error-fg"
+                        >
+                          <IconAlert size={16} className="shrink-0" />
+                          <span>
+                            {label(
+                              'اكتب إجابة أو ارفع صورة الحل للسؤال ده الأول.',
+                              'Write an answer or upload a photo for this question first.',
+                            )}
+                          </span>
+                        </p>
+                      ) : null}
+                      <label className="block text-start">
+                        <span className="text-sm font-bold text-ink">
+                          {label('اكتب إجابتك (اختياري لو هترفع صورة الحل)', 'Type your answer (optional if uploading a photo)')}
+                        </span>
+                        <textarea
+                          rows={5}
+                          maxLength={16000}
+                          value={answer?.text ?? ''}
+                          onChange={(e) => change(q.id, { text: e.target.value })}
+                          placeholder={label(
+                            'اكتب خطوات الحل أو الإجابة هنا…',
+                            'Write your steps or answer here…',
+                          )}
+                          className={`${textInputClassName(isUnanswered)} mt-1.5 min-h-[120px] resize-y py-3`}
+                        />
+                      </label>
+
+                      <div className="rounded-xl border border-dashed border-border-strong bg-field/50 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-bold text-ink">
+                              {label('أو صوّر الحل وارفعه كصورة', 'Or take/upload a photo of your solution')}
+                            </p>
+                            <p className="mt-0.5 text-xs text-muted">
+                              {label(
+                                'صيغ مدعومة: JPG، PNG، WebP — بحد أقصى 5 ميجا.',
+                                'Supported: JPG, PNG, WebP — up to 5 MiB.',
+                              )}
+                            </p>
+                          </div>
+                          <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-control border border-primary-strong/50 bg-surface px-4 py-2 text-sm font-bold text-primary-strong transition-colors hover:bg-interactive">
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              className="sr-only"
+                              disabled={uploadingQuestion === q.id}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (file) void uploadPhoto(q.id, file);
+                              }}
+                            />
+                            <span>
+                              {uploadingQuestion === q.id
+                                ? label('جاري رفع الصورة…', 'Uploading photo…')
+                                : answer?.image
+                                  ? label('تغيير الصورة', 'Replace photo')
+                                  : label('اختار أو صوّر صورة الحل', 'Choose or capture photo')}
+                            </span>
+                          </label>
+                        </div>
+
+                        {answer?.image ? (
+                          <div className="mt-4 space-y-2 rounded-control border border-border bg-surface p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                              <span dir="ltr" className="font-mono font-semibold text-ink">
+                                {answer.image.filename} ({Math.max(1, Math.round(answer.image.size / 1024))} KB)
+                              </span>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setLocalPreviews((old) => {
+                                    if (old[q.id]) URL.revokeObjectURL(old[q.id]);
+                                    const next = { ...old };
+                                    delete next[q.id];
+                                    return next;
+                                  });
+                                  change(q.id, { image: undefined });
+                                }}
+                              >
+                                {label('حذف الصورة', 'Remove photo')}
+                              </Button>
+                            </div>
+                            <img
+                              src={
+                                localPreviews[q.id] ??
+                                `/api/assessments/${encodeURIComponent(id)}/essay-image?key=${encodeURIComponent(answer.image.storageKey)}`
+                              }
+                              alt={label('صورة حل الطالب', 'Student solution photo')}
+                              className="max-h-72 w-auto rounded-control border border-border object-contain"
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : q.type !== 'CHOICE' ? (
                     <Suspense
                       fallback={<Loading text={label('جاري تحميل المحرر…', 'Loading editor…')} />}
                     >
@@ -505,9 +703,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               </p>
               <Button
                 data-testid="assessment-submit"
-                disabled={busy || !!checking || result?.state === 'CORRECT'}
+                disabled={busy || !!uploadingQuestion || !!checking || result?.state === 'CORRECT'}
                 disabledReason={
-                  busy
+                  busy || uploadingQuestion
                     ? undefined
                     : result?.state === 'CORRECT'
                       ? label('نجحت في الاختبار خلاص.', 'Passed successfully.')
@@ -518,9 +716,11 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                 }
                 onClick={() => void submit()}
               >
-                {checking
-                  ? label('جاري التصحيح…', 'Checking…')
-                  : label('إرسال الحل', 'Submit answer')}
+                {uploadingQuestion
+                  ? label('جاري رفع الصورة…', 'Uploading photo…')
+                  : checking
+                    ? label('جاري التصحيح…', 'Checking…')
+                    : label('إرسال الحل', 'Submit answer')}
               </Button>
             </div>
 
@@ -558,16 +758,27 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                           )
                         : result?.state === 'CORRECT'
                           ? label('برافو! حلّك صح ونجحت في الاختبار.', 'Well done! You passed.')
-                          : result?.state === 'ERROR'
+                          : result?.state === 'PENDING_REVIEW'
                             ? label(
-                                'حصلت مشكلة ومقدرناش نصحّح الحل دلوقتي. جرّب تاني.',
-                                'Checking failed. You can retry.',
+                                'تم إرسال حلك بنجاح — في انتظار مراجعة المدرس.',
+                                'Your solution has been submitted — pending teacher review.',
                               )
-                            : label(
-                                'الإجابة لسه مش صح. راجع حلّك وعدّله وجرّب تاني.',
-                                'Not correct yet. Edit your answer and retry.',
-                              )}
+                            : result?.state === 'ERROR'
+                              ? label(
+                                  'حصلت مشكلة ومقدرناش نصحّح الحل دلوقتي. جرّب تاني.',
+                                  'Checking failed. You can retry.',
+                                )
+                              : label(
+                                  'الإجابة لسه مش صح. راجع حلّك وعدّله وجرّب تاني.',
+                                  'Not correct yet. Edit your answer and retry.',
+                                )}
                     </p>
+                    {result?.result?.feedback ? (
+                      <p className="mt-2 whitespace-pre-wrap rounded-control border border-current/25 bg-canvas/20 px-3 py-2 text-sm font-medium">
+                        <strong>{label('ملاحظة المدرس:', 'Teacher feedback:')}</strong>{' '}
+                        {result.result.feedback}
+                      </p>
+                    ) : null}
                     {result?.result?.questions && result.result.questions.length > 0 ? (
                       <ul className="mt-3 space-y-1.5 text-sm">
                         {result.result.questions.map((q) => (
@@ -648,11 +859,13 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       <span>
                         {h.state === 'CORRECT'
                           ? label('حل صحيح', 'Correct')
-                          : h.state === 'INCORRECT'
-                            ? label('حل غير صحيح', 'Incorrect')
-                            : ['PENDING', 'RUNNING'].includes(h.state)
-                              ? label('جاري التصحيح', 'Checking')
-                              : label('فشل التصحيح', 'Checking failed')}
+                          : h.state === 'PENDING_REVIEW'
+                            ? label('في انتظار مراجعة المدرس', 'Pending teacher review')
+                            : h.state === 'INCORRECT'
+                              ? label('حل غير صحيح', 'Incorrect')
+                              : ['PENDING', 'RUNNING'].includes(h.state)
+                                ? label('جاري التصحيح', 'Checking')
+                                : label('فشل التصحيح', 'Checking failed')}
                       </span>
                     </span>
                   </li>
