@@ -1,5 +1,6 @@
 // @ts-expect-error Cloudflare Workers runtime built-in module
 import { DurableObject } from 'cloudflare:workers';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Readable } from 'node:stream';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
@@ -110,13 +111,134 @@ function buildConfig(env: WorkerEnv, requestOrigin?: string): ServerConfig {
   return loadConfig(stringEnv);
 }
 
-function buildRuntime(env: WorkerEnv, requestOrigin?: string) {
+export interface RequestBindings {
+  env: WorkerEnv;
+}
+
+const envStorage = new AsyncLocalStorage<WorkerEnv>();
+const envIds = new WeakMap<WorkerEnv, number>();
+let nextEnvId = 1;
+let activePrismaEnv: WorkerEnv | undefined;
+
+function getEnvId(env: WorkerEnv): number {
+  let id = envIds.get(env);
+  if (id === undefined) {
+    id = nextEnvId++;
+    envIds.set(env, id);
+  }
+  return id;
+}
+
+/**
+ * Forward property access and method calls to the current request's live
+ * Cloudflare binding stored in `envStorage`, ensuring cached isolate objects
+ * never retain or share I/O handles across requests.
+ */
+function scopedBindingProxy<T extends object>(
+  getter: (env: WorkerEnv) => T,
+  resolveEnv: () => WorkerEnv | undefined = () => envStorage.getStore(),
+): T {
+  return new Proxy({} as T, {
+    get(_target, prop) {
+      const env = resolveEnv();
+      if (!env) {
+        throw new Error('Worker request bindings accessed outside of active request context.');
+      }
+      const target = getter(env);
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+interface PrismaDataLoaderOptions {
+  batchBy: (req: object) => string | undefined;
+  singleLoader: (req: object) => Promise<unknown>;
+  batchLoader: (requests: object[]) => Promise<unknown[]>;
+}
+
+interface PrismaRequestHandlerInternal {
+  request: (req: object) => Promise<unknown>;
+  dataloader?: { options?: PrismaDataLoaderOptions };
+}
+
+/**
+ * Prisma's Rust/WASM QueryEngine drops or shares Node/Workers AsyncLocalStorage
+ * across native/WASM microtask boundaries when invoked concurrently. Scope each
+ * engine execution through a per-isolate FIFO gate that carries the caller's
+ * captured WorkerEnv and isolates DataLoader batches per request env.
+ */
+function bindPrismaRequestScope(prisma: PrismaClient): void {
+  const handler = (prisma as unknown as { _requestHandler?: PrismaRequestHandlerInternal })._requestHandler;
+  const options = handler?.dataloader?.options;
+  if (!handler || !options) return;
+
+  const requestEnvMap = new WeakMap<object, WorkerEnv>();
+  let engineGate = Promise.resolve();
+
+  const runWithPrismaEnv = async <T>(env: WorkerEnv | undefined, fn: () => Promise<T>): Promise<T> => {
+    const prevGate = engineGate;
+    let release!: () => void;
+    engineGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prevGate;
+    const prevEnv = activePrismaEnv;
+    activePrismaEnv = env;
+    try {
+      return env ? await envStorage.run(env, fn) : await fn();
+    } finally {
+      activePrismaEnv = prevEnv;
+      release();
+    }
+  };
+
+  const origRequest = handler.request.bind(handler);
+  handler.request = (req: object) => {
+    const env = envStorage.getStore();
+    if (env && req && typeof req === 'object') {
+      requestEnvMap.set(req, env);
+    }
+    return origRequest(req);
+  };
+
+  const origBatchBy = options.batchBy.bind(options);
+  options.batchBy = (req: object) => {
+    const key = origBatchBy(req);
+    if (!key) return key;
+    const env = requestEnvMap.get(req);
+    return env ? `${key}::${getEnvId(env)}` : key;
+  };
+
+  const origSingleLoader = options.singleLoader.bind(options);
+  options.singleLoader = (req: object) =>
+    runWithPrismaEnv(requestEnvMap.get(req), () => origSingleLoader(req));
+
+  const origBatchLoader = options.batchLoader.bind(options);
+  options.batchLoader = (requests: object[]) => {
+    const first = Array.isArray(requests) ? requests[0] : undefined;
+    return runWithPrismaEnv(first ? requestEnvMap.get(first) : undefined, () => origBatchLoader(requests));
+  };
+}
+
+function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
   const config = buildConfig(env, requestOrigin);
-  const lockProvider = new DurableObjectLockProvider(env.MUTEX_DO);
+  const lockProvider = new DurableObjectLockProvider(
+    scopedBindingProxy((e) => e.MUTEX_DO as unknown as object) as unknown as DurableObjectNamespaceLike,
+  );
   setLockProvider(lockProvider);
-  const cache = new CloudflareCache(env.SESSION_KV, lockProvider);
-  const adapter = new PrismaD1(env.DB as ConstructorParameters<typeof PrismaD1>[0]);
+  const cache = new CloudflareCache(
+    scopedBindingProxy((e) => e.SESSION_KV as unknown as object) as unknown as KVNamespaceLike,
+    lockProvider,
+  );
+  const adapter = new PrismaD1(
+    scopedBindingProxy(
+      (e) => e.DB as object,
+      () => activePrismaEnv ?? envStorage.getStore(),
+    ) as unknown as ConstructorParameters<typeof PrismaD1>[0],
+  );
   const prisma = new PrismaClient({ adapter });
+  bindPrismaRequestScope(prisma);
   const origTransaction = prisma.$transaction.bind(prisma);
   prisma.$transaction = (async (arg: unknown) => {
     if (typeof arg === 'function') {
@@ -133,6 +255,24 @@ function buildRuntime(env: WorkerEnv, requestOrigin?: string) {
   }) as typeof prisma.$transaction;
   const app = createApp({ config, redisClient: cache, prisma });
   return { config, lockProvider, cache, prisma, app };
+}
+
+type IsolateRuntime = ReturnType<typeof buildIsolateRuntime>;
+
+let cachedRuntime: IsolateRuntime | null = null;
+
+function getIsolateRuntime(env: WorkerEnv, requestOrigin?: string): IsolateRuntime {
+  if (!cachedRuntime) {
+    cachedRuntime = buildIsolateRuntime(env, requestOrigin);
+  } else if (
+    requestOrigin &&
+    /^https?:\/\//.test(requestOrigin) &&
+    !requestOrigin.includes('*') &&
+    !cachedRuntime.config.allowedOrigins.includes(requestOrigin)
+  ) {
+    cachedRuntime.config.allowedOrigins.push(requestOrigin);
+  }
+  return cachedRuntime;
 }
 
 /**
@@ -243,60 +383,62 @@ function isSsrPath(pathname: string): boolean {
 
 export default {
   async fetch(request: Request, env: WorkerEnv, _ctx: ExecutionContextLike): Promise<Response> {
-    const url = new URL(request.url);
-    const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
+    return envStorage.run(env, async () => {
+      const url = new URL(request.url);
+      const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
 
-    // 1. Native WebSocket upgrade for per-user realtime notifications
-    if (url.pathname === '/api/notifications/ws') {
-      const { config, cache, prisma } = buildRuntime(env, url.origin);
-      return handleNotificationsWebSocket(request, {
-        prisma,
-        cache,
-        jwtSecret: config.jwtSecret,
-        authIssuer: config.authIssuer,
-        authAudience: config.authAudience,
-        allowedOrigins: config.allowedOrigins,
-        userRealtimeDo: env.USER_REALTIME_DO,
-      });
-    }
-
-    // 2. Platform API routes (/api/* -> /*)
-    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-      const { app } = buildRuntime(env, url.origin);
-      const stripped = url.pathname.slice(4) || '/';
-      const response = await dispatchExpress(app, request, `${stripped}${url.search}`, clientIp);
-      const headers = new Headers(response.headers);
-      headers.set('Cache-Control', 'no-store');
-      headers.set('X-Robots-Tag', 'noindex');
-      return new Response(response.body, { status: response.status, headers });
-    }
-
-    // 3. Public bilingual SSR & SEO routes
-    if (isSsrPath(url.pathname)) {
-      const { app } = buildRuntime(env, url.origin);
-      const seoPath = url.pathname === '/' ? '/seo/' : `/seo${url.pathname}`;
-      const response = await dispatchExpress(app, request, `${seoPath}${url.search}`, clientIp);
-      const headers = new Headers(response.headers);
-      headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-      headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-      return new Response(response.body, { status: response.status, headers });
-    }
-
-    // 4. Static hashed assets served from edge ASSETS binding
-    if (env.ASSETS) {
-      const assetRes = await env.ASSETS.fetch(request);
-      const headers = new Headers(assetRes.headers);
-      headers.set('X-Content-Type-Options', 'nosniff');
-      headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-      headers.set('X-Frame-Options', 'SAMEORIGIN');
-      headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-      if (url.pathname.startsWith('/assets/') && assetRes.ok) {
-        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      // 1. Native WebSocket upgrade for per-user realtime notifications
+      if (url.pathname === '/api/notifications/ws') {
+        const { config, cache, prisma } = getIsolateRuntime(env, url.origin);
+        return handleNotificationsWebSocket(request, {
+          prisma,
+          cache,
+          jwtSecret: config.jwtSecret,
+          authIssuer: config.authIssuer,
+          authAudience: config.authAudience,
+          allowedOrigins: config.allowedOrigins,
+          userRealtimeDo: env.USER_REALTIME_DO,
+        });
       }
-      return new Response(assetRes.body, { status: assetRes.status, headers });
-    }
 
-    return new Response('Not found', { status: 404 });
+      // 2. Platform API routes (/api/* -> /*)
+      if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+        const { app } = getIsolateRuntime(env, url.origin);
+        const stripped = url.pathname.slice(4) || '/';
+        const response = await dispatchExpress(app, request, `${stripped}${url.search}`, clientIp);
+        const headers = new Headers(response.headers);
+        headers.set('Cache-Control', 'no-store');
+        headers.set('X-Robots-Tag', 'noindex');
+        return new Response(response.body, { status: response.status, headers });
+      }
+
+      // 3. Public bilingual SSR & SEO routes
+      if (isSsrPath(url.pathname)) {
+        const { app } = getIsolateRuntime(env, url.origin);
+        const seoPath = url.pathname === '/' ? '/seo/' : `/seo${url.pathname}`;
+        const response = await dispatchExpress(app, request, `${seoPath}${url.search}`, clientIp);
+        const headers = new Headers(response.headers);
+        headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+        headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        return new Response(response.body, { status: response.status, headers });
+      }
+
+      // 4. Static hashed assets served from edge ASSETS binding
+      if (env.ASSETS) {
+        const assetRes = await env.ASSETS.fetch(request);
+        const headers = new Headers(assetRes.headers);
+        headers.set('X-Content-Type-Options', 'nosniff');
+        headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        headers.set('X-Frame-Options', 'SAMEORIGIN');
+        headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+        if (url.pathname.startsWith('/assets/') && assetRes.ok) {
+          headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+        return new Response(assetRes.body, { status: assetRes.status, headers });
+      }
+
+      return new Response('Not found', { status: 404 });
+    });
   },
 
   async scheduled(
@@ -304,71 +446,73 @@ export default {
     env: WorkerEnv,
     ctx: ExecutionContextLike,
   ): Promise<void> {
-    const { config, cache, prisma } = buildRuntime(env);
-    const storage = createStorageClient(config);
-    const publisher = createDurableObjectPublisher(env.USER_REALTIME_DO);
+    return envStorage.run(env, async () => {
+      const { config, cache, prisma } = getIsolateRuntime(env);
+      const storage = createStorageClient(config);
+      const publisher = createDurableObjectPublisher(env.USER_REALTIME_DO);
 
-    const run = async () => {
-      if (controller.cron === '0 2 * * *') {
-        await withEntityLocks(['cron:daily-cleanup'], async () => {
-          await cleanupExpiredProofs(prisma, 100, 'system', storage);
-          await cleanupNotifications(prisma);
-        });
-        return;
-      }
+      const run = async () => {
+        if (controller.cron === '0 2 * * *') {
+          await withEntityLocks(['cron:daily-cleanup'], async () => {
+            await cleanupExpiredProofs(prisma, 100, 'system', storage);
+            await cleanupNotifications(prisma);
+          });
+          return;
+        }
 
-      // Cost-guard optimization ($5 Workers Paid Plan): check D1 first (25B included row reads)
-      // and only acquire a MutexDurableObject lock when pending work actually exists (0 DO calls when idle).
-      const pendingDeletion = await prisma.catalogDeletionOperation.findFirst({
-        where: { status: { in: ['PENDING', 'RUNNING'] } },
-        select: { id: true },
-      });
-      if (pendingDeletion) {
-        await withEntityLocks(['cron:deletion'], async () => {
-          await reconcilePendingOperations(prisma, config, createDrmClient, cache);
-        });
-      }
-
-      const nowDate = new Date();
-      const [duePlayback, dueMaterial] = await Promise.all([
-        prisma.playbackReference.findFirst({
-          where: { status: 'ACTIVE' },
+        // Cost-guard optimization ($5 Workers Paid Plan): check D1 first (25B included row reads)
+        // and only acquire a MutexDurableObject lock when pending work actually exists (0 DO calls when idle).
+        const pendingDeletion = await prisma.catalogDeletionOperation.findFirst({
+          where: { status: { in: ['PENDING', 'RUNNING'] } },
           select: { id: true },
-        }),
-        storage
-          ? prisma.materialObject.findFirst({
-              where: { state: 'PENDING', updatedAt: { lte: new Date(nowDate.getTime() - 60_000) } },
-              select: { storageKey: true },
-            })
-          : Promise.resolve(null),
-      ]);
-      if (duePlayback || dueMaterial) {
-        await withEntityLocks(['cron:learning-expiry'], async () => {
-          await reconcileExpiredSessions(prisma, cache, createDrmClient(config), Date.now());
-          if (storage) {
-            await reconcileMaterialObjects({ prisma, storage, now: Date.now });
-          }
         });
-      }
+        if (pendingDeletion) {
+          await withEntityLocks(['cron:deletion'], async () => {
+            await reconcilePendingOperations(prisma, config, createDrmClient, cache);
+          });
+        }
 
-      const [dueEvent, dueSignal] = await Promise.all([
-        prisma.notificationEvent.findFirst({
-          where: {
-            deliveryStatus: { in: ['PENDING', 'PROCESSING'] },
-            nextAttemptAt: { lte: nowDate },
-          },
-          select: { id: true },
-        }),
-        prisma.notification.findFirst({
-          where: { signalPending: true, nextSignalAt: { lte: nowDate } },
-          select: { id: true },
-        }),
-      ]);
-      if (dueEvent || dueSignal) {
-        await runNotificationDeliveryPass(prisma, publisher);
-      }
-    };
+        const nowDate = new Date();
+        const [duePlayback, dueMaterial] = await Promise.all([
+          prisma.playbackReference.findFirst({
+            where: { status: 'ACTIVE' },
+            select: { id: true },
+          }),
+          storage
+            ? prisma.materialObject.findFirst({
+                where: { state: 'PENDING', updatedAt: { lte: new Date(nowDate.getTime() - 60_000) } },
+                select: { storageKey: true },
+              })
+            : Promise.resolve(null),
+        ]);
+        if (duePlayback || dueMaterial) {
+          await withEntityLocks(['cron:learning-expiry'], async () => {
+            await reconcileExpiredSessions(prisma, cache, createDrmClient(config), Date.now());
+            if (storage) {
+              await reconcileMaterialObjects({ prisma, storage, now: Date.now });
+            }
+          });
+        }
 
-    ctx.waitUntil(run());
+        const [dueEvent, dueSignal] = await Promise.all([
+          prisma.notificationEvent.findFirst({
+            where: {
+              deliveryStatus: { in: ['PENDING', 'PROCESSING'] },
+              nextAttemptAt: { lte: nowDate },
+            },
+            select: { id: true },
+          }),
+          prisma.notification.findFirst({
+            where: { signalPending: true, nextSignalAt: { lte: nowDate } },
+            select: { id: true },
+          }),
+        ]);
+        if (dueEvent || dueSignal) {
+          await runNotificationDeliveryPass(prisma, publisher);
+        }
+      };
+
+      ctx.waitUntil(envStorage.run(env, run));
+    });
   },
 };
