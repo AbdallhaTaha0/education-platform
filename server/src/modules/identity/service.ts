@@ -10,6 +10,7 @@ import {
   normalizeEmail,
   normalizePhone,
   rejectPrivilegeFields,
+  resolveRegistrationDisplayName,
   validatePassword,
   PASSWORD_MAX_LENGTH,
 } from './validation.js';
@@ -150,7 +151,9 @@ export interface RegisterInput {
   schoolYear: unknown;
   governorate: unknown;
   schoolName?: unknown;
-  displayName: unknown;
+  firstName?: unknown;
+  lastName?: unknown;
+  displayName?: unknown;
   email: unknown;
   phone: unknown;
   password: unknown;
@@ -164,12 +167,20 @@ export async function register(
 ): Promise<SessionCookies> {
   rejectPrivilegeFields(raw);
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as RegisterInput;
-  const displayName = normalizeDisplayName(body.displayName);
+  const displayName = resolveRegistrationDisplayName(body);
   const email = normalizeEmail(body.email);
   const phone = normalizePhone(body.phone);
   const password = validatePassword(body.password);
   const userId = randomUUID();
   const details = validateStudentDetails(body as unknown as Record<string, unknown>, true);
+  if (details.parentPhone === phone) {
+    throw new ApiError(
+      400,
+      'PARENT_PHONE_SAME_AS_STUDENT',
+      'Parent phone number cannot be the same as student phone number.',
+      { field: 'parentPhone' },
+    );
+  }
   const protectedId = protectNationalId(body.nationalId, ctx.auth.studentDataKeys, userId);
 
   const conflict = await ctx.prisma.user.findFirst({

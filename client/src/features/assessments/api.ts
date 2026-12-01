@@ -19,6 +19,7 @@ export function errorLabel(error: unknown, ar: boolean): string {
     NO_PROGRAM_PROBLEMS: ['لا توجد مسائل مدخلات ومخرجات في هذا التقييم.', 'This assessment has no input/output problems.'],
     VALIDATION_ERROR: ['تحقق من البيانات والتعليمات في جميع الحقول.', 'Check the values and instructions in every field.'],
     TOKEN_MISSING: ['سجل الدخول للمتابعة.', 'Sign in to continue.'],
+    STORAGE_UNCONFIGURED: ['خدمة حفظ صور الحلول غير مفعلة حاليًا. تواصل مع الإدارة.', 'Solution image storage is not configured right now. Contact ADMIN.'],
     FORBIDDEN: ['لا يمكنك استخدام هذه الصفحة.', 'This page is not available to your account.'],
   };
   return messages[code]?.[ar ? 0 : 1] ?? (ar ? 'تعذر إكمال الطلب. احتفظ بعملك وحاول مرة أخرى.' : 'Request failed. Keep your work and retry.');

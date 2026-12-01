@@ -46,6 +46,14 @@ const routes = [
   ],
   [
     "get",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/images/q1"
+  ],
+  [
+    "post",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/review"
+  ],
+  [
+    "get",
     "/admin/assessments/lessons/11111111-1111-1111-1111-111111111111"
   ],
   [
@@ -354,7 +362,19 @@ const routes = [
   ],
   [
     "get",
+    "/assessments/11111111-1111-1111-1111-111111111111/essay-image"
+  ],
+  [
+    "post",
+    "/assessments/11111111-1111-1111-1111-111111111111/essay-image"
+  ],
+  [
+    "get",
     "/assessments/submissions/11111111-1111-1111-1111-111111111111"
+  ],
+  [
+    "get",
+    "/assessments/submissions/11111111-1111-1111-1111-111111111111/images/q1"
   ],
   [
     "post",
@@ -551,6 +571,14 @@ const adminRoutes = [
   [
     "get",
     "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111"
+  ],
+  [
+    "get",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/images/q1"
+  ],
+  [
+    "post",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/review"
   ],
   [
     "get",

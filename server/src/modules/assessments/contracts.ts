@@ -1,5 +1,6 @@
 import { ApiError } from '../identity/errors.js';
 import { programSpec, type ProgramSpec } from './program-contracts.js';
+import { isValidEssayStorageKey, MAX_ESSAY_IMAGE_BYTES } from './essay-image.js';
 
 export type IDEMode = 'javascript' | 'web' | 'python';
 export function ideMode(v: unknown): IDEMode { if (v === undefined) return 'javascript'; if (v === 'javascript' || v === 'web' || v === 'python') return v; return invalid(); }
@@ -9,16 +10,22 @@ export interface Check {
   type: CheckType; selector?: string; name?: string; expected?: unknown; args?: unknown[];
   steps?: Array<{ action: 'click' | 'input'; selector: string; value?: string }>;
 }
+export interface EssayImageRef {
+  storageKey: string;
+  filename: string;
+  mime: 'image/jpeg' | 'image/png' | 'image/webp';
+  size: number;
+}
 export interface Question {
   runtime?: 'python';
-  id: string; type: 'CODING' | 'CHOICE' | 'PROGRAM'; titleAr: string; titleEn: string;
+  id: string; type: 'CODING' | 'CHOICE' | 'PROGRAM' | 'ESSAY'; titleAr: string; titleEn: string;
   program?: ProgramSpec;
   starter?: SourceFiles; shareStarter?: boolean; checks?: Check[];
   choices?: Array<{ id: string; textAr: string; textEn: string }>;
   correctChoiceId?: string;
 }
 export interface Content { ide?: IDEMode; titleAr: string; titleEn: string; instructionsAr: string; instructionsEn: string; questions: Question[] }
-export interface Answer { questionId: string; source?: SourceFiles; choiceId?: string }
+export interface Answer { questionId: string; source?: SourceFiles; choiceId?: string; text?: string; image?: EssayImageRef }
 export interface CheckResult { questionId: string; correct: boolean; checksPassed: number; checksTotal: number; error?: string }
 export const invalid = (): never => { throw new ApiError(400, 'VALIDATION_ERROR', 'Assessment input is invalid.'); };
 export function object(v: unknown): Record<string, unknown> {
@@ -78,6 +85,9 @@ export function content(v: unknown): Content {
       if (q.shareStarter !== undefined && typeof q.shareStarter !== 'boolean') return invalid();
       return { ...base, type: 'CODING', starter: files(q.starter), shareStarter: q.shareStarter === true, checks: q.checks.map(check) };
     }
+    if (q.type === 'ESSAY') {
+      return { ...base, type: 'ESSAY' };
+    }
     if (q.type !== 'CHOICE' || !Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 8) return invalid();
     const choices = q.choices.map((x) => { const c = object(x); return { id: key(c.id), textAr: text(c.textAr, 2000), textEn: text(c.textEn, 2000) }; });
     const correctChoiceId = key(q.correctChoiceId);
@@ -94,14 +104,31 @@ export function content(v: unknown): Content {
 export function publicContent(c: Content): Omit<Content, 'questions'> & { questions: Omit<Question, 'checks' | 'correctChoiceId'>[] } {
   return { ...c, questions: c.questions.map(({ checks: _checks, correctChoiceId: _correct, shareStarter, program, ...q }) => {
     const safeProgram = program ? (({ reference: _reference, generator: _generator, tests: _tests, ...safe }) => safe)(program) : undefined;
-    return { ...q, ...(safeProgram ? { program: safeProgram } : {}), ...(q.type !== 'CHOICE' ? { starter: shareStarter === true ? q.starter : { html: '', css: '', javascript: '', ...(c.ide === 'python' ? { python: '' } : {}) } } : {}) };
+    const isCode = q.type === 'CODING' || q.type === 'PROGRAM';
+    return { ...q, ...(safeProgram ? { program: safeProgram } : {}), ...(isCode ? { starter: shareStarter === true ? q.starter : { html: '', css: '', javascript: '', ...(c.ide === 'python' ? { python: '' } : {}) } } : {}) };
   }) };
 }
-export function answers(v: unknown, c: Content, draft = false): Answer[] {
+function essayImageRef(v: unknown, requiredPrefix?: string): EssayImageRef {
+  const o = object(v);
+  if (typeof o.storageKey !== 'string' || !isValidEssayStorageKey(o.storageKey)) return invalid();
+  if (requiredPrefix && !o.storageKey.startsWith(requiredPrefix)) return invalid();
+  const filename = text(o.filename, 180);
+  if (filename.includes('/') || filename.includes('\\') || filename.includes('..')) return invalid();
+  if (o.mime !== 'image/jpeg' && o.mime !== 'image/png' && o.mime !== 'image/webp') return invalid();
+  if (!Number.isInteger(o.size) || (o.size as number) < 1 || (o.size as number) > MAX_ESSAY_IMAGE_BYTES) return invalid();
+  return { storageKey: o.storageKey, filename, mime: o.mime, size: o.size as number };
+}
+export function answers(v: unknown, c: Content, draft = false, essayPrefix?: string): Answer[] {
   if (!Array.isArray(v) || v.length !== c.questions.length) return invalid();
   const out = c.questions.map((q) => {
     const matches = v.filter((x) => object(x).questionId === q.id); if (matches.length !== 1) return invalid();
     const a = object(matches[0]);
+    if (q.type === 'ESSAY') {
+      const rawText = a.text === undefined ? '' : typeof a.text === 'string' && a.text.length <= 16000 ? a.text.trim() : invalid();
+      const image = a.image !== undefined && a.image !== null ? essayImageRef(a.image, essayPrefix) : undefined;
+      if (!draft && !rawText && !image) return invalid();
+      return { questionId: q.id, ...(rawText ? { text: rawText } : {}), ...(image ? { image } : {}) };
+    }
     if (q.type !== 'CHOICE') {
       const source = files(a.source);
       if (q.runtime === 'python' && (typeof source.python !== 'string' || source.html || source.css || source.javascript)) return invalid();

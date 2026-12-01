@@ -125,7 +125,7 @@ export function AdminAssessmentPanel({
 
   function edit(entry?: Entry): void {
     if (busy || !discard()) return;
-    if (!codingEnabled && entry?.content.questions.some((q) => q.type !== 'CHOICE')) return;
+    if (!codingEnabled && entry?.content.questions.some((q) => q.type !== 'CHOICE' && q.type !== 'ESSAY')) return;
     const nextContent = entry?.content ?? {
       titleAr: '',
       titleEn: '',
@@ -179,7 +179,7 @@ export function AdminAssessmentPanel({
   }
 
   function changeQuestionType(index: number, type: Question['type']): void {
-    if (!codingEnabled && type !== 'CHOICE') return;
+    if (!codingEnabled && type !== 'CHOICE' && type !== 'ESSAY') return;
     const current = content.questions[index]!;
     if (current.type === type) return;
     const versions = questionVersions.current.get(current.id) ?? {};
@@ -199,7 +199,14 @@ export function AdminAssessmentPanel({
             ],
             correctChoiceId: '',
           }
-        : newQuestion(type, content.ide ?? 'javascript'));
+        : type === 'ESSAY'
+          ? {
+              id: current.id,
+              type,
+              titleAr: '',
+              titleEn: '',
+            }
+          : newQuestion(type, content.ide ?? 'javascript'));
     updateQuestion(index, {
       ...next,
       id: current.id,
@@ -348,8 +355,8 @@ export function AdminAssessmentPanel({
           ) : (
             <Notice kind="info">
               {label(
-                'اختبارات البرمجة متوقفة مؤقتًا حاليًا. أسئلة الاختيار من متعدد شغّالة، وكل الشغل القديم محفوظ.',
-                'Coding assessments are temporarily disabled. Multiple-choice quizzes remain available; existing work is preserved.',
+                'اختبارات البرمجة متوقفة مؤقتًا حاليًا. أسئلة الاختيار من متعدد والواجبات المقالية (كتابة أو صورة الحل) شغّالة، وكل الشغل القديم محفوظ.',
+                'Coding assessments are temporarily disabled. Multiple-choice and essay/photo assignments remain available; existing work is preserved.',
               )}
             </Notice>
           )}
@@ -391,7 +398,7 @@ export function AdminAssessmentPanel({
               .filter((a) =>
                 codingEnabled
                   ? (a.content.ide ?? 'javascript') === mode
-                  : a.content.questions.every((q) => q.type === 'CHOICE'),
+                  : a.content.questions.every((q) => q.type === 'CHOICE' || q.type === 'ESSAY'),
               )
               .map((a) => (
                 <AssessmentListRow
@@ -646,9 +653,11 @@ export function AdminAssessmentPanel({
                         ·{' '}
                         {q.type === 'CHOICE'
                           ? label('اختيار من متعدد', 'Multiple choice')
-                          : q.type === 'PROGRAM'
-                            ? label('مدخلات ومخرجات', 'Input/output')
-                            : label('اختبارات سلوك', 'Behavior checks')}
+                          : q.type === 'ESSAY'
+                            ? label('مقالي (كتابة أو صورة)', 'Essay (text or photo)')
+                            : q.type === 'PROGRAM'
+                              ? label('مدخلات ومخرجات', 'Input/output')
+                              : label('اختبارات سلوك', 'Behavior checks')}
                       </span>
                     </summary>
                     <div className="space-y-4 border-t border-border p-4">
@@ -681,6 +690,9 @@ export function AdminAssessmentPanel({
                             ) : null}
                             <option value="CHOICE">
                               {label('اختيار من متعدد', 'Multiple choice')}
+                            </option>
+                            <option value="ESSAY">
+                              {label('مقالي (كتابة أو صورة الحل)', 'Essay (text or photo)')}
                             </option>
                           </select>
                         </label>
@@ -726,7 +738,14 @@ export function AdminAssessmentPanel({
                         )}
                       </div>
 
-                      {q.type !== 'CHOICE' ? (
+                      {q.type === 'ESSAY' ? (
+                        <div className="rounded-xl border border-border bg-field/50 p-3.5 text-sm text-muted">
+                          {label(
+                            'الطالب يقدر يجاوب على السؤال ده بالكتابة أو بتصوير الحل ورفعه كصورة (JPG / PNG / WebP بحد أقصى 5 ميجا). تقدر تراجع الإجابات وتقبلها من زر «الحلول».',
+                            'Students can answer by typing text or uploading a photo of their handwritten solution (JPG / PNG / WebP up to 5 MiB). Review and approve submissions from the Submissions panel.',
+                          )}
+                        </div>
+                      ) : q.type !== 'CHOICE' ? (
                         <>
                           {q.type === 'PROGRAM' ? (
                             <ProgramSettings

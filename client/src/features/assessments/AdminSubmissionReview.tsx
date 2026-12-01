@@ -105,6 +105,9 @@ export function AdminSubmissionReview({
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState('');
+  const [reviewNotice, setReviewNotice] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [result, setResult] = useState('');
   const shown =
@@ -143,11 +146,20 @@ export function AdminSubmissionReview({
   useEffect(() => {
     let active = true;
     setDetail(null);
+    setReviewNotice('');
+    setFeedback('');
     if (selected) {
       setError('');
       void assessmentApi<Detail>(`/admin/assessments/${assessmentId}/submissions/${selected}`)
         .then((data) => {
-          if (active) setDetail(data);
+          if (active) {
+            setDetail(data);
+            const existingFeedback =
+              data.result && typeof data.result === 'object' && 'feedback' in data.result
+                ? String((data.result as { feedback?: unknown }).feedback ?? '')
+                : '';
+            setFeedback(existingFeedback);
+          }
         })
         .catch((e: unknown) => {
           if (active) setError(errorLabel(e, ar));
@@ -158,14 +170,50 @@ export function AdminSubmissionReview({
     };
   }, [assessmentId, selected, ar]);
 
+  async function submitReview(decision: 'CORRECT' | 'INCORRECT'): Promise<void> {
+    if (!detail || reviewBusy) return;
+    setReviewBusy(true);
+    setError('');
+    setReviewNotice('');
+    try {
+      const updated = await assessmentApi<Detail>(
+        `/admin/assessments/${assessmentId}/submissions/${detail.id}/review`,
+        'POST',
+        { decision, feedback },
+      );
+      setDetail(updated);
+      setPage((old) =>
+        old
+          ? {
+              ...old,
+              submissions: old.submissions.map((s) =>
+                s.id === updated.id ? { ...s, state: updated.state } : s,
+              ),
+            }
+          : old,
+      );
+      setReviewNotice(
+        decision === 'CORRECT'
+          ? label('تم قبول الحل بنجاح وفتح الدرس التالي للطالب.', 'Submission approved and lesson progression unlocked.')
+          : label('تم تسجيل الحل كغير صحيح وإبلاغ الطالب بالملاحظة.', 'Submission marked incorrect with your feedback.'),
+      );
+    } catch (e: unknown) {
+      setError(errorLabel(e, ar));
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
   const stateLabel = (state: string): string =>
     state === 'CORRECT'
       ? label('صحيح', 'Correct')
-      : state === 'INCORRECT'
-        ? label('غير صحيح', 'Incorrect')
-        : state === 'ERROR'
-          ? label('فشل التصحيح', 'Checking failed')
-          : label('جاري التصحيح', 'Checking');
+      : state === 'PENDING_REVIEW'
+        ? label('بانتظار المراجعة', 'Pending review')
+        : state === 'INCORRECT'
+          ? label('غير صحيح', 'Incorrect')
+          : state === 'ERROR'
+            ? label('فشل التصحيح', 'Checking failed')
+            : label('جاري التصحيح', 'Checking');
 
   const stateTone = (state: string): 'success' | 'pending' | 'error' =>
     state === 'CORRECT' ? 'success' : state === 'INCORRECT' || state === 'ERROR' ? 'error' : 'pending';
@@ -211,7 +259,7 @@ export function AdminSubmissionReview({
                 className={`${textInputClassName(false)} mt-1.5`}
               >
                 <option value="">{label('كل النتائج', 'All results')}</option>
-                {['CORRECT', 'INCORRECT', 'ERROR'].map((s) => (
+                {['PENDING_REVIEW', 'CORRECT', 'INCORRECT', 'ERROR'].map((s) => (
                   <option key={s} value={s}>
                     {stateLabel(s)}
                   </option>
@@ -362,7 +410,113 @@ export function AdminSubmissionReview({
                   <span>{label('إغلاق الحل', 'Close answer')}</span>
                 </Button>
               </div>
-              <div className="max-h-96 space-y-4 overflow-auto">
+              <div className="max-h-[32rem] space-y-4 overflow-auto">
+                {reviewNotice ? <Notice kind="success">{reviewNotice}</Notice> : null}
+                {Array.isArray(detail.answers) &&
+                detail.answers.some(
+                  (entry) =>
+                    entry &&
+                    typeof entry === 'object' &&
+                    ('text' in entry || 'image' in entry),
+                ) ? (
+                  <section
+                    aria-label={label('إجابات الأسئلة المقالية', 'Essay answers')}
+                    className="space-y-3 rounded-xl border border-admin-border/70 bg-admin-surface/40 p-3.5"
+                  >
+                    <h4 className="font-bold text-ink">
+                      {label('إجابات الطالب المقالية وصور الحل', 'Essay answers & solution photos')}
+                    </h4>
+                    {(
+                      detail.answers as Array<{
+                        questionId: string;
+                        text?: string;
+                        image?: { storageKey: string; filename: string; mime: string; size: number };
+                      }>
+                    )
+                      .filter((entry) => entry && (entry.text || entry.image))
+                      .map((entry, idx) => {
+                        const imgUrl = entry.image
+                          ? `/api/admin/assessments/${encodeURIComponent(assessmentId)}/submissions/${encodeURIComponent(detail.id)}/images/${encodeURIComponent(entry.questionId)}`
+                          : null;
+                        return (
+                          <div
+                            key={`${entry.questionId}-${idx}`}
+                            className="space-y-2.5 rounded-control border border-border bg-surface p-3"
+                          >
+                            <p className="text-xs font-bold text-muted tabular-nums">
+                              {label('السؤال', 'Question')} #{idx + 1} ({entry.questionId})
+                            </p>
+                            {entry.text ? (
+                              <p className="whitespace-pre-wrap rounded-control border border-border/70 bg-field/50 p-3 text-sm leading-relaxed text-ink">
+                                {entry.text}
+                              </p>
+                            ) : null}
+                            {entry.image && imgUrl ? (
+                              <div className="space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                                  <span dir="ltr" className="font-mono font-semibold text-ink">
+                                    {entry.image.filename} ({Math.max(1, Math.round(entry.image.size / 1024))} KB)
+                                  </span>
+                                  <a
+                                    href={imgUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-bold text-primary-strong underline"
+                                  >
+                                    {label('فتح الصورة بالحجم الكامل', 'Open full image')}
+                                  </a>
+                                </div>
+                                <img
+                                  src={imgUrl}
+                                  alt={label('صورة حل الطالب', 'Student solution photo')}
+                                  className="max-h-80 w-auto rounded-control border border-border object-contain"
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+
+                    <div className="space-y-3 border-t border-border/70 pt-3">
+                      <label className="block text-start">
+                        <span className="text-sm font-semibold text-ink">
+                          {label('ملاحظة للطالب (اختياري)', 'Feedback for student (optional)')}
+                        </span>
+                        <textarea
+                          rows={2}
+                          maxLength={2000}
+                          value={feedback}
+                          onChange={(e) => setFeedback(e.target.value)}
+                          placeholder={label(
+                            'اكتب تعليق أو سبب التقييم للطالب…',
+                            'Write a short note or feedback for the student…',
+                          )}
+                          className={`${textInputClassName(false)} mt-1.5 min-h-[72px] resize-y py-2`}
+                        />
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="admin"
+                          size="sm"
+                          disabled={reviewBusy}
+                          onClick={() => void submitReview('CORRECT')}
+                        >
+                          {label('قبول الحل (صحيح)', 'Approve (Pass)')}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={reviewBusy}
+                          onClick={() => void submitReview('INCORRECT')}
+                        >
+                          {label('غير صحيح (إعادة محاولة)', 'Incorrect (Request retry)')}
+                        </Button>
+                      </div>
+                    </div>
+                  </section>
+                ) : null}
                 <section aria-label={label('إجابات الطالب', 'Student answers')}>
                   <h4 className="mb-2 font-bold text-ink">
                     {label('كود الطالب وإجاباته', 'Student code and answers')}

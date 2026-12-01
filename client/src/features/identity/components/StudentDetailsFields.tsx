@@ -55,6 +55,10 @@ const governorates = [
 ];
 
 export function studentDataError(code: string | undefined, ar: boolean): string {
+  if (code === 'PARENT_PHONE_SAME_AS_STUDENT')
+    return ar
+      ? 'رقم موبايل ولي الأمر ما ينفعش يكون نفس رقم موبايل الطالب.'
+      : 'Parent/guardian phone number cannot be the same as the student phone number.';
   if (code === 'NATIONAL_ID_TAKEN')
     return ar
       ? 'الرقم القومي ده متسجّل بحساب تاني بالفعل. ما ينفعش تعمل حساب تاني بنفس الرقم.'

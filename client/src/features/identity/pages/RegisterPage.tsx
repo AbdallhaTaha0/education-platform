@@ -20,7 +20,8 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
   const ar = lang === 'ar';
   const { reload } = useAuth();
   const titleRef = useTitleFocus();
-  const [name, setName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [details, setDetails] = useState({ ...emptyStudentDetails });
@@ -30,6 +31,14 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<string | undefined>(undefined);
+
+  function normalizePhoneDigits(raw: string): string {
+    const ascii = raw.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d+]/g, '');
+    if (ascii.startsWith('+20')) return ascii.slice(3);
+    if (ascii.startsWith('20') && ascii.length === 12) return ascii.slice(2);
+    if (ascii.startsWith('0') && ascii.length === 11) return ascii.slice(1);
+    return ascii;
+  }
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -41,14 +50,22 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
       setErrorCode('MISMATCH');
       return;
     }
+    const cleanPhone = normalizePhoneDigits(phone);
+    const cleanParent = normalizePhoneDigits(details.parentPhone);
+    if (cleanPhone && cleanParent && cleanPhone === cleanParent) {
+      setErrorCode('PARENT_PHONE_SAME_AS_STUDENT');
+      setErrorField('parentPhone');
+      return;
+    }
     setBusy(true);
     setErrorCode(null);
     setErrorField(undefined);
     try {
+      const displayName = `${firstName.trim()} ${lastName.trim()}`.trim();
       await apiFetch('/auth/register', {
         method: 'POST',
         retryOnAuth: false,
-        body: { displayName: name, email, phone, password, ...details },
+        body: { firstName, lastName, displayName, email, phone, password, ...details },
       });
       await reload();
       onDone();
@@ -67,7 +84,8 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
 
   const emailInvalid = errorField === 'email' || errorCode === 'EMAIL_TAKEN';
   const phoneInvalid = errorField === 'phone' || errorCode === 'PHONE_TAKEN';
-  const nameInvalid = errorField === 'displayName';
+  const firstNameInvalid = errorField === 'firstName' || errorField === 'displayName';
+  const lastNameInvalid = errorField === 'lastName' || errorField === 'displayName';
   const passwordInvalid = errorField === 'password';
   const confirmInvalid = errorCode === 'MISMATCH';
 
@@ -111,6 +129,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
             ? t.passwordsMismatch
             : errorCode
               ? [
+                  'PARENT_PHONE_SAME_AS_STUDENT',
                   'NATIONAL_ID_TAKEN',
                   'STUDENT_DATA_UNCONFIGURED',
                   'STUDENT_PROFILE_UNAVAILABLE',
@@ -124,23 +143,42 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         <form onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
           <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             <Field
-              id="reg-name"
-              label={ar ? 'اسم الطالب بالكامل' : 'Student full name'}
-              className="sm:col-span-2"
-              error={nameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+              id="reg-first-name"
+              label={ar ? 'الاسم الأول' : 'First name'}
+              error={firstNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
             >
               <input
-                id="reg-name"
-                name="name"
-                autoComplete="name"
+                id="reg-first-name"
+                name="firstName"
+                autoComplete="given-name"
                 required
-                minLength={2}
-                maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                aria-invalid={nameInvalid}
-                aria-describedby={nameInvalid ? 'reg-name-error' : undefined}
-                className={textInputClassName(nameInvalid)}
+                minLength={1}
+                maxLength={50}
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                aria-invalid={firstNameInvalid}
+                aria-describedby={firstNameInvalid ? 'reg-first-name-error' : undefined}
+                className={textInputClassName(firstNameInvalid)}
+              />
+            </Field>
+
+            <Field
+              id="reg-last-name"
+              label={ar ? 'الاسم الأخير' : 'Last name'}
+              error={lastNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+            >
+              <input
+                id="reg-last-name"
+                name="lastName"
+                autoComplete="family-name"
+                required
+                minLength={1}
+                maxLength={50}
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                aria-invalid={lastNameInvalid}
+                aria-describedby={lastNameInvalid ? 'reg-last-name-error' : undefined}
+                className={textInputClassName(lastNameInvalid)}
               />
             </Field>
 
@@ -220,7 +258,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   required
-                  minLength={12}
+                  minLength={8}
                   maxLength={256}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

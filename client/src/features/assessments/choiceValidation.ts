@@ -10,3 +10,16 @@ export function unansweredChoices(
     })
     .map((question) => question.id);
 }
+
+export function unansweredEssays(
+  questions: ReadonlyArray<{ id: string; type: string }>,
+  answers: ReadonlyArray<{ questionId: string; text?: string; image?: { storageKey: string } }>,
+): string[] {
+  return questions
+    .filter((question) => {
+      if (question.type !== 'ESSAY') return false;
+      const answer = answers.find((entry) => entry.questionId === question.id);
+      return !answer?.text?.trim() && !answer?.image?.storageKey;
+    })
+    .map((question) => question.id);
+}
