@@ -2,7 +2,7 @@ import type { PrismaClient, NotificationType } from '@prisma/client';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import type { Clock } from '../identity/tokens.js';
 import { lockCourseRowShared } from '../catalog/locks.js';
-import { NOTIFICATION_RETENTION_MS, type NotificationTx } from './store.js';
+import { NOTIFICATION_RETENTION_MS, materializeNotification, type NotificationTx } from './store.js';
 
 async function intent(
   tx: NotificationTx,
@@ -64,6 +64,78 @@ export async function recordFirstPublication(tx: NotificationTx, courseId: strin
   await tx.$executeRaw`INSERT OR IGNORE INTO "NotificationAudience" ("eventId", "recipientId")
     SELECT ${event.id}, id FROM "User" WHERE role = 'STUDENT'`;
   await tx.course.update({ where: { id: courseId }, data: { firstPublicationAt: now } });
+}
+
+/** Notify all ADMIN accounts immediately when a student submits an assignment/solution. */
+export async function recordAssessmentSubmitted(
+  prisma: PrismaClient,
+  submissionId: string,
+  courseId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const admins = await prisma.user.findMany({
+    where: { role: 'ADMIN' },
+    select: { id: true },
+  });
+  if (admins.length === 0) return;
+  const event = await prisma.notificationEvent.upsert({
+    where: { eventKey: `assessment:submission:${submissionId}:submitted` },
+    create: {
+      eventKey: `assessment:submission:${submissionId}:submitted`,
+      type: 'ASSESSMENT_SUBMITTED',
+      courseId,
+      recordedAt: now,
+      occurredAt: now,
+      expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+      nextAttemptAt: now,
+    },
+    update: {},
+    select: { id: true },
+  });
+  for (const admin of admins) {
+    await prisma.notificationAudience.upsert({
+      where: { eventId_recipientId: { eventId: event.id, recipientId: admin.id } },
+      create: { eventId: event.id, recipientId: admin.id },
+      update: {},
+    });
+    await materializeNotification(prisma, event.id, admin.id, () => now.getTime());
+  }
+  await prisma.notificationEvent.update({
+    where: { id: event.id },
+    data: { deliveryStatus: 'COMPLETED' },
+  });
+}
+
+/** Notify the student immediately when an admin reviews their assignment submission. */
+export async function recordAssessmentReviewed(
+  prisma: PrismaClient,
+  submissionId: string,
+  studentId: string,
+  courseId: string,
+  decision: 'CORRECT' | 'INCORRECT',
+  now: Date = new Date(),
+): Promise<void> {
+  const type: NotificationType =
+    decision === 'CORRECT' ? 'ASSESSMENT_APPROVED' : 'ASSESSMENT_REJECTED';
+  const eventKey = `assessment:submission:${submissionId}:reviewed:${now.getTime()}`;
+  const event = await prisma.notificationEvent.create({
+    data: {
+      eventKey,
+      type,
+      courseId,
+      recordedAt: now,
+      occurredAt: now,
+      expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+      nextAttemptAt: now,
+      audience: { create: { recipientId: studentId } },
+    },
+    select: { id: true },
+  });
+  await materializeNotification(prisma, event.id, studentId, () => now.getTime());
+  await prisma.notificationEvent.update({
+    where: { id: event.id },
+    data: { deliveryStatus: 'COMPLETED' },
+  });
 }
 
 /** Discovery is advisory; entitlement is reread after course/wallet locks. */

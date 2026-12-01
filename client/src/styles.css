@@ -1068,7 +1068,8 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 }
 
 .learning-player-settings__options--speed {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1fr;
+  max-height: 220px;
 }
 
 .learning-player-settings__options--quality {
@@ -1081,7 +1082,21 @@ html[data-virtual-keyboard='open'] .mobile-dock,
   background: var(--color-player-elevated);
 }
 
-.learning-player-settings__options button[aria-pressed='true'] {
+.learning-player-settings .learning-player-settings__options--speed button {
+  width: 100%;
+  min-height: 36px;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 13px;
+  background: transparent;
+}
+
+.learning-player-settings .learning-player-settings__options--speed button:hover {
+  background: var(--color-player-elevated);
+}
+
+.learning-player-settings__options button[aria-pressed='true'],
+.learning-player-settings .learning-player-settings__options--speed button[aria-pressed='true'] {
   background: var(--fayq-cyan);
   color: var(--fayq-obsidian);
   font-weight: 700;

@@ -465,6 +465,9 @@ export function DashLessonPlayer({
     if (target > 0 && Number.isFinite(video.duration) && target < video.duration) {
       video.currentTime = target;
     }
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      onProgressRef.current?.(video.currentTime, video.duration, false, false);
+    }
   }, []);
 
   const handleEnded = useCallback(() => {

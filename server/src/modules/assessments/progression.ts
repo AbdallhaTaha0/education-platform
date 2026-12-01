@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { ApiError } from '../identity/errors.js';
-import { codingIdeEnabled, choiceOnly } from './availability.js';
+import { codingIdeEnabled, availableWithoutIde } from './availability.js';
 
 export async function lessonLocks(db: PrismaClient, studentId: string, courseId: string): Promise<Map<string, string[]>> {
   const [sections, passed, preserved] = await Promise.all([
@@ -12,7 +12,7 @@ export async function lessonLocks(db: PrismaClient, studentId: string, courseId:
   const requirements = lessons.flatMap((l) => l.assessments);
   const enabled = codingIdeEnabled();
   const versions = !enabled && requirements.length ? await db.assessmentVersion.findMany({ where: { OR: requirements.map((a) => ({ assessmentId: a.id, version: a.version })) }, select: { assessmentId: true, content: true } }) : [];
-  const available = new Set(versions.filter((v) => choiceOnly(v.content)).map((v) => v.assessmentId));
+  const available = new Set(versions.filter((v) => availableWithoutIde(v.content)).map((v) => v.assessmentId));
   const earned = new Set(passed.map((p) => p.assessmentId));
   const existing = new Set(preserved.map((p) => p.lessonId));
   // Requirements before the furthest pre-rollout reached lesson must not

@@ -164,7 +164,7 @@ export async function loadOutline(
   });
   const progress = await prisma.lessonProgress.findMany({
     where: { studentId, courseId },
-    select: { lessonId: true, positionSeconds: true, completedAt: true },
+    select: { lessonId: true, positionSeconds: true, durationSeconds: true, completedAt: true },
   });
   const byLesson = new Map(progress.map((p) => [p.lessonId, p]));
   const locks = await lessonLocks(prisma, studentId, courseId);
@@ -185,7 +185,7 @@ export async function loadOutline(
         blockingAssessmentIds: locks.get(lesson.id) ?? [],
         completed: p?.completedAt !== null && p?.completedAt !== undefined,
         resumePositionSeconds: p?.completedAt ? 0 : (p?.positionSeconds ?? 0),
-        durationSeconds: lesson.media?.durationSeconds ?? null,
+        durationSeconds: lesson.media?.durationSeconds ?? p?.durationSeconds ?? null,
       };
     }),
   }));

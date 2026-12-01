@@ -341,11 +341,17 @@ export async function registerMedia(
   return { uploadUrl: body.data.uploadUrl };
 }
 
-export async function completeMedia(lessonId: string): Promise<void> {
+export async function completeMedia(
+  lessonId: string,
+  durationSeconds?: number | null,
+): Promise<void> {
   await apiFetch(`/admin/catalog/lessons/${lessonId}/media/complete`, {
     method: 'POST',
     retryOnAuth: true,
-    body: {},
+    body:
+      typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
+        ? { durationSeconds: Math.round(durationSeconds) }
+        : {},
   });
 }
 

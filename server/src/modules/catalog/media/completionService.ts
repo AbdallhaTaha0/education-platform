@@ -8,6 +8,16 @@ import type { ServerConfig } from '../../../config.js';
 import { assertUuid } from '../validation.js';
 
 const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_DURATION_SECONDS = 100_000;
+
+function parseDurationSeconds(body: unknown): number | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const raw = (body as { durationSeconds?: unknown }).durationSeconds;
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0 || raw > MAX_DURATION_SECONDS) {
+    return null;
+  }
+  return Math.round(raw);
+}
 
 export async function completeLessonUpload(
   prisma: PrismaClient,
@@ -15,8 +25,10 @@ export async function completeLessonUpload(
   _drmFactory: unknown,
   actorId: string,
   lessonId: string,
+  body?: unknown,
 ) {
   assertUuid(lessonId, 'lessonId');
+  const durationSeconds = parseDurationSeconds(body);
   const storage = createStorageClient(config);
   if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Video storage is not configured.');
   const courseId = await courseIdForLesson(prisma, lessonId);
@@ -67,7 +79,7 @@ export async function completeLessonUpload(
         status: 'READY',
         uploadCompletedAt: new Date(),
         lastSyncedAt: new Date(),
-        durationSeconds: null,
+        durationSeconds: durationSeconds ?? lesson.media.durationSeconds ?? null,
         errorCategory: null,
       },
     });

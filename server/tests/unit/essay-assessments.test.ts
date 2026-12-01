@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { lessonLocks } from '../../src/modules/assessments/progression.js';
 import { ApiError } from '../../src/modules/identity/errors.js';
 import { answers, content, publicContent } from '../../src/modules/assessments/contracts.js';
 import {
@@ -102,5 +104,37 @@ describe('essay solution image validation', () => {
     expect(() => validateEssayImage('fake.jpg', 'image/png', jpeg.toString('base64'))).toThrow(ApiError);
     // Not a JPEG
     expect(() => validateEssayImage('bad.jpg', 'image/jpeg', Buffer.from('hello').toString('base64'))).toThrow(ApiError);
+  });
+});
+
+describe('required essay progression locking', () => {
+  it('locks subsequent lessons for an unpassed required essay assignment when CODING_IDE_ENABLED=false', async () => {
+    const prev = process.env.CODING_IDE_ENABLED;
+    process.env.CODING_IDE_ENABLED = 'false';
+    try {
+      const db = {
+        courseSection: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              lessons: [
+                { id: 'lesson-1', assessments: [{ id: ASSESSMENT_ID, version: 1 }] },
+                { id: 'lesson-2', assessments: [] },
+              ],
+            },
+          ]),
+        },
+        assessmentPass: { findMany: vi.fn().mockResolvedValue([]) },
+        preservedLessonUnlock: { findMany: vi.fn().mockResolvedValue([]) },
+        assessmentVersion: {
+          findMany: vi.fn().mockResolvedValue([{ assessmentId: ASSESSMENT_ID, content: sampleEssayContent() }]),
+        },
+      } as unknown as PrismaClient;
+      const locks = await lessonLocks(db, STUDENT_ID, 'course-1');
+      expect(locks.get('lesson-1')).toEqual([]);
+      expect(locks.get('lesson-2')).toEqual([ASSESSMENT_ID]);
+    } finally {
+      if (prev === undefined) delete process.env.CODING_IDE_ENABLED;
+      else process.env.CODING_IDE_ENABLED = prev;
+    }
   });
 });

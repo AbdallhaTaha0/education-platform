@@ -172,7 +172,12 @@ export function PlayerControls({
           <div className={`learning-player-settings__options learning-player-settings__options--${settingsPage}`}>
             {settingsPage === 'speed' ? PLAYBACK_SPEEDS.map(rate => <button key={rate} type="button" data-testid={`player-speed-${rate}`} aria-pressed={media.rate === rate}
               className="rounded-control tabular-nums transition-colors"
-              onClick={() => { const video = videoRef.current; if (video) video.playbackRate = rate; setSettingsPage('main'); }}><span dir="ltr">{rate}x</span></button>) :
+              onClick={() => { const video = videoRef.current; if (video) video.playbackRate = rate; setSettingsPage('main'); }}>
+              <span dir="ltr">{rate}x</span>
+              {media.rate === rate ? (
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+              ) : null}
+            </button>) :
               settingsPage === 'quality' ? [{ id: 'auto', label: lang === 'ar' ? 'تلقائي' : 'Auto' }, ...qualities.map(option => ({ id: `representation:${option.id}`, label: option.label }))].map(option =>
                 <button key={option.id} type="button" data-testid={`player-quality-${option.id}`} aria-pressed={quality === option.id}
                   className="rounded-control tabular-nums transition-colors"

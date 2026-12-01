@@ -115,32 +115,26 @@ export interface RequestBindings {
   env: WorkerEnv;
 }
 
-const envStorage = new AsyncLocalStorage<WorkerEnv>();
-const envIds = new WeakMap<WorkerEnv, number>();
-let nextEnvId = 1;
-let activePrismaEnv: WorkerEnv | undefined;
+interface RequestContextStore {
+  env: WorkerEnv;
+  prisma?: PrismaClient;
+}
 
-function getEnvId(env: WorkerEnv): number {
-  let id = envIds.get(env);
-  if (id === undefined) {
-    id = nextEnvId++;
-    envIds.set(env, id);
-  }
-  return id;
+const requestStorage = new AsyncLocalStorage<RequestContextStore>();
+
+function currentEnv(): WorkerEnv | undefined {
+  return requestStorage.getStore()?.env;
 }
 
 /**
  * Forward property access and method calls to the current request's live
- * Cloudflare binding stored in `envStorage`, ensuring cached isolate objects
+ * Cloudflare binding stored in `requestStorage`, ensuring cached isolate objects
  * never retain or share I/O handles across requests.
  */
-function scopedBindingProxy<T extends object>(
-  getter: (env: WorkerEnv) => T,
-  resolveEnv: () => WorkerEnv | undefined = () => envStorage.getStore(),
-): T {
+function scopedBindingProxy<T extends object>(getter: (env: WorkerEnv) => T): T {
   return new Proxy({} as T, {
     get(_target, prop) {
-      const env = resolveEnv();
+      const env = currentEnv();
       if (!env) {
         throw new Error('Worker request bindings accessed outside of active request context.');
       }
@@ -151,94 +145,14 @@ function scopedBindingProxy<T extends object>(
   });
 }
 
-interface PrismaDataLoaderOptions {
-  batchBy: (req: object) => string | undefined;
-  singleLoader: (req: object) => Promise<unknown>;
-  batchLoader: (requests: object[]) => Promise<unknown[]>;
-}
-
-interface PrismaRequestHandlerInternal {
-  request: (req: object) => Promise<unknown>;
-  dataloader?: { options?: PrismaDataLoaderOptions };
-}
-
 /**
- * Prisma's Rust/WASM QueryEngine drops or shares Node/Workers AsyncLocalStorage
- * across native/WASM microtask boundaries when invoked concurrently. Scope each
- * engine execution through a per-isolate FIFO gate that carries the caller's
- * captured WorkerEnv and isolates DataLoader batches per request env.
+ * Instantiate a fresh PrismaClient + PrismaD1 adapter per Cloudflare Worker
+ * request so no DataLoader batch, Promise gate, or D1 I/O handle is ever shared
+ * across concurrent requests on the same isolate.
  */
-function bindPrismaRequestScope(prisma: PrismaClient): void {
-  const handler = (prisma as unknown as { _requestHandler?: PrismaRequestHandlerInternal })._requestHandler;
-  const options = handler?.dataloader?.options;
-  if (!handler || !options) return;
-
-  const requestEnvMap = new WeakMap<object, WorkerEnv>();
-  let engineGate = Promise.resolve();
-
-  const runWithPrismaEnv = async <T>(env: WorkerEnv | undefined, fn: () => Promise<T>): Promise<T> => {
-    const prevGate = engineGate;
-    let release!: () => void;
-    engineGate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await prevGate;
-    const prevEnv = activePrismaEnv;
-    activePrismaEnv = env;
-    try {
-      return env ? await envStorage.run(env, fn) : await fn();
-    } finally {
-      activePrismaEnv = prevEnv;
-      release();
-    }
-  };
-
-  const origRequest = handler.request.bind(handler);
-  handler.request = (req: object) => {
-    const env = envStorage.getStore();
-    if (env && req && typeof req === 'object') {
-      requestEnvMap.set(req, env);
-    }
-    return origRequest(req);
-  };
-
-  const origBatchBy = options.batchBy.bind(options);
-  options.batchBy = (req: object) => {
-    const key = origBatchBy(req);
-    if (!key) return key;
-    const env = requestEnvMap.get(req);
-    return env ? `${key}::${getEnvId(env)}` : key;
-  };
-
-  const origSingleLoader = options.singleLoader.bind(options);
-  options.singleLoader = (req: object) =>
-    runWithPrismaEnv(requestEnvMap.get(req), () => origSingleLoader(req));
-
-  const origBatchLoader = options.batchLoader.bind(options);
-  options.batchLoader = (requests: object[]) => {
-    const first = Array.isArray(requests) ? requests[0] : undefined;
-    return runWithPrismaEnv(first ? requestEnvMap.get(first) : undefined, () => origBatchLoader(requests));
-  };
-}
-
-function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
-  const config = buildConfig(env, requestOrigin);
-  const lockProvider = new DurableObjectLockProvider(
-    scopedBindingProxy((e) => e.MUTEX_DO as unknown as object) as unknown as DurableObjectNamespaceLike,
-  );
-  setLockProvider(lockProvider);
-  const cache = new CloudflareCache(
-    scopedBindingProxy((e) => e.SESSION_KV as unknown as object) as unknown as KVNamespaceLike,
-    lockProvider,
-  );
-  const adapter = new PrismaD1(
-    scopedBindingProxy(
-      (e) => e.DB as object,
-      () => activePrismaEnv ?? envStorage.getStore(),
-    ) as unknown as ConstructorParameters<typeof PrismaD1>[0],
-  );
+function createRequestPrisma(db: WorkerEnv['DB']): PrismaClient {
+  const adapter = new PrismaD1(db as unknown as ConstructorParameters<typeof PrismaD1>[0]);
   const prisma = new PrismaClient({ adapter });
-  bindPrismaRequestScope(prisma);
   const origTransaction = prisma.$transaction.bind(prisma);
   prisma.$transaction = (async (arg: unknown) => {
     if (typeof arg === 'function') {
@@ -253,6 +167,37 @@ function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
     }
     return origTransaction(arg as never);
   }) as typeof prisma.$transaction;
+  return prisma;
+}
+
+function getRequestPrisma(): PrismaClient {
+  const store = requestStorage.getStore();
+  if (!store) {
+    throw new Error('Worker Prisma client accessed outside of active request context.');
+  }
+  if (!store.prisma) {
+    store.prisma = createRequestPrisma(store.env.DB);
+  }
+  return store.prisma;
+}
+
+function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
+  const config = buildConfig(env, requestOrigin);
+  const lockProvider = new DurableObjectLockProvider(
+    scopedBindingProxy((e) => e.MUTEX_DO as unknown as object) as unknown as DurableObjectNamespaceLike,
+  );
+  setLockProvider(lockProvider);
+  const cache = new CloudflareCache(
+    scopedBindingProxy((e) => e.SESSION_KV as unknown as object) as unknown as KVNamespaceLike,
+    lockProvider,
+  );
+  const prisma = new Proxy({} as PrismaClient, {
+    get(_target, prop) {
+      const target = getRequestPrisma();
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
   const app = createApp({ config, redisClient: cache, prisma });
   return { config, lockProvider, cache, prisma, app };
 }
@@ -383,7 +328,7 @@ function isSsrPath(pathname: string): boolean {
 
 export default {
   async fetch(request: Request, env: WorkerEnv, _ctx: ExecutionContextLike): Promise<Response> {
-    return envStorage.run(env, async () => {
+    return requestStorage.run({ env }, async () => {
       const url = new URL(request.url);
       const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
 
@@ -446,7 +391,7 @@ export default {
     env: WorkerEnv,
     ctx: ExecutionContextLike,
   ): Promise<void> {
-    return envStorage.run(env, async () => {
+    return requestStorage.run({ env }, async () => {
       const { config, cache, prisma } = getIsolateRuntime(env);
       const storage = createStorageClient(config);
       const publisher = createDurableObjectPublisher(env.USER_REALTIME_DO);
@@ -512,7 +457,7 @@ export default {
         }
       };
 
-      ctx.waitUntil(envStorage.run(env, run));
+      ctx.waitUntil(requestStorage.run({ env }, run));
     });
   },
 };
