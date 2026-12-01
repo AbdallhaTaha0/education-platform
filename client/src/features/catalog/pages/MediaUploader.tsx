@@ -20,6 +20,36 @@ function mimeFor(file: File): string {
   return file.type;
 }
 
+async function readVideoDurationSeconds(file: File): Promise<number | null> {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+    return null;
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    return await new Promise<number | null>((resolve) => {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      const finish = (value: number | null) => {
+        clearTimeout(timer);
+        video.onloadedmetadata = null;
+        video.onerror = null;
+        video.removeAttribute('src');
+        video.load();
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), 5000);
+      video.onloadedmetadata = () => {
+        const dur = video.duration;
+        finish(Number.isFinite(dur) && dur > 0 ? Math.round(dur) : null);
+      };
+      video.onerror = () => finish(null);
+      video.src = objectUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 /** Real-file upload flow: no dummy fallback; completion only after 2xx PUT. */
 export function MediaUploader({
   lessonId,
@@ -158,6 +188,7 @@ export function MediaUploader({
     const controller = new AbortController();
     operation.current = controller;
     try {
+      const durationPromise = readVideoDurationSeconds(file);
       setPhase('registering');
       const { uploadUrl } = await registerMedia(lessonId, {
         contentType: mime,
@@ -169,7 +200,7 @@ export function MediaUploader({
       await uploadVideo(uploadUrl, file, mime, setProgress, controller.signal);
       setProgress(100);
       setPhase('completing');
-      await completeMedia(lessonId);
+      await completeMedia(lessonId, await durationPromise);
       if (controller.signal.aborted) return;
       setPhase('ready');
       await onChanged();

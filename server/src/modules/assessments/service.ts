@@ -11,6 +11,7 @@ import { preparationHash, freezePrograms } from './program-contracts.js';
 import { ensureMutable } from '../catalog/courses/service.js';
 import { withCourseLock } from '../catalog/courseTx.js';
 import { codingIdeEnabled, requireAvailableAssessment, requireCodingIde, choiceOnly, hasEssay, gradeChoices } from './availability.js';
+import { recordAssessmentReviewed, recordAssessmentSubmitted } from '../notifications/producers.js';
 
 const json = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
 export async function adminLesson(db: PrismaClient, lessonId: string) {
@@ -135,9 +136,14 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         await tx.materialObject.updateMany({ where: { storageKey: { in: imageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
       }
       if (!essay && result?.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId, assessmentId: id } }, create: { studentId, assessmentId: id, passedVersion: version.version }, update: {} });
-      return { id: submission.id, state: submission.state, duplicate: false };
+      return { id: submission.id, state: submission.state, duplicate: false, notifyAdmin: essay || a.kind === 'ASSIGNMENT' };
     }),
-  ).catch((error: unknown) => {
+  ).then(async (res) => {
+    if (!res.duplicate && 'notifyAdmin' in res && res.notifyAdmin) {
+      await recordAssessmentSubmitted(db, res.id, a.lesson.section.courseId, new Date(now)).catch(() => undefined);
+    }
+    return { id: res.id, state: res.state, duplicate: res.duplicate };
+  }).catch((error: unknown) => {
     if (String((error as Error)?.message).includes('M9_QUEUE_BUSY')) throw new ApiError(503, 'CHECKING_BUSY', 'Checking is busy. Your answer has not been accepted; please retry.');
     throw error;
   });
@@ -191,7 +197,11 @@ export async function reviewEssaySubmission(
     db.$transaction(async (tx) => {
       const sub = await tx.assessmentSubmission.findFirst({
         where: { id: submissionId, assessmentId },
-        include: { version: true, student: { select: { displayName: true, email: true } } },
+        include: {
+          version: true,
+          student: { select: { displayName: true, email: true } },
+          assessment: { select: { lesson: { select: { section: { select: { courseId: true } } } } } },
+        },
       });
       if (!sub) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
       const existingResult = (sub.result && typeof sub.result === 'object' && !Array.isArray(sub.result)
@@ -235,9 +245,12 @@ export async function reviewEssaySubmission(
           metadata: { assessmentId, decision },
         },
       });
-      return updated;
+      return { updated, courseId: sub.assessment.lesson.section.courseId };
     }),
-  );
+  ).then(async ({ updated, courseId }) => {
+    await recordAssessmentReviewed(db, submissionId, updated.studentId, courseId, decision, new Date()).catch(() => undefined);
+    return updated;
+  });
 }
 
 export function findAnswerImage(rawAnswers: unknown, questionId: string) {

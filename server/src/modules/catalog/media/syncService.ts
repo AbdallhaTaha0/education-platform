@@ -43,9 +43,8 @@ export async function syncLessonMedia(
     data: {
       status: nextLocal,
       lastSyncedAt: new Date(),
-      durationSeconds: null,
       ...(nextLocal === 'FAILED'
-        ? { errorCategory: 'STORAGE_NOT_FOUND' }
+        ? { errorCategory: 'STORAGE_NOT_FOUND', durationSeconds: null }
         : { errorCategory: null }),
     },
   });
@@ -89,14 +88,15 @@ export async function syncCourseMedia(
           : l.media.status === 'UPLOAD_PENDING'
             ? 'UPLOAD_PENDING'
             : 'FAILED';
-        if (nextLocal !== l.media.status || l.media.durationSeconds !== null) {
+        if (nextLocal !== l.media.status) {
           await prisma.mediaMapping.update({
             where: { id: l.media.id },
             data: {
               status: nextLocal,
               lastSyncedAt: new Date(),
-              durationSeconds: null,
-              errorCategory: nextLocal === 'FAILED' ? 'STORAGE_NOT_FOUND' : null,
+              ...(nextLocal === 'FAILED'
+                ? { errorCategory: 'STORAGE_NOT_FOUND', durationSeconds: null }
+                : { errorCategory: null }),
             },
           });
           await audit(prisma, {

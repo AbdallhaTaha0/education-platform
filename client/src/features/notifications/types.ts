@@ -2,7 +2,10 @@ export type NotificationType =
   | 'RECHARGE_APPROVED'
   | 'RECHARGE_REJECTED'
   | 'COURSE_PUBLISHED'
-  | 'SUBSCRIPTION_EXPIRED';
+  | 'SUBSCRIPTION_EXPIRED'
+  | 'ASSESSMENT_SUBMITTED'
+  | 'ASSESSMENT_APPROVED'
+  | 'ASSESSMENT_REJECTED';
 export interface NotificationItem {
   id: string;
   type: NotificationType;

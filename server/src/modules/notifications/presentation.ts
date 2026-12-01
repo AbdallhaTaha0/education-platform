@@ -28,6 +28,24 @@ const COPY: Record<
     bodyAr: 'انتهت مدة وصولك إلى الدورة. راجع خيارات التجديد.',
     bodyEn: 'Your access period has ended. Review renewal options.',
   },
+  ASSESSMENT_SUBMITTED: {
+    titleAr: 'تم تسليم حل واجب جديد',
+    titleEn: 'New assignment submission',
+    bodyAr: 'قام طالب برفع حل واجب ويحتاج إلى مراجعة.',
+    bodyEn: 'A student submitted an assignment solution for review.',
+  },
+  ASSESSMENT_APPROVED: {
+    titleAr: 'تم قبول حل الواجب',
+    titleEn: 'Assignment submission approved',
+    bodyAr: 'تمت مراجعة حلك واعتماده بنجاح. يمكنك متابعة الدرس التالي.',
+    bodyEn: 'Your solution has been reviewed and approved. You can continue to the next lesson.',
+  },
+  ASSESSMENT_REJECTED: {
+    titleAr: 'تمت مراجعة حل الواجب',
+    titleEn: 'Assignment submission reviewed',
+    bodyAr: 'تمت مراجعة حلك. راجع ملاحظات المدرس وأعد المحاولة.',
+    bodyEn: 'Your solution has been reviewed. Check the instructor feedback and try again.',
+  },
 };
 
 export interface PresentationRow {

@@ -63,6 +63,7 @@ export function CourseLearningPage({
           ...lesson,
           completed: saved.completed,
           resumePositionSeconds: saved.completed ? 0 : saved.positionSeconds,
+          durationSeconds: lesson.durationSeconds ?? saved.durationSeconds,
         };
       }),
     }));
