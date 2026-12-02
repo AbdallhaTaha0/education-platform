@@ -38,7 +38,7 @@ export function routeFromHash(): Route {
   if (hash === '#/practice') return 'practice';
   if (hash === '#/admin/practice') return 'admin-practice';
   if (hash.startsWith('#/assessment/')) return 'assessment';
-  if (hash === '#/register') return 'register';
+  if (hash === '#/register' || hash.startsWith('#/register?')) return 'register';
   if (hash === '#/login' || hash.startsWith('#/login?')) return 'login';
   if (hash === '#/account/profile') return 'account-profile';
   if (hash === '#/account') return 'account';

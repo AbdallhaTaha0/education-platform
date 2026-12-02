@@ -5,6 +5,7 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import { getLogger } from '../../logger.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { ApiError, ok } from './errors.js';
+import type { GoogleOAuthConfig } from './google-oauth.js';
 import { protectNationalId, validateStudentDetails, type StudentDataKeys } from './student-data.js';
 import {
   normalizeDisplayName,
@@ -50,6 +51,7 @@ import {
 
 export interface AuthConfig extends TokenConfig {
   studentDataKeys?: StudentDataKeys;
+  googleOAuth?: GoogleOAuthConfig;
   allowedOrigins: string[];
   cookieSecure: boolean;
   argon2: Argon2Params;
@@ -193,11 +195,24 @@ export async function register(
   ctx: IdentityContext,
   raw: unknown,
   csrfToken: string,
+  verifiedGoogleEmail?: string | null,
 ): Promise<SessionCookies> {
   rejectPrivilegeFields(raw);
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as RegisterInput;
   const displayName = resolveRegistrationDisplayName(body);
   const email = normalizeEmail(body.email);
+  if (ctx.auth.googleOAuth) {
+    if (!verifiedGoogleEmail) {
+      throw new ApiError(400, 'GOOGLE_EMAIL_REQUIRED', 'Verify your Google account before registering.', {
+        field: 'email',
+      });
+    }
+    if (verifiedGoogleEmail !== email) {
+      throw new ApiError(400, 'GOOGLE_EMAIL_MISMATCH', 'Email must match your verified Google account.', {
+        field: 'email',
+      });
+    }
+  }
   const phone = normalizePhone(body.phone);
   const password = validatePassword(body.password);
   const userId = randomUUID();

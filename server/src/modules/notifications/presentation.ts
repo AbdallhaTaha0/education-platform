@@ -61,13 +61,22 @@ export interface PresentationRow {
   occurredAt: Date;
   expiresAt: Date;
   readAt: Date | null;
-  audience: { event: { type: NotificationType; courseId: string | null; schemaVersion: number } };
+  audience: { event: { eventKey?: string; type: NotificationType; courseId: string | null; schemaVersion: number } };
+}
+
+const SUBMISSION_EVENT_KEY = /^assessment:submission:([0-9a-f-]{36}):submitted$/i;
+
+export function submissionIdFromEventKey(eventKey: string | undefined): string | null {
+  if (!eventKey) return null;
+  const match = SUBMISSION_EVENT_KEY.exec(eventKey);
+  return match ? match[1]! : null;
 }
 
 /** Explicit projection: event keys, audience, delivery fields and source IDs never reach the client. */
 export function presentNotification(
   row: PresentationRow,
   publicCourses: ReadonlyMap<string, string>,
+  submissionStudents?: ReadonlyMap<string, string>,
 ) {
   const event = row.audience.event;
   const slug = event.courseId === null ? undefined : publicCourses.get(event.courseId);
@@ -85,12 +94,29 @@ export function presentNotification(
           : slug === undefined
             ? null
             : { kind: 'COURSE_OFFER' as const, slug };
+  const baseCopy = COPY[event.type];
+  const submissionId = submissionIdFromEventKey(event.eventKey);
+  const studentName = submissionId ? submissionStudents?.get(submissionId) : undefined;
+  const copy =
+    studentName && event.type === 'ASSESSMENT_SUBMITTED'
+      ? {
+          ...baseCopy,
+          bodyAr: `قام الطالب ${studentName} برفع حل واجب ويحتاج إلى مراجعة.`,
+          bodyEn: `${studentName} submitted an assignment solution for review.`,
+        }
+      : studentName && event.type === 'ASSESSMENT_RESUBMITTED'
+        ? {
+            ...baseCopy,
+            bodyAr: `قام الطالب ${studentName} بإرسال حل جديد لنفس الواجب ويحتاج إلى مراجعة.`,
+            bodyEn: `${studentName} submitted another solution for this assignment for review.`,
+          }
+        : baseCopy;
   return {
     id: row.id,
     type: event.type,
     schemaVersion: event.schemaVersion,
     sequence: row.recipientSequence.toString(),
-    ...COPY[event.type],
+    ...copy,
     createdAt: row.createdAt.toISOString(),
     occurredAt: row.occurredAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),

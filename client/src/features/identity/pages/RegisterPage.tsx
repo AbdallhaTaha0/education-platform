@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { BrandMark } from '../../../components/ui/BrandMark';
 import { Card, Container } from '../../../components/ui/Card';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
-import { IconEye, IconEyeOff, IconLock } from '../../../components/ui/Icons';
+import { IconCheck, IconEye, IconEyeOff, IconLock } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { fieldError, localize, useTitleFocus } from '../components/IdentityForm';
@@ -31,6 +31,29 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<string | undefined>(undefined);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [googleVerifiedEmail, setGoogleVerifiedEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const hashQuery = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+    if (hashQuery.get('google') === 'error') {
+      setErrorCode('GOOGLE_AUTH_FAILED');
+    }
+    void apiFetch<{ data: { enabled: boolean; verifiedEmail: string | null } }>('/auth/google/status')
+      .then((res) => {
+        if (!active) return;
+        setGoogleEnabled(res.data.enabled);
+        setGoogleVerifiedEmail(res.data.verifiedEmail);
+        if (res.data.verifiedEmail) {
+          setEmail(res.data.verifiedEmail);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function normalizePhoneDigits(raw: string): string {
     const ascii = raw.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d+]/g, '');
@@ -43,6 +66,11 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (busy) return;
+    if (googleEnabled && !googleVerifiedEmail) {
+      setErrorCode('GOOGLE_EMAIL_REQUIRED');
+      setErrorField('email');
+      return;
+    }
     if (password !== confirm) {
       setErrorCode(null);
       setErrorField(undefined);
@@ -127,17 +155,74 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         <Notice kind="error">
           {errorCode === 'MISMATCH'
             ? t.passwordsMismatch
-            : errorCode
-              ? [
-                  'PARENT_PHONE_SAME_AS_STUDENT',
-                  'NATIONAL_ID_TAKEN',
-                  'STUDENT_DATA_UNCONFIGURED',
-                  'STUDENT_PROFILE_UNAVAILABLE',
-                ].includes(errorCode)
-                ? studentDataError(errorCode, ar)
-                : localize(t, errorCode)
-              : null}
+            : errorCode === 'GOOGLE_EMAIL_REQUIRED'
+              ? ar
+                ? 'أكّد حساب جوجل الأول قبل إنشاء الحساب.'
+                : 'Verify your Google account before registering.'
+              : errorCode === 'GOOGLE_EMAIL_MISMATCH'
+                ? ar
+                  ? 'البريد الإلكتروني لازم يطابق حساب جوجل اللي أكدته.'
+                  : 'Email must match your verified Google account.'
+                : errorCode === 'GOOGLE_AUTH_FAILED'
+                  ? ar
+                    ? 'ما قدرناش نأكد حساب جوجل. جرّب تاني.'
+                    : 'Could not verify your Google account. Please try again.'
+                  : errorCode
+                    ? [
+                        'PARENT_PHONE_SAME_AS_STUDENT',
+                        'NATIONAL_ID_TAKEN',
+                        'STUDENT_DATA_UNCONFIGURED',
+                        'STUDENT_PROFILE_UNAVAILABLE',
+                      ].includes(errorCode)
+                      ? studentDataError(errorCode, ar)
+                      : localize(t, errorCode)
+                    : null}
         </Notice>
+
+        {googleEnabled ? (
+          <div className="mb-5 rounded-xl border border-border bg-field/60 p-4">
+            {googleVerifiedEmail ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-success-fg">
+                  <IconCheck size={16} />
+                  <span>
+                    {ar ? 'تم تأكيد حساب جوجل:' : 'Google account verified:'}{' '}
+                    <bdi dir="ltr" className="font-mono text-ink">
+                      {googleVerifiedEmail}
+                    </bdi>
+                  </span>
+                </div>
+                <a
+                  href="/api/auth/google/start"
+                  className="inline-flex min-h-[38px] items-center rounded-control border border-border bg-surface px-3 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
+                >
+                  {ar ? 'تغيير حساب جوجل' : 'Change Google account'}
+                </a>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-medium text-muted">
+                  {ar
+                    ? 'أكّد حساب جوجل الخاص بك أولاً للتأكد من صحة البريد الإلكتروني قبل التسجيل.'
+                    : 'Verify your Google account first to confirm your Gmail address before registering.'}
+                </p>
+                <a
+                  href="/api/auth/google/start"
+                  data-testid="register-google-verify"
+                  className="inline-flex min-h-[44px] items-center gap-2.5 rounded-control border border-border bg-surface px-4 py-2 text-sm font-bold text-ink no-underline shadow-rest transition-colors hover:bg-interactive"
+                >
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z" />
+                    <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24Z" />
+                    <path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.2C.4 8.2 0 10 0 12s.4 3.8 1.2 5.4l4-3.1Z" />
+                    <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.6l4 3.1c1-2.9 3.7-4.9 6.8-4.9Z" />
+                  </svg>
+                  <span>{ar ? 'تأكيد حساب جوجل' : 'Verify with Google'}</span>
+                </a>
+              </div>
+            )}
+          </div>
+        ) : null}
         <Notice kind="success">{null}</Notice>
 
         <form onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
@@ -192,11 +277,20 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                 name="email"
                 dir="ltr"
                 type="email"
-                placeholder="student@example.com"
+                placeholder={
+                  googleEnabled && !googleVerifiedEmail
+                    ? ar
+                      ? 'أكّد حساب جوجل بالأعلى أولاً'
+                      : 'Verify with Google above first'
+                    : 'student@example.com'
+                }
                 autoComplete="email"
                 required
+                readOnly={googleEnabled}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  if (!googleEnabled) setEmail(e.target.value);
+                }}
                 aria-invalid={emailInvalid}
                 aria-describedby={emailInvalid ? 'reg-email-error' : undefined}
                 className={textInputClassName(emailInvalid)}

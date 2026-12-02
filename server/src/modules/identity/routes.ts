@@ -21,6 +21,14 @@ import {
 } from './cookies.js';
 import { csrfDigest, CSRF_HEADER, issueCsrfToken, verifyAnonymousCsrf } from './csrf.js';
 import { ApiError } from './errors.js';
+import {
+  buildGoogleAuthStart,
+  clearGoogleStateCookie,
+  clearGoogleVerifiedCookie,
+  completeGoogleCallback,
+  readVerifiedGoogleEmail,
+  resolveOAuthOrigin,
+} from './google-oauth.js';
 import { bindSessionCsrf, getActiveSession } from './store.js';
 import { verifyAccessToken } from './tokens.js';
 import { updateProfile, studentDirectory } from './profile.js';
@@ -123,6 +131,52 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     }),
   );
 
+  router.get('/google/status', asyncRoute(async (req, res) => {
+    const enabled = Boolean(ctx.auth.googleOAuth);
+    const verifiedEmail = enabled ? readVerifiedGoogleEmail(ctx.auth, req.headers.cookie) : null;
+    res.status(200).json(ok({ enabled, verifiedEmail }));
+  }));
+
+  router.get('/google/start', asyncRoute(async (req, res) => {
+    if (!ctx.auth.googleOAuth) {
+      throw new ApiError(503, 'GOOGLE_AUTH_UNCONFIGURED', 'Google verification is not configured.');
+    }
+    const origin = resolveOAuthOrigin(
+      req.get('host'),
+      req.get('x-forwarded-proto'),
+      ctx.auth.allowedOrigins,
+    );
+    const { redirectUrl, cookie } = buildGoogleAuthStart(
+      ctx.auth.googleOAuth,
+      ctx.auth,
+      flagsOf(ctx),
+      origin,
+    );
+    setCookies(res, [cookie]);
+    res.redirect(302, redirectUrl);
+  }));
+
+  router.get('/google/callback', asyncRoute(async (req, res) => {
+    if (!ctx.auth.googleOAuth) {
+      res.redirect(302, '/#/register?google=error');
+      return;
+    }
+    try {
+      const result = await completeGoogleCallback(
+        ctx.auth.googleOAuth,
+        ctx.auth,
+        flagsOf(ctx),
+        { code: req.query['code'], state: req.query['state'] },
+        req.headers.cookie,
+      );
+      setCookies(res, result.cookies);
+      res.redirect(302, '/#/register?google=verified');
+    } catch {
+      setCookies(res, [clearGoogleStateCookie(flagsOf(ctx))]);
+      res.redirect(302, '/#/register?google=error');
+    }
+  }));
+
   router.post(
     '/register',
     limit('register', REGISTER_LIMIT),
@@ -131,7 +185,11 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     asyncRoute(async (req, res) => {
       const cookies = parseCookies(req.headers.cookie);
       const csrfToken = cookies[CSRF_COOKIE] ?? '';
-      const result = await register(ctx, req.body, csrfToken);
+      const verifiedEmail = ctx.auth.googleOAuth
+        ? readVerifiedGoogleEmail(ctx.auth, req.headers.cookie)
+        : null;
+      const result = await register(ctx, req.body, csrfToken, verifiedEmail);
+      if (ctx.auth.googleOAuth) result.cookies.push(clearGoogleVerifiedCookie(flagsOf(ctx)));
       setCookies(res, result.cookies);
       res.status(201).json(ok({ user: result.user }));
     }),

@@ -116,6 +116,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
       cookieSecure: deps.config.cookieSecure,
       argon2: deps.config.argon2,
       studentDataKeys: deps.config.studentDataKeys,
+      ...(deps.config.googleOAuth ? { googleOAuth: deps.config.googleOAuth } : {}),
     },
     ...(tunables.clock ? { clock: tunables.clock } : {}),
   });

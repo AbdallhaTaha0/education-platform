@@ -1,0 +1,236 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import { ApiError } from './errors.js';
+import { type CookieFlags } from './cookies.js';
+import { normalizeEmail } from './validation.js';
+import type { TokenConfig } from './tokens.js';
+
+export interface GoogleOAuthConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+export const GOOGLE_STATE_COOKIE = 'edu_google_oauth_state';
+export const GOOGLE_VERIFIED_COOKIE = 'edu_google_verified_email';
+
+const STATE_TTL_SEC = 600; // 10 minutes
+const VERIFIED_TTL_SEC = 900; // 15 minutes
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
+
+function formatLaxCookie(
+  name: string,
+  value: string,
+  flags: CookieFlags,
+  maxAgeSec: number,
+): string {
+  const parts = [
+    `${name}=${encodeURIComponent(value)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSec}`,
+  ];
+  if (flags.secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function clearGoogleStateCookie(flags: CookieFlags): string {
+  return formatLaxCookie(GOOGLE_STATE_COOKIE, '', flags, 0);
+}
+
+export function clearGoogleVerifiedCookie(flags: CookieFlags): string {
+  return formatLaxCookie(GOOGLE_VERIFIED_COOKIE, '', flags, 0);
+}
+
+export function resolveOAuthOrigin(
+  hostHeader: string | undefined,
+  protoHeader: string | undefined,
+  allowedOrigins: string[],
+): string {
+  if (hostHeader) {
+    const proto = protoHeader?.split(',')[0]?.trim() || 'https';
+    const candidate = `${proto}://${hostHeader.trim()}`;
+    if (allowedOrigins.includes(candidate)) return candidate;
+    const httpsCandidate = `https://${hostHeader.trim()}`;
+    if (allowedOrigins.includes(httpsCandidate)) return httpsCandidate;
+  }
+  const fallback = allowedOrigins[0];
+  if (!fallback) {
+    throw new ApiError(500, 'SERVICE_ERROR', 'No allowed origin configured for OAuth.');
+  }
+  return fallback;
+}
+
+export function buildGoogleAuthStart(
+  oauth: GoogleOAuthConfig,
+  tokenCfg: TokenConfig,
+  flags: CookieFlags,
+  origin: string,
+): { redirectUrl: string; cookie: string } {
+  const state = randomBytes(24).toString('base64url');
+  const redirectUri = `${origin}/api/auth/google/callback`;
+  const signedState = jwt.sign(
+    { purpose: 'google-oauth-state', state, redirectUri },
+    tokenCfg.secret,
+    {
+      algorithm: 'HS256',
+      expiresIn: STATE_TTL_SEC,
+      issuer: tokenCfg.issuer,
+      audience: tokenCfg.audience,
+    },
+  );
+  const params = new URLSearchParams({
+    client_id: oauth.clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email',
+    state,
+    prompt: 'select_account',
+  });
+  return {
+    redirectUrl: `${GOOGLE_AUTH_URL}?${params.toString()}`,
+    cookie: formatLaxCookie(GOOGLE_STATE_COOKIE, signedState, flags, STATE_TTL_SEC),
+  };
+}
+
+function readCookie(header: string | undefined, targetName: string): string | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    if (part.slice(0, idx).trim() !== targetName) continue;
+    const raw = part.slice(idx + 1).trim();
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return undefined;
+}
+
+export function readVerifiedGoogleEmail(
+  tokenCfg: TokenConfig,
+  cookieHeader: string | undefined,
+): string | null {
+  const raw = readCookie(cookieHeader, GOOGLE_VERIFIED_COOKIE);
+  if (!raw) return null;
+  try {
+    const payload = jwt.verify(raw, tokenCfg.secret, {
+      algorithms: ['HS256'],
+      issuer: tokenCfg.issuer,
+      audience: tokenCfg.audience,
+    });
+    if (
+      typeof payload !== 'object' ||
+      payload === null ||
+      payload['purpose'] !== 'google-register-email' ||
+      typeof payload['email'] !== 'string'
+    ) {
+      return null;
+    }
+    return normalizeEmail(payload['email']);
+  } catch {
+    return null;
+  }
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+export async function completeGoogleCallback(
+  oauth: GoogleOAuthConfig,
+  tokenCfg: TokenConfig,
+  flags: CookieFlags,
+  query: { code?: unknown; state?: unknown },
+  cookieHeader: string | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ email: string; cookies: string[] }> {
+  const code = typeof query.code === 'string' ? query.code.trim() : '';
+  const state = typeof query.state === 'string' ? query.state.trim() : '';
+  const stateCookie = readCookie(cookieHeader, GOOGLE_STATE_COOKIE);
+  if (!code || !state || !stateCookie) {
+    throw new ApiError(400, 'GOOGLE_AUTH_INVALID', 'Invalid Google verification callback.');
+  }
+
+  let expectedState = '';
+  let redirectUri = '';
+  try {
+    const payload = jwt.verify(stateCookie, tokenCfg.secret, {
+      algorithms: ['HS256'],
+      issuer: tokenCfg.issuer,
+      audience: tokenCfg.audience,
+    });
+    if (
+      typeof payload !== 'object' ||
+      payload === null ||
+      payload['purpose'] !== 'google-oauth-state' ||
+      typeof payload['state'] !== 'string' ||
+      typeof payload['redirectUri'] !== 'string'
+    ) {
+      throw new Error('invalid state payload');
+    }
+    expectedState = payload['state'];
+    redirectUri = payload['redirectUri'];
+  } catch {
+    throw new ApiError(400, 'GOOGLE_AUTH_EXPIRED', 'Google verification expired. Please try again.');
+  }
+
+  if (!safeEqual(state, expectedState)) {
+    throw new ApiError(400, 'GOOGLE_AUTH_INVALID', 'Google verification state mismatch.');
+  }
+
+  const tokenRes = await fetchFn(GOOGLE_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: oauth.clientId,
+      client_secret: oauth.clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code',
+    }),
+  });
+  if (!tokenRes.ok) {
+    throw new ApiError(502, 'GOOGLE_AUTH_FAILED', 'Could not verify with Google.');
+  }
+  const tokenData = (await tokenRes.json()) as { access_token?: unknown };
+  if (typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
+    throw new ApiError(502, 'GOOGLE_AUTH_FAILED', 'Google did not return an access token.');
+  }
+
+  const userRes = await fetchFn(GOOGLE_USERINFO_URL, {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` },
+  });
+  if (!userRes.ok) {
+    throw new ApiError(502, 'GOOGLE_AUTH_FAILED', 'Could not read Google account email.');
+  }
+  const userInfo = (await userRes.json()) as { email?: unknown; email_verified?: unknown };
+  if (userInfo.email_verified !== true || typeof userInfo.email !== 'string') {
+    throw new ApiError(400, 'GOOGLE_EMAIL_UNVERIFIED', 'Your Google account email is not verified.');
+  }
+
+  const email = normalizeEmail(userInfo.email);
+  const signedEmail = jwt.sign(
+    { purpose: 'google-register-email', email },
+    tokenCfg.secret,
+    {
+      algorithm: 'HS256',
+      expiresIn: VERIFIED_TTL_SEC,
+      issuer: tokenCfg.issuer,
+      audience: tokenCfg.audience,
+    },
+  );
+  return {
+    email,
+    cookies: [
+      clearGoogleStateCookie(flags),
+      formatLaxCookie(GOOGLE_VERIFIED_COOKIE, signedEmail, flags, VERIFIED_TTL_SEC),
+    ],
+  };
+}
