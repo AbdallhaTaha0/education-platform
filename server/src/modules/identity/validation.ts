@@ -119,9 +119,18 @@ export function validatePassword(raw: unknown): string {
   if (
     typeof raw !== 'string' ||
     raw.length < PASSWORD_MIN_LENGTH ||
-    raw.length > PASSWORD_MAX_LENGTH
+    raw.length > PASSWORD_MAX_LENGTH ||
+    !/[A-Z]/.test(raw) ||
+    !/[a-z]/.test(raw) ||
+    !/\d/.test(raw) ||
+    !/[^A-Za-z0-9\s]/.test(raw)
   ) {
-    throw new ApiError(400, 'VALIDATION_ERROR', 'Password is invalid.', { field: 'password' });
+    throw new ApiError(
+      400,
+      'VALIDATION_ERROR',
+      'Password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.',
+      { field: 'password' },
+    );
   }
   return raw;
 }

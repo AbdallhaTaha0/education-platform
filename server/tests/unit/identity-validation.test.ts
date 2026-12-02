@@ -68,13 +68,14 @@ describe('display name and password policy', () => {
   it('requires 8+ characters, allows 128+, no composition rules', () => {
     expect(PASSWORD_MIN_LENGTH).toBe(8);
     expect(codeOf(() => validatePassword('short1!'))).toBe('VALIDATION_ERROR');
-    expect(validatePassword('12345678')).toBe('12345678');
-    // Passphrase without symbols/digits is fine.
-    expect(validatePassword('correct horse battery staple extra')).toBe(
-      'correct horse battery staple extra',
-    );
-    expect(validatePassword('x'.repeat(128)).length).toBe(128);
-    expect(codeOf(() => validatePassword('x'.repeat(257)))).toBe('VALIDATION_ERROR');
+    expect(codeOf(() => validatePassword('12345678'))).toBe('VALIDATION_ERROR');
+    expect(codeOf(() => validatePassword('lowercase1!'))).toBe('VALIDATION_ERROR');
+    expect(codeOf(() => validatePassword('UPPERCASE1!'))).toBe('VALIDATION_ERROR');
+    expect(codeOf(() => validatePassword('NoNumbers!'))).toBe('VALIDATION_ERROR');
+    expect(codeOf(() => validatePassword('NoSpecial1'))).toBe('VALIDATION_ERROR');
+    expect(validatePassword('StrongPass1!')).toBe('StrongPass1!');
+    expect(validatePassword(`Aa1!${'x'.repeat(124)}`).length).toBe(128);
+    expect(codeOf(() => validatePassword(`Aa1!${'x'.repeat(253)}`))).toBe('VALIDATION_ERROR');
   });
 });
 
