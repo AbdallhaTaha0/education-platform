@@ -1,9 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { apiFetch, useAuth } from '../../../auth';
 import { StudentProfileForm } from '../components/StudentProfileForm';
+import { PasswordFields } from '../components/PasswordFields';
+import {
+  confirmPasswordErrorMessage,
+  passwordErrorMessage,
+} from '../components/passwordValidation';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
-import { Field, textInputClassName } from '../../../components/ui/Field';
+import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import { FormActions } from '../../../components/ui/FormActions';
 import { IconEye, IconEyeOff, IconLock, IconSettings } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
@@ -19,10 +24,14 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [show, setShow] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [pwdSubmitted, setPwdSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const currentRef = useRef<HTMLInputElement>(null);
+  const newPasswordRef = useRef<HTMLInputElement>(null);
+  const confirmPasswordRef = useRef<HTMLInputElement>(null);
 
   useUnsavedChanges(
     name !== baseline || !!(current || password || confirm),
@@ -34,11 +43,24 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
 
   async function save(event: FormEvent<HTMLFormElement>, changePassword: boolean): Promise<void> {
     event.preventDefault();
-    if (busy || !event.currentTarget.reportValidity()) return;
+    if (busy) return;
     setError('');
     setSuccess('');
-    if (changePassword && password !== confirm) {
-      setError(label('كلمة المرور الجديدة وتأكيدها مش متطابقين.', 'Passwords do not match.'));
+    if (changePassword) {
+      setPwdSubmitted(true);
+      if (!current) {
+        currentRef.current?.focus();
+        return;
+      }
+      if (passwordErrorMessage(password, ar)) {
+        newPasswordRef.current?.focus();
+        return;
+      }
+      if (confirmPasswordErrorMessage(password, confirm, ar, true)) {
+        confirmPasswordRef.current?.focus();
+        return;
+      }
+    } else if (!event.currentTarget.reportValidity()) {
       return;
     }
     setBusy(true);
@@ -51,6 +73,7 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
         setCurrent('');
         setPassword('');
         setConfirm('');
+        setPwdSubmitted(false);
         setSuccess(
           label(
             'تم تغيير كلمة المرور، وسجّلنا خروج من باقي أجهزتك للأمان.',
@@ -79,32 +102,10 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
     }
   }
 
-  const passwordFields = [
-    [
-      'acc-current-password',
-      label('كلمة المرور الحالية', 'Current password'),
-      current,
-      setCurrent,
-      'current-password',
-      1,
-    ],
-    [
-      'acc-new-password',
-      label('كلمة المرور الجديدة', 'New password'),
-      password,
-      setPassword,
-      'new-password',
-      12,
-    ],
-    [
-      'acc-confirm-password',
-      label('تأكيد كلمة المرور الجديدة', 'Confirm new password'),
-      confirm,
-      setConfirm,
-      'new-password',
-      12,
-    ],
-  ] as const;
+  const currentError =
+    pwdSubmitted && !current
+      ? label('يرجى إدخال كلمة المرور الحالية.', 'Please enter your current password.')
+      : undefined;
 
   return (
     <section className="my-6 space-y-5 border-t border-border pt-6" data-testid="account-settings">
@@ -140,42 +141,60 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
           <IconLock size={16} className="text-primary-strong" />
           <span>{label('تغيير كلمة المرور', 'Change password')}</span>
         </summary>
-        <form onSubmit={(e) => void save(e, true)} className="mt-4 space-y-3">
-          {passwordFields.map(([id, title, value, setter, auto, minLen]) => (
-            <Field key={id} id={id} label={title}>
-              <input
-                id={id}
-                required
-                type={show ? 'text' : 'password'}
-                autoComplete={auto}
-                minLength={minLen}
-                maxLength={256}
-                dir="ltr"
-                className={textInputClassName(false)}
-                value={value}
-                onChange={(e) => setter(e.target.value)}
-              />
-            </Field>
-          ))}
-          <FormActions>
-            <Button
-              type="button"
-              variant="secondary"
-              aria-pressed={show}
-              onClick={() => setShow((v) => !v)}
-            >
-              {show ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-              <span>
-                {show
-                  ? label('إخفاء كلمات المرور', 'Hide passwords')
-                  : label('إظهار كلمات المرور', 'Show passwords')}
-              </span>
-            </Button>
-          </FormActions>
+        <form onSubmit={(e) => void save(e, true)} noValidate className="mt-4 space-y-3">
+          <Field
+            id="acc-current-password"
+            label={label('كلمة المرور الحالية', 'Current password')}
+            error={currentError}
+            endAdornment={
+              <button
+                type="button"
+                aria-pressed={showCurrent}
+                aria-label={
+                  showCurrent
+                    ? label('إخفاء كلمة المرور الحالية', 'Hide current password')
+                    : label('إظهار كلمة المرور الحالية', 'Show current password')
+                }
+                onClick={() => setShowCurrent((v) => !v)}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                {showCurrent ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+              </button>
+            }
+          >
+            <input
+              ref={currentRef}
+              id="acc-current-password"
+              required
+              type={showCurrent ? 'text' : 'password'}
+              autoComplete="current-password"
+              maxLength={256}
+              dir="ltr"
+              aria-invalid={currentError ? true : undefined}
+              aria-describedby={currentError ? 'acc-current-password-error' : undefined}
+              className={adornedInputClassName()}
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+            />
+          </Field>
+          <PasswordFields
+            idPrefix="acc-new"
+            password={password}
+            confirm={confirm}
+            onPasswordChange={setPassword}
+            onConfirmChange={setConfirm}
+            passwordLabel={label('كلمة المرور الجديدة', 'New password')}
+            confirmLabel={label('تأكيد كلمة المرور الجديدة', 'Confirm new password')}
+            ar={ar}
+            submitted={pwdSubmitted}
+            passwordInputRef={newPasswordRef}
+            confirmInputRef={confirmPasswordRef}
+            disabled={busy}
+          />
           <p className="text-start text-sm text-muted">
             {label(
-              'اكتب كلمة المرور الحالية والجديدة (12 حرف على الأقل). لما تغيّرها، هنسجّل خروج من باقي أجهزتك تلقائيًا.',
-              'At least 12 characters.',
+              'لما تغيّر كلمة المرور، هنسجّل خروج من باقي أجهزتك تلقائيًا للأمان.',
+              'Changing your password will sign out your other devices automatically.',
             )}
           </p>
           <FormActions>
