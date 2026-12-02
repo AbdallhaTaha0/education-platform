@@ -1,7 +1,11 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { ApiError } from '../identity/errors.js';
 import type { Clock } from '../identity/tokens.js';
-import { presentNotification, type PresentationRow } from './presentation.js';
+import {
+  presentNotification,
+  submissionIdFromEventKey,
+  type PresentationRow,
+} from './presentation.js';
 import { lockInbox, type NotificationTx } from './store.js';
 import type { InboxQuery } from './validation.js';
 
@@ -29,15 +33,32 @@ async function presentRows(tx: NotificationTx, rows: PresentationRow[]) {
       rows.map((row) => row.audience.event.courseId).filter((id): id is string => id !== null),
     ),
   ];
-  const courses =
+  const submissionIds = [
+    ...new Set(
+      rows
+        .map((row) => submissionIdFromEventKey(row.audience.event.eventKey))
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  const [courses, submissions] = await Promise.all([
     ids.length === 0
       ? []
-      : await tx.course.findMany({
+      : tx.course.findMany({
           where: { id: { in: ids }, status: 'PUBLISHED', deletionRequestedAt: null },
           select: { id: true, slug: true },
-        });
+        }),
+    submissionIds.length === 0
+      ? []
+      : tx.assessmentSubmission.findMany({
+          where: { id: { in: submissionIds } },
+          select: { id: true, student: { select: { displayName: true } } },
+        }),
+  ]);
   const publicCourses = new Map(courses.map((course) => [course.id, course.slug]));
-  return rows.map((row) => presentNotification(row, publicCourses));
+  const submissionStudents = new Map(
+    submissions.map((sub) => [sub.id, sub.student.displayName]),
+  );
+  return rows.map((row) => presentNotification(row, publicCourses, submissionStudents));
 }
 
 export async function listInbox(ctx: NotificationContext, userId: string, query: InboxQuery) {

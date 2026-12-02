@@ -111,4 +111,29 @@ describe('notification safe presentation', () => {
       });
     }
   });
+  it('includes the student display name in admin assignment notifications without leaking eventKey', () => {
+    const subId = '11111111-1111-4111-8111-111111111111';
+    const submitted = presentNotification(
+      {
+        ...base,
+        audience: {
+          event: {
+            eventKey: `assessment:submission:${subId}:submitted`,
+            type: 'ASSESSMENT_SUBMITTED',
+            courseId: '22222222-2222-4222-8222-222222222222',
+            schemaVersion: 1,
+          },
+        },
+      },
+      new Map(),
+      new Map([[subId, 'Ahmed Ali']]),
+    );
+    expect(submitted.bodyAr).toContain('Ahmed Ali');
+    expect(submitted.bodyEn).toContain('Ahmed Ali');
+    expect(submitted.target).toEqual({
+      kind: 'ADMIN_ASSESSMENTS',
+      courseId: '22222222-2222-4222-8222-222222222222',
+    });
+    expect(JSON.stringify(submitted)).not.toContain('eventKey');
+  });
 });

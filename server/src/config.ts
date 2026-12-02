@@ -95,6 +95,8 @@ export interface ServerConfig {
   /** Secure cookie flag. Production requires explicit true. */
   cookieSecure: boolean;
   argon2: Argon2Params;
+  /** Optional Google OAuth client for verifying student Gmail accounts on registration. */
+  googleOAuth?: { clientId: string; clientSecret: string };
   /** M4 manual-funding channels. Empty array = explicitly unconfigured. */
   paymentChannels: PaymentChannelConfig[];
   /** M5 playback-assertion issuer; must equal the configured DRM expectation. */
@@ -386,6 +388,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const drmAssertionKeyId = undefined;
   const drmAssertionMaxLifetimeSec = DRM_ASSERTION_MAX_LIFETIME_DEFAULT_SEC;
   const drmPublicBaseUrl = undefined;
+  const googleClientId = env['GOOGLE_CLIENT_ID']?.trim() || undefined;
+  const googleClientSecret = env['GOOGLE_CLIENT_SECRET']?.trim() || undefined;
+  const googleOAuth =
+    googleClientId && googleClientSecret
+      ? { clientId: googleClientId, clientSecret: googleClientSecret }
+      : undefined;
   return {
     ...(studentDataKeys ? { studentDataKeys } : {}),
     nodeEnv,
@@ -417,6 +425,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ),
     cookieSecure: cookieSecureRaw === 'true',
     argon2,
+    ...(googleOAuth !== undefined ? { googleOAuth } : {}),
     paymentChannels: parsePaymentChannels(env),
     ...(drmAssertionIssuer !== undefined ? { drmAssertionIssuer } : {}),
     ...(drmAssertionAudience !== undefined ? { drmAssertionAudience } : {}),
