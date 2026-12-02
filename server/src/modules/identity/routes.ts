@@ -33,7 +33,13 @@ import { bindSessionCsrf, getActiveSession } from './store.js';
 import { verifyAccessToken } from './tokens.js';
 import { updateProfile, studentDirectory } from './profile.js';
 import { readStudentProfile, editStudentProfile } from './student-profile.js';
-import { ADMIN_CREATE_LIMIT, LOGIN_LIMIT, REFRESH_LIMIT, REGISTER_LIMIT } from './rateLimit.js';
+import {
+  ADMIN_CREATE_LIMIT,
+  GOOGLE_OAUTH_LIMIT,
+  LOGIN_LIMIT,
+  REFRESH_LIMIT,
+  REGISTER_LIMIT,
+} from './rateLimit.js';
 import {
   rateLimit as limit,
   requireAdmin,
@@ -137,7 +143,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     res.status(200).json(ok({ enabled, verifiedEmail }));
   }));
 
-  router.get('/google/start', asyncRoute(async (req, res) => {
+  router.get('/google/start', limit('google-oauth', GOOGLE_OAUTH_LIMIT), asyncRoute(async (req, res) => {
     if (!ctx.auth.googleOAuth) {
       throw new ApiError(503, 'GOOGLE_AUTH_UNCONFIGURED', 'Google verification is not configured.');
     }
@@ -156,7 +162,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     res.redirect(302, redirectUrl);
   }));
 
-  router.get('/google/callback', asyncRoute(async (req, res) => {
+  router.get('/google/callback', limit('google-oauth', GOOGLE_OAUTH_LIMIT), asyncRoute(async (req, res) => {
     if (!ctx.auth.googleOAuth) {
       res.redirect(302, '/#/register?google=error');
       return;
