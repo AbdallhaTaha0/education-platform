@@ -66,23 +66,25 @@ export async function recordFirstPublication(tx: NotificationTx, courseId: strin
   await tx.course.update({ where: { id: courseId }, data: { firstPublicationAt: now } });
 }
 
-/** Notify all ADMIN accounts immediately when a student submits an assignment/solution. */
+/** Notify all ADMIN accounts immediately when a student submits (or resubmits) an assignment/solution. */
 export async function recordAssessmentSubmitted(
   prisma: PrismaClient,
   submissionId: string,
   courseId: string,
   now: Date = new Date(),
+  resubmission = false,
 ): Promise<void> {
   const admins = await prisma.user.findMany({
     where: { role: 'ADMIN' },
     select: { id: true },
   });
   if (admins.length === 0) return;
+  const type: NotificationType = resubmission ? 'ASSESSMENT_RESUBMITTED' : 'ASSESSMENT_SUBMITTED';
   const event = await prisma.notificationEvent.upsert({
     where: { eventKey: `assessment:submission:${submissionId}:submitted` },
     create: {
       eventKey: `assessment:submission:${submissionId}:submitted`,
-      type: 'ASSESSMENT_SUBMITTED',
+      type,
       courseId,
       recordedAt: now,
       occurredAt: now,

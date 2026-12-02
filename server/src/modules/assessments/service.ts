@@ -119,6 +119,7 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         : null;
       const result = inline ? gradeChoices(parsedContent, input) : essayResult;
       const stateOverride = essay ? 'PENDING_REVIEW' : result ? (result.correct ? 'CORRECT' : 'INCORRECT') : undefined;
+      const priorSubmissions = await tx.assessmentSubmission.count({ where: { studentId, assessmentId: id } });
       const submission = await tx.assessmentSubmission.create({
         data: {
           studentId,
@@ -136,11 +137,17 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         await tx.materialObject.updateMany({ where: { storageKey: { in: imageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
       }
       if (!essay && result?.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId, assessmentId: id } }, create: { studentId, assessmentId: id, passedVersion: version.version }, update: {} });
-      return { id: submission.id, state: submission.state, duplicate: false, notifyAdmin: essay || a.kind === 'ASSIGNMENT' };
+      return { id: submission.id, state: submission.state, duplicate: false, notifyAdmin: essay || a.kind === 'ASSIGNMENT', resubmission: priorSubmissions > 0 };
     }),
   ).then(async (res) => {
     if (!res.duplicate && 'notifyAdmin' in res && res.notifyAdmin) {
-      await recordAssessmentSubmitted(db, res.id, a.lesson.section.courseId, new Date(now)).catch(() => undefined);
+      await recordAssessmentSubmitted(
+        db,
+        res.id,
+        a.lesson.section.courseId,
+        new Date(now),
+        'resubmission' in res && res.resubmission,
+      ).catch(() => undefined);
     }
     return { id: res.id, state: res.state, duplicate: res.duplicate };
   }).catch((error: unknown) => {
