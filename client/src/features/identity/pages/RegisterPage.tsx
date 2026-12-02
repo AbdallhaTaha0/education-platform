@@ -1,14 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { BrandMark } from '../../../components/ui/BrandMark';
 import { Card, Container } from '../../../components/ui/Card';
-import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
-import { IconCheck, IconEye, IconEyeOff, IconLock } from '../../../components/ui/Icons';
+import { Field, textInputClassName } from '../../../components/ui/Field';
+import { IconCheck, IconLock } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { fieldError, localize, useTitleFocus } from '../components/IdentityForm';
+import { PasswordFields } from '../components/PasswordFields';
+import {
+  confirmPasswordErrorMessage,
+  passwordErrorMessage,
+} from '../components/passwordValidation';
 import {
   StudentDetailsFields,
   emptyStudentDetails,
@@ -27,12 +32,15 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
   const [details, setDetails] = useState({ ...emptyStudentDetails });
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<string | undefined>(undefined);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [googleVerifiedEmail, setGoogleVerifiedEmail] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const confirmInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -63,19 +71,20 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
     return ascii;
   }
 
+  function focusFirstInvalid(): void {
+    requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    });
+  }
+
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (busy) return;
+    setSubmitted(true);
     if (googleEnabled && !googleVerifiedEmail) {
       setErrorCode('GOOGLE_EMAIL_REQUIRED');
       setErrorField('email');
-      return;
-    }
-    if (password !== confirm) {
-      setErrorCode(null);
-      setErrorField(undefined);
-      // Confirmation mismatch is purely client-side.
-      setErrorCode('MISMATCH');
+      focusFirstInvalid();
       return;
     }
     const cleanPhone = normalizePhoneDigits(phone);
@@ -83,6 +92,21 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
     if (cleanPhone && cleanParent && cleanPhone === cleanParent) {
       setErrorCode('PARENT_PHONE_SAME_AS_STUDENT');
       setErrorField('parentPhone');
+      focusFirstInvalid();
+      return;
+    }
+    const pwdErr = passwordErrorMessage(password, ar);
+    if (pwdErr) {
+      setErrorCode(null);
+      setErrorField(undefined);
+      passwordInputRef.current?.focus();
+      return;
+    }
+    const confirmErr = confirmPasswordErrorMessage(password, confirm, ar, true);
+    if (confirmErr) {
+      setErrorCode(null);
+      setErrorField(undefined);
+      confirmInputRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -105,37 +129,21 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
       } else {
         setErrorCode('SERVICE_ERROR');
       }
+      focusFirstInvalid();
     } finally {
       setBusy(false);
     }
   }
 
-  const emailInvalid = errorField === 'email' || errorCode === 'EMAIL_TAKEN';
+  const emailInvalid =
+    errorField === 'email' ||
+    errorCode === 'EMAIL_TAKEN' ||
+    errorCode === 'GOOGLE_EMAIL_REQUIRED' ||
+    errorCode === 'GOOGLE_EMAIL_MISMATCH';
   const phoneInvalid = errorField === 'phone' || errorCode === 'PHONE_TAKEN';
   const firstNameInvalid = errorField === 'firstName' || errorField === 'displayName';
   const lastNameInvalid = errorField === 'lastName' || errorField === 'displayName';
   const passwordInvalid = errorField === 'password';
-  const confirmInvalid = errorCode === 'MISMATCH';
-
-  const passwordToggle = (
-    <button
-      type="button"
-      aria-pressed={showPassword}
-      aria-label={
-        ar
-          ? showPassword
-            ? 'إخفاء كلمات المرور'
-            : 'إظهار كلمات المرور'
-          : showPassword
-            ? 'Hide passwords'
-            : 'Show passwords'
-      }
-      onClick={() => setShowPassword((v) => !v)}
-      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-    >
-      {showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}
-    </button>
-  );
 
   return (
     <Container>
@@ -225,7 +233,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         ) : null}
         <Notice kind="success">{null}</Notice>
 
-        <form onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
+        <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
           <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             <Field
               id="reg-first-name"
@@ -336,55 +344,23 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
               <IconLock size={16} className="text-primary-strong" />
               <span>{ar ? 'كلمة المرور والأمان' : 'Password & security'}</span>
             </h2>
-            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-              <Field
-                id="reg-password"
-                label={t.fieldPassword}
-                hint={t.passwordHint}
-                hintDir={ar ? 'rtl' : 'ltr'}
-                endAdornment={passwordToggle}
-                error={passwordInvalid ? fieldError(t, errorCode ?? undefined, 'password') : undefined}
-              >
-                <input
-                  id="reg-password"
-                  name="new-password"
-                  dir="ltr"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={256}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  aria-describedby={
-                    passwordInvalid ? 'reg-password-hint reg-password-error' : 'reg-password-hint'
-                  }
-                  aria-invalid={passwordInvalid}
-                  className={adornedInputClassName()}
-                />
-              </Field>
-
-              <Field
-                id="reg-confirm"
-                label={t.fieldPasswordConfirm}
-                endAdornment={passwordToggle}
-                error={confirmInvalid ? t.passwordsMismatch : undefined}
-              >
-                <input
-                  id="reg-confirm"
-                  name="confirm-password"
-                  dir="ltr"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  aria-invalid={confirmInvalid}
-                  aria-describedby={confirmInvalid ? 'reg-confirm-error' : undefined}
-                  className={adornedInputClassName()}
-                />
-              </Field>
-            </div>
+            <PasswordFields
+              idPrefix="reg"
+              password={password}
+              confirm={confirm}
+              onPasswordChange={setPassword}
+              onConfirmChange={setConfirm}
+              passwordLabel={t.fieldPassword}
+              confirmLabel={t.fieldPasswordConfirm}
+              ar={ar}
+              submitted={submitted}
+              serverPasswordError={
+                passwordInvalid ? fieldError(t, errorCode ?? undefined, 'password') : undefined
+              }
+              passwordInputRef={passwordInputRef}
+              confirmInputRef={confirmInputRef}
+              disabled={busy}
+            />
           </div>
 
           <FormActions>
