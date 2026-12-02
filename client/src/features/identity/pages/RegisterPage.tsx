@@ -180,10 +180,10 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         </Notice>
 
         {googleEnabled ? (
-          <div className="mb-5 rounded-xl border border-border bg-field/60 p-4">
+          <div className="mb-6 rounded-card border border-border bg-field/60 p-4 text-center sm:p-5">
             {googleVerifiedEmail ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-success-fg">
+              <div className="flex flex-col items-center justify-center gap-3">
+                <div className="inline-flex flex-wrap items-center justify-center gap-2 text-sm font-bold text-success-fg">
                   <IconCheck size={16} />
                   <span>
                     {ar ? 'تم تأكيد حساب جوجل:' : 'Google account verified:'}{' '}
@@ -194,14 +194,14 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                 </div>
                 <a
                   href="/api/auth/google/start"
-                  className="inline-flex min-h-[38px] items-center rounded-control border border-border bg-surface px-3 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-control border border-border bg-surface px-4 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
                 >
                   {ar ? 'تغيير حساب جوجل' : 'Change Google account'}
                 </a>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm font-medium text-muted">
+              <div className="flex flex-col items-center justify-center gap-3">
+                <p className="max-w-md text-sm font-medium leading-relaxed text-muted">
                   {ar
                     ? 'أكّد حساب جوجل الخاص بك أولاً للتأكد من صحة البريد الإلكتروني قبل التسجيل.'
                     : 'Verify your Google account first to confirm your Gmail address before registering.'}
@@ -209,7 +209,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                 <a
                   href="/api/auth/google/start"
                   data-testid="register-google-verify"
-                  className="inline-flex min-h-[44px] items-center gap-2.5 rounded-control border border-border bg-surface px-4 py-2 text-sm font-bold text-ink no-underline shadow-rest transition-colors hover:bg-interactive"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2.5 rounded-control border border-border bg-surface px-5 py-2 text-sm font-bold text-ink no-underline shadow-rest transition-colors hover:border-primary-strong/45 hover:bg-interactive"
                 >
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
                     <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z" />
