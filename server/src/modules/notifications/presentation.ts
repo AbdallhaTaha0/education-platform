@@ -41,10 +41,10 @@ const COPY: Record<
     bodyEn: 'Your solution has been reviewed and approved. You can continue to the next lesson.',
   },
   ASSESSMENT_REJECTED: {
-    titleAr: 'تمت مراجعة حل الواجب',
-    titleEn: 'Assignment submission reviewed',
-    bodyAr: 'تمت مراجعة حلك. راجع ملاحظات المدرس وأعد المحاولة.',
-    bodyEn: 'Your solution has been reviewed. Check the instructor feedback and try again.',
+    titleAr: 'لم يتم قبول حل الواجب',
+    titleEn: 'Assignment solution not approved',
+    bodyAr: 'رفض المدرس حلك للواجب وتم إقفال الدروس التالية حتى إعادة التسليم. راجع ملاحظات المدرس وأعد إرسال الحل.',
+    bodyEn: 'The instructor did not approve your solution and subsequent lessons are locked until you resubmit. Review the feedback and submit again.',
   },
 };
 
@@ -68,9 +68,17 @@ export function presentNotification(
   const target =
     event.type === 'RECHARGE_APPROVED' || event.type === 'RECHARGE_REJECTED'
       ? { kind: 'WALLET' as const }
-      : slug === undefined
-        ? null
-        : { kind: 'COURSE_OFFER' as const, slug };
+      : event.type === 'ASSESSMENT_SUBMITTED'
+        ? event.courseId
+          ? { kind: 'ADMIN_ASSESSMENTS' as const, courseId: event.courseId }
+          : null
+        : event.type === 'ASSESSMENT_APPROVED' || event.type === 'ASSESSMENT_REJECTED'
+          ? slug === undefined
+            ? null
+            : { kind: 'COURSE_LEARN' as const, slug }
+          : slug === undefined
+            ? null
+            : { kind: 'COURSE_OFFER' as const, slug };
   return {
     id: row.id,
     type: event.type,

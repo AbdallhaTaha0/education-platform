@@ -19,7 +19,12 @@ export interface NotificationItem {
   occurredAt: string;
   expiresAt: string;
   readAt: string | null;
-  target: { kind: 'WALLET' } | { kind: 'COURSE_OFFER'; slug: string } | null;
+  target:
+    | { kind: 'WALLET' }
+    | { kind: 'COURSE_OFFER'; slug: string }
+    | { kind: 'COURSE_LEARN'; slug: string }
+    | { kind: 'ADMIN_ASSESSMENTS'; courseId: string }
+    | null;
 }
 export interface InboxMetadata {
   unreadCount: number;

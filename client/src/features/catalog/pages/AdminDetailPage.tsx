@@ -25,6 +25,7 @@ import { useConfirmNavigation } from '../../../components/ui/UnsavedChanges';
 import { SectionTabs, SectionPanel, type SectionTab } from '../../../components/ui/SectionTabs';
 import { lessonAdditionBlockCode, structuralBlockCode } from '../editability';
 import { AdminCourseStudentsPanel } from '../../parent-reports/components/AdminCourseStudentsPanel';
+import { adminCourseTabFromHash } from '../../../routes';
 
 const courseTabs: SectionTab[] = [
   {
@@ -117,7 +118,10 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
   const { loading, course, error, reload } = useAdminCourse(courseId);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [workspace, setWorkspace] = useState('outline');
+  const [workspace, setWorkspace] = useState(() => {
+    const requested = adminCourseTabFromHash();
+    return requested && courseTabs.some((tab) => tab.id === requested) ? requested : 'outline';
+  });
   const confirmLeave = useConfirmNavigation();
 
   if (loading) {

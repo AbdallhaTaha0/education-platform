@@ -313,7 +313,15 @@ export function NotificationsPage(): JSX.Element {
                                   <span>
                                     {item.target?.kind === 'WALLET'
                                       ? t.notificationsOpenWallet
-                                      : t.notificationsOpenCourse}
+                                      : item.target?.kind === 'ADMIN_ASSESSMENTS'
+                                        ? lang === 'ar'
+                                          ? 'مراجعة الحلول'
+                                          : 'Review submissions'
+                                        : item.target?.kind === 'COURSE_LEARN'
+                                          ? lang === 'ar'
+                                            ? 'العودة للكورس'
+                                            : 'Open course'
+                                          : t.notificationsOpenCourse}
                                   </span>
                                   <IconArrowEnd size={16} />
                                 </a>

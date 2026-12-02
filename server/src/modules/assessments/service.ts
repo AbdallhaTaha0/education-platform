@@ -235,6 +235,10 @@ export async function reviewEssaySubmission(
           create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
           update: {},
         });
+      } else {
+        await tx.assessmentPass.deleteMany({
+          where: { studentId: sub.studentId, assessmentId },
+        });
       }
       await tx.auditEvent.create({
         data: {
