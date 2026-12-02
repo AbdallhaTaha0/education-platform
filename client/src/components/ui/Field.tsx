@@ -29,7 +29,7 @@ export function Field({
 }: FieldProps): JSX.Element {
   const hasAdornment = startAdornment !== undefined || endAdornment !== undefined;
   return (
-    <div className={`mb-4 text-start ${className}`} dir={dir}>
+    <div className={`mb-4 min-w-0 text-start ${className}`} dir={dir}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <label htmlFor={id} className="block text-sm font-semibold text-ink">
           {label}
@@ -38,7 +38,7 @@ export function Field({
       </div>
       {hasAdornment ? (
         <div
-          className={`flex min-h-[48px] w-full items-center rounded-control border bg-field transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus-within:ring-2 ${
+          className={`flex min-h-[48px] w-full min-w-0 items-center overflow-hidden rounded-control border bg-field transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus-within:ring-2 ${
             error
               ? 'border-error-fg focus-within:border-error-fg focus-within:ring-error-fg/25'
               : 'border-border-strong hover:border-ink/40 focus-within:border-primary-strong focus-within:ring-primary/25'
@@ -82,5 +82,5 @@ export function textInputClassName(invalid: boolean, extra = ''): string {
 }
 
 export function adornedInputClassName(extra = ''): string {
-  return `min-h-[46px] min-w-0 flex-1 border-0 bg-transparent px-3.5 py-2.5 text-start text-base text-ink placeholder:text-muted focus:outline-none ${extra}`.trim();
+  return `min-h-[46px] w-full min-w-0 flex-1 border-0 bg-transparent px-3.5 py-2.5 text-start text-base text-ink placeholder:text-muted focus:outline-none ${extra}`.trim();
 }
