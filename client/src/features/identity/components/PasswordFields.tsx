@@ -124,8 +124,8 @@ export function PasswordFields({
         : 'text-error-fg';
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+    <div className="min-w-0 space-y-4">
+      <div className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-2">
         <Field
           id={passwordId}
           label={passwordLabel}

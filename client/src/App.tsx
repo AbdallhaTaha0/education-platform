@@ -143,14 +143,14 @@ function Shell(): JSX.Element {
       {route === 'admin-course' ? <AccountWorkspace route={route}><AdminDetailPage key={adminCourseIdFromHash()} courseId={adminCourseIdFromHash()} /></AccountWorkspace> : null}
       {route === 'register' ? (
         <main id="main">
-          <section className="py-8">
+          <section className="py-8 max-lg:pb-28">
             <RegisterScreen onDone={() => go('#/account')} />
           </section>
         </main>
       ) : null}
       {route === 'login' ? (
         <main id="main">
-          <section className="py-8">
+          <section className="py-8 max-lg:pb-28">
             <LoginScreen onDone={() => go(purchaseAfterLogin(window.location.hash))} />
           </section>
         </main>
