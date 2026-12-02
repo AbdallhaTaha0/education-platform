@@ -120,6 +120,10 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const [checking, setChecking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploadingQuestion, setUploadingQuestion] = useState<string | null>(null);
+  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (redirectTimer.current !== null) clearTimeout(redirectTimer.current);
+  }, []);
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Result | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -338,6 +342,11 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setResult({ id: response.id, state: 'PENDING_REVIEW', result: { pendingReview: true } });
         setHistoryPage(1);
         setHistoryRetry((v) => v + 1);
+        const courseHref = `#/learn/${encodeURIComponent(assessment.courseId)}`;
+        if (redirectTimer.current !== null) clearTimeout(redirectTimer.current);
+        redirectTimer.current = setTimeout(() => {
+          window.location.hash = courseHref;
+        }, 1200);
       } else {
         setResult(null);
         setChecking(response.id);
@@ -722,6 +731,16 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     ? label('جاري التصحيح…', 'Checking…')
                     : label('إرسال الحل', 'Submit answer')}
               </Button>
+              <Button
+                variant="secondary"
+                data-testid="assessment-return-course"
+                onClick={() => {
+                  window.location.hash = `#/learn/${encodeURIComponent(assessment.courseId)}`;
+                }}
+              >
+                <IconArrowStart size={16} />
+                <span>{label('العودة للكورس', 'Return to course')}</span>
+              </Button>
             </div>
 
             {result || persistedPass ? (
@@ -803,17 +822,23 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     ) : null}
                   </div>
                 </div>
-                {persistedPass || result?.state === 'CORRECT' ? (
+                {persistedPass || result?.state === 'CORRECT' || result?.state === 'PENDING_REVIEW' ? (
                   <FormActions>
                     <Button
                       data-testid="assessment-continue"
                       onClick={() =>
                         window.location.replace(
-                          `#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}&resume=1`,
+                          result?.state === 'PENDING_REVIEW'
+                            ? `#/learn/${encodeURIComponent(assessment.courseId)}`
+                            : `#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}&resume=1`,
                         )
                       }
                     >
-                      <span>{label('كمّل الدرس', 'Continue to lesson')}</span>
+                      <span>
+                        {result?.state === 'PENDING_REVIEW'
+                          ? label('العودة للكورس', 'Return to course')
+                          : label('كمّل الدرس', 'Continue to lesson')}
+                      </span>
                       <IconArrowEnd size={16} />
                     </Button>
                   </FormActions>

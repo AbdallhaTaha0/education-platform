@@ -34,6 +34,12 @@ const COPY: Record<
     bodyAr: 'قام طالب برفع حل واجب ويحتاج إلى مراجعة.',
     bodyEn: 'A student submitted an assignment solution for review.',
   },
+  ASSESSMENT_RESUBMITTED: {
+    titleAr: 'تم إرسال حل جديد لنفس الواجب',
+    titleEn: 'New solution submitted for same assignment',
+    bodyAr: 'قام نفس الطالب بإرسال حل آخر لنفس الواجب ويحتاج إلى مراجعة.',
+    bodyEn: 'The same student submitted another solution for this assignment for review.',
+  },
   ASSESSMENT_APPROVED: {
     titleAr: 'تم قبول حل الواجب',
     titleEn: 'Assignment submission approved',
@@ -68,7 +74,7 @@ export function presentNotification(
   const target =
     event.type === 'RECHARGE_APPROVED' || event.type === 'RECHARGE_REJECTED'
       ? { kind: 'WALLET' as const }
-      : event.type === 'ASSESSMENT_SUBMITTED'
+      : event.type === 'ASSESSMENT_SUBMITTED' || event.type === 'ASSESSMENT_RESUBMITTED'
         ? event.courseId
           ? { kind: 'ADMIN_ASSESSMENTS' as const, courseId: event.courseId }
           : null

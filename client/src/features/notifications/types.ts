@@ -4,6 +4,7 @@ export type NotificationType =
   | 'COURSE_PUBLISHED'
   | 'SUBSCRIPTION_EXPIRED'
   | 'ASSESSMENT_SUBMITTED'
+  | 'ASSESSMENT_RESUBMITTED'
   | 'ASSESSMENT_APPROVED'
   | 'ASSESSMENT_REJECTED';
 export interface NotificationItem {
