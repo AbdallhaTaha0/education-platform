@@ -47,6 +47,17 @@ function mergeMetadata(state: InboxState, data: InboxMetadata): Partial<InboxSta
 export function notificationHref(item: NotificationItem): string | null {
   if (item.target?.kind === 'WALLET') return '#/wallet';
   if (
+    item.target?.kind === 'ADMIN_ASSESSMENTS' &&
+    /^[0-9a-f-]{36}$/i.test(item.target.courseId)
+  )
+    return `#/admin/courses/${encodeURIComponent(item.target.courseId)}?tab=assessments`;
+  if (
+    item.target?.kind === 'COURSE_LEARN' &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.target.slug) &&
+    item.target.slug.length <= 120
+  )
+    return `#/learn/${encodeURIComponent(item.target.slug)}`;
+  if (
     item.target?.kind === 'COURSE_OFFER' &&
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.target.slug) &&
     item.target.slug.length <= 120

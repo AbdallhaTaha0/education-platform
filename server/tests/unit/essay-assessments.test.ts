@@ -108,30 +108,37 @@ describe('essay solution image validation', () => {
 });
 
 describe('required essay progression locking', () => {
-  it('locks subsequent lessons for an unpassed required essay assignment when CODING_IDE_ENABLED=false', async () => {
+  it('locks subsequent lessons before submit and unlocks immediately when PENDING_REVIEW is submitted', async () => {
     const prev = process.env.CODING_IDE_ENABLED;
     process.env.CODING_IDE_ENABLED = 'false';
     try {
-      const db = {
-        courseSection: {
-          findMany: vi.fn().mockResolvedValue([
-            {
-              lessons: [
-                { id: 'lesson-1', assessments: [{ id: ASSESSMENT_ID, version: 1 }] },
-                { id: 'lesson-2', assessments: [] },
-              ],
-            },
-          ]),
-        },
-        assessmentPass: { findMany: vi.fn().mockResolvedValue([]) },
-        preservedLessonUnlock: { findMany: vi.fn().mockResolvedValue([]) },
-        assessmentVersion: {
-          findMany: vi.fn().mockResolvedValue([{ assessmentId: ASSESSMENT_ID, content: sampleEssayContent() }]),
-        },
-      } as unknown as PrismaClient;
-      const locks = await lessonLocks(db, STUDENT_ID, 'course-1');
-      expect(locks.get('lesson-1')).toEqual([]);
-      expect(locks.get('lesson-2')).toEqual([ASSESSMENT_ID]);
+      const makeDb = (pendingSubmissions: Array<{ assessmentId: string }>) =>
+        ({
+          courseSection: {
+            findMany: vi.fn().mockResolvedValue([
+              {
+                lessons: [
+                  { id: 'lesson-1', assessments: [{ id: ASSESSMENT_ID, version: 1 }] },
+                  { id: 'lesson-2', assessments: [] },
+                ],
+              },
+            ]),
+          },
+          assessmentPass: { findMany: vi.fn().mockResolvedValue([]) },
+          assessmentSubmission: { findMany: vi.fn().mockResolvedValue(pendingSubmissions) },
+          preservedLessonUnlock: { findMany: vi.fn().mockResolvedValue([]) },
+          assessmentVersion: {
+            findMany: vi.fn().mockResolvedValue([{ assessmentId: ASSESSMENT_ID, content: sampleEssayContent() }]),
+          },
+        }) as unknown as PrismaClient;
+
+      const beforeSubmit = await lessonLocks(makeDb([]), STUDENT_ID, 'course-1');
+      expect(beforeSubmit.get('lesson-1')).toEqual([]);
+      expect(beforeSubmit.get('lesson-2')).toEqual([ASSESSMENT_ID]);
+
+      const afterSubmit = await lessonLocks(makeDb([{ assessmentId: ASSESSMENT_ID }]), STUDENT_ID, 'course-1');
+      expect(afterSubmit.get('lesson-1')).toEqual([]);
+      expect(afterSubmit.get('lesson-2')).toEqual([]);
     } finally {
       if (prev === undefined) delete process.env.CODING_IDE_ENABLED;
       else process.env.CODING_IDE_ENABLED = prev;

@@ -83,8 +83,12 @@ export function slugFromHash(): string {
 export function adminCourseIdFromHash(): string {
   const hash = window.location.hash;
   if (hash.startsWith('#/admin/courses/'))
-    return decodeURIComponent(hash.slice('#/admin/courses/'.length));
+    return decodeURIComponent(hash.slice('#/admin/courses/'.length).split('?')[0] ?? '');
   return '';
+}
+
+export function adminCourseTabFromHash(): string | null {
+  return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab');
 }
 
 /** Course slug for the protected learning route (#/learn/:slug). */
