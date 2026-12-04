@@ -149,7 +149,7 @@ export function AdminWorkspace({
           <select
             id="admin-mobile-destination"
             value={(current.links.find((link) => link.routes.includes(route)) ?? current.links[0]).href}
-            className="mt-1.5 min-h-[48px] w-full rounded-control border border-admin-border bg-field px-3 text-base text-ink focus:border-admin focus:ring-2 focus:ring-admin/25"
+            className="mt-1.5 min-h-[48px] w-full rounded-control border border-admin-border bg-field px-3 py-2.5 text-base text-ink focus:border-admin focus:ring-2 focus:ring-admin/25"
             onChange={(event) => {
               if (confirmLeave()) window.location.hash = event.target.value;
             }}
@@ -201,7 +201,7 @@ export function AdminWorkspace({
               key={link.href}
               href={link.href}
               aria-current={link.routes.includes(route) ? 'page' : undefined}
-              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-field/60 px-3.5 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink aria-[current=page]:border-admin/60 aria-[current=page]:bg-admin-selected aria-[current=page]:text-admin focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-field/60 px-3.5 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink aria-[current=page]:border-admin/60 aria-[current=page]:bg-admin-selected aria-[current=page]:text-admin focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
             >
               {ar ? link.ar : link.en}
             </a>

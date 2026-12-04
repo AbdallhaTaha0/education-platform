@@ -122,9 +122,14 @@ export function StudentDirectoryPage(): JSX.Element {
                 <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} />
               ) : (
                 <>
-                  <p className="text-sm font-semibold text-muted tabular-nums">
-                    {ar ? 'صفحة' : 'Page'} {number(cursors.length)} · {number(data.students.length)}{' '}
-                    {ar ? 'طالب' : 'students'}
+                  <p className="inline-flex flex-wrap items-center gap-x-2 text-sm font-semibold text-muted tabular-nums">
+                    <bdi>
+                      {ar ? 'صفحة' : 'Page'} {number(cursors.length)}
+                    </bdi>
+                    <span aria-hidden="true" className="text-border-strong">|</span>
+                    <bdi>
+                      {number(data.students.length)} {ar ? 'طالب' : 'students'}
+                    </bdi>
                   </p>
 
                   {!data.students.length ? (
@@ -147,14 +152,14 @@ export function StudentDirectoryPage(): JSX.Element {
                                   : 'border-border bg-surface hover:border-border-strong'
                               }`}
                             >
-                              <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                                 <div className="min-w-0 flex-1">
                                   <h2 className="text-lg font-extrabold text-ink">{s.displayName}</h2>
-                                  <p dir="ltr" className="mt-0.5 break-all font-mono text-xs text-muted sm:text-sm">
+                                  <p dir="ltr" className="mt-0.5 break-all text-start font-mono text-xs text-muted sm:text-sm">
                                     {s.email}
                                   </p>
                                 </div>
-                                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
+                                <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
                                   <IconClock size={13} />
                                   <span>{new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-GB')}</span>
                                 </span>

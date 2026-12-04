@@ -318,7 +318,7 @@ export function AdminRechargePage(): JSX.Element {
                           </span>
                         </span>
                         <span>·</span>
-                        <span className="truncate">{row.proofFilename}</span>
+                        <span className="min-w-0 max-w-full truncate">{row.proofFilename}</span>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">

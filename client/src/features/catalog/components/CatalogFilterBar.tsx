@@ -79,7 +79,7 @@ export function CatalogFilterBar({
                     type="button"
                     onClick={() => onQueryChange('')}
                     aria-label={ar ? 'مسح البحث' : 'Clear search'}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
                   >
                     <IconClose size={16} />
                   </button>

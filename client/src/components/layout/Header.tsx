@@ -213,7 +213,7 @@ export function Header({
               </a>
               {admin ? (
                 <span
-                  className="hidden items-center gap-1 rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-extrabold text-admin sm:inline-flex"
+                  className="hidden items-center gap-1 rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-extrabold text-admin lg:inline-flex"
                   data-testid="header-admin-badge"
                 >
                   <IconShield size={13} />
@@ -250,10 +250,10 @@ export function Header({
               <div className="header-auth-actions">
                 {status === 'anonymous' ? <a href="#/login" data-testid="header-login"
                   className="inline-flex min-h-[44px] items-center justify-center rounded-control bg-primary px-4 py-2 font-bold text-primary-ink shadow-rest transition-[background-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.98] whitespace-nowrap">
-                  <span className="hidden md:inline">{t.navLogin}</span><span className="md:hidden">{label('دخول', t.navLogin)}</span>
+                  <span className="hidden lg:inline">{t.navLogin}</span><span className="lg:hidden">{label('دخول', t.navLogin)}</span>
                 </a> : signedIn ? <Button variant="secondary" className="min-h-[44px] rounded-xl border-border/80 bg-transparent px-3.5 text-sm text-muted hover:border-border-strong hover:bg-elevated hover:text-ink whitespace-nowrap"
                   data-testid="header-logout" disabled={signingOut} onClick={() => void signOut()}>
-                  <span className="hidden md:inline">{signingOut ? t.loading : t.logout}</span><span className="md:hidden">{label('خروج', t.logout)}</span>
+                  <span className="hidden lg:inline">{signingOut ? t.loading : t.logout}</span><span className="lg:hidden">{label('خروج', t.logout)}</span>
                 </Button> : null}
               </div>
               <button

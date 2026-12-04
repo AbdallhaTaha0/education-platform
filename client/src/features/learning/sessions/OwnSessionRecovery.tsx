@@ -331,8 +331,8 @@ export function OwnSessionRecovery({ onRecovered }: { onRecovered: () => void })
           ) : null}
 
           {pastSessions.length > 0 ? (
-            <details className="rounded-control border border-border/70 bg-field/40 px-3.5 py-2.5">
-              <summary className="cursor-pointer text-xs font-bold text-muted">
+            <details className="rounded-control border border-border/70 bg-field/40 px-3.5 py-1">
+              <summary className="flex min-h-[44px] cursor-pointer items-center text-xs font-bold text-muted">
                 {ar
                   ? `عرض الجلسات المنتهية السابقة (${pastSessions.length})`
                   : `Show previous ended sessions (${pastSessions.length})`}

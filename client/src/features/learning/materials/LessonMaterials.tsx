@@ -194,7 +194,7 @@ export function ResourcesPanel({
                   dir="ltr"
                   className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums"
                 >
-                  <span className="truncate font-medium">{resource.fileName}</span>
+                  <span className="min-w-0 max-w-full truncate font-medium">{resource.fileName}</span>
                   <span className="rounded-md border border-border bg-surface px-1.5 py-0.5 text-[11px] font-semibold">
                     {resource.mimeType}
                   </span>

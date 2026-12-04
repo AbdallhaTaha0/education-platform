@@ -5,7 +5,11 @@ export function useFocusedWorkspace(active:boolean, ref:RefObject<HTMLElement>, 
   const current=useRef(close);current.current=close;
   useEffect(()=>{
     const root=ref.current;if(!active || !root)return;
-    const previous=document.activeElement as HTMLElement|null; const overflow=document.body.style.overflow;document.body.style.overflow='hidden';
+    const previous=document.activeElement as HTMLElement|null;
+    const bodyOverflow=document.body.style.overflow;
+    const htmlOverflow=document.documentElement.style.overflow;
+    document.body.style.overflow='hidden';
+    document.documentElement.style.overflow='hidden';
     const siblings=new Map<HTMLElement,boolean>(); let element:HTMLElement=root;
     while(element.parentElement && element.parentElement!==document.body){for(const sibling of element.parentElement.children){if(sibling!==element && sibling instanceof HTMLElement){siblings.set(sibling,sibling.inert);sibling.inert=true;}}element=element.parentElement;}
     root.setAttribute('tabindex','-1');root.focus();
@@ -19,6 +23,6 @@ export function useFocusedWorkspace(active:boolean, ref:RefObject<HTMLElement>, 
       if(event.shiftKey && (document.activeElement===first || document.activeElement===root)){event.preventDefault();last.focus();}else if(!event.shiftKey && (document.activeElement===last || document.activeElement===root)){event.preventDefault();first.focus();}
     };
     document.addEventListener('keydown',key);
-    return()=>{document.removeEventListener('keydown',key);document.body.style.overflow=overflow;for(const [element,inert] of siblings)element.inert=inert;root.removeAttribute('tabindex');if(previous?.isConnected)previous.focus();};
+    return()=>{document.removeEventListener('keydown',key);document.body.style.overflow=bodyOverflow;document.documentElement.style.overflow=htmlOverflow;for(const [element,inert] of siblings)element.inert=inert;root.removeAttribute('tabindex');if(previous?.isConnected)previous.focus();};
   },[active,ref]);
 }

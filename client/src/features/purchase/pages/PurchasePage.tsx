@@ -204,8 +204,8 @@ export function PurchasePage({
                 ar={ar}
               />
               <dl className="mt-5 divide-y divide-border/70 rounded-control border border-border bg-field px-4">
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-muted">{t.priceLabel}</dt>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                  <dt className="shrink-0 text-sm text-muted">{t.priceLabel}</dt>
                   <dd className="text-lg font-extrabold text-primary-strong">
                     {receipt.pricePiastres === 0 ? (
                       ar ? (
@@ -219,15 +219,15 @@ export function PurchasePage({
                   </dd>
                 </div>
                 {receipt.durationDays !== null ? (
-                  <div className="flex items-center justify-between gap-4 py-3">
-                    <dt className="text-sm text-muted">{t.durationLabel}</dt>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                    <dt className="shrink-0 text-sm text-muted">{t.durationLabel}</dt>
                     <dd className="font-bold text-ink">
                       {receipt.durationDays} {t.daysUnit}
                     </dd>
                   </div>
                 ) : null}
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-muted">{ar ? 'الاشتراك سارٍ حتى' : t.validUntil}</dt>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                  <dt className="shrink-0 text-sm text-muted">{ar ? 'الاشتراك سارٍ حتى' : t.validUntil}</dt>
                   <dd className="text-end font-bold text-ink">
                     {receipt.subscription.expiresAt
                       ? `${displayDeadline(receipt.subscription.expiresAt, lang)} (${ar ? 'القاهرة' : 'Cairo'})`
@@ -236,8 +236,8 @@ export function PurchasePage({
                         : 'No expiry, until permanent course removal'}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                  <dt className="shrink-0 text-sm text-muted">
                     {ar ? 'رقم الإيصال' : 'Receipt reference'}
                   </dt>
                   <dd className="break-all font-mono text-xs font-semibold text-muted" dir="ltr">
@@ -349,14 +349,14 @@ export function PurchasePage({
             />
 
             <dl className="mt-5 divide-y divide-border/70 rounded-control border border-border bg-field px-4">
-              <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-sm text-muted">{t.priceLabel}</dt>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <dt className="shrink-0 text-sm text-muted">{t.priceLabel}</dt>
                 <dd className="text-lg font-extrabold text-ink">
                   {price === 0 ? ar ? 'مجاني' : 'Free' : <Money piastres={price} />}
                 </dd>
               </div>
-              <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-sm text-muted">{t.durationLabel}</dt>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <dt className="shrink-0 text-sm text-muted">{t.durationLabel}</dt>
                 <dd className="text-end text-sm font-bold text-ink">
                   {mode === 'UNTIL_REMOVAL'
                     ? ar
@@ -370,16 +370,16 @@ export function PurchasePage({
                 </dd>
               </div>
               {price > 0 ? (
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-muted">{t.walletBalance}</dt>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                  <dt className="shrink-0 text-sm text-muted">{t.walletBalance}</dt>
                   <dd className={`font-bold ${short ? 'text-error-fg' : 'text-ink'}`}>
                     {balance !== null ? <Money piastres={balance} /> : '…'}
                   </dd>
                 </div>
               ) : null}
               {price > 0 && balance !== null && !short ? (
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-muted">{t.balanceAfter}</dt>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                  <dt className="shrink-0 text-sm text-muted">{t.balanceAfter}</dt>
                   <dd className="font-extrabold text-primary-strong">
                     <Money piastres={balance - price} />
                   </dd>

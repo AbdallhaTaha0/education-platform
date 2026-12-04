@@ -230,7 +230,7 @@ export function AdminLessonMaterials({
                           ? "محفوظ من الإصدار المنشور"
                           : "Retained from published version"
                         : resource.state}
-                      <span dir="ltr" className="block text-muted">
+                      <span dir="ltr" className="block break-all text-muted">
                         {resource.fileName} · {resource.mimeType} ·{" "}
                         {formatByteSize(resource.byteSize, lang)}
                       </span>
