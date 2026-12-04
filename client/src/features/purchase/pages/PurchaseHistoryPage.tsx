@@ -229,7 +229,7 @@ export function PurchaseHistoryPage(): JSX.Element {
                       return (
                         <li key={`course-${row.id}`}>
                           <Card className="rounded-2xl !p-5 tabular-nums">
-                            <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                               <div className="min-w-0 flex-1">
                                 <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
                                   {subjectName ? (
@@ -265,15 +265,15 @@ export function PurchaseHistoryPage(): JSX.Element {
                                     ? 'ده اسم الكورس الحالي، أما السعر والشروط اللي تحت فهي بتاعة وقت الشراء.'
                                     : 'Current course name; the price and terms below are from your receipt.'}
                                 </p>
-                                <p className="mt-1.5 break-all font-mono text-xs text-muted" dir="ltr">
+                                <p className="mt-1.5 break-all text-start font-mono text-xs text-muted" dir="ltr">
                                   {ar ? 'رقم الإيصال' : 'Receipt reference'}: {row.id}
                                 </p>
                               </div>
-                              <div className="text-end">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border/50 pt-2 sm:block sm:shrink-0 sm:border-t-0 sm:pt-0 sm:text-end">
                                 <p className="text-xl font-extrabold text-primary-strong">
                                   <Money piastres={row.pricePiastres} />
                                 </p>
-                                <p className="mt-1 text-xs text-muted">
+                                <p className="text-xs text-muted sm:mt-1">
                                   {displayDeadline(row.createdAt, lang)}
                                 </p>
                               </div>

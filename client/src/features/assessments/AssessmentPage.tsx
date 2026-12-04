@@ -609,7 +609,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                         {answer?.image ? (
                           <div className="mt-4 space-y-2 rounded-control border border-border bg-surface p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                              <span dir="ltr" className="font-mono font-semibold text-ink">
+                              <span dir="ltr" className="min-w-0 break-all font-mono font-semibold text-ink">
                                 {answer.image.filename} ({Math.max(1, Math.round(answer.image.size / 1024))} KB)
                               </span>
                               <Button

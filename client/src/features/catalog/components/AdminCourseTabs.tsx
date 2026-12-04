@@ -92,7 +92,7 @@ export function AdminCourseTabs({
             aria-expanded={expanded}
             aria-controls="course-switcher-options"
             onClick={() => setExpanded(!expanded)}
-            className="inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 break-words rounded-control border border-admin-border bg-field px-3.5 py-2 text-start text-sm font-bold text-ink transition-colors hover:border-admin"
+            className="inline-flex min-h-[44px] min-w-0 basis-full flex-1 items-center justify-between gap-2 break-words rounded-control border border-admin-border bg-field px-3.5 py-2 text-start text-sm font-bold text-ink transition-colors hover:border-admin sm:basis-auto"
           >
             <span className="truncate">
               {ar ? 'تغيير الكورس' : 'Change course'}

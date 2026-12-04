@@ -665,7 +665,7 @@ export function AdminAssessmentPanel({
                         <h3 className="font-bold tabular-nums text-ink">
                           {label('السؤال', 'Question')} {index + 1}
                         </h3>
-                        <label className="block flex-1 text-start">
+                        <label className="block min-w-[180px] flex-1 text-start">
                           <span className="text-sm font-semibold text-ink">
                             {label('نوع السؤال', 'Question type')}
                           </span>

@@ -249,7 +249,7 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
                       : 'Show password'
                 }
                 onClick={() => setShowPassword((v) => !v)}
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg px-2 text-muted transition-colors hover:bg-elevated hover:text-ink"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-muted transition-colors hover:bg-elevated hover:text-ink"
               >
                 {showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}
               </button>

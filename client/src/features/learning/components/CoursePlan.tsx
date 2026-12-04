@@ -110,7 +110,7 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
                 value={query}
                 onChange={(e) => handleQueryChange(e.target.value)}
                 placeholder={ar ? 'ابحث باسم الدرس أو القسم…' : 'Search lesson or section titles…'}
-                className="min-h-[42px] min-w-0 flex-1 border-0 bg-transparent px-3 py-2 text-start text-sm text-ink placeholder:text-muted focus:outline-none"
+                className="min-h-[44px] min-w-0 flex-1 border-0 bg-transparent px-3 py-2 text-start text-sm text-ink placeholder:text-muted focus:outline-none"
               />
             </div>
             {filtering ? (

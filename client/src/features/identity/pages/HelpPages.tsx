@@ -145,7 +145,7 @@ export function SupportPage(): JSX.Element {
                   <dd className="mt-1">
                     <a
                       dir="ltr"
-                      className="inline-block break-all font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+                      className="inline-flex min-h-[44px] items-center break-all font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
                       href={`mailto:${encodeURIComponent(contact.email)}`}
                     >
                       {contact.email}
@@ -157,7 +157,7 @@ export function SupportPage(): JSX.Element {
                   <dd className="mt-1">
                     <a
                       dir="ltr"
-                      className="inline-block font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+                      className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
                       href={`tel:${contact.phone}`}
                     >
                       {contact.phone}

@@ -118,7 +118,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
 
         <div className="mt-6 border-t border-border/70 pt-5 text-center" data-testid="login-help">
           <p className="text-sm">
-            <a href="#/register" className="font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
+            <a href="#/register" className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
               {ar ? 'معندكش حساب لسه؟ اعمل حساب طالب' : 'New here? Create a student account'}
             </a>
           </p>

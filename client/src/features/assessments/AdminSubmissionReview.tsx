@@ -454,14 +454,14 @@ export function AdminSubmissionReview({
                             {entry.image && imgUrl ? (
                               <div className="space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                                  <span dir="ltr" className="font-mono font-semibold text-ink">
+                                  <span dir="ltr" className="min-w-0 break-all font-mono font-semibold text-ink">
                                     {entry.image.filename} ({Math.max(1, Math.round(entry.image.size / 1024))} KB)
                                   </span>
                                   <a
                                     href={imgUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-bold text-primary-strong underline"
+                                    className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline"
                                   >
                                     {label('فتح الصورة بالحجم الكامل', 'Open full image')}
                                   </a>

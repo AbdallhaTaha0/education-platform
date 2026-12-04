@@ -252,7 +252,7 @@ export function AdminPackagesPage(): JSX.Element {
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
             <div className="space-y-2">
               <a
-                className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-bold text-admin no-underline hover:underline"
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-admin no-underline hover:underline"
                 href="#/admin/catalog"
               >
                 <IconArrowStart size={16} />

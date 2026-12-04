@@ -234,6 +234,8 @@ textarea {
 
 select {
   padding-inline-end: 2.25rem;
+  padding-block: 0.625rem;
+  line-height: 1.4;
 }
 
 input::placeholder,
@@ -616,19 +618,25 @@ code {
 
 /* Tablet (768px-1023px): keep top navigation visible, compact spacing so all links fit cleanly. */
 @media (min-width: 768px) and (max-width: 1023px) {
+  .site-header .fayq-container {
+    padding-inline: 16px;
+  }
   .site-header__inner {
-    gap: 10px;
+    gap: 8px;
     min-height: 72px;
   }
+  .site-header__tools {
+    gap: 4px;
+  }
   .site-brand .fayq-wordmark__letters {
-    width: 88px;
-    height: 36px;
+    width: 84px;
+    height: 34px;
   }
   .desktop-navigation {
     gap: 2px;
   }
   .desktop-navigation a {
-    padding: 8px 10px;
+    padding: 8px 9px;
     font-size: 13px;
   }
 }
@@ -731,6 +739,8 @@ code {
     gap: 2px;
   }
   .site-header__tools [data-testid='notification-entry'] {
+    min-width: 44px;
+    justify-content: center;
     padding-inline: 8px;
     position: relative;
   }
@@ -743,11 +753,17 @@ code {
 }
 
 /* Dialogs already use z-50. Dock is outside the fullscreen subtree; hide it
- * explicitly as well, including browser/native-video fullscreen. */
+ * explicitly as well, including browser/native-video fullscreen and focused overlays. */
 html:has(:fullscreen) .mobile-dock,
 html[data-virtual-keyboard='open'] .mobile-dock,
+html:has(.admin-focused-workspace) .mobile-dock,
 .learning-theatre-active .mobile-dock {
   display: none;
+}
+
+/* Avoid stacked double horizontal padding when workspace pages wrap inner content in Container. */
+:where(.account-workspace, [data-testid='admin-workspace']) .fayq-container {
+  padding-inline: 0;
 }
 
 /* Role-aware account workspace: sticky sidebar on Desktop (>=1024px),
@@ -888,12 +904,10 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 .admin-focused-workspace {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: 48;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--color-bg);
   padding: 1rem max(1rem, calc((100vw - 1100px) / 2));
   padding-bottom: 8rem;
 }
@@ -1151,6 +1165,10 @@ html[data-virtual-keyboard='open'] .mobile-dock,
   min-height: 44px;
 }
 
+.learning-player-controls input[data-testid='player-seek'] {
+  min-height: 36px;
+}
+
 @container (max-width: 560px) {
   .learning-player-controls {
     padding: 8px;
@@ -1162,13 +1180,23 @@ html[data-virtual-keyboard='open'] .mobile-dock,
   .learning-player-controls__spacer {
     display: none;
   }
-  .learning-player-controls__volume {
-    flex: 1;
-    min-width: 44px;
-    max-width: 80px;
-  }
   .learning-player-controls__time {
     font-size: 11px;
+  }
+  .learning-player-settings {
+    bottom: 8px;
+    max-height: 224px;
+    overflow-y: auto;
+    z-index: 45;
+  }
+  .learning-player-settings__back {
+    min-height: 40px !important;
+  }
+  .learning-player-settings__options--speed {
+    max-height: 152px;
+  }
+  .learning-player-settings .learning-player-settings__options--speed button {
+    min-height: 40px;
   }
 }
 
@@ -1181,11 +1209,6 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 @container (max-width: 360px) {
   .learning-player-controls__row {
     gap: 0;
-  }
-  .learning-player-controls__volume {
-    flex: 0 0 32px;
-    min-width: 32px;
-    max-width: 32px;
   }
   .learning-player-controls__time {
     font-size: 10px;

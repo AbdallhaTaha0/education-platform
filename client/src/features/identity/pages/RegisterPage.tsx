@@ -202,7 +202,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                 </div>
                 <a
                   href="/api/auth/google/start"
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-control border border-border bg-surface px-4 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-border bg-surface px-4 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
                 >
                   {ar ? 'تغيير حساب جوجل' : 'Change Google account'}
                 </a>
@@ -371,7 +371,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         </form>
 
         <p className="mt-6 border-t border-border/70 pt-5 text-center text-sm">
-          <a href="#/login" className="font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
+          <a href="#/login" className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
             {ar ? 'عندك حساب بالفعل؟ سجّل دخولك' : 'Already have an account? Sign in'}
           </a>
         </p>

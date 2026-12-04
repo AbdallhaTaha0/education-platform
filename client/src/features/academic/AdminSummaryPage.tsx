@@ -251,7 +251,7 @@ export function AdminSummaryPage({
                             'pendingRecharges',
                           ].includes(key) ? (
                             <a
-                              className="mt-auto inline-flex min-h-[36px] items-center gap-1.5 pt-3 text-sm font-bold text-admin underline underline-offset-4"
+                              className="mt-auto inline-flex min-h-[44px] items-center gap-1.5 pt-2 text-sm font-bold text-admin underline underline-offset-4"
                               href={
                                 key === 'students'
                                   ? '#/admin/students'
