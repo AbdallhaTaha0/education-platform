@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { useFocusedWorkspace } from '../../components/ui/useFocusedWorkspace';
+import { useRealtimeTick } from '../notifications/context';
 import { useLang } from '../../i18n';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/Dialog';
@@ -112,7 +113,12 @@ export function AdminSubmissionReview({
   const [reviewBusy, setReviewBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [result, setResult] = useState('');
-  const shown =
+  const [newIds, setNewIds] = useState<Set<string>>(() => new Set());
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const realtimeTick = useRealtimeTick();
+  const pendingCount =
+    page?.submissions.filter((s) => s.state === 'PENDING_REVIEW').length ?? 0;
+  const shown = (
     page?.submissions.filter(
       (s) =>
         (!search ||
@@ -120,7 +126,14 @@ export function AdminSubmissionReview({
             .toLowerCase()
             .includes(search.toLowerCase())) &&
         (!result || s.state === result),
-    ) ?? [];
+    ) ?? []
+  )
+    .slice()
+    .sort((a, b) => {
+      const aPending = a.state === 'PENDING_REVIEW' ? 0 : 1;
+      const bPending = b.state === 'PENDING_REVIEW' ? 0 : 1;
+      return aPending - bPending;
+    });
   const cursor = cursors[cursors.length - 1];
   const workspace = useRef<HTMLElement>(null);
   const detailPanel = useRef<HTMLDivElement>(null);
@@ -132,11 +145,15 @@ export function AdminSubmissionReview({
     setSelected(null);
     setDetail(null);
     setError('');
+    setNewIds(new Set());
+    seenIdsRef.current = new Set();
     void assessmentApi<Page>(
       `/admin/assessments/${assessmentId}/submissions?limit=10${cursor ? `&cursor=${cursor}` : ''}`,
     )
       .then((data) => {
-        if (active) setPage(data);
+        if (!active) return;
+        seenIdsRef.current = new Set(data.submissions.map((s) => s.id));
+        setPage(data);
       })
       .catch((e: unknown) => {
         if (active) setError(errorLabel(e, ar));
@@ -145,6 +162,36 @@ export function AdminSubmissionReview({
       active = false;
     };
   }, [assessmentId, cursor, ar]);
+
+  useEffect(() => {
+    if (realtimeTick === 0 || cursor !== null) return;
+    let active = true;
+    void assessmentApi<Page>(`/admin/assessments/${assessmentId}/submissions?limit=10`)
+      .then((data) => {
+        if (!active) return;
+        const arrived: string[] = [];
+        for (const s of data.submissions) {
+          if (!seenIdsRef.current.has(s.id)) {
+            arrived.push(s.id);
+            seenIdsRef.current.add(s.id);
+          }
+        }
+        if (arrived.length > 0) {
+          setNewIds((prev) => {
+            const next = new Set(prev);
+            for (const id of arrived) next.add(id);
+            return next;
+          });
+        }
+        setPage(data);
+      })
+      .catch(() => {
+        /* best-effort live sync */
+      });
+    return () => {
+      active = false;
+    };
+  }, [realtimeTick, assessmentId, cursor]);
 
   useEffect(() => {
     if (!selected) return;
@@ -260,12 +307,25 @@ export function AdminSubmissionReview({
       aria-label={label('مراجعة الحلول', 'Review submissions')}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-admin-border bg-admin-surface px-4 py-3">
-        <h3 className="flex items-center gap-2 text-lg font-extrabold text-ink">
-          <IconReceipt size={18} className="text-admin" />
-          <span>
-            {label('الحلول المرسلة', 'Submissions')}: {title}
-          </span>
-        </h3>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h3 className="flex items-center gap-2 text-lg font-extrabold text-ink">
+            <IconReceipt size={18} className="text-admin" />
+            <span>
+              {label('الحلول المرسلة', 'Submissions')}: {title}
+            </span>
+          </h3>
+          {pendingCount > 0 ? (
+            <span
+              data-testid="submissions-pending-badge"
+              className="inline-flex items-center gap-1.5 rounded-full border border-pending-fg/50 bg-pending-bg px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-pending-fg"
+            >
+              <span className="h-2 w-2 rounded-full bg-pending-fg" aria-hidden="true" />
+              <span>
+                {label(`بانتظار المراجعة: ${pendingCount}`, `Pending review: ${pendingCount}`)}
+              </span>
+            </span>
+          ) : null}
+        </div>
         <Button variant="secondary" size="sm" onClick={onClose}>
           <IconClose size={15} />
           <span>{label('إغلاق', 'Close')}</span>
@@ -347,17 +407,34 @@ export function AdminSubmissionReview({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {shown.map((s) => (
+                  {shown.map((s) => {
+                    const isPending = s.state === 'PENDING_REVIEW';
+                    const isNew = newIds.has(s.id);
+                    return (
                     <tr
                       key={s.id}
                       data-testid="submission-row"
                       data-submission-id={s.id}
                       className={`transition-colors ${
-                        selected === s.id ? 'bg-admin-selected/60' : 'hover:bg-field/40'
+                        selected === s.id
+                          ? 'bg-admin-selected/60'
+                          : isPending
+                            ? 'bg-pending-bg/25 hover:bg-pending-bg/40'
+                            : 'hover:bg-field/40'
                       }`}
                     >
                       <td className="p-3">
-                        <p className="font-bold text-ink">{s.student.displayName}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-ink">{s.student.displayName}</p>
+                          {isNew ? (
+                            <span
+                              data-testid={`submission-new-${s.id}`}
+                              className="inline-flex rounded-full bg-primary px-2 py-0.5 text-[11px] font-extrabold text-primary-ink"
+                            >
+                              {label('جديد', 'New')}
+                            </span>
+                          ) : null}
+                        </div>
                         <p dir="ltr" className="font-mono text-xs text-muted">
                           {s.student.email}
                         </p>
@@ -380,7 +457,8 @@ export function AdminSubmissionReview({
                         </Button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

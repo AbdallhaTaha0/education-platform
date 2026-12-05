@@ -12,6 +12,7 @@ export function connectInbox(
   store: InboxStore,
   connection: (state: ConnectionState) => void,
   authFailed: (code: string) => void,
+  onSignal?: () => void,
 ) {
   let disposed = false;
   let refreshing = false;
@@ -96,6 +97,7 @@ export function connectInbox(
               /^\d{1,20}$/.test(sig.revision)
             ) {
               synchronize();
+              onSignal?.();
             }
           } else if (msg.event === 'notifications:reauthenticate') {
             void reauthenticate();

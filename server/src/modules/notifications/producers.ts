@@ -3,6 +3,7 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import type { Clock } from '../identity/tokens.js';
 import { lockCourseRowShared } from '../catalog/locks.js';
 import { NOTIFICATION_RETENTION_MS, materializeNotification, type NotificationTx } from './store.js';
+import { pushLiveSignal } from './live-signal.js';
 
 async function intent(
   tx: NotificationTx,
@@ -80,6 +81,7 @@ export async function deliverRechargeNotification(
       where: { id: pending.eventId },
       data: { deliveryStatus: 'COMPLETED' },
     });
+    await pushLiveSignal(pending.recipientId);
   } catch {
     // Scheduled cron delivery pass remains the durable fallback.
   }
@@ -142,6 +144,7 @@ export async function recordAssessmentSubmitted(
     where: { id: event.id },
     data: { deliveryStatus: 'COMPLETED' },
   });
+  await Promise.all(admins.map((admin) => pushLiveSignal(admin.id)));
 }
 
 /** Notify the student immediately when an admin reviews their assignment submission. */
@@ -174,6 +177,7 @@ export async function recordAssessmentReviewed(
     where: { id: event.id },
     data: { deliveryStatus: 'COMPLETED' },
   });
+  await pushLiveSignal(studentId);
 }
 
 /** Discovery is advisory; entitlement is reread after course/wallet locks. */

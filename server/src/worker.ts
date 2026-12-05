@@ -27,6 +27,7 @@ import {
   handleNotificationsWebSocket,
   UserRealtimeDurableObject as BaseUserRealtimeDurableObject,
 } from './modules/notifications/realtime-do.js';
+import { setLiveSignalResolver } from './modules/notifications/live-signal.js';
 import { setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
 import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
 // @ts-expect-error Prebuilt Vite SSR bundle emitted by `npm --prefix client run build:cloudflare`
@@ -121,6 +122,11 @@ interface RequestContextStore {
 }
 
 const requestStorage = new AsyncLocalStorage<RequestContextStore>();
+
+setLiveSignalResolver(() => {
+  const ns = requestStorage.getStore()?.env.USER_REALTIME_DO;
+  return ns ? createDurableObjectPublisher(ns) : null;
+});
 
 function currentEnv(): WorkerEnv | undefined {
   return requestStorage.getStore()?.env;

@@ -19,6 +19,7 @@ import {
 } from '../../components/ui/Icons';
 import { formatEgp } from '../catalog/types/models';
 import { displayDeadline } from './model';
+import { useRealtimeTick } from '../notifications/context';
 
 type Summary = {
   asOf: string;
@@ -69,6 +70,22 @@ export function AdminSummaryPage({
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [retry, setRetry] = useState(0);
+  const realtimeTick = useRealtimeTick();
+
+  useEffect(() => {
+    if (realtimeTick === 0 || status !== 'authenticated' || user?.role !== 'ADMIN') return;
+    let live = true;
+    apiFetch<{ data: Summary }>('/admin/catalog/summary', { retryOnAuth: true })
+      .then((r) => {
+        if (live) setData(r.data);
+      })
+      .catch(() => {
+        /* best-effort live refresh */
+      });
+    return () => {
+      live = false;
+    };
+  }, [realtimeTick, status, user?.role]);
 
   useEffect(() => {
     if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
