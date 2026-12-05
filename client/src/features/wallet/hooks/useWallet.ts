@@ -24,6 +24,7 @@ export function useWallet(): WalletState {
   const [wallet, setWallet] = useState<WalletView | null>(null);
   const [requests, setRequests] = useState<RechargeRequestView[]>([]);
   const [instructions, setInstructions] = useState<PaymentInstruction[] | null>(null);
+  const instructionsLoadedRef = useRef(false);
   const [instructionsError, setInstructionsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const realtimeTick = useRealtimeTick();
@@ -46,15 +47,21 @@ export function useWallet(): WalletState {
     } finally {
       if (!silent && current === generation.current) setLoading(false);
     }
-    if (silent || current !== generation.current) return;
+    if ((silent && instructionsLoadedRef.current) || current !== generation.current) return;
     try {
       const received = await fetchInstructions(); if (current !== generation.current) return;
+      instructionsLoadedRef.current = true;
       setInstructions(received);
       setInstructionsError(null);
     } catch (err) {
       if (current !== generation.current) return;
-      if (err instanceof ApiError && err.code === 'PAYMENT_UNCONFIGURED') { setInstructions([]); setInstructionsError(null); }
-      else setInstructionsError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      if (err instanceof ApiError && err.code === 'PAYMENT_UNCONFIGURED') {
+        instructionsLoadedRef.current = true;
+        setInstructions([]);
+        setInstructionsError(null);
+      } else {
+        setInstructionsError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      }
     }
   }, [page, pageSize]);
 
