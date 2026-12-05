@@ -756,7 +756,6 @@ code {
  * explicitly as well, including browser/native-video fullscreen and focused overlays. */
 html:has(:fullscreen) .mobile-dock,
 html[data-virtual-keyboard='open'] .mobile-dock,
-html:has(.admin-focused-workspace) .mobile-dock,
 .learning-theatre-active .mobile-dock {
   display: none;
 }
@@ -900,16 +899,15 @@ html:has(.admin-focused-workspace) .mobile-dock,
   }
 }
 
-/* Field feedback stays with the admin control while its action popup is visible. */
+/* Inline admin workspace (submission review / assessment editor) integrated into the page flow. */
 .admin-focused-workspace {
-  position: fixed;
-  inset: 0;
-  z-index: 48;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: var(--color-bg);
-  padding: 1rem max(1rem, calc((100vw - 1100px) / 2));
-  padding-bottom: 8rem;
+  position: relative;
+  width: 100%;
+  scroll-margin-top: 5.5rem;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-admin-border);
+  background: var(--color-surface);
+  padding: 1.25rem;
 }
 
 [data-editor-invalid='true'] {
