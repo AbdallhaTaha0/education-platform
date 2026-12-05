@@ -10,6 +10,7 @@ import { IconBook, IconClock, IconPlay, IconReceipt, IconUser, IconWallet } from
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
 import { fetchPublicCourses } from '../../catalog/api/client';
 import { fetchMyRequests, fetchWallet } from '../../wallet/api/client';
+import { useRealtimeTick } from '../../notifications/context';
 import type { RechargeRequestView } from '../../wallet/types/models';
 import { Money } from '../../wallet/components/Money';
 import { fetchMySubscriptions, newIdempotencyKey, purchaseCourse } from '../api/client';
@@ -84,7 +85,31 @@ export function PurchasePage({
   const [pendingRecharges, setPendingRecharges] = useState<RechargeRequestView[]>([]);
   const [receipt, setReceipt] = useState<PurchaseReceipt | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const realtimeTick = useRealtimeTick();
   const key = useMemo(() => newIdempotencyKey(), []);
+
+  useEffect(() => {
+    if (realtimeTick === 0 || status !== 'authenticated' || phase !== 'review') return;
+    let live = true;
+    void Promise.all([
+      fetchWallet(),
+      fetchMyRequests().catch(() => [] as RechargeRequestView[]),
+    ])
+      .then(([wallet, myRecharges]) => {
+        if (!live) return;
+        setBalance(wallet.balancePiastres);
+        setPendingRecharges(myRecharges.filter((r) => r.status === 'PENDING'));
+        if (price !== null && wallet.balancePiastres >= price) {
+          setErrorCode((prev) => (prev === 'INSUFFICIENT_FUNDS' ? null : prev));
+        }
+      })
+      .catch(() => {
+        /* best-effort live balance sync */
+      });
+    return () => {
+      live = false;
+    };
+  }, [realtimeTick, status, phase, price]);
 
   useEffect(() => {
     if (status === 'loading') return;

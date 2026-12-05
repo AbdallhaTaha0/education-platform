@@ -23,6 +23,7 @@ import { RequestStatus } from '../components/RequestStatus';
 import type { AdminRechargeRow, RechargeStatus } from '../types/models';
 import { InstaPaySettings } from '../components/InstaPaySettings';
 import { SectionPanel, SectionTabs, type SectionTab } from '../../../components/ui/SectionTabs';
+import { useRealtimeTick } from '../../notifications/context';
 
 const paymentTabs: SectionTab[] = [
   {
@@ -75,6 +76,9 @@ export function AdminRechargePage(): JSX.Element {
   const [date, setDate] = useState('');
   const [channelFilter, setChannelFilter] = useState<'' | AdminRechargeRow['channel']>('');
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
+  const [newRowIds, setNewRowIds] = useState<Set<string>>(() => new Set());
+  const seenRowIdsRef = useRef<Set<string>>(new Set());
+  const realtimeTick = useRealtimeTick();
   const shown = channelFilter ? rows.filter((r) => r.channel === channelFilter) : rows;
 
   async function copyPhone(rowId: string, phone: string): Promise<void> {
@@ -98,26 +102,54 @@ export function AdminRechargePage(): JSX.Element {
     }
   }
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (silent = false) => {
     const current = ++request.current;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await fetchReviewPage(filter, page, pageSize, search, date);
       if (current !== request.current) return;
+      if (silent && seenRowIdsRef.current.size > 0) {
+        const arrived: string[] = [];
+        for (const r of data.requests) {
+          if (!seenRowIdsRef.current.has(r.id)) {
+            arrived.push(r.id);
+            seenRowIdsRef.current.add(r.id);
+          }
+        }
+        if (arrived.length > 0) {
+          setNewRowIds((prev) => {
+            const next = new Set(prev);
+            for (const id of arrived) next.add(id);
+            return next;
+          });
+        }
+      } else {
+        seenRowIdsRef.current = new Set(data.requests.map((r) => r.id));
+        setNewRowIds(new Set());
+      }
       setRows(data.requests);
       setPagination(data.pagination);
       setPage(data.pagination.page);
     } catch (err) {
-      if (current === request.current) setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      if (!silent && current === request.current) {
+        setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      }
     } finally {
-      if (current === request.current) setLoading(false);
+      if (!silent && current === request.current) setLoading(false);
     }
   }, [filter, page, pageSize, search, date]);
 
   useEffect(() => {
-    void reload();
+    void reload(false);
   }, [reload]);
+
+  useEffect(() => {
+    if (realtimeTick === 0) return;
+    void reload(true);
+  }, [realtimeTick, reload]);
 
   function open(row: AdminRechargeRow): void {
     setSelected(row);
@@ -352,6 +384,14 @@ export function AdminRechargePage(): JSX.Element {
                         <span className="text-lg font-extrabold tabular-nums text-ink">
                           <Money piastres={row.amountPiastres} />
                         </span>
+                        {newRowIds.has(row.id) ? (
+                          <span
+                            data-testid={`admin-recharge-new-${row.id}`}
+                            className="inline-flex rounded-full bg-primary px-2 py-0.5 text-[11px] font-extrabold text-primary-ink"
+                          >
+                            {ar ? 'جديد' : 'New'}
+                          </span>
+                        ) : null}
                         <span className="inline-flex rounded-full border border-admin-border/70 bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin">
                           {channelBadgeLabel(row.channel)}
                         </span>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { ApiError } from '../../../auth';
+import { useRealtimeTick } from '../../notifications/context';
 import { fetchInstructions, fetchRequestPage, fetchWallet } from '../api/client';
 import type { PageInfo } from '../../../components/ui/Pagination';
 import type { PaymentInstruction, RechargeRequestView, WalletView } from '../types/models';
@@ -25,22 +26,27 @@ export function useWallet(): WalletState {
   const [instructions, setInstructions] = useState<PaymentInstruction[] | null>(null);
   const [instructionsError, setInstructionsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const realtimeTick = useRealtimeTick();
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (silent = false) => {
     const current = ++generation.current;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [w, r] = await Promise.all([fetchWallet(), fetchRequestPage(page, pageSize)]);
       if (current !== generation.current) return;
       setWallet(w);
       setRequests(r.requests); setPagination(r.pagination); setPage(r.pagination.page);
     } catch (err) {
-      if (current === generation.current) setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      if (!silent && current === generation.current) {
+        setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      }
     } finally {
-      if (current === generation.current) setLoading(false);
+      if (!silent && current === generation.current) setLoading(false);
     }
-    if (current !== generation.current) return;
+    if (silent || current !== generation.current) return;
     try {
       const received = await fetchInstructions(); if (current !== generation.current) return;
       setInstructions(received);
@@ -53,11 +59,16 @@ export function useWallet(): WalletState {
   }, [page, pageSize]);
 
   useEffect(() => {
-    void reload();
-    const refresh = () => { void reload(); };
+    void reload(false);
+    const refresh = () => { void reload(true); };
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [reload]);
+
+  useEffect(() => {
+    if (realtimeTick === 0) return;
+    void reload(true);
+  }, [realtimeTick, reload]);
 
   return { pagination, setPage, setPageSize: value => { size(value); setPage(1); }, loading, wallet, requests, instructions, instructionsError, error, reload };
 }
