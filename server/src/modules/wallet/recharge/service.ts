@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
-import { recordRecharge } from '../../notifications/producers.js';
+import { deliverRechargeNotification, recordRecharge } from '../../notifications/producers.js';
 import { Prisma } from '@prisma/client';
 import { ApiError } from '../../identity/errors.js';
 import { audit } from '../../catalog/audit.js';
@@ -301,8 +301,9 @@ export async function reviewRecharge(
           ? { amountPiastres: request.amountPiastres, channel: request.channel }
           : { channel: request.channel },
     });
-    await recordRecharge(tx, request.id);
-    return request;
+    const pendingNotification = await recordRecharge(tx, request.id);
+    return { request, pendingNotification };
   }));
-  return toStudentView(outcome as unknown as Record<string, unknown>);
+  await deliverRechargeNotification(prisma, outcome.pendingNotification);
+  return toStudentView(outcome.request as unknown as Record<string, unknown>);
 }
