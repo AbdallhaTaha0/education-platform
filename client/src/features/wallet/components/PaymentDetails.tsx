@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import instaPayLogo from '../../../assets/payments/instapay.png';
 import vodafoneLogo from '../../../assets/payments/vodafone.svg';
 import { useLang } from '../../../i18n';
@@ -6,6 +6,32 @@ import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { IconCheck, IconWallet } from '../../../components/ui/Icons';
 import type { PaymentInstruction } from '../types/models';
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to legacy execCommand fallback for mobile WebViews.
+    }
+  }
+  if (typeof document === 'undefined') return false;
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 export function PaymentDetails({
   receiving,
@@ -18,6 +44,7 @@ export function PaymentDetails({
   const ar = lang === 'ar';
   const [copied, setCopied] = useState('');
   const [copyError, setCopyError] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const label = (a: string, e: string): string => (ar ? a : e);
   const number = receiving.accountLabel;
   const displayed = /^\+20\d{10}$/.test(number)
@@ -27,12 +54,22 @@ export function PaymentDetails({
     .split(/(?<=\.)\s+|\n+/)
     .filter((s) => s.trim());
 
+  useEffect(() => {
+    setCopied('');
+    setCopyError(false);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [number]);
+
   async function copy(): Promise<void> {
     setCopyError(false);
-    try {
-      await navigator.clipboard.writeText(number);
+    const ok = await copyTextSafe(number);
+    if (ok) {
       setCopied(number);
-    } catch {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(''), 3000);
+    } else {
       setCopyError(true);
     }
   }
@@ -85,7 +122,7 @@ export function PaymentDetails({
           </p>
           <p
             dir="ltr"
-            className="my-3 break-words text-start font-mono text-xl font-bold tabular-nums text-ink sm:text-2xl"
+            className="my-3 select-all break-words text-start font-mono text-xl font-bold tabular-nums text-ink sm:text-2xl"
             data-testid="receiving-number"
           >
             {displayed}

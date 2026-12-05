@@ -566,6 +566,104 @@ export function DashLessonPlayer({
   }, [canPlay, entitlementLost, qualities]);
 
   const autoPlayAttempt = useRef<string | null>(null);
+  const lastTouchTap = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
+  const seekHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [seekHint, setSeekHint] = useState<'left' | 'right' | null>(null);
+
+  useEffect(
+    () => () => {
+      if (seekHintTimer.current) clearTimeout(seekHintTimer.current);
+    },
+    [],
+  );
+
+  const flashSeekHint = useCallback((side: 'left' | 'right') => {
+    setSeekHint(side);
+    if (seekHintTimer.current) clearTimeout(seekHintTimer.current);
+    seekHintTimer.current = setTimeout(() => setSeekHint(null), 650);
+  }, []);
+
+  const seekBy = useCallback(
+    (delta: number) => {
+      const video = videoRef.current;
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
+      flashSeekHint(delta < 0 ? 'left' : 'right');
+    },
+    [flashSeekHint],
+  );
+
+  const handleVideoPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLVideoElement>) => {
+      if (event.pointerType !== 'touch' || !canPlay || entitlementLost) return;
+      const video = videoRef.current;
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = (event.clientX - rect.left) / rect.width;
+      const side: 'left' | 'right' | null = ratio < 0.35 ? 'left' : ratio > 0.65 ? 'right' : null;
+      if (!side) {
+        lastTouchTap.current = null;
+        return;
+      }
+      const now = Date.now();
+      const prev = lastTouchTap.current;
+      if (prev && prev.side === side && now - prev.time <= 320) {
+        lastTouchTap.current = null;
+        seekBy(side === 'left' ? -10 : 10);
+      } else {
+        lastTouchTap.current = { time: now, side };
+      }
+    },
+    [canPlay, entitlementLost, seekBy],
+  );
+
+  const handleFrameKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        entitlementLost ||
+        stateRef.current.phase === 'expired' ||
+        stateRef.current.phase === 'error'
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      const video = videoRef.current;
+      const key = event.key;
+      if (key === ' ' || key === 'k' || key === 'K') {
+        if (key === ' ' && target?.tagName === 'BUTTON') return;
+        event.preventDefault();
+        toggle();
+      } else if (key === 'ArrowLeft' || key === 'j' || key === 'J') {
+        event.preventDefault();
+        seekBy(-10);
+      } else if (key === 'ArrowRight' || key === 'l' || key === 'L') {
+        event.preventDefault();
+        seekBy(10);
+      } else if (key === 'ArrowUp' && video) {
+        event.preventDefault();
+        video.volume = Math.min(1, Math.round((video.volume + 0.1) * 100) / 100);
+        if (video.volume > 0) video.muted = false;
+      } else if (key === 'ArrowDown' && video) {
+        event.preventDefault();
+        video.volume = Math.max(0, Math.round((video.volume - 0.1) * 100) / 100);
+        if (video.volume === 0) video.muted = true;
+      } else if ((key === 'm' || key === 'M') && video) {
+        event.preventDefault();
+        if (video.volume === 0) video.volume = 1;
+        video.muted = !video.muted;
+      } else if (key === 'f' || key === 'F') {
+        event.preventDefault();
+        void toggleFullscreen();
+      }
+    },
+    [entitlementLost, seekBy, toggle, toggleFullscreen],
+  );
+
   useEffect(() => {
     if (!autoPlay || !canPlay || entitlementLost || autoPlayAttempt.current === grant.referenceId)
       return;
@@ -577,7 +675,9 @@ export function DashLessonPlayer({
     <div className="w-full">
       <div
         ref={frameRef}
-        className={`relative aspect-video w-full overflow-hidden rounded-card border border-player-border/70 shadow-lift learning-video-surface learning-video-frame ${expanded ? 'learning-video-frame--expanded' : ''}`}
+        tabIndex={0}
+        onKeyDown={handleFrameKeyDown}
+        className={`relative aspect-video w-full overflow-hidden rounded-card border border-player-border/70 shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus learning-video-surface learning-video-frame ${expanded ? 'learning-video-frame--expanded' : ''}`}
         // The platform-side reference id is a non-secret row identifier, already
         // visible in the API response the browser received. The playback bearer
         // token is NEVER placed in the DOM.
@@ -604,8 +704,21 @@ export function DashLessonPlayer({
           onSeeked={observePlayback}
           onPlaying={handlePlaying}
           onEnded={handleEnded}
+          onPointerUp={handleVideoPointerUp}
           onDoubleClick={() => void toggleFullscreen()}
         ></video>
+        {seekHint ? (
+          <div
+            aria-hidden="true"
+            dir="ltr"
+            data-testid={`player-seek-hint-${seekHint}`}
+            className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 rounded-full border border-player-border bg-player-surface/90 px-4 py-2 text-sm font-extrabold tabular-nums text-player-text shadow-lift ${
+              seekHint === 'left' ? 'left-6' : 'right-6'
+            }`}
+          >
+            {seekHint === 'left' ? '−10s' : '+10s'}
+          </div>
+        ) : null}
         <PlayerOverlay
           phase={state.phase}
           labels={labels}

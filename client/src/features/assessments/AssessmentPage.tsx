@@ -21,6 +21,7 @@ import { useDraftSave } from './useDraftSave';
 import { unansweredChoices, unansweredEssays } from './choiceValidation';
 import { ApiError } from '../../auth';
 import { textInputClassName } from '../../components/ui/Field';
+import { compressPhotoIfNeeded } from '../../utils/compressImage';
 const WebIDE = lazy(() => import('../ide/WebIDE').then((m) => ({ default: m.WebIDE })));
 interface EssayImageRef {
   storageKey: string;
@@ -67,6 +68,7 @@ interface Assessment {
     questions: Question[];
   };
   draft: { revision: number; content: Answer[] } | null;
+  latestSubmission?: (Result & { createdAt: string }) | null;
 }
 interface Result {
   id: string;
@@ -264,8 +266,8 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     }
     setDirty(true);
   }
-  async function uploadPhoto(questionId: string, file: File): Promise<void> {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+  async function uploadPhoto(questionId: string, rawFile: File): Promise<void> {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(rawFile.type)) {
       setError(
         label(
           'الصيغة غير مدعومة. ارفع صورة JPG أو PNG أو WebP فقط.',
@@ -274,18 +276,19 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       );
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError(
-        label(
-          'حجم الصورة أكبر من 5 ميجا. صغّرها أو صوّرها بدقة أقل وجرّب تاني.',
-          'Image exceeds 5 MiB. Choose a smaller photo and retry.',
-        ),
-      );
-      return;
-    }
     setUploadingQuestion(questionId);
     setError('');
     try {
+      const file = await compressPhotoIfNeeded(rawFile);
+      if (file.size > 5 * 1024 * 1024) {
+        setError(
+          label(
+            'حجم الصورة أكبر من 5 ميجا. صغّرها أو صوّرها بدقة أقل وجرّب تاني.',
+            'Image exceeds 5 MiB. Choose a smaller photo and retry.',
+          ),
+        );
+        return;
+      }
       const base64 = await fileToBase64(file);
       const uploaded = await assessmentApi<EssayImageRef>(
         `/assessments/${id}/essay-image`,
@@ -423,6 +426,38 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                 {ar ? assessment.content.instructionsAr : assessment.content.instructionsEn}
               </p>
             </Card>
+
+            {!result &&
+            assessment.latestSubmission &&
+            (assessment.latestSubmission.result?.feedback ||
+              assessment.latestSubmission.state === 'PENDING_REVIEW' ||
+              assessment.latestSubmission.state === 'INCORRECT') ? (
+              <div
+                data-testid="latest-teacher-feedback"
+                className={`mb-5 rounded-2xl border p-4 sm:p-5 ${
+                  assessment.latestSubmission.state === 'CORRECT'
+                    ? 'border-success-fg/60 bg-success-bg text-success-fg'
+                    : assessment.latestSubmission.state === 'INCORRECT'
+                      ? 'border-error-fg/60 bg-error-bg text-error-fg'
+                      : 'border-pending-fg/60 bg-pending-bg text-pending-fg'
+                }`}
+                role="status"
+              >
+                <p className="text-sm font-extrabold sm:text-base">
+                  {assessment.latestSubmission.state === 'CORRECT'
+                    ? label('آخر مراجعة للمدرس: تم قبول حلك بنجاح.', 'Latest teacher review: Your submission was approved.')
+                    : assessment.latestSubmission.state === 'PENDING_REVIEW'
+                      ? label('آخر محاولة ليك لسه في انتظار مراجعة المدرس.', 'Your latest submission is still pending teacher review.')
+                      : label('آخر مراجعة للمدرس: محتاج تعدّل حلك وتبعته تاني.', 'Latest teacher review: Please revise your answer and resubmit.')}
+                </p>
+                {assessment.latestSubmission.result?.feedback ? (
+                  <p className="mt-2 whitespace-pre-wrap rounded-control border border-current/25 bg-canvas/20 px-3 py-2 text-sm font-medium">
+                    <strong>{label('ملاحظة المدرس:', 'Teacher feedback:')}</strong>{' '}
+                    {assessment.latestSubmission.result.feedback}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             <Notice kind="info">
               {assessment.content.questions.some((q) => q.type === 'ESSAY')
@@ -792,10 +827,10 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                                   'Not correct yet. Edit your answer and retry.',
                                 )}
                     </p>
-                    {result?.result?.feedback ? (
+                    {result?.result?.feedback || (persistedPass && assessment.latestSubmission?.result?.feedback) ? (
                       <p className="mt-2 whitespace-pre-wrap rounded-control border border-current/25 bg-canvas/20 px-3 py-2 text-sm font-medium">
                         <strong>{label('ملاحظة المدرس:', 'Teacher feedback:')}</strong>{' '}
-                        {result.result.feedback}
+                        {result?.result?.feedback ?? assessment.latestSubmission?.result?.feedback}
                       </p>
                     ) : null}
                     {result?.result?.questions && result.result.questions.length > 0 ? (

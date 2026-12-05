@@ -20,29 +20,50 @@ function mimeFor(file: File): string {
   return file.type;
 }
 
-async function readVideoDurationSeconds(file: File): Promise<number | null> {
+interface VideoProbeResult {
+  durationSeconds: number | null;
+  playable: 'ok' | 'unplayable' | 'unknown';
+  width: number;
+  height: number;
+}
+
+async function probeVideoFile(file: File): Promise<VideoProbeResult> {
   if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
-    return null;
+    return { durationSeconds: null, playable: 'unknown', width: 0, height: 0 };
   }
   const objectUrl = URL.createObjectURL(file);
   try {
-    return await new Promise<number | null>((resolve) => {
+    return await new Promise<VideoProbeResult>((resolve) => {
       const video = document.createElement('video');
       video.preload = 'metadata';
-      const finish = (value: number | null) => {
+      video.muted = true;
+      const finish = (result: VideoProbeResult) => {
         clearTimeout(timer);
         video.onloadedmetadata = null;
         video.onerror = null;
         video.removeAttribute('src');
         video.load();
-        resolve(value);
+        resolve(result);
       };
-      const timer = setTimeout(() => finish(null), 5000);
+      const timer = setTimeout(
+        () => finish({ durationSeconds: null, playable: 'unknown', width: 0, height: 0 }),
+        5000,
+      );
       video.onloadedmetadata = () => {
         const dur = video.duration;
-        finish(Number.isFinite(dur) && dur > 0 ? Math.round(dur) : null);
+        const durationSeconds = Number.isFinite(dur) && dur > 0 ? Math.round(dur) : null;
+        const width = video.videoWidth || 0;
+        const height = video.videoHeight || 0;
+        const hasVideoTrack = width > 0 && height > 0;
+        finish({
+          durationSeconds,
+          playable: hasVideoTrack ? 'ok' : 'unplayable',
+          width,
+          height,
+        });
       };
-      video.onerror = () => finish(null);
+      video.onerror = () =>
+        finish({ durationSeconds: null, playable: 'unplayable', width: 0, height: 0 });
       video.src = objectUrl;
     });
   } finally {
@@ -72,6 +93,8 @@ export function MediaUploader({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [probe, setProbe] = useState<VideoProbeResult | null>(null);
+  const [probing, setProbing] = useState(false);
   const syncInFlight = useRef(false);
   const changed = useRef(onChanged);
   useEffect(() => {
@@ -170,6 +193,23 @@ export function MediaUploader({
     return fileRef.current?.files?.[0] ?? null;
   }
 
+  async function onFileSelected(file: File | null): Promise<void> {
+    setError(null);
+    setProbe(null);
+    if (!file) return;
+    if (!isSupportedVideoMime(mimeFor(file))) {
+      setError('VALIDATION_ERROR');
+      return;
+    }
+    setProbing(true);
+    try {
+      const result = await probeVideoFile(file);
+      setProbe(result);
+    } finally {
+      setProbing(false);
+    }
+  }
+
   async function run(): Promise<void> {
     if (busy || blockedReason) return;
     const file = selectedFile();
@@ -188,7 +228,7 @@ export function MediaUploader({
     const controller = new AbortController();
     operation.current = controller;
     try {
-      const durationPromise = readVideoDurationSeconds(file);
+      const probePromise = probe ? Promise.resolve(probe) : probeVideoFile(file);
       setPhase('registering');
       const { uploadUrl } = await registerMedia(lessonId, {
         contentType: mime,
@@ -200,9 +240,10 @@ export function MediaUploader({
       await uploadVideo(uploadUrl, file, mime, setProgress, controller.signal);
       setProgress(100);
       setPhase('completing');
-      await completeMedia(lessonId, await durationPromise);
+      await completeMedia(lessonId, (await probePromise).durationSeconds);
       if (controller.signal.aborted) return;
       setPhase('ready');
+      setProbe(null);
       await onChanged();
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -262,6 +303,7 @@ export function MediaUploader({
           disabled={busy || !!blockedReason || registrationBlocked}
           aria-describedby={registrationReason ? `video-registration-reason-${lessonId}` : undefined}
           accept="video/mp4,video/webm,video/quicktime,.mov"
+          onChange={(e) => void onFileSelected(e.target.files?.[0] ?? null)}
           className="min-h-[44px] w-full max-w-full cursor-pointer rounded-xl border border-dashed border-border-strong bg-field px-3 py-2 text-xs text-ink file:me-3 file:rounded-lg file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink"
         />
       </Field>
@@ -350,6 +392,30 @@ export function MediaUploader({
           }
           className="basis-full"
         />
+      ) : null}
+
+      {probing ? (
+        <span role="status" className="basis-full text-xs font-semibold text-muted">
+          {ar ? 'جاري فحص توافق الفيديو مع المتصفح…' : 'Checking browser video compatibility…'}
+        </span>
+      ) : probe?.playable === 'unplayable' ? (
+        <div className="basis-full" data-testid={`video-codec-warning-${lessonId}`}>
+          <Notice kind="error">
+            {ar
+              ? 'تحذير: المتصفح ما قدرش يشغّل الفيديو ده (غالباً كودك غير مدعوم مثل H.265/HEVC). حوّله لصيغة MP4 (H.264 + AAC) قبل الرفع عشان يشتغل عند كل الطلاب.'
+              : 'Warning: This browser could not decode this video (likely an unsupported codec such as H.265/HEVC). Re-encode as MP4 (H.264 + AAC) before uploading so it plays for all students.'}
+          </Notice>
+        </div>
+      ) : probe?.playable === 'ok' ? (
+        <span
+          role="status"
+          data-testid={`video-codec-ok-${lessonId}`}
+          className="basis-full text-xs font-semibold tabular-nums text-success-fg"
+        >
+          {ar
+            ? `تم فحص الفيديو: متوافق وجاهز للتشغيل (${probe.width}×${probe.height}${probe.durationSeconds ? ` · ${Math.floor(probe.durationSeconds / 60)}:${String(probe.durationSeconds % 60).padStart(2, '0')}` : ''})`
+            : `Video check passed: playable (${probe.width}×${probe.height}${probe.durationSeconds ? ` · ${Math.floor(probe.durationSeconds / 60)}:${String(probe.durationSeconds % 60).padStart(2, '0')}` : ''})`}
+        </span>
       ) : null}
 
       {error !== null ? (

@@ -79,12 +79,17 @@ export async function publishAssessment(db: PrismaClient, actor: string, id: str
 }
 export async function studentAssessment(db: PrismaClient, studentId: string, id: string, now: number) {
   const a = await assessmentAccess(db, studentId, id, now);
-  const [v, pass, draft] = await Promise.all([
+  const [v, pass, draft, latestSubmission] = await Promise.all([
     db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId: id, version: a.version } } }),
     db.assessmentPass.findUnique({ where: { studentId_assessmentId: { studentId, assessmentId: id } } }),
     db.assessmentDraft.findUnique({ where: { studentId_context: { studentId, context: id } } }),
+    db.assessmentSubmission.findFirst({
+      where: { studentId, assessmentId: id },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, state: true, result: true, createdAt: true },
+    }),
   ]);
-  return { id, lessonId: a.lessonId, courseId: a.lesson.section.courseId, kind: a.kind, required: a.required, version: v.version, content: publicContent(v.content as unknown as Content), passed: !!pass, draft };
+  return { id, lessonId: a.lessonId, courseId: a.lesson.section.courseId, kind: a.kind, required: a.required, version: v.version, content: publicContent(v.content as unknown as Content), passed: !!pass, draft, latestSubmission };
 }
 export async function submitAssessment(db: PrismaClient, studentId: string, id: string, body: Record<string, unknown>, now: number) {
   const a = await assessmentAccess(db, studentId, id, now);
