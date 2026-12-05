@@ -4,6 +4,51 @@ import { useLang } from '../../../i18n';
 import type { PlayerLabels } from './PlayerChrome';
 import { PLAYBACK_SPEEDS, type VideoQualityOption } from './playbackOptions';
 
+const PLAYER_RATE_KEY = 'fayq_player_rate';
+const PLAYER_VOLUME_KEY = 'fayq_player_volume';
+
+function readStoredRate(): number | null {
+  try {
+    const raw = window.localStorage.getItem(PLAYER_RATE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return (PLAYBACK_SPEEDS as readonly number[]).includes(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredVolume(): number | null {
+  try {
+    const raw = window.localStorage.getItem(PLAYER_VOLUME_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 && parsed <= 1 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredRate(rate: number): void {
+  try {
+    if ((PLAYBACK_SPEEDS as readonly number[]).includes(rate)) {
+      window.localStorage.setItem(PLAYER_RATE_KEY, String(rate));
+    }
+  } catch {
+    /* ignore storage quota / private mode */
+  }
+}
+
+function saveStoredVolume(volume: number): void {
+  try {
+    if (Number.isFinite(volume) && volume > 0 && volume <= 1) {
+      window.localStorage.setItem(PLAYER_VOLUME_KEY, String(Math.round(volume * 100) / 100));
+    }
+  } catch {
+    /* ignore storage quota / private mode */
+  }
+}
+
 const clock = (seconds: number) => {
   const whole = Math.floor(Number.isFinite(seconds) ? Math.max(0, seconds) : 0);
   return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
@@ -55,6 +100,21 @@ export function PlayerControls({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    const applyStoredPrefs = () => {
+      const savedRate = readStoredRate();
+      if (savedRate !== null && video.playbackRate !== savedRate) {
+        video.playbackRate = savedRate;
+      }
+      const savedVol = readStoredVolume();
+      if (savedVol !== null && !video.muted && Math.abs(video.volume - savedVol) > 0.01) {
+        video.volume = savedVol;
+      }
+    };
+    applyStoredPrefs();
+    const onRateChange = () => saveStoredRate(video.playbackRate);
+    const onVolumeChange = () => {
+      if (!video.muted && video.volume > 0) saveStoredVolume(video.volume);
+    };
     const sync = () =>
       setMedia({
         paused: video.paused,
@@ -76,8 +136,16 @@ export function PlayerControls({
       'emptied',
     ];
     events.forEach((event) => video.addEventListener(event, sync));
+    video.addEventListener('loadedmetadata', applyStoredPrefs);
+    video.addEventListener('ratechange', onRateChange);
+    video.addEventListener('volumechange', onVolumeChange);
     sync();
-    return () => events.forEach((event) => video.removeEventListener(event, sync));
+    return () => {
+      events.forEach((event) => video.removeEventListener(event, sync));
+      video.removeEventListener('loadedmetadata', applyStoredPrefs);
+      video.removeEventListener('ratechange', onRateChange);
+      video.removeEventListener('volumechange', onVolumeChange);
+    };
   }, [videoRef]);
   const playLabel = media.paused ? labels.play : labels.pause;
   const muteLabel = media.muted

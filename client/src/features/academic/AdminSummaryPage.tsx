@@ -27,6 +27,7 @@ type Summary = {
   draftCourses: number;
   publishedPackages: number;
   pendingRecharges: number;
+  pendingEssayReviews?: number;
   coursePurchases: number;
   packagePurchases: number;
   walletBalancePiastres: number;
@@ -47,6 +48,7 @@ function MetricIcon({ metric }: { metric: MetricKey }): JSX.Element {
     case 'packagePurchases':
       return <IconPackage size={16} />;
     case 'pendingRecharges':
+    case 'pendingEssayReviews':
       return <IconClock size={16} />;
     case 'coursePurchases':
       return <IconReceipt size={16} />;
@@ -94,6 +96,7 @@ export function AdminSummaryPage({
     ['draftCourses', ar ? 'مسودات الكورسات' : 'Draft courses'],
     ['publishedPackages', ar ? 'الباقات المنشورة' : 'Published packages'],
     ['pendingRecharges', ar ? 'طلبات شحن بانتظار المراجعة' : 'Pending recharge requests'],
+    ['pendingEssayReviews', ar ? 'واجبات مقالية بانتظار التصحيح' : 'Pending essay reviews'],
     ['coursePurchases', ar ? 'عمليات شراء الكورسات (الإجمالي)' : 'All-time course purchases'],
     ['packagePurchases', ar ? 'عمليات شراء الباقات (الإجمالي)' : 'All-time package purchases'],
     [
@@ -213,9 +216,32 @@ export function AdminSummaryPage({
                     </span>
                     <IconArrowEnd size={18} />
                   </a>
+                  {(data.pendingEssayReviews ?? 0) > 0 ? (
+                    <a
+                      href="#/notifications"
+                      data-testid="pending-essays-banner"
+                      className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pending-fg/70 bg-pending-bg p-4 font-extrabold text-pending-fg no-underline transition-colors hover:border-pending-fg"
+                    >
+                      <span className="flex flex-wrap items-center gap-2.5 tabular-nums">
+                        <StatusBadge
+                          tone="pending"
+                          text={ar ? 'بانتظار التصحيح' : 'Pending review'}
+                        />
+                        <span>
+                          {ar
+                            ? `عندك ${data.pendingEssayReviews} واجب مقالي بانتظار المراجعة — افتح الإشعارات للتصحيح`
+                            : `${data.pendingEssayReviews} essay submissions awaiting review — open notifications to grade`}
+                        </span>
+                      </span>
+                      <IconArrowEnd size={18} />
+                    </a>
+                  ) : null}
                   <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 tabular-nums">
                     {metrics.map(([key, label]) => {
-                      const hasPendingAlert = key === 'pendingRecharges' && data.pendingRecharges > 0;
+                      const metricVal = data[key] ?? 0;
+                      const hasPendingAlert =
+                        (key === 'pendingRecharges' || key === 'pendingEssayReviews') &&
+                        metricVal > 0;
                       return (
                         <Card
                           key={key}
@@ -240,8 +266,8 @@ export function AdminSummaryPage({
                           </dt>
                           <dd className="mt-2.5 text-2xl font-extrabold text-ink sm:text-3xl">
                             {key === 'walletBalancePiastres'
-                              ? formatEgp(data[key], lang)
-                              : data[key].toLocaleString(ar ? 'ar-EG' : 'en-GB')}
+                              ? formatEgp(metricVal, lang)
+                              : metricVal.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
                           </dd>
                           {[
                             'students',
@@ -249,6 +275,7 @@ export function AdminSummaryPage({
                             'draftCourses',
                             'publishedPackages',
                             'pendingRecharges',
+                            'pendingEssayReviews',
                           ].includes(key) ? (
                             <a
                               className="mt-auto inline-flex min-h-[44px] items-center gap-1.5 pt-2 text-sm font-bold text-admin underline underline-offset-4"
@@ -259,7 +286,9 @@ export function AdminSummaryPage({
                                     ? '#/admin/packages'
                                     : key === 'pendingRecharges'
                                       ? '#/admin/recharge'
-                                      : '#/admin/catalog'
+                                      : key === 'pendingEssayReviews'
+                                        ? '#/notifications'
+                                        : '#/admin/catalog'
                               }
                             >
                               <span>{ar ? 'فتح القسم' : 'Open management'}</span>

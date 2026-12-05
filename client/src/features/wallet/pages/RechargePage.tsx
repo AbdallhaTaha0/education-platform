@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
@@ -10,6 +10,7 @@ import { IconArrowEnd, IconCheck, IconUpload } from '../../../components/ui/Icon
 import { Notice, Loading } from '../../../components/ui/Notice';
 import { submitRecharge } from '../api/client';
 import { newIdempotencyKey } from '../../../utils';
+import { compressPhotoIfNeeded } from '../../../utils/compressImage';
 import { useWallet } from '../hooks/useWallet';
 import { Money } from '../components/Money';
 import type { RechargeChannel } from '../types/models';
@@ -35,6 +36,16 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+const QUICK_AMOUNTS_EGP = [100, 200, 300, 500] as const;
+
+function todayLocalIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
@@ -44,13 +55,27 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const [reference, setReference] = useState('');
   const [senderName, setSenderName] = useState('');
   const [senderPhone, setSenderPhone] = useState('');
-  const [transferDate, setTransferDate] = useState('');
+  const [transferDate, setTransferDate] = useState(() => todayLocalIsoDate());
   const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!file || !file.type.startsWith('image/')) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
 
   const piastres = useMemo(() => egpToPiastres(amount), [amount]);
   const channelOptions = useMemo(() => (instructions ?? []).map((c) => c.channel), [instructions]);
@@ -240,6 +265,31 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             dir="ltr"
                             className={textInputClassName(false, 'tabular-nums')}
                           />
+                          <div
+                            className="mt-2 flex flex-wrap gap-1.5"
+                            role="group"
+                            aria-label={ar ? 'مبالغ سريعة بالجنيه' : 'Quick EGP amounts'}
+                          >
+                            {QUICK_AMOUNTS_EGP.map((preset) => {
+                              const active = amount.trim() === String(preset);
+                              return (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  data-testid={`recharge-quick-amount-${preset}`}
+                                  aria-pressed={active}
+                                  onClick={() => setAmount(String(preset))}
+                                  className={`min-h-[36px] cursor-pointer rounded-control border px-2.5 py-1 text-xs font-bold tabular-nums transition-colors ${
+                                    active
+                                      ? 'border-primary-strong bg-selected text-primary-strong'
+                                      : 'border-border bg-surface text-muted hover:border-border-strong hover:text-ink'
+                                  }`}
+                                >
+                                  {preset} {ar ? 'ج.م' : 'EGP'}
+                                </button>
+                              );
+                            })}
+                          </div>
                           {piastres !== null ? (
                             <p className="mt-1.5 text-xs font-bold text-primary-strong">
                               <Money piastres={piastres} />
@@ -370,6 +420,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             </span>
                           </div>
                           <input
+                            ref={fileInputRef}
                             id="rch-proof"
                             aria-describedby={fileError ? 'rch-proof-error' : undefined}
                             aria-invalid={fileError ? true : undefined}
@@ -378,27 +429,57 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             required
                             accept=".jpg,.jpeg,.png,.pdf"
                             onChange={(e) => {
-                              setFile(e.target.files?.[0] ?? null);
+                              const picked = e.target.files?.[0] ?? null;
                               setFileError(null);
+                              if (!picked) {
+                                setFile(null);
+                                return;
+                              }
+                              void compressPhotoIfNeeded(picked).then((ready) => setFile(ready));
                             }}
                             className="w-full cursor-pointer rounded-control border border-border bg-field px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
                           />
                         </div>
                       </Field>
                       {file ? (
-                        <p
+                        <div
                           role="status"
-                          className="mt-3 flex items-start gap-2 rounded-control border border-success-fg/40 bg-success-bg/70 px-3.5 py-2.5 text-xs font-semibold text-success-fg sm:text-sm"
+                          className="mt-3 space-y-3 rounded-control border border-success-fg/40 bg-success-bg/70 p-3.5 text-xs font-semibold text-success-fg sm:text-sm"
                         >
-                          <IconCheck size={16} className="mt-0.5 shrink-0" />
-                          <span>
-                            {ar ? 'صورة الإيصال' : 'Selected proof'}: {file.name} ·{' '}
-                            <span className="tabular-nums">{Math.ceil(file.size / 1024)} KB</span>.{' '}
-                            {ar
-                              ? 'هتترفع مع إرسال الطلب، والرصيد بينزل في محفظتك بعد مراجعة الإدارة للتحويل بس.'
-                              : 'Attached when you submit; credit follows admin verification only.'}
-                          </span>
-                        </p>
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="flex min-w-0 flex-1 items-start gap-2">
+                              <IconCheck size={16} className="mt-0.5 shrink-0" />
+                              <span className="min-w-0 break-words">
+                                {ar ? 'صورة الإيصال' : 'Selected proof'}: {file.name} ·{' '}
+                                <span className="tabular-nums">{Math.ceil(file.size / 1024)} KB</span>.{' '}
+                                {ar
+                                  ? 'هتترفع مع إرسال الطلب، والرصيد بينزل في محفظتك بعد مراجعة الإدارة للتحويل بس.'
+                                  : 'Attached when you submit; credit follows admin verification only.'}
+                              </span>
+                            </p>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              data-testid="recharge-remove-proof"
+                              onClick={() => {
+                                setFile(null);
+                                setFileError(null);
+                                if (fileInputRef.current) fileInputRef.current.value = '';
+                              }}
+                            >
+                              {ar ? 'إزالة الملف' : 'Remove file'}
+                            </Button>
+                          </div>
+                          {previewUrl ? (
+                            <img
+                              src={previewUrl}
+                              alt={ar ? 'معاينة صورة الإيصال' : 'Selected receipt preview'}
+                              data-testid="recharge-proof-preview"
+                              className="max-h-60 w-auto rounded-control border border-border bg-surface object-contain"
+                            />
+                          ) : null}
+                        </div>
                       ) : null}
                     </section>
                   </fieldset>

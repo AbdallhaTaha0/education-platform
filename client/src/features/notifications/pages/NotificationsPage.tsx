@@ -24,6 +24,25 @@ export function NotificationsPage(): JSX.Element {
   const { store, state, connection } = useNotifications();
   const heading = useRef<HTMLHeadingElement>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
+  const [category, setCategory] = useState<'all' | 'essays' | 'wallet'>('all');
+  const isAdmin = user?.role === 'ADMIN';
+  const essayCount = state.items.filter(
+    (item) =>
+      item.type === 'ASSESSMENT_SUBMITTED' ||
+      item.type === 'ASSESSMENT_RESUBMITTED' ||
+      (!isAdmin && (item.type === 'ASSESSMENT_APPROVED' || item.type === 'ASSESSMENT_REJECTED')),
+  ).length;
+  const visibleItems = state.items.filter((item) => {
+    if (category === 'essays') {
+      return isAdmin
+        ? item.type === 'ASSESSMENT_SUBMITTED' || item.type === 'ASSESSMENT_RESUBMITTED'
+        : item.type === 'ASSESSMENT_APPROVED' || item.type === 'ASSESSMENT_REJECTED';
+    }
+    if (category === 'wallet') {
+      return item.type === 'RECHARGE_APPROVED' || item.type === 'RECHARGE_REJECTED';
+    }
+    return true;
+  });
   useEffect(() => {
     heading.current?.focus();
   }, [status]);
@@ -155,26 +174,77 @@ export function NotificationsPage(): JSX.Element {
                     variant="secondary"
                     size="sm"
                     data-notification-filter
-                    aria-pressed={!state.unreadOnly}
+                    aria-pressed={!state.unreadOnly && category === 'all'}
                     disabled={busy}
-                    onClick={() => store.setFilter(false)}
-                    className={!state.unreadOnly ? 'border-primary-strong bg-selected text-primary-strong' : ''}
+                    onClick={() => {
+                      setCategory('all');
+                      store.setFilter(false);
+                    }}
+                    className={!state.unreadOnly && category === 'all' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
                   >
-                    {!state.unreadOnly ? <IconCheck size={15} /> : null}
+                    {!state.unreadOnly && category === 'all' ? <IconCheck size={15} /> : null}
                     <span>{t.notificationsAll}</span>
                   </Button>
                   <Button
                     variant="secondary"
                     size="sm"
                     data-notification-filter
-                    aria-pressed={state.unreadOnly}
+                    aria-pressed={state.unreadOnly && category === 'all'}
                     disabled={busy}
-                    onClick={() => store.setFilter(true)}
-                    className={state.unreadOnly ? 'border-primary-strong bg-selected text-primary-strong' : ''}
+                    onClick={() => {
+                      setCategory('all');
+                      store.setFilter(true);
+                    }}
+                    className={state.unreadOnly && category === 'all' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
                   >
-                    {state.unreadOnly ? <IconCheck size={15} /> : null}
+                    {state.unreadOnly && category === 'all' ? <IconCheck size={15} /> : null}
                     <span>{lang === 'ar' ? 'غير مقروء' : t.notificationsUnread}</span>
                   </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="notification-filter-essays"
+                    aria-pressed={category === 'essays'}
+                    disabled={busy}
+                    onClick={() => {
+                      setCategory((prev) => (prev === 'essays' ? 'all' : 'essays'));
+                      if (state.unreadOnly) store.setFilter(false);
+                    }}
+                    className={category === 'essays' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
+                  >
+                    {category === 'essays' ? <IconCheck size={15} /> : null}
+                    <span>
+                      {isAdmin
+                        ? lang === 'ar'
+                          ? 'واجبات للتصحيح'
+                          : 'Essay reviews'
+                        : lang === 'ar'
+                          ? 'الواجبات'
+                          : 'Assignments'}
+                    </span>
+                    {essayCount > 0 ? (
+                      <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums text-primary-strong">
+                        {number.format(essayCount)}
+                      </span>
+                    ) : null}
+                  </Button>
+                  {!isAdmin ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="notification-filter-wallet"
+                      aria-pressed={category === 'wallet'}
+                      disabled={busy}
+                      onClick={() => {
+                        setCategory((prev) => (prev === 'wallet' ? 'all' : 'wallet'));
+                        if (state.unreadOnly) store.setFilter(false);
+                      }}
+                      className={category === 'wallet' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
+                    >
+                      {category === 'wallet' ? <IconCheck size={15} /> : null}
+                      <span>{lang === 'ar' ? 'المحفظة' : 'Wallet'}</span>
+                    </Button>
+                  ) : null}
                 </div>
               </Card>
               {state.actionError ? <Notice kind="error">{t.notificationsSaveError}</Notice> : null}
@@ -208,7 +278,7 @@ export function NotificationsPage(): JSX.Element {
                   : ''}
               </p>
               {state.loading && !state.loaded ? <Loading text={t.notificationsLoading} /> : null}
-              {state.loaded && state.items.length === 0 && !state.error ? (
+              {state.loaded && visibleItems.length === 0 && !state.error ? (
                 <Card className="py-12 text-center">
                   <span
                     aria-hidden="true"
@@ -217,12 +287,22 @@ export function NotificationsPage(): JSX.Element {
                     <IconBell size={22} />
                   </span>
                   <h2 className="section-title text-ink">
-                    {state.unreadOnly ? t.notificationsEmptyUnread : t.notificationsEmpty}
+                    {category !== 'all'
+                      ? lang === 'ar'
+                        ? 'مفيش إشعارات في التصنيف ده حالياً'
+                        : 'No notifications in this category right now'
+                      : state.unreadOnly
+                        ? t.notificationsEmptyUnread
+                        : t.notificationsEmpty}
                   </h2>
                   <p className="mt-2 text-muted">
-                    {state.unreadOnly && lang === 'ar'
-                      ? 'كل إشعاراتك اتقرأت خلاص. تقدر تعرض الكل من الفلتر فوق.'
-                      : t.notificationsEmptyBody}
+                    {category !== 'all'
+                      ? lang === 'ar'
+                        ? 'تقدر ترجع لعرض كل الإشعارات من الفلتر فوق.'
+                        : 'You can switch back to All notifications using the filter above.'
+                      : state.unreadOnly && lang === 'ar'
+                        ? 'كل إشعاراتك اتقرأت خلاص. تقدر تعرض الكل من الفلتر فوق.'
+                        : t.notificationsEmptyBody}
                   </p>
                   <a
                     className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive"
@@ -239,10 +319,10 @@ export function NotificationsPage(): JSX.Element {
                   </a>
                 </Card>
               ) : null}
-              <PaginatedCollection as="ul" id="notifications" resetKey={String(state.unreadOnly)} disabled={state.loading || state.loadingMore || busy}
+              <PaginatedCollection as="ul" id="notifications" resetKey={`${String(state.unreadOnly)}:${category}`} disabled={state.loading || state.loadingMore || busy}
                 className="space-y-3.5"
               >
-                {state.items.map((item) => {
+                {visibleItems.map((item) => {
                   const href = notificationHref(item);
                   const title = lang === 'ar' ? item.titleAr : item.titleEn;
                   const body = lang === 'ar' ? item.bodyAr : item.bodyEn;
