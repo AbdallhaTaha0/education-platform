@@ -103,9 +103,11 @@ export function AdminSubmissionReview({
   const [cursors, setCursors] = useState<Array<string | null>>([null]);
   const [page, setPage] = useState<Page | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [scrollTick, setScrollTick] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState('');
   const [reviewNotice, setReviewNotice] = useState('');
+  const [reviewDecision, setReviewDecision] = useState<'CORRECT' | 'INCORRECT' | null>(null);
   const [feedback, setFeedback] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
   const [search, setSearch] = useState('');
@@ -121,6 +123,7 @@ export function AdminSubmissionReview({
     ) ?? [];
   const cursor = cursors[cursors.length - 1];
   const workspace = useRef<HTMLElement>(null);
+  const detailPanel = useRef<HTMLDivElement>(null);
   useFocusedWorkspace(true, workspace, onClose);
 
   useEffect(() => {
@@ -144,9 +147,19 @@ export function AdminSubmissionReview({
   }, [assessmentId, cursor, ar]);
 
   useEffect(() => {
+    if (!selected) return;
+    const raf = window.requestAnimationFrame(() => {
+      detailPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      detailPanel.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [selected, scrollTick]);
+
+  useEffect(() => {
     let active = true;
     setDetail(null);
     setReviewNotice('');
+    setReviewDecision(null);
     setFeedback('');
     if (selected) {
       setError('');
@@ -192,16 +205,37 @@ export function AdminSubmissionReview({
             }
           : old,
       );
+      setReviewDecision(decision);
       setReviewNotice(
         decision === 'CORRECT'
           ? label('تم قبول الحل بنجاح وفتح الدرس التالي للطالب.', 'Submission approved and lesson progression unlocked.')
           : label('تم تسجيل الحل كغير صحيح وإبلاغ الطالب بالملاحظة.', 'Submission marked incorrect with your feedback.'),
       );
+      window.requestAnimationFrame(() => {
+        detailPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     } catch (e: unknown) {
       setError(errorLabel(e, ar));
     } finally {
       setReviewBusy(false);
     }
+  }
+
+  const nextPending =
+    page?.submissions.find((s) => s.state === 'PENDING_REVIEW' && s.id !== selected) ?? null;
+  const remainingPendingCount =
+    page?.submissions.filter((s) => s.state === 'PENDING_REVIEW' && s.id !== selected).length ?? 0;
+
+  function openSubmission(submissionId: string): void {
+    setSelected(submissionId);
+    setScrollTick((n) => n + 1);
+  }
+
+  function backToList(): void {
+    setSelected(null);
+    window.requestAnimationFrame(() => {
+      workspace.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   const stateLabel = (state: string): string =>
@@ -340,7 +374,7 @@ export function AdminSubmissionReview({
                           variant={selected === s.id ? 'admin' : 'secondary'}
                           size="sm"
                           aria-pressed={selected === s.id}
-                          onClick={() => setSelected(s.id)}
+                          onClick={() => openSubmission(s.id)}
                         >
                           {label('عرض الحل', 'View answer')}
                         </Button>
@@ -392,8 +426,10 @@ export function AdminSubmissionReview({
 
       {selected ? (
         <div
+          ref={detailPanel}
+          tabIndex={-1}
           data-testid="submission-detail"
-          className="rounded-xl border border-admin-border bg-surface p-4"
+          className="scroll-mt-24 rounded-xl border border-admin-border bg-surface p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {!detail && !error ? <Loading text={label('جاري تحميل الحل…', 'Loading answer…')} /> : null}
           {detail ? (
@@ -405,13 +441,61 @@ export function AdminSubmissionReview({
                   </strong>
                   <StatusBadge tone={stateTone(detail.state)} text={stateLabel(detail.state)} />
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => setSelected(null)}>
+                <Button variant="secondary" size="sm" onClick={backToList}>
                   <IconClose size={15} />
                   <span>{label('إغلاق الحل', 'Close answer')}</span>
                 </Button>
               </div>
-              <div className="max-h-[32rem] space-y-4 overflow-auto">
-                {reviewNotice ? <Notice kind="success">{reviewNotice}</Notice> : null}
+              <div className="space-y-4">
+                {reviewNotice ? (
+                  <div
+                    role="status"
+                    data-testid="submission-review-outcome"
+                    className={`space-y-3 rounded-xl border p-4 ${
+                      reviewDecision === 'CORRECT'
+                        ? 'border-success-fg/50 bg-success-bg/70 text-success-fg'
+                        : 'border-pending-fg/50 bg-pending-bg/70 text-pending-fg'
+                    }`}
+                  >
+                    <p className="text-sm font-extrabold">{reviewNotice}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {nextPending ? (
+                        <Button
+                          type="button"
+                          variant="admin"
+                          size="sm"
+                          data-testid="submission-next-pending"
+                          onClick={() => openSubmission(nextPending.id)}
+                        >
+                          <span>
+                            {label(
+                              `الحل التالي بانتظار المراجعة (${remainingPendingCount})`,
+                              `Next pending submission (${remainingPendingCount})`,
+                            )}
+                          </span>
+                          <IconArrowEnd size={15} />
+                        </Button>
+                      ) : (
+                        <span className="text-xs font-bold text-ink">
+                          {label(
+                            '✓ مفيش حلول تانية بانتظار المراجعة في الصفحة دي.',
+                            '✓ No more pending submissions on this page.',
+                          )}
+                        </span>
+                      )}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        data-testid="submission-back-to-list"
+                        onClick={backToList}
+                      >
+                        <IconArrowStart size={15} />
+                        <span>{label('رجوع لقائمة الحلول', 'Back to submissions list')}</span>
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
                 {Array.isArray(detail.answers) &&
                 detail.answers.some(
                   (entry) =>
@@ -535,7 +619,9 @@ export function AdminSubmissionReview({
                           disabled={reviewBusy}
                           onClick={() => void submitReview('CORRECT')}
                         >
-                          {label('قبول الحل (صحيح)', 'Approve (Pass)')}
+                          {reviewBusy
+                            ? label('جاري الحفظ…', 'Saving…')
+                            : label('قبول الحل (صحيح)', 'Approve (Pass)')}
                         </Button>
                         <Button
                           type="button"
@@ -544,7 +630,9 @@ export function AdminSubmissionReview({
                           disabled={reviewBusy}
                           onClick={() => void submitReview('INCORRECT')}
                         >
-                          {label('غير صحيح (إعادة محاولة)', 'Incorrect (Request retry)')}
+                          {reviewBusy
+                            ? label('جاري الحفظ…', 'Saving…')
+                            : label('غير صحيح (إعادة محاولة)', 'Incorrect (Request retry)')}
                         </Button>
                       </div>
                     </div>
