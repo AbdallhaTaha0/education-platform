@@ -48,7 +48,7 @@ export function routeFromHash(): Route {
   if (hash === '#/admin/summary') return 'admin-summary';
   if (hash.startsWith('#/purchase/')) return 'purchase';
   if (hash === '#/purchases') return 'purchases';
-  if (hash === '#/wallet/recharge') return 'wallet-recharge';
+  if (hash === '#/wallet/recharge' || hash.startsWith('#/wallet/recharge?')) return 'wallet-recharge';
   if (hash === '#/wallet') return 'wallet';
   if (hash === '#/dashboard') return 'dashboard';
   if (hash === '#/notifications') return 'notifications';

@@ -99,12 +99,16 @@ export async function submitRecharge(
     throw new ApiError(503, 'PAYMENT_UNCONFIGURED', 'This funding channel is not configured.');
   }
   const amountPiastres = assertPiastres(input.amountPiastres, 'amountPiastres');
-  const referenceNorm = normalizeReference(input.reference);
   const senderName = assertNonEmptyString(input.senderName, 'senderName', 120);
   const senderPhone = assertSenderPhone(input.senderPhone);
   const transferDate = assertTransferDate(input.transferDate);
   const idempotencyKey = assertIdempotencyKey(input.idempotencyKey);
   const proof = validateProof(input.proofFilename, input.proofMime, input.proofBase64);
+  const rawReference = typeof input.reference === 'string' ? input.reference.trim() : '';
+  const referenceNorm =
+    rawReference.length > 0
+      ? normalizeReference(rawReference)
+      : `AUTO${proof.hash.slice(0, 12).toUpperCase()}`;
   const fingerprint: RechargeFingerprint = {
     amountPiastres,
     channel: input.channel,

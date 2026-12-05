@@ -69,6 +69,7 @@ export async function listRequestsForReview(
       proofSize: true,
       referenceNorm: true,
       senderName: true,
+      senderPhone: true,
       transferDate: true,
     },
   });

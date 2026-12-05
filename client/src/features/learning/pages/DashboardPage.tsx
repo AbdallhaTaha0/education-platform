@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { FormActions } from '../../../components/ui/FormActions';
-import { IconBook, IconCourses } from '../../../components/ui/Icons';
+import { IconAlert, IconBook, IconClock, IconCourses, IconPlay } from '../../../components/ui/Icons';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
 import { useDashboard } from '../hooks/useLearning';
 import {
@@ -112,6 +112,108 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
 
         {!loading && errorCode === null && data !== null ? (
           <div className="space-y-8">
+            {(() => {
+              const expiringSoon = data.active
+                .map((item) => {
+                  if (!item.expiresAt) return null;
+                  const diffMs = new Date(item.expiresAt).getTime() - Date.now();
+                  const daysLeft = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+                  return daysLeft > 0 && daysLeft <= 5 ? { item, daysLeft } : null;
+                })
+                .filter((x): x is { item: (typeof data.active)[number]; daysLeft: number } => x !== null)
+                .sort((a, b) => a.daysLeft - b.daysLeft);
+              if (expiringSoon.length === 0) return null;
+              const first = expiringSoon[0];
+              return (
+                <div
+                  role="status"
+                  data-testid="dashboard-expiry-warning"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pending-fg/55 bg-pending-bg/70 px-4 py-3.5 text-start"
+                >
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <IconAlert size={20} className="mt-0.5 shrink-0 text-pending-fg" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold text-ink sm:text-base">
+                        {lang === 'ar'
+                          ? `اشتراكك في «${first.item.titleAr}» هيخلص خلال ${first.daysLeft === 1 ? 'يوم واحد' : `${first.daysLeft} أيام`}`
+                          : `Your access to "${first.item.titleEn}" expires in ${first.daysLeft} day${first.daysLeft === 1 ? '' : 's'}`}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted sm:text-sm">
+                        {lang === 'ar'
+                          ? 'جدّد اشتراكك أو اشحن محفظتك بدري عشان ما تفوتش دروسك.'
+                          : 'Renew or top up your wallet early so your lessons stay uninterrupted.'}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onRenew(first.item.slug)}
+                  >
+                    <IconClock size={15} />
+                    <span>{labels.renew}</span>
+                  </Button>
+                </div>
+              );
+            })()}
+
+            {(() => {
+              if (data.active.length === 0) return null;
+              const featured =
+                data.active.find(
+                  (c) =>
+                    c.totalLessons > 0 &&
+                    c.completedLessons < c.totalLessons &&
+                    (c.completedLessons > 0 || c.lastLessonId !== null),
+                ) ?? data.active[0];
+              const pct =
+                featured.totalLessons > 0
+                  ? Math.min(100, Math.round((featured.completedLessons / featured.totalLessons) * 100))
+                  : 0;
+              return (
+                <section
+                  data-testid="dashboard-continue-watching"
+                  aria-label={lang === 'ar' ? 'كمّل من مكان ما وقفت' : 'Continue watching'}
+                  className="rounded-2xl border border-primary/45 bg-elevated p-5 shadow-rest sm:p-6"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-extrabold uppercase tracking-wide text-primary-strong">
+                        {lang === 'ar' ? 'كمّل من مكان ما وقفت' : 'Continue watching'}
+                      </p>
+                      <h2 className="mt-1 truncate text-lg font-extrabold text-ink sm:text-xl">
+                        {lang === 'ar' ? featured.titleAr : featured.titleEn}
+                      </h2>
+                      <div className="mt-3 max-w-md">
+                        <div className="mb-1 flex items-center justify-between text-xs font-semibold tabular-nums text-muted">
+                          <span>
+                            {lang === 'ar'
+                              ? `خلصت ${featured.completedLessons} من ${featured.totalLessons} دروس`
+                              : `${featured.completedLessons} of ${featured.totalLessons} lessons completed`}
+                          </span>
+                          <span className="font-extrabold text-primary-strong">{pct}%</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-field">
+                          <div
+                            className="h-full rounded-full bg-primary transition-[width] duration-300"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      variant="primary"
+                      data-testid="dashboard-continue-cta"
+                      onClick={() => onContinue(featured.slug)}
+                    >
+                      <IconPlay size={16} />
+                      <span>{lang === 'ar' ? 'كمّل مذاكرة' : labels.continueLearning}</span>
+                    </Button>
+                  </div>
+                </section>
+              );
+            })()}
+
             <section aria-labelledby="active-heading">
               <SectionHeading count={data.active.length}>
                 <span id="active-heading">{t('learningActiveHeading')}</span>

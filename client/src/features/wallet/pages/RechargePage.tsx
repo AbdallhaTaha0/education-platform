@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ApiError } from '../../../auth';
+import { ApiError, useAuth } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
@@ -46,11 +46,23 @@ function todayLocalIsoDate(): string {
   return `${year}-${month}-${day}`;
 }
 
+function initialAmountFromHash(): string {
+  try {
+    const query = window.location.hash.split('?')[1] ?? '';
+    const raw = new URLSearchParams(query).get('amount')?.trim() ?? '';
+    if (/^\d+(\.\d{1,2})?$/.test(raw) && Number(raw) > 0) return raw;
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
 export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
+  const { user } = useAuth();
   const { instructions, instructionsError, reload } = useWallet();
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(() => initialAmountFromHash());
   const [channel, setChannel] = useState<RechargeChannel | ''>('');
   const [reference, setReference] = useState('');
   const [senderName, setSenderName] = useState('');
@@ -64,6 +76,21 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const [doneId, setDoneId] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const prefilledUser = useRef(false);
+
+  useEffect(() => {
+    if (prefilledUser.current || !user) return;
+    prefilledUser.current = true;
+    const defaultName = user.displayName?.trim();
+    if (defaultName) setSenderName((prev) => prev || defaultName);
+    if (user.phone?.trim()) setSenderPhone((prev) => prev || user.phone.trim());
+  }, [user]);
+
+  useEffect(() => {
+    if (channel === '' && instructions && instructions.length > 0) {
+      setChannel(instructions[0].channel);
+    }
+  }, [channel, instructions]);
 
   useEffect(() => {
     if (!file || !file.type.startsWith('image/')) {
@@ -334,15 +361,20 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           id="rch-reference"
                           label={
                             ar
-                              ? 'رقم العملية / المرجع'
-                              : 'Transfer reference (transaction ID)'
+                              ? 'رقم العملية / المرجع (اختياري)'
+                              : 'Transfer reference (optional)'
+                          }
+                          hint={
+                            ar
+                              ? 'لو مش واضح في الإيصال سيبه فاضي — صورة الإيصال كفاية.'
+                              : 'Leave blank if not easy to type — your receipt photo is enough.'
                           }
                         >
                           <input
                             id="rch-reference"
                             name="reference"
-                            required
                             dir="ltr"
+                            placeholder={ar ? 'اختياري' : 'Optional'}
                             value={reference}
                             onChange={(e) => setReference(e.target.value)}
                             className={textInputClassName(false, 'font-mono')}
