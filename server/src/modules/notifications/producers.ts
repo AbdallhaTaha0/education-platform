@@ -27,26 +27,62 @@ async function intent(
   });
 }
 
+export interface PendingRechargeNotification {
+  eventId: string;
+  recipientId: string;
+  occurredAt: Date;
+}
+
 /** Called inside the authoritative decision/credit transaction, never after it. */
-export async function recordRecharge(tx: NotificationTx, requestId: string) {
+export async function recordRecharge(
+  tx: NotificationTx,
+  requestId: string,
+): Promise<PendingRechargeNotification | null> {
   const request = await tx.rechargeRequest.findUniqueOrThrow({
     where: { id: requestId },
     include: { student: { select: { role: true } } },
   });
-  if (request.notificationRecordedAt !== null || request.status === 'PENDING') return;
+  if (request.notificationRecordedAt !== null || request.status === 'PENDING') return null;
   const now = request.reviewedAt ?? new Date();
-  if (request.student.role === 'STUDENT')
-    await intent(
+  let pending: PendingRechargeNotification | null = null;
+  if (request.student.role === 'STUDENT') {
+    const event = await intent(
       tx,
       `recharge:${request.id}:decision`,
       request.status === 'APPROVED' ? 'RECHARGE_APPROVED' : 'RECHARGE_REJECTED',
       now,
       request.studentId,
     );
+    pending = { eventId: event.id, recipientId: request.studentId, occurredAt: now };
+  }
   await tx.rechargeRequest.update({
     where: { id: request.id },
     data: { notificationRecordedAt: now },
   });
+  return pending;
+}
+
+/** Best-effort immediate inbox materialization after the recharge transaction commits.
+ * If this fails transiently, the scheduled cron delivery pass still delivers the event. */
+export async function deliverRechargeNotification(
+  prisma: PrismaClient,
+  pending: PendingRechargeNotification | null,
+): Promise<void> {
+  if (!pending) return;
+  try {
+    await materializeNotification(
+      prisma,
+      pending.eventId,
+      pending.recipientId,
+      () => pending.occurredAt.getTime(),
+    );
+    await prisma.notificationEvent.update({
+      where: { id: pending.eventId },
+      data: { deliveryStatus: 'COMPLETED' },
+    });
+  } catch {
+    // Scheduled cron delivery pass remains the durable fallback.
+  }
 }
 
 /** Caller holds the course lock. Audience is frozen by one INSERT OR IGNORE SELECT. */
