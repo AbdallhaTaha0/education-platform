@@ -11,6 +11,7 @@ import { UnsavedChangesProvider, useConfirmNavigation } from './components/ui/Un
 import { useLang } from './i18n';
 import { ThemeProvider } from './theme';
 import { Header } from './components/layout/Header';
+import { MobileExperienceBanners } from './components/ui/MobileExperienceBanners';
 import { PageErrorBoundary } from './components/ui/PageErrorBoundary';
 import {
   adminCourseIdFromHash,
@@ -115,6 +116,7 @@ function Shell(): JSX.Element {
         {t.skipToContent}
       </a>
       <Header onSwitch={setLang} route={route} />
+      <MobileExperienceBanners lang={lang} />
       <PageErrorBoundary key={`${route}:${lang}`} lang={lang} onReload={() => {
         if (confirmNavigation()) window.location.reload();
       }}>

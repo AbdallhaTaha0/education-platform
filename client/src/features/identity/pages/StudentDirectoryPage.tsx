@@ -35,8 +35,69 @@ export function StudentDirectoryPage(): JSX.Element {
   const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [profileStudent, setProfileStudent] = useState<string | null>(null);
+  const [parentStatus, setParentStatus] = useState<Record<string, string>>({});
+  const [parentBusy, setParentBusy] = useState<string | null>(null);
   const cursor = cursors[cursors.length - 1];
   const number = (value: number): string => new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB').format(value);
+
+  function exportCsv(): void {
+    if (!data?.students.length) return;
+    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const header = ar
+      ? ['الاسم', 'البريد الإلكتروني', 'تاريخ التسجيل']
+      : ['Name', 'Email', 'Joined'];
+    const rows = data.students.map((s) => [
+      escape(s.displayName),
+      escape(s.email),
+      escape(new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-GB')),
+    ]);
+    const csv = '\uFEFF' + [header.map(escape).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `fayq-students-page-${cursors.length}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  async function openParentWhatsApp(student: { id: string; displayName: string }): Promise<void> {
+    if (parentBusy) return;
+    setParentBusy(student.id);
+    setParentStatus((old) => ({ ...old, [student.id]: '' }));
+    try {
+      const res = await apiFetch<{ data: { parentPhone?: string | null } }>(
+        `/admin/students/${student.id}/profile`,
+      );
+      const rawPhone = res.data.parentPhone?.trim() ?? '';
+      if (!rawPhone) {
+        setParentStatus((old) => ({
+          ...old,
+          [student.id]: ar
+            ? 'رقم ولي الأمر مش مسجّل للطالب ده — افتح «بيانات الطالب» لإضافته.'
+            : 'No parent phone recorded — open Student details to add it.',
+        }));
+        return;
+      }
+      const digits = rawPhone.replace(/\D/g, '');
+      const e164 = digits.startsWith('0') ? `20${digits.slice(1)}` : digits;
+      const text = ar
+        ? `السلام عليكم ولي أمر الطالب ${student.displayName}، معكم فريق منصة FAYQ لمتابعة مستوى الطالب الدراسي.`
+        : `Hello parent of ${student.displayName}, reaching out from FAYQ Education Platform regarding your student's progress.`;
+      window.open(`https://wa.me/${e164}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    } catch {
+      setParentStatus((old) => ({
+        ...old,
+        [student.id]: ar
+          ? 'تعذر قراءة رقم ولي الأمر دلوقتي. جرّب تاني.'
+          : 'Could not load parent phone right now. Please retry.',
+      }));
+    } finally {
+      setParentBusy(null);
+    }
+  }
 
   useEffect(() => {
     if (user?.role !== 'ADMIN') return;
@@ -83,6 +144,18 @@ export function StudentDirectoryPage(): JSX.Element {
                 </p>
               </div>
             </div>
+            {user?.role === 'ADMIN' ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="students-export-csv"
+                disabled={!data?.students.length}
+                onClick={exportCsv}
+              >
+                <span>{ar ? 'تصدير CSV (إكسل)' : 'Export CSV (Excel)'}</span>
+              </Button>
+            ) : null}
           </div>
 
           {user?.role !== 'ADMIN' ? (
@@ -197,6 +270,17 @@ export function StudentDirectoryPage(): JSX.Element {
                                 >
                                   <span>{ar ? 'الأجهزة المسجّلة' : 'Devices'}</span>
                                 </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  data-testid={`student-parent-wa-${s.id}`}
+                                  disabled={parentBusy === s.id}
+                                  onClick={() => void openParentWhatsApp(s)}
+                                >
+                                  <span>{ar ? 'واتساب ولي الأمر' : 'Parent WhatsApp'}</span>
+                                  <IconExternalLink size={14} />
+                                </Button>
                                 {codingEnabled ? (
                                   <a
                                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border bg-field px-3 text-xs font-bold text-ink no-underline transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
@@ -207,6 +291,11 @@ export function StudentDirectoryPage(): JSX.Element {
                                   </a>
                                 ) : null}
                               </div>
+                              {parentStatus[s.id] ? (
+                                <p role="status" className="text-xs font-semibold text-pending-fg">
+                                  {parentStatus[s.id]}
+                                </p>
+                              ) : null}
 
                               {profileOpen ? <StudentProfileForm key={s.id} studentId={s.id} /> : null}
                               {devicesOpen ? <AdminStudentDevices studentId={s.id} /> : null}

@@ -19,6 +19,7 @@ import { DashLessonPlayer } from '../player/Player';
 import { clear as clearSession } from '../player/session';
 import { LessonAssessments } from '../../assessments/LessonAssessments';
 import { CoursePlan, useLearningLabels } from '../components/CoursePlan';
+import { LessonNotes } from '../components/LessonNotes';
 import { ResourcesPanel } from '../materials/LessonMaterials';
 import { useLessonMaterials } from '../materials/useLessonMaterials';
 import { formatDuration } from '../materials/duration';
@@ -47,6 +48,8 @@ export function CourseLearningPage({
   // state and unmount the player mid-lesson.
   const playback = usePlayback(courseSlug);
   const resumeRequested = useRef(false);
+  const timeGetterRef = useRef<() => number>(() => 0);
+  const [seekRequest, setSeekRequest] = useState<{ id: number; seconds: number } | null>(null);
 
   // Progress written during this visit is merged over the fetched outline, so
   // the row ticks over without a refetch.
@@ -307,7 +310,59 @@ export function CourseLearningPage({
           <p className="mt-1.5 line-clamp-2 max-w-[70ch] text-sm leading-relaxed text-muted">
             {lang === 'ar' ? course.descriptionAr : course.descriptionEn}
           </p>
+          {lessons.length > 0 ? (() => {
+            const doneCount = lessons.filter((l) => l.completed).length;
+            const remainingCount = Math.max(0, lessons.length - doneCount);
+            const pct = Math.min(100, Math.round((doneCount / lessons.length) * 100));
+            return (
+              <div
+                data-testid="course-progress-summary"
+                className="mt-4 max-w-xl rounded-control border border-border bg-surface px-4 py-3"
+              >
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold tabular-nums">
+                  <span className="text-ink">
+                    {lang === 'ar'
+                      ? `خلصت ${doneCount} من ${lessons.length} دروس${remainingCount > 0 ? ` · متبقي ${remainingCount}` : ' · خلّصت الكورس!'}`
+                      : `${doneCount} of ${lessons.length} lessons completed${remainingCount > 0 ? ` · ${remainingCount} remaining` : ' · Course complete!'}`}
+                  </span>
+                  <span className="text-primary-strong">{pct}%</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-field">
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-300"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })() : null}
         </div>
+
+        {course.expiresAt ? (() => {
+          const daysLeft = Math.ceil(
+            (new Date(course.expiresAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000),
+          );
+          if (daysLeft <= 0 || daysLeft > 5) return null;
+          return (
+            <div
+              role="status"
+              data-testid="course-expiry-warning"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-pending-fg/55 bg-pending-bg/65 px-4 py-3 text-sm"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <IconAlert size={18} className="mt-0.5 shrink-0 text-pending-fg" />
+                <p className="font-bold text-ink">
+                  {lang === 'ar'
+                    ? `اشتراكك في الكورس ده هيخلص خلال ${daysLeft === 1 ? 'يوم واحد' : `${daysLeft} أيام`}. جدّده بدري عشان ما تفوتش دروسك.`
+                    : `Your subscription expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. Renew early to keep access.`}
+                </p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => onRenew(course.slug)}>
+                {lang === 'ar' ? 'تجديد الاشتراك' : 'Renew access'}
+              </Button>
+            </div>
+          );
+        })() : null}
 
         {playback.progressError ? (
           <div
@@ -384,6 +439,30 @@ export function CourseLearningPage({
                 courseRef={courseSlug}
                 lessonId={selectedLesson.lessonId}
                 labels={playerLabels(t, lang)}
+                timeGetterRef={timeGetterRef}
+                seekRequest={seekRequest}
+                nextAction={
+                  nextLesson?.playable
+                    ? {
+                        label:
+                          lang === 'ar'
+                            ? `الدرس التالي: ${nextLesson.titleAr}`
+                            : `Next lesson: ${nextLesson.titleEn}`,
+                        onClick: () => selectLesson(nextLesson.lessonId),
+                      }
+                    : nextLesson?.locked
+                      ? {
+                          label:
+                            lang === 'ar'
+                              ? 'ابدأ الواجب المطلوب لفتح الدرس التالي'
+                              : 'Complete required assessment to unlock next',
+                          onClick: () =>
+                            document
+                              .getElementById('lesson-assessments-anchor')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                        }
+                      : null
+                }
                 onRetry={() => void playback.start(selectedLesson.lessonId)}
                 onProgress={(position, duration, completed, keepalive) =>
                   playback.reportProgress(
@@ -564,7 +643,18 @@ export function CourseLearningPage({
               </div>
             ) : null}
             {selectedLesson !== null ? (
-              <LessonAssessments key={selectedLesson.lessonId} lessonId={selectedLesson.lessonId} />
+              <LessonNotes
+                lessonId={selectedLesson.lessonId}
+                lang={lang}
+                getCurrentSeconds={() => timeGetterRef.current()}
+                canSeek={playback.grant !== null}
+                onSeek={(seconds) => setSeekRequest({ id: Date.now(), seconds })}
+              />
+            ) : null}
+            {selectedLesson !== null ? (
+              <div id="lesson-assessments-anchor" className="scroll-mt-24">
+                <LessonAssessments key={selectedLesson.lessonId} lessonId={selectedLesson.lessonId} />
+              </div>
             ) : null}
             {selectedLesson !== null ? (
               <ResourcesPanel

@@ -244,10 +244,35 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                       <IconClock size={13} />
                       <span>{displayDeadline(request.createdAt, lang)}</span>
                     </p>
-                    {request.status === 'REJECTED' && request.rejectReason ? (
-                      <p className="mt-1.5 text-xs font-semibold text-error-fg">
-                        {request.rejectReason}
-                      </p>
+                    {request.status === 'REJECTED' ? (
+                      <div className="mt-2 space-y-2">
+                        {request.rejectReason ? (
+                          <p className="text-xs font-semibold text-error-fg">
+                            {request.rejectReason}
+                          </p>
+                        ) : null}
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              go(
+                                `#/wallet/recharge?amount=${Math.ceil(request.amountPiastres / 100)}`,
+                              )
+                            }
+                          >
+                            {ar ? 'ابعت طلب جديد' : 'Submit new request'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            data-testid="wallet-rejected-support"
+                            onClick={() => go('#/support')}
+                          >
+                            {ar ? 'تواصل مع الدعم' : 'Contact support'}
+                          </Button>
+                        </div>
+                      </div>
                     ) : null}
                   </div>
                   <RequestStatus status={request.status} />

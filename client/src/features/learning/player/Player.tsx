@@ -58,6 +58,12 @@ export interface PlayerProps {
   onError?: (code: string) => void;
   onExpire?: () => void;
   onRetry?: () => void;
+  /** Optional primary CTA shown on the ended overlay (e.g. Next lesson / Start assessment). */
+  nextAction?: { label: string; onClick: () => void } | null;
+  /** Optional external seek request (e.g. clicking a saved timestamp note). */
+  seekRequest?: { id: number; seconds: number } | null;
+  /** Optional ref populated with a getter returning the current video playback time in seconds. */
+  timeGetterRef?: React.MutableRefObject<() => number>;
 }
 
 const PROGRESS_INTERVAL_MS = 10_000;
@@ -76,6 +82,9 @@ export function DashLessonPlayer({
   onError,
   onExpire,
   onRetry,
+  nextAction = null,
+  seekRequest = null,
+  timeGetterRef,
 }: PlayerProps): JSX.Element {
   const { lang } = useLang();
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -665,6 +674,24 @@ export function DashLessonPlayer({
   );
 
   useEffect(() => {
+    if (!timeGetterRef) return;
+    timeGetterRef.current = () => {
+      const video = videoRef.current;
+      return video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    };
+    return () => {
+      timeGetterRef.current = () => 0;
+    };
+  }, [timeGetterRef]);
+
+  useEffect(() => {
+    if (!seekRequest) return;
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    video.currentTime = Math.max(0, Math.min(video.duration, seekRequest.seconds));
+  }, [seekRequest]);
+
+  useEffect(() => {
     if (!autoPlay || !canPlay || entitlementLost || autoPlayAttempt.current === grant.referenceId)
       return;
     autoPlayAttempt.current = grant.referenceId;
@@ -725,6 +752,19 @@ export function DashLessonPlayer({
           code={state.errorCode ?? playFailure}
           canPlay={canPlay}
         />
+        {state.phase === 'ended' && nextAction ? (
+          <div className="pointer-events-none absolute inset-x-0 bottom-20 z-20 flex justify-center px-4">
+            <button
+              type="button"
+              data-testid="player-ended-next-action"
+              onClick={nextAction.onClick}
+              className="pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-ink shadow-lift transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <IconPlay size={16} />
+              <span>{nextAction.label}</span>
+            </button>
+          </div>
+        ) : null}
         <PlayerControls
           videoRef={videoRef}
           labels={labels}

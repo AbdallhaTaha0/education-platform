@@ -30,6 +30,7 @@ export interface AdminRechargeRow extends RechargeRequestView {
   studentId: string;
   referenceNorm: string;
   senderName: string;
+  senderPhone?: string;
   transferDate: string;
   proofSize: number;
 }

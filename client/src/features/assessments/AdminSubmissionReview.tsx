@@ -478,6 +478,39 @@ export function AdminSubmissionReview({
                       })}
 
                     <div className="space-y-3 border-t border-border/70 pt-3">
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        role="group"
+                        aria-label={label('ردود سريعة للمدرّس', 'Quick teacher feedback templates')}
+                      >
+                        {[
+                          label('ممتاز، الحل كامل وواضح', 'Excellent, complete and clear solution'),
+                          label(
+                            'الحل صحيح — راجع الخطوة الأخيرة بس',
+                            'Correct — just double-check the final step',
+                          ),
+                          label(
+                            'الصورة مش واضحة، ارفع صورة أوضح وجرّب تاني',
+                            'Photo is unclear — please upload a clearer photo and retry',
+                          ),
+                          label(
+                            'محاولة كويسة بس راجع الشرح وجرّب تاني',
+                            'Good effort — review the lesson and try again',
+                          ),
+                        ].map((preset, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            data-testid={`essay-feedback-chip-${idx}`}
+                            onClick={() =>
+                              setFeedback((prev) => (prev.trim() ? `${prev.trim()} — ${preset}` : preset))
+                            }
+                            className="min-h-[32px] cursor-pointer rounded-full border border-border bg-field px-3 py-1 text-xs font-semibold text-ink transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
                       <label className="block text-start">
                         <span className="text-sm font-semibold text-ink">
                           {label('ملاحظة للطالب (اختياري)', 'Feedback for student (optional)')}

@@ -9,7 +9,8 @@ import { StatusBadge } from '../../../components/ui/Dialog';
 import { IconBook, IconClock, IconPlay, IconReceipt, IconUser, IconWallet } from '../../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
 import { fetchPublicCourses } from '../../catalog/api/client';
-import { fetchWallet } from '../../wallet/api/client';
+import { fetchMyRequests, fetchWallet } from '../../wallet/api/client';
+import type { RechargeRequestView } from '../../wallet/types/models';
 import { Money } from '../../wallet/components/Money';
 import { fetchMySubscriptions, newIdempotencyKey, purchaseCourse } from '../api/client';
 import type { PurchaseReceipt } from '../types/models';
@@ -80,6 +81,7 @@ export function PurchasePage({
   const [subjectName, setSubjectName] = useState<string | null>(null);
   const [teacherName, setTeacherName] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  const [pendingRecharges, setPendingRecharges] = useState<RechargeRequestView[]>([]);
   const [receipt, setReceipt] = useState<PurchaseReceipt | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const key = useMemo(() => newIdempotencyKey(), []);
@@ -93,12 +95,14 @@ export function PurchasePage({
     let live = true;
     (async () => {
       try {
-        const [courses, wallet, subscriptions] = await Promise.all([
+        const [courses, wallet, subscriptions, myRecharges] = await Promise.all([
           fetchPublicCourses(),
           fetchWallet(),
           fetchMySubscriptions(),
+          fetchMyRequests().catch(() => [] as RechargeRequestView[]),
         ]);
         if (!live) return;
+        setPendingRecharges(myRecharges.filter((r) => r.status === 'PENDING'));
         for (const course of courses) {
           const plan = course.plans.find((p) => p.id === planId);
           if (plan) {
@@ -389,6 +393,48 @@ export function PurchasePage({
 
             {needsRecharge ? (
               <div className="mt-5 space-y-3">
+                {pendingRecharges.length > 0 ? (
+                  <div
+                    role="status"
+                    data-testid="purchase-pending-recharge-notice"
+                    className="rounded-control border border-primary/40 bg-primary/10 px-4 py-3 text-sm text-ink"
+                  >
+                    <p className="font-bold text-primary-strong">
+                      {ar
+                        ? 'عندك طلب شحن قيد المراجعة بالفعل'
+                        : 'You already have a pending recharge request'}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">
+                      {ar ? (
+                        <>
+                          في طلب شحن بمبلغ{' '}
+                          <strong className="text-ink">
+                            <Money
+                              piastres={pendingRecharges.reduce(
+                                (sum, r) => sum + r.amountPiastres,
+                                0,
+                              )}
+                            />
+                          </strong>{' '}
+                          الإدارة بتراجعه دلوقتي — مش محتاج تحوّل تاني. أول ما يتوافق عليه هيوصلك إشعار وتقدر تشتري الكورس على طول.
+                        </>
+                      ) : (
+                        <>
+                          A recharge of{' '}
+                          <strong className="text-ink">
+                            <Money
+                              piastres={pendingRecharges.reduce(
+                                (sum, r) => sum + r.amountPiastres,
+                                0,
+                              )}
+                            />
+                          </strong>{' '}
+                          is already under admin review — no need to transfer again. Once approved, you can enroll right away.
+                        </>
+                      )}
+                    </p>
+                  </div>
+                ) : null}
                 {shortfall !== null ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-pending-fg/50 bg-pending-bg px-4 py-3 text-sm font-bold text-pending-fg">
                     <span className="inline-flex items-center gap-2">
@@ -402,7 +448,16 @@ export function PurchasePage({
                   {localizeCode(t, 'INSUFFICIENT_FUNDS')}
                 </Notice>
                 <FormActions className="mt-3">
-                  <Button onClick={() => go('#/wallet')}>
+                  <Button
+                    data-testid="purchase-go-recharge"
+                    onClick={() =>
+                      go(
+                        shortfall !== null && shortfall > 0
+                          ? `#/wallet/recharge?amount=${Math.ceil(shortfall / 100)}`
+                          : '#/wallet/recharge',
+                      )
+                    }
+                  >
                     <IconWallet size={16} />
                     <span>{t.goRecharge}</span>
                   </Button>
