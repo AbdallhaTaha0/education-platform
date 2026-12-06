@@ -31,14 +31,14 @@ function makePrismaDouble(opts: {
 }
 
 describe('no-DRM device inspection & session release (drm === null)', () => {
-  it('returns 0 active devices and 2 free slots when student has no live NO_DRM sessions', async () => {
+  it('returns 0 active devices and 1 free slot when student has no live NO_DRM sessions', async () => {
     const { prisma, findMany } = makePrismaDouble({ sessions: [] });
     const result = await inspectStudentDevices(prisma, null, STUDENT_ID);
     expect(result).toEqual({
       studentId: STUDENT_ID,
-      maxDevices: 2,
+      maxDevices: 1,
       activeCount: 0,
-      freeSlots: 2,
+      freeSlots: 1,
       truncated: false,
       unavailable: false,
       devices: [],
@@ -61,7 +61,7 @@ describe('no-DRM device inspection & session release (drm === null)', () => {
       ],
     });
     const result = await inspectStudentDevices(prisma, null, STUDENT_ID);
-    expect(result.maxDevices).toBe(2);
+    expect(result.maxDevices).toBe(1);
     expect(result.activeCount).toBe(2);
     expect(result.freeSlots).toBe(0);
     expect(result.unavailable).toBe(false);

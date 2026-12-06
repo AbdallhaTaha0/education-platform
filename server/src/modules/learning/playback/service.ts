@@ -27,15 +27,13 @@ import { toWatermarkPresentation, validatePlaybackSession, validateRenewal } fro
 import { resolveDependencyUrls } from './urls.js';
 import { assertLessonUnlocked } from '../../assessments/progression.js';
 
-// Keep the no-DRM branch aligned with the platform's existing two-device
-// allowance by limiting each account to two live playback references.
-const NO_DRM_MAX_CONCURRENT_SESSIONS = 2;
-// Keep the durable playback-reference lease one hour, matching the signed
-// R2 object URL lifetime (3600s) so students never experience mid-lesson
-// 5-minute URL expirations or spurious player reloads.
-const NO_DRM_SESSION_TTL_MS = 60 * 60_000;
-const NO_DRM_URL_TTL_SEC = 3600;
-const NO_DRM_TOKEN_RENEW_MS = 50 * 60_000;
+// Enforce single-stream playback per student account in no-DRM mode.
+const NO_DRM_MAX_CONCURRENT_SESSIONS = 1;
+// 15-minute signed R2 URL lease with 12-minute renewal so playback stays
+// seamless for active students while revoked devices cannot keep streaming.
+const NO_DRM_SESSION_TTL_MS = 15 * 60_000;
+const NO_DRM_URL_TTL_SEC = 900;
+const NO_DRM_TOKEN_RENEW_MS = 12 * 60_000;
 
 export interface PlaybackDeps {
   prisma: PrismaClient;

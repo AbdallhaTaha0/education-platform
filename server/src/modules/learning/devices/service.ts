@@ -39,7 +39,7 @@ import { LearningError } from '../errors.js';
 import { audit } from '../../catalog/audit.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NO_DRM_MAX_CONCURRENT_SESSIONS = 2;
+const NO_DRM_MAX_CONCURRENT_SESSIONS = 1;
 
 export interface DeviceView {
   reference: string;
