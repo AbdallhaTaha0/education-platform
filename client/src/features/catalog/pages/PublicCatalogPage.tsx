@@ -8,6 +8,7 @@ import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { IconArrowEnd, IconClose } from '../../../components/ui/Icons';
 import { EmptyState, Notice } from '../../../components/ui/Notice';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { usePublicCourses } from '../hooks/usePublicCourses';
 import { fetchPublicSubjects, fetchPublicTeachers } from '../api/client';
 import type { PublicSubject, PublicTeacher } from '../types/models';
@@ -178,34 +179,36 @@ export function PublicCatalogSections({
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 {subjects.length > 0 ? (
-                  <select
-                    aria-label={t.subject}
+                  <FayqSelect
+                    ariaLabel={t.subject}
+                    size="sm"
+                    className="min-w-[160px]"
                     value={subjectId}
-                    onChange={(e) => setSubjectId(e.target.value)}
-                    className="min-h-[44px] rounded-control border border-border-strong bg-field px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary-strong/60 focus:border-primary-strong"
-                  >
-                    <option value="">{t.allSubjects}</option>
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {lang === 'ar' ? s.nameAr : s.nameEn}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSubjectId}
+                    options={[
+                      { value: '', label: t.allSubjects },
+                      ...subjects.map((s) => ({
+                        value: s.id,
+                        label: lang === 'ar' ? s.nameAr : s.nameEn,
+                      })),
+                    ]}
+                  />
                 ) : null}
                 {teachers.length > 0 ? (
-                  <select
-                    aria-label={t.teacher}
+                  <FayqSelect
+                    ariaLabel={t.teacher}
+                    size="sm"
+                    className="min-w-[160px]"
                     value={teacherId}
-                    onChange={(e) => setTeacherId(e.target.value)}
-                    className="min-h-[44px] rounded-control border border-border-strong bg-field px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary-strong/60 focus:border-primary-strong"
-                  >
-                    <option value="">{t.allTeachers}</option>
-                    {teachers.map((te) => (
-                      <option key={te.id} value={te.id}>
-                        {lang === 'ar' ? te.nameAr : te.nameEn}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTeacherId}
+                    options={[
+                      { value: '', label: t.allTeachers },
+                      ...teachers.map((te) => ({
+                        value: te.id,
+                        label: lang === 'ar' ? te.nameAr : te.nameEn,
+                      })),
+                    ]}
+                  />
                 ) : null}
                 {compactGrade || subjectId || teacherId ? (
                   <button

@@ -1,5 +1,6 @@
 import { useLang } from '../../../i18n';
 import { Field, textInputClassName } from '../../../components/ui/Field';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { IconShield, IconUser } from '../../../components/ui/Icons';
 
 export interface StudentDetails {
@@ -205,23 +206,21 @@ export function StudentDetailsFields({
             }
             error={error(field)}
           >
-            <select
+            <FayqSelect
               id={`${prefix}-${field}`}
               name={field}
               required={!admin}
               value={value[field]}
-              onChange={(e) => set(field, e.target.value)}
-              aria-invalid={errorField === field}
-              aria-describedby={errorField === field ? `${prefix}-${field}-error` : undefined}
-              className={textInputClassName(errorField === field)}
-            >
-              <option value="">{label('اختار…', 'Select…')}</option>
-              {(field === 'schoolYear' ? years : governorates).map(([key, a, e]) => (
-                <option key={key} value={key}>
-                  {ar ? a : e}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => set(field, val)}
+              invalid={errorField === field}
+              options={[
+                { value: '', label: label('اختار…', 'Select…') },
+                ...(field === 'schoolYear' ? years : governorates).map(([key, a, e]) => ({
+                  value: key,
+                  label: ar ? a : e,
+                })),
+              ]}
+            />
           </Field>
         ))}
 
