@@ -278,6 +278,20 @@ export async function revokeAllUserSessions(
     where: { sessionId: { in: ids }, consumed: false },
     data: { consumed: true, consumedAt: new Date(nowMs) },
   });
+  // Free any active NO_DRM playback slot from revoked sessions so a newly
+  // logged-in device is never blocked by the 1-stream cap from the kicked device.
+  if (prisma.playbackReference?.updateMany) {
+    await prisma.playbackReference.updateMany({
+      where: { studentId: userId, provider: 'NO_DRM', status: 'ACTIVE' },
+      data: {
+        status: 'TERMINATED',
+        terminationStatus: 'COMPLETED',
+        pendingEndReason: null,
+        nextTerminationAt: null,
+        endedAt: new Date(nowMs),
+      },
+    });
+  }
   return ids;
 }
 
