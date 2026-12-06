@@ -334,8 +334,13 @@ function isSsrPath(pathname: string): boolean {
 
 export default {
   async fetch(request: Request, env: WorkerEnv, _ctx: ExecutionContextLike): Promise<Response> {
+    const url = new URL(request.url);
+    // Canonicalize www -> apex so Google indexes a single host and avoids duplicate content.
+    if (url.hostname === 'www.fayqedu.com') {
+      return Response.redirect(`https://fayqedu.com${url.pathname}${url.search}`, 301);
+    }
+
     return requestStorage.run({ env }, async () => {
-      const url = new URL(request.url);
       const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
 
       // 1. Native WebSocket upgrade for per-user realtime notifications
@@ -388,7 +393,7 @@ export default {
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
         headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
         if (canEdgeCache && response.status === 200) {
-          headers.set('Cache-Control', 'public, max-age=60, s-maxage=60');
+          headers.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
         }
         const finalRes = new Response(response.body, { status: response.status, headers });
         if (edgeCache && cacheKey && response.status === 200) {
@@ -407,6 +412,8 @@ export default {
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
         if (url.pathname.startsWith('/assets/') && assetRes.ok) {
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (assetRes.ok) {
+          headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
         }
         return new Response(assetRes.body, { status: assetRes.status, headers });
       }

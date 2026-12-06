@@ -135,13 +135,22 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
       inLanguage: lang,
     });
     if (route === 'home')
-      schema.push({
-        '@context': 'https://schema.org',
-        '@type': 'WebSite',
-        name: 'FAYQ',
-        url: data!.origin + '/',
-        inLanguage: ['ar', 'en'],
-      });
+      schema.push(
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: 'FAYQ',
+          url: data!.origin + '/',
+          inLanguage: ['ar', 'en'],
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Organization',
+          name: 'FAYQ',
+          url: data!.origin + '/',
+          logo: data!.origin + '/favicon.svg',
+        },
+      );
     if (course)
       schema.push({
         '@context': 'https://schema.org',
