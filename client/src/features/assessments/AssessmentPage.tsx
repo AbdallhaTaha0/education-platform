@@ -889,6 +889,43 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
                 />
               </summary>
+              {history.length > 0 ? (() => {
+                const passedCount = history.filter((h) => h.state === 'CORRECT').length;
+                const ordered = history.slice().reverse();
+                return (
+                  <div
+                    data-testid="assessment-progress-trend"
+                    className="mt-3 rounded-control border border-border bg-field/50 p-3"
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold tabular-nums">
+                      <span className="text-ink">
+                        {label(
+                          `تطوّر المحاولات (${history.length} محاولة · ${passedCount} ناجحة)`,
+                          `Attempt progression (${history.length} attempts · ${passedCount} passed)`,
+                        )}
+                      </span>
+                      <span className="text-primary-strong">
+                        {Math.round((passedCount / history.length) * 100)}%
+                      </span>
+                    </div>
+                    <div className="flex items-end gap-1.5" aria-hidden="true">
+                      {ordered.map((h, idx) => (
+                        <div
+                          key={h.id}
+                          title={`#${idx + 1}: ${h.state}`}
+                          className={`h-5 flex-1 rounded-sm transition-all ${
+                            h.state === 'CORRECT'
+                              ? 'bg-success-fg'
+                              : h.state === 'PENDING_REVIEW'
+                                ? 'bg-pending-fg'
+                                : 'bg-error-fg/65'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })() : null}
               <ul className="mt-3 space-y-2 border-t border-border/70 pt-3">
                 {history.map((h) => (
                   <li

@@ -147,6 +147,8 @@ export function CourseOutline({
   disabled,
   expanded,
   onToggleSection,
+  bookmarkedIds,
+  onToggleBookmark,
 }: {
   sections: OutlineSection[];
   selectedLessonId: string | null;
@@ -156,6 +158,8 @@ export function CourseOutline({
   disabled?: boolean;
   expanded?: Record<string, boolean>;
   onToggleSection?: (sectionId: string, open: boolean) => void;
+  bookmarkedIds?: Set<string>;
+  onToggleBookmark?: (lessonId: string) => void;
 }): JSX.Element {
   return (
     <div className="space-y-3.5" data-testid="course-outline">
@@ -232,8 +236,14 @@ export function CourseOutline({
                           : state === 'current'
                             ? labels.resume
                             : labels.notStarted;
+                const resumeClock =
+                  !lesson.completed && lesson.resumePositionSeconds > 0
+                    ? `${Math.floor(lesson.resumePositionSeconds / 60)}:${String(Math.floor(lesson.resumePositionSeconds % 60)).padStart(2, '0')}`
+                    : null;
+                const bookmarked = bookmarkedIds?.has(lesson.lessonId) === true;
                 return (
                   <li key={lesson.lessonId}>
+                    <div className="flex items-stretch gap-1.5">
                     <button
                       type="button"
                       data-testid="lesson-row"
@@ -243,7 +253,7 @@ export function CourseOutline({
                       disabled={disabled === true || !lesson.playable}
                       aria-describedby={`lesson-status-${lesson.lessonId}`}
                       onClick={() => onSelect(lesson.lessonId)}
-                      className={`group/row flex min-h-[60px] w-full items-center gap-3 rounded-control border px-3 py-2.5 text-start text-sm transition-[background-color,border-color,color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
+                      className={`group/row flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-control border px-3 py-2.5 text-start text-sm transition-[background-color,border-color,color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
                         selected
                           ? 'border-primary-strong/40 bg-selected font-bold text-primary-strong'
                           : 'border-border bg-field/60 font-medium text-ink enabled:hover:border-border-strong enabled:hover:bg-elevated/80'
@@ -294,6 +304,15 @@ export function CourseOutline({
                           >
                             {statusText}
                           </span>
+                          {resumeClock ? (
+                            <span
+                              data-testid={`lesson-resume-badge-${lesson.lessonId}`}
+                              dir="ltr"
+                              className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] font-extrabold tabular-nums text-primary-strong"
+                            >
+                              {resumeClock}
+                            </span>
+                          ) : null}
                           <span
                             data-testid="lesson-duration"
                             dir="ltr"
@@ -311,6 +330,52 @@ export function CourseOutline({
                         </span>
                       </span>
                     </button>
+                    {onToggleBookmark ? (
+                      <button
+                        type="button"
+                        data-testid={`lesson-bookmark-${lesson.lessonId}`}
+                        aria-pressed={bookmarked}
+                        aria-label={
+                          bookmarked
+                            ? lang === 'ar'
+                              ? 'إزالة من المحفوظات'
+                              : 'Remove bookmark'
+                            : lang === 'ar'
+                              ? 'حفظ الدرس للمراجعة'
+                              : 'Bookmark lesson for review'
+                        }
+                        title={
+                          bookmarked
+                            ? lang === 'ar'
+                              ? 'محفوظ للمراجعة'
+                              : 'Bookmarked'
+                            : lang === 'ar'
+                              ? 'حفظ للمراجعة'
+                              : 'Bookmark'
+                        }
+                        onClick={() => onToggleBookmark(lesson.lessonId)}
+                        className={`inline-flex min-h-[44px] w-11 shrink-0 cursor-pointer items-center justify-center rounded-control border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
+                          bookmarked
+                            ? 'border-primary-strong/50 bg-primary/15 text-primary-strong'
+                            : 'border-border bg-field/60 text-muted hover:border-border-strong hover:text-ink'
+                        }`}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill={bookmarked ? 'currentColor' : 'none'}
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                        </svg>
+                      </button>
+                    ) : null}
+                    </div>
                     {lesson.locked && !disabled ? (
                       <ul className="mt-2 space-y-1.5 ps-2">
                         {lesson.blockingAssessmentIds?.map((id, i) => (

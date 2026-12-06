@@ -32,6 +32,27 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
   const [owned, setOwned] = useState(false);
+  const [previews, setPreviews] = useState<
+    Array<{ lessonId: string; titleAr: string; titleEn: string; streamUrl: string }>
+  >([]);
+
+  useEffect(() => {
+    let live = true;
+    void apiFetch<{
+      data: {
+        previews: Array<{ lessonId: string; titleAr: string; titleEn: string; streamUrl: string }>;
+      };
+    }>(`/catalog/courses/${encodeURIComponent(slug)}/preview`, { retryOnAuth: false })
+      .then((res) => {
+        if (live) setPreviews(res.data.previews ?? []);
+      })
+      .catch(() => {
+        if (live) setPreviews([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [slug]);
 
   useEffect(() => {
     let live = true;
@@ -252,6 +273,27 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                     </div>
                   )}
                 </Card>
+                {previews.length > 0 && !owned ? (
+                  <Card
+                    data-testid="course-free-preview"
+                    className="mt-5 rounded-2xl border-primary/40 bg-surface !p-5 text-start"
+                  >
+                    <h2 className="text-base font-extrabold text-ink">
+                      {ar
+                        ? `معاينة مجانية: ${previews[0]!.titleAr}`
+                        : `Free preview: ${previews[0]!.titleEn}`}
+                    </h2>
+                    <video
+                      controls
+                      playsInline
+                      preload="metadata"
+                      controlsList="nodownload"
+                      aria-label={ar ? previews[0]!.titleAr : previews[0]!.titleEn}
+                      src={previews[0]!.streamUrl}
+                      className="mt-3 aspect-video w-full rounded-xl border border-border bg-black"
+                    />
+                  </Card>
+                ) : null}
               </aside>
             </div>
           ) : null}

@@ -26,6 +26,7 @@ import { createSeoRouter } from './modules/seo/router.js';
 import { readSeoSettings } from './modules/seo/config.js';
 import { createSupportRouter } from './modules/support/routes.js';
 import { createParentReportsRouter } from './modules/parent-reports/index.js';
+import { createPlatformOpsRouter } from './modules/platform-ops/routes.js';
 
 export interface AppDependencies {
   config: ServerConfig;
@@ -198,6 +199,13 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
       prisma: deps.prisma,
       config: deps.config,
       ...(tunables.clock ? { clock: tunables.clock } : {}),
+    }),
+  );
+
+  app.use(
+    createPlatformOpsRouter({
+      prisma: deps.prisma,
+      storage: createStorageClient(deps.config),
     }),
   );
 

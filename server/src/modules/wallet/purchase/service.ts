@@ -10,7 +10,20 @@ import { assertIdempotencyKey, assertNonEmptyString } from '../money.js';
 import type { PurchaseInput } from '../types.js';
 
 const DAY_MS = 86_400_000;
-const PURCHASE_FIELDS = new Set(['planId', 'idempotencyKey']);
+const PURCHASE_FIELDS = new Set(['planId', 'idempotencyKey', 'couponCode']);
+
+export function computeCouponDiscount(
+  pricePiastres: number,
+  discountType: string,
+  discountValue: number,
+): number {
+  if (pricePiastres <= 0 || discountValue <= 0) return 0;
+  if (discountType === 'PERCENT') {
+    const pct = Math.min(100, Math.max(1, Math.trunc(discountValue)));
+    return Math.min(pricePiastres, Math.floor((pricePiastres * pct) / 100));
+  }
+  return Math.min(pricePiastres, Math.trunc(discountValue));
+}
 
 function toPurchaseView(purchase: Record<string, unknown>, subscription: Record<string, unknown>) {
   return {
@@ -54,6 +67,10 @@ export async function purchaseCourse(
   rejectUnknownFields(input, PURCHASE_FIELDS);
   const planId = assertNonEmptyString(input.planId, 'planId', 64);
   const idempotencyKey = assertIdempotencyKey(input.idempotencyKey);
+  const couponCode =
+    typeof input.couponCode === 'string' && input.couponCode.trim().length > 0
+      ? input.couponCode.trim().toUpperCase()
+      : null;
   if (
     await prisma.packagePurchase.findUnique({
       where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
@@ -170,7 +187,37 @@ export async function purchaseCourse(
       }, select: { id: true } })) {
         throw new ApiError(409, 'COURSE_ALREADY_SUBSCRIBED', 'You already have access to this course. No payment was taken.');
       }
-      if (wallet.balancePiastres < plan.currentPricePiastres) {
+      let appliedCoupon: { id: string; code: string; discountPiastres: number } | null = null;
+      let effectivePrice = plan.currentPricePiastres;
+      if (couponCode) {
+        const coupon = await tx.coupon.findUnique({ where: { code: couponCode } });
+        if (
+          !coupon ||
+          !coupon.active ||
+          (coupon.expiresAt !== null && coupon.expiresAt <= now) ||
+          (coupon.courseId !== null && coupon.courseId !== plan.course.id)
+        ) {
+          throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
+        }
+        if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
+          throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+        }
+        const alreadyUsed = await tx.couponRedemption.findUnique({
+          where: { couponId_studentId: { couponId: coupon.id, studentId } },
+        });
+        if (alreadyUsed) {
+          throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already used this coupon.');
+        }
+        const discountPiastres = computeCouponDiscount(
+          plan.currentPricePiastres,
+          coupon.discountType,
+          coupon.discountValue,
+        );
+        effectivePrice = Math.max(0, plan.currentPricePiastres - discountPiastres);
+        appliedCoupon = { id: coupon.id, code: coupon.code, discountPiastres };
+      }
+
+      if (wallet.balancePiastres < effectivePrice) {
         throw new ApiError(
           402,
           'INSUFFICIENT_FUNDS',
@@ -195,17 +242,31 @@ export async function purchaseCourse(
           teacherId: plan.course.teacherId,
           teacherNameAr: plan.course.teacher?.nameAr ?? null,
           teacherNameEn: plan.course.teacher?.nameEn ?? null,
-          pricePiastres: plan.currentPricePiastres,
+          pricePiastres: effectivePrice,
           durationDays: plan.durationDays,
           accessMode: plan.accessMode,
           accessEndsAt: plan.accessEndsAt,
           idempotencyKey,
         },
       });
-      if (plan.currentPricePiastres > 0) await postEntry(
+      if (appliedCoupon) {
+        await tx.couponRedemption.create({
+          data: {
+            couponId: appliedCoupon.id,
+            studentId,
+            purchaseId: purchase.id,
+            discountPiastres: appliedCoupon.discountPiastres,
+          },
+        });
+        await tx.coupon.update({
+          where: { id: appliedCoupon.id },
+          data: { redeemedCount: { increment: 1 } },
+        });
+      }
+      if (effectivePrice > 0) await postEntry(
         tx,
         wallet.id,
-        -plan.currentPricePiastres,
+        -effectivePrice,
         'DEBIT_PURCHASE',
         'PURCHASE',
         purchase.id,

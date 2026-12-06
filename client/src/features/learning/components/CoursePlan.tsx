@@ -42,6 +42,31 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
   // Filtering never triggers playback, progress writes or access changes:
   // it only narrows the rendered rows and expands matching sections.
   const [query, setQuery] = useState('');
+  const [bookmarksOnly, setBookmarksOnly] = useState(false);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(() => {
+    try {
+      const raw = window.localStorage.getItem('fayq_lesson_bookmarks_v1');
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? new Set(parsed.filter((x): x is string => typeof x === 'string')) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+  const toggleBookmark = (lessonId: string) => {
+    setBookmarkedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(lessonId)) next.delete(lessonId);
+      else next.add(lessonId);
+      try {
+        window.localStorage.setItem('fayq_lesson_bookmarks_v1', JSON.stringify([...next]));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+  const courseBookmarkCount = lessons.filter((l) => bookmarkedIds.has(l.lessonId)).length;
   const [userExpanded, setUserExpanded] = useState<Record<string, boolean> | null>(null);
   const savedExpanded = useRef<Record<string, boolean> | null>(null);
   const filtering = query.trim().length > 0;
@@ -50,6 +75,14 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
     () => filterOutlineByTitle(sections, query),
     [sections, query],
   );
+
+  const visibleSections = useMemo(() => {
+    const base = filtering ? filtered.sections : sections;
+    if (!bookmarksOnly) return base;
+    return base
+      .map((s) => ({ ...s, lessons: s.lessons.filter((l) => bookmarkedIds.has(l.lessonId)) }))
+      .filter((s) => s.lessons.length > 0);
+  }, [filtering, filtered.sections, sections, bookmarksOnly, bookmarkedIds]);
 
   const expanded: Record<string, boolean> | undefined = filtering
     ? Object.fromEntries(filtered.matchingSectionIds.map((id) => [id, true]))
@@ -125,34 +158,62 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
               </button>
             ) : null}
           </div>
-          <p data-testid="course-plan-search-count" role="status" aria-live="polite" className="mt-2 text-sm tabular-nums text-muted">
-            {filtering
-              ? ar
-                ? `${filtered.matchCount} نتيجة بحث`
-                : `${filtered.matchCount} search results`
-              : ar
-                ? `${lessons.length} درس`
-                : `${lessons.length} lessons`}
-          </p>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <p data-testid="course-plan-search-count" role="status" aria-live="polite" className="text-sm tabular-nums text-muted">
+              {filtering
+                ? ar
+                  ? `${filtered.matchCount} نتيجة بحث`
+                  : `${filtered.matchCount} search results`
+                : ar
+                  ? `${lessons.length} درس`
+                  : `${lessons.length} lessons`}
+            </p>
+            <button
+              type="button"
+              data-testid="course-plan-bookmarks-filter"
+              aria-pressed={bookmarksOnly}
+              onClick={() => setBookmarksOnly((v) => !v)}
+              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
+                bookmarksOnly
+                  ? 'border-primary-strong bg-selected text-primary-strong'
+                  : 'border-border bg-field text-muted hover:border-border-strong hover:text-ink'
+              }`}
+            >
+              <span>{ar ? 'المحفوظة للمراجعة' : 'Bookmarked'}</span>
+              {courseBookmarkCount > 0 ? (
+                <span className="rounded-full bg-primary/20 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums text-primary-strong">
+                  {courseBookmarkCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
         </div>
         <p className="mt-3 text-sm text-muted">{ar ? 'اختار الدرس اللي عايز تبدأه. ولو فيه اختبار مطلوب، حلّه عشان يتفتحلك الدرس اللي بعده.' : 'Choose a lesson to watch. Pass required assessments to unlock the following lessons.'}</p>
       </div>
       <div className="course-plan__sections mt-3">
-        {filtering && filtered.sections.length === 0 ? (
+        {(filtering || bookmarksOnly) && visibleSections.length === 0 ? (
           <p data-testid="course-plan-search-empty" role="status" className="rounded-card border border-border bg-surface p-4 text-sm text-muted">
-            {ar ? 'مفيش دروس مطابقة لبحثك.' : 'No lessons match your search.'}
+            {bookmarksOnly
+              ? ar
+                ? 'لسه ما حفظتش دروس للمراجعة. اضغط علامة الحفظ جنب أي درس.'
+                : 'No bookmarked lessons yet. Tap the bookmark icon next to any lesson.'
+              : ar
+                ? 'مفيش دروس مطابقة لبحثك.'
+                : 'No lessons match your search.'}
           </p>
         ) : (
           <CourseOutline
-            sections={filtering ? filtered.sections : sections}
+            sections={visibleSections}
             selectedLessonId={selectedLessonId}
             onSelect={onSelect}
             labels={labels}
             lang={lang}
             disabled={disabled}
-            expanded={expanded}
+            expanded={bookmarksOnly ? Object.fromEntries(visibleSections.map((s) => [s.sectionId, true])) : expanded}
+            bookmarkedIds={bookmarkedIds}
+            onToggleBookmark={toggleBookmark}
             onToggleSection={(sectionId, open) => {
-              if (filtering) return;
+              if (filtering || bookmarksOnly) return;
               setUserExpanded((prev) => ({ ...(prev ?? {}), [sectionId]: open }));
             }}
           />

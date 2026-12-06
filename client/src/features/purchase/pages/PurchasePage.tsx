@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ApiError, useAuth } from '../../../auth';
+import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { purchaseLoginHash } from '../loginRedirect';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
+import { textInputClassName } from '../../../components/ui/Field';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import { IconBook, IconClock, IconPlay, IconReceipt, IconUser, IconWallet } from '../../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
@@ -85,6 +86,14 @@ export function PurchasePage({
   const [pendingRecharges, setPendingRecharges] = useState<RechargeRequestView[]>([]);
   const [receipt, setReceipt] = useState<PurchaseReceipt | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountPiastres: number;
+    finalPricePiastres: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
   const realtimeTick = useRealtimeTick();
   const key = useMemo(() => newIdempotencyKey(), []);
 
@@ -175,12 +184,50 @@ export function PurchasePage({
     };
   }, [planId, ar, status, go]);
 
+  async function applyCoupon(): Promise<void> {
+    const trimmed = couponInput.trim().toUpperCase();
+    if (!trimmed || couponBusy) return;
+    setCouponBusy(true);
+    setCouponError('');
+    try {
+      const res = await apiFetch<{
+        data: { code: string; discountPiastres: number; finalPricePiastres: number };
+      }>(`/coupons/preview?code=${encodeURIComponent(trimmed)}&planId=${encodeURIComponent(planId)}`, {
+        retryOnAuth: true,
+      });
+      setAppliedCoupon(res.data);
+    } catch (err) {
+      setAppliedCoupon(null);
+      const code = err instanceof ApiError ? err.code : 'COUPON_INVALID';
+      setCouponError(
+        code === 'COUPON_ALREADY_USED'
+          ? ar
+            ? 'استخدمت الكوبون ده قبل كده.'
+            : 'You have already used this coupon.'
+          : code === 'COUPON_EXHAUSTED'
+            ? ar
+              ? 'الكوبون وصل للحد الأقصى للاستخدام.'
+              : 'This coupon has reached its limit.'
+            : ar
+              ? 'كود الخصم غير صحيح أو منتهي الصلاحية.'
+              : 'Coupon code is invalid or expired.',
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
   async function confirm(): Promise<void> {
     if (phase === 'confirming' || phase === 'receipt') return;
     setPhase('confirming');
     setErrorCode(null);
     try {
-      const created = await purchaseCourse(planId, key);
+      const created = await purchaseCourse(planId, key, appliedCoupon?.code);
+      try {
+        window.sessionStorage.removeItem('fayq_return_purchase_hash');
+      } catch {
+        /* ignore */
+      }
       setReceipt(created);
       setPhase('receipt');
       const wallet = await fetchWallet().catch(() => null);
@@ -349,9 +396,10 @@ export function PurchasePage({
     );
   }
 
-  const short = balance !== null && balance < price;
+  const effectivePrice = appliedCoupon ? appliedCoupon.finalPricePiastres : price;
+  const short = balance !== null && balance < effectivePrice;
   const needsRecharge = short || errorCode === 'INSUFFICIENT_FUNDS';
-  const shortfall = short && balance !== null ? price - balance : null;
+  const shortfall = short && balance !== null ? effectivePrice - balance : null;
 
   return (
     <main id="main">
@@ -410,11 +458,63 @@ export function PurchasePage({
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
                   <dt className="shrink-0 text-sm text-muted">{t.balanceAfter}</dt>
                   <dd className="font-extrabold text-primary-strong">
-                    <Money piastres={balance - price} />
+                    <Money piastres={balance - effectivePrice} />
                   </dd>
                 </div>
               ) : null}
             </dl>
+
+            {price > 0 ? (
+              <div className="mt-4 rounded-control border border-border bg-field/60 p-3.5">
+                <label htmlFor="purchase-coupon-input" className="block text-xs font-bold text-ink">
+                  {ar ? 'عندك كود خصم؟' : 'Have a promo coupon?'}
+                </label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <input
+                    id="purchase-coupon-input"
+                    type="text"
+                    dir="ltr"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder={ar ? 'مثال: FAYQ20' : 'e.g. FAYQ20'}
+                    data-testid="purchase-coupon-input"
+                    className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[160px] flex-1`}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    data-testid="purchase-coupon-apply"
+                    disabled={couponBusy || !couponInput.trim()}
+                    onClick={() => void applyCoupon()}
+                  >
+                    {couponBusy ? (ar ? 'جاري التحقق…' : 'Checking…') : ar ? 'تطبيق الكود' : 'Apply'}
+                  </Button>
+                </div>
+                {appliedCoupon ? (
+                  <p role="status" data-testid="purchase-coupon-applied" className="mt-2 text-xs font-bold text-success-fg">
+                    {ar ? (
+                      <>
+                        تم تطبيق كود <span className="font-mono">{appliedCoupon.code}</span> — خصم{' '}
+                        <Money piastres={appliedCoupon.discountPiastres} /> · السعر الجديد:{' '}
+                        <Money piastres={appliedCoupon.finalPricePiastres} />
+                      </>
+                    ) : (
+                      <>
+                        Applied <span className="font-mono">{appliedCoupon.code}</span> — saved{' '}
+                        <Money piastres={appliedCoupon.discountPiastres} /> · New total:{' '}
+                        <Money piastres={appliedCoupon.finalPricePiastres} />
+                      </>
+                    )}
+                  </p>
+                ) : null}
+                {couponError ? (
+                  <p role="alert" className="mt-2 text-xs font-bold text-error-fg">
+                    {couponError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {needsRecharge ? (
               <div className="mt-5 space-y-3">
@@ -475,13 +575,21 @@ export function PurchasePage({
                 <FormActions className="mt-3">
                   <Button
                     data-testid="purchase-go-recharge"
-                    onClick={() =>
+                    onClick={() => {
+                      try {
+                        window.sessionStorage.setItem(
+                          'fayq_return_purchase_hash',
+                          window.location.hash,
+                        );
+                      } catch {
+                        /* ignore */
+                      }
                       go(
                         shortfall !== null && shortfall > 0
                           ? `#/wallet/recharge?amount=${Math.ceil(shortfall / 100)}`
                           : '#/wallet/recharge',
-                      )
-                    }
+                      );
+                    }}
                   >
                     <IconWallet size={16} />
                     <span>{t.goRecharge}</span>

@@ -16,6 +16,7 @@ import {
 } from '../../components/ui/Icons';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { fetchWallet } from '../wallet/api/client';
+import { fetchPublicCourses } from '../catalog/api/client';
 import { formatEgp } from '../catalog/types/models';
 import { newIdempotencyKey } from '../../utils';
 import { buySchoolPackage, packageReview, type SchoolPackage, type PackageReceipt } from './api';
@@ -28,6 +29,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
   const seed = usePublicData()?.pkg;
   const initial = seed?.id === id ? seed : undefined;
   const [pkg, setPkg] = useState<SchoolPackage | null>(initial ?? null);
+  const [savingsPiastres, setSavingsPiastres] = useState<number>(0);
   const [review, setReview] = useState<Awaited<ReturnType<typeof packageReview>> | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<PackageReceipt | null>(null);
@@ -48,6 +50,29 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
         )
       ).data.package;
       setPkg(row);
+      void fetchPublicCourses()
+        .then((courses) => {
+          const byId = new Map(courses.map((c) => [c.id, c]));
+          let individualSum = 0;
+          let matchedAll = true;
+          for (const c of row.courses) {
+            const match = byId.get(c.id);
+            const lowestPlan = match?.plans
+              .map((p) => p.currentPricePiastres)
+              .sort((a, b) => a - b)[0];
+            if (typeof lowestPlan === 'number' && lowestPlan > 0) {
+              individualSum += lowestPlan;
+            } else {
+              matchedAll = false;
+            }
+          }
+          setSavingsPiastres(
+            matchedAll && individualSum > row.pricePiastres ? individualSum - row.pricePiastres : 0,
+          );
+        })
+        .catch(() => {
+          /* optional savings badge */
+        });
       if (status === 'authenticated' && user?.role === 'STUDENT') {
         const [r, w] = await Promise.all([packageReview(id), fetchWallet()]);
         if (r.version !== row.version) throw new Error('OFFER_CHANGED');
@@ -186,6 +211,16 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     <IconPackage size={13} className="text-primary-strong" />
                     <span>{ar ? '٣ كورسات · عملية شراء واحدة' : 'Three courses · One purchase'}</span>
                   </span>
+                  {savingsPiastres > 0 ? (
+                    <span
+                      data-testid="package-savings-badge"
+                      className="inline-flex items-center gap-1 rounded-full border border-success-fg/45 bg-success-bg px-3 py-1 font-extrabold tabular-nums text-success-fg"
+                    >
+                      {ar
+                        ? `وفّر ${formatEgp(savingsPiastres, 'ar')}`
+                        : `Save ${formatEgp(savingsPiastres, 'en')}`}
+                    </span>
+                  ) : null}
                   {pkg.subject ? (
                     <span className="rounded-full border border-primary-strong/30 bg-selected px-3 py-1 font-bold text-primary-strong">
                       {t.subject}: {ar ? pkg.subject.nameAr : pkg.subject.nameEn}

@@ -44,4 +44,5 @@ export interface RechargeReviewInput {
 export interface PurchaseInput {
   planId: string;
   idempotencyKey: string;
+  couponCode?: string;
 }

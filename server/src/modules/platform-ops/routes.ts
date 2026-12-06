@@ -1,0 +1,718 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import type { PrismaClient } from '@prisma/client';
+import type { StorageClient } from '../../infra/storage.js';
+import { ApiError, ok } from '../identity/errors.js';
+import {
+  requireAdmin,
+  requireAuth,
+  requireOrigin,
+  requireSessionCsrf,
+} from '../identity/middleware.js';
+import { audit } from '../catalog/audit.js';
+import { computeCouponDiscount } from '../wallet/purchase/service.js';
+import { materializeNotification, NOTIFICATION_RETENTION_MS } from '../notifications/store.js';
+import { pushLiveSignal } from '../notifications/live-signal.js';
+
+const adminRead = [requireAuth, requireAdmin];
+const adminWrite = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+
+function actorId(req: Express.Request): string {
+  const auth = (req as unknown as { auth?: { userId?: string } }).auth;
+  if (!auth?.userId) throw new ApiError(401, 'TOKEN_MISSING', 'Authentication required.');
+  return auth.userId;
+}
+
+export function createPlatformOpsRouter(deps: {
+  prisma: PrismaClient;
+  storage?: StorageClient | null;
+}) {
+  const router = Router();
+  const { prisma, storage } = deps;
+
+  /** Admin analytics: monthly EGP revenue by channel, top courses, weekly active learners. */
+  router.get('/admin/ops/analytics', ...adminRead, async (_req, res, next) => {
+    try {
+      const now = new Date();
+      const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+      const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
+
+      const [recharges, activeSubs, weeklyLearners] = await Promise.all([
+        prisma.rechargeRequest.findMany({
+          where: { status: 'APPROVED', reviewedAt: { gte: sixMonthsAgo } },
+          select: { amountPiastres: true, channel: true, reviewedAt: true },
+        }),
+        prisma.subscription.findMany({
+          where: {
+            startsAt: { lte: now },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          select: { courseId: true },
+        }),
+        prisma.lessonProgress.findMany({
+          where: { updatedAt: { gte: sevenDaysAgo } },
+          select: { studentId: true },
+          distinct: ['studentId'],
+        }),
+      ]);
+
+      const monthlyMap = new Map<
+        string,
+        { month: string; totalPiastres: number; instapayPiastres: number; mobileWalletPiastres: number; bankPiastres: number; count: number }
+      >();
+      for (let i = 5; i >= 0; i -= 1) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        monthlyMap.set(key, {
+          month: key,
+          totalPiastres: 0,
+          instapayPiastres: 0,
+          mobileWalletPiastres: 0,
+          bankPiastres: 0,
+          count: 0,
+        });
+      }
+      let totalApprovedPiastres = 0;
+      for (const r of recharges) {
+        totalApprovedPiastres += r.amountPiastres;
+        const dt = r.reviewedAt ?? now;
+        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        const bucket = monthlyMap.get(key);
+        if (!bucket) continue;
+        bucket.totalPiastres += r.amountPiastres;
+        bucket.count += 1;
+        if (r.channel === 'INSTAPAY') bucket.instapayPiastres += r.amountPiastres;
+        else if (r.channel === 'MOBILE_WALLET') bucket.mobileWalletPiastres += r.amountPiastres;
+        else bucket.bankPiastres += r.amountPiastres;
+      }
+
+      const rawCounts = new Map<string, number>();
+      for (const sub of activeSubs) {
+        rawCounts.set(sub.courseId, (rawCounts.get(sub.courseId) ?? 0) + 1);
+      }
+      const topIds = [...rawCounts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6);
+      const topCourseRows = topIds.length
+        ? await prisma.course.findMany({
+            where: { id: { in: topIds.map(([id]) => id) } },
+            select: { id: true, titleAr: true, titleEn: true, slug: true },
+          })
+        : [];
+      const topCourseMap = new Map(topCourseRows.map((c) => [c.id, c]));
+      const topCourses = topIds
+        .map(([id, activeStudents]) => {
+          const c = topCourseMap.get(id);
+          return c
+            ? { courseId: c.id, titleAr: c.titleAr, titleEn: c.titleEn, slug: c.slug, activeStudents }
+            : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      res.json(
+        ok({
+          asOf: now.toISOString(),
+          totalRevenue6MonthsPiastres: totalApprovedPiastres,
+          weeklyActiveLearners: weeklyLearners.length,
+          monthlyRevenue: [...monthlyMap.values()],
+          topCourses,
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Admin audit log viewer: latest 50 events with optional action/search filter. */
+  router.get('/admin/ops/audit-logs', ...adminRead, async (req, res, next) => {
+    try {
+      const limit = Math.min(100, Math.max(10, Number(req.query['limit'] ?? 40) || 40));
+      const action = typeof req.query['action'] === 'string' ? req.query['action'].trim() : '';
+      const rows = await prisma.auditEvent.findMany({
+        where: action ? { action: { contains: action } } : undefined,
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      });
+      const actorIds = [...new Set(rows.map((r) => r.actorUserId).filter(Boolean))];
+      const actors = actorIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: actorIds } },
+            select: { id: true, displayName: true, email: true, role: true },
+          })
+        : [];
+      const actorMap = new Map(actors.map((a) => [a.id, a]));
+      res.json(
+        ok({
+          events: rows.map((r) => ({
+            id: r.id,
+            action: r.action,
+            entityType: r.entityType,
+            entityId: r.entityId,
+            metadata: r.metadata,
+            createdAt: r.createdAt.toISOString(),
+            actor: actorMap.get(r.actorUserId) ?? {
+              id: r.actorUserId,
+              displayName: r.actorUserId === 'system' ? 'System' : r.actorUserId.slice(0, 8),
+              email: '',
+              role: 'ADMIN',
+            },
+          })),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Admin Coupons CRUD. */
+  router.get('/admin/ops/coupons', ...adminRead, async (_req, res, next) => {
+    try {
+      const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+      res.json(
+        ok({
+          coupons: coupons.map((c) => ({
+            ...c,
+            expiresAt: c.expiresAt ? c.expiresAt.toISOString() : null,
+            createdAt: c.createdAt.toISOString(),
+            updatedAt: c.updatedAt.toISOString(),
+          })),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/admin/ops/coupons', ...adminWrite, async (req, res, next) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const rawCode = typeof body['code'] === 'string' ? body['code'].trim().toUpperCase() : '';
+      if (!/^[A-Z0-9_-]{3,32}$/.test(rawCode)) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Coupon code must be 3–32 letters/numbers.', {
+          field: 'code',
+        });
+      }
+      const discountType = body['discountType'] === 'PERCENT' ? 'PERCENT' : 'FIXED_PIASTRES';
+      const discountValue = Number(body['discountValue']);
+      if (!Number.isInteger(discountValue) || discountValue <= 0) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid discount value.', {
+          field: 'discountValue',
+        });
+      }
+      if (discountType === 'PERCENT' && discountValue > 100) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Percent discount cannot exceed 100.', {
+          field: 'discountValue',
+        });
+      }
+      const maxRedemptions =
+        body['maxRedemptions'] === null || body['maxRedemptions'] === undefined || body['maxRedemptions'] === ''
+          ? null
+          : Number(body['maxRedemptions']);
+      if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions <= 0)) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid max redemptions.', {
+          field: 'maxRedemptions',
+        });
+      }
+      const expiresAt =
+        typeof body['expiresAt'] === 'string' && body['expiresAt'].trim()
+          ? new Date(body['expiresAt'])
+          : null;
+      if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid expiry date.', { field: 'expiresAt' });
+      }
+      const courseId =
+        typeof body['courseId'] === 'string' && body['courseId'].trim()
+          ? body['courseId'].trim()
+          : null;
+
+      let created;
+      try {
+        created = await prisma.coupon.create({
+          data: {
+            code: rawCode,
+            discountType,
+            discountValue,
+            maxRedemptions,
+            expiresAt,
+            courseId,
+            active: true,
+          },
+        });
+      } catch (err: unknown) {
+        if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === 'P2002') {
+          throw new ApiError(409, 'COUPON_CODE_EXISTS', 'A coupon with this code already exists.', {
+            field: 'code',
+          });
+        }
+        throw err;
+      }
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: 'COUPON_CREATED',
+        entityType: 'Coupon',
+        entityId: created.id,
+        metadata: { code: created.code, discountType, discountValue },
+      });
+      res.status(201).json(
+        ok({
+          ...created,
+          expiresAt: created.expiresAt ? created.expiresAt.toISOString() : null,
+          createdAt: created.createdAt.toISOString(),
+          updatedAt: created.updatedAt.toISOString(),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/admin/ops/coupons/:id', ...adminWrite, async (req, res, next) => {
+    try {
+      const id = String(req.params['id'] ?? '');
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      if (typeof body['active'] !== 'boolean') {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'active boolean is required.');
+      }
+      const updated = await prisma.coupon.update({
+        where: { id },
+        data: { active: body['active'] },
+      });
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: updated.active ? 'COUPON_ENABLED' : 'COUPON_DISABLED',
+        entityType: 'Coupon',
+        entityId: updated.id,
+        metadata: { code: updated.code },
+      });
+      res.json(
+        ok({
+          ...updated,
+          expiresAt: updated.expiresAt ? updated.expiresAt.toISOString() : null,
+          createdAt: updated.createdAt.toISOString(),
+          updatedAt: updated.updatedAt.toISOString(),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Student coupon preview before purchase. */
+  router.get('/coupons/preview', requireAuth, async (req, res, next) => {
+    try {
+      const studentId = actorId(req);
+      const code =
+        typeof req.query['code'] === 'string' ? req.query['code'].trim().toUpperCase() : '';
+      const planId = typeof req.query['planId'] === 'string' ? req.query['planId'].trim() : '';
+      if (!code || !planId) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'code and planId are required.');
+      }
+      const [plan, coupon] = await Promise.all([
+        prisma.subscriptionPlan.findUnique({ where: { id: planId }, include: { course: true } }),
+        prisma.coupon.findUnique({ where: { code } }),
+      ]);
+      if (!plan) throw new ApiError(404, 'PLAN_NOT_FOUND', 'Plan not found.');
+      const now = new Date();
+      if (
+        !coupon ||
+        !coupon.active ||
+        (coupon.expiresAt !== null && coupon.expiresAt <= now) ||
+        (coupon.courseId !== null && coupon.courseId !== plan.courseId)
+      ) {
+        throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
+      }
+      if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
+        throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+      }
+      const used = await prisma.couponRedemption.findUnique({
+        where: { couponId_studentId: { couponId: coupon.id, studentId } },
+      });
+      if (used) {
+        throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already used this coupon.');
+      }
+      const discountPiastres = computeCouponDiscount(
+        plan.currentPricePiastres,
+        coupon.discountType,
+        coupon.discountValue,
+      );
+      res.json(
+        ok({
+          code: coupon.code,
+          discountType: coupon.discountType,
+          discountValue: coupon.discountValue,
+          originalPricePiastres: plan.currentPricePiastres,
+          discountPiastres,
+          finalPricePiastres: Math.max(0, plan.currentPricePiastres - discountPiastres),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Admin quick-grant / manual enrollment or subscription extension. */
+  router.post('/admin/ops/students/:studentId/grant-access', ...adminWrite, async (req, res, next) => {
+    try {
+      const studentId = String(req.params['studentId'] ?? '');
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const courseId = typeof body['courseId'] === 'string' ? body['courseId'].trim() : '';
+      const reason = typeof body['reason'] === 'string' ? body['reason'].trim() : '';
+      const days =
+        body['days'] === null || body['days'] === undefined || body['days'] === ''
+          ? null
+          : Number(body['days']);
+      if (!courseId || !reason) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'courseId and reason are required.');
+      }
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'days must be between 1 and 3650.');
+      }
+      const [student, course] = await Promise.all([
+        prisma.user.findUnique({ where: { id: studentId }, select: { id: true, role: true } }),
+        prisma.course.findUnique({ where: { id: courseId }, select: { id: true, titleAr: true } }),
+      ]);
+      if (!student || student.role !== 'STUDENT') {
+        throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+      }
+      if (!course) throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
+
+      const now = new Date();
+      const existing = await prisma.subscription.findFirst({
+        where: {
+          studentId,
+          courseId,
+          startsAt: { lte: now },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        orderBy: { expiresAt: 'desc' },
+      });
+
+      const base =
+        existing?.expiresAt && existing.expiresAt > now ? existing.expiresAt : now;
+      const newExpiry =
+        existing && existing.expiresAt === null
+          ? null
+          : days === null
+            ? null
+            : new Date(base.getTime() + days * 86_400_000);
+
+      const sub = existing
+        ? await prisma.subscription.update({
+            where: { id: existing.id },
+            data: { expiresAt: newExpiry },
+          })
+        : await prisma.subscription.create({
+            data: { studentId, courseId, startsAt: now, expiresAt: newExpiry },
+          });
+
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: existing ? 'ADMIN_SUBSCRIPTION_EXTENDED' : 'ADMIN_SUBSCRIPTION_GRANTED',
+        entityType: 'Subscription',
+        entityId: sub.id,
+        metadata: { studentId, courseId, days, reason: reason.slice(0, 240) },
+      });
+      await pushLiveSignal(studentId);
+      res.status(201).json(
+        ok({
+          id: sub.id,
+          courseId: sub.courseId,
+          startsAt: sub.startsAt.toISOString(),
+          expiresAt: sub.expiresAt ? sub.expiresAt.toISOString() : null,
+          extended: Boolean(existing),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Admin bulk announcement to ALL students, a specific grade, or a specific course. */
+  router.post('/admin/ops/announcements', ...adminWrite, async (req, res, next) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const titleAr = typeof body['titleAr'] === 'string' ? body['titleAr'].trim() : '';
+      const titleEn = typeof body['titleEn'] === 'string' ? body['titleEn'].trim() : '';
+      const bodyAr = typeof body['bodyAr'] === 'string' ? body['bodyAr'].trim() : '';
+      const bodyEn = typeof body['bodyEn'] === 'string' ? body['bodyEn'].trim() : '';
+      const audience = typeof body['audience'] === 'string' ? body['audience'] : 'ALL';
+      const courseId =
+        typeof body['courseId'] === 'string' && body['courseId'].trim()
+          ? body['courseId'].trim()
+          : null;
+
+      if (!titleAr || !bodyAr) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Arabic title and message body are required.');
+      }
+
+      const now = new Date();
+      let recipientIds: string[] = [];
+      if (audience === 'COURSE' && courseId) {
+        const subs = await prisma.subscription.findMany({
+          where: {
+            courseId,
+            startsAt: { lte: now },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          select: { studentId: true },
+          distinct: ['studentId'],
+        });
+        recipientIds = subs.map((s) => s.studentId);
+      } else if (audience === 'FIRST_SECONDARY' || audience === 'SECOND_SECONDARY') {
+        const profiles = await prisma.studentProfile.findMany({
+          where: { schoolYear: audience },
+          select: { userId: true },
+        });
+        recipientIds = profiles.map((p) => p.userId);
+      } else {
+        const students = await prisma.user.findMany({
+          where: { role: 'STUDENT' },
+          select: { id: true },
+        });
+        recipientIds = students.map((s) => s.id);
+      }
+
+      if (recipientIds.length === 0) {
+        res.status(200).json(ok({ sentCount: 0 }));
+        return;
+      }
+
+      const event = await prisma.notificationEvent.create({
+        data: {
+          eventKey: `admin:announcement:${randomUUID()}`,
+          type: 'ADMIN_ANNOUNCEMENT',
+          courseId: audience === 'COURSE' ? courseId : null,
+          recordedAt: now,
+          occurredAt: now,
+          expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+          nextAttemptAt: now,
+          customTitleAr: titleAr.slice(0, 140),
+          customTitleEn: (titleEn || titleAr).slice(0, 140),
+          customBodyAr: bodyAr.slice(0, 600),
+          customBodyEn: (bodyEn || bodyAr).slice(0, 600),
+        },
+        select: { id: true },
+      });
+
+      for (const recipientId of recipientIds) {
+        await prisma.notificationAudience.upsert({
+          where: { eventId_recipientId: { eventId: event.id, recipientId } },
+          create: { eventId: event.id, recipientId },
+          update: {},
+        });
+        await materializeNotification(prisma, event.id, recipientId, () => now.getTime());
+      }
+      await prisma.notificationEvent.update({
+        where: { id: event.id },
+        data: { deliveryStatus: 'COMPLETED' },
+      });
+      await Promise.all(recipientIds.map((uid) => pushLiveSignal(uid)));
+
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: 'ADMIN_ANNOUNCEMENT_SENT',
+        entityType: 'NotificationEvent',
+        entityId: event.id,
+        metadata: { audience, courseId, sentCount: recipientIds.length },
+      });
+
+      res.status(201).json(ok({ sentCount: recipientIds.length, eventId: event.id }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Toggle free preview flag on a lesson. */
+  router.patch('/admin/ops/lessons/:lessonId/preview', ...adminWrite, async (req, res, next) => {
+    try {
+      const lessonId = String(req.params['lessonId'] ?? '');
+      const isFreePreview = Boolean((req.body as Record<string, unknown> | undefined)?.['isFreePreview']);
+      const updated = await prisma.lesson.update({
+        where: { id: lessonId },
+        data: { isFreePreview },
+        select: { id: true, isFreePreview: true, titleAr: true, titleEn: true },
+      });
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: isFreePreview ? 'LESSON_PREVIEW_ENABLED' : 'LESSON_PREVIEW_DISABLED',
+        entityType: 'Lesson',
+        entityId: updated.id,
+        metadata: { isFreePreview },
+      });
+      res.json(ok(updated));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Reorder sections in a course OR lessons in a section safely. */
+  router.post('/admin/ops/courses/:courseId/reorder', ...adminWrite, async (req, res, next) => {
+    try {
+      const courseId = String(req.params['courseId'] ?? '');
+      const body = (req.body ?? {}) as {
+        sectionIds?: string[];
+        sectionId?: string;
+        lessonIds?: string[];
+      };
+      if (Array.isArray(body.sectionIds) && body.sectionIds.length > 0) {
+        const ids = body.sectionIds;
+        await prisma.$transaction(async (tx) => {
+          for (let i = 0; i < ids.length; i += 1) {
+            await tx.courseSection.updateMany({
+              where: { id: ids[i], courseId },
+              data: { position: -(i + 1) },
+            });
+          }
+          for (let i = 0; i < ids.length; i += 1) {
+            await tx.courseSection.updateMany({
+              where: { id: ids[i], courseId },
+              data: { position: i + 1 },
+            });
+          }
+        });
+      } else if (body.sectionId && Array.isArray(body.lessonIds) && body.lessonIds.length > 0) {
+        const sectionId = body.sectionId;
+        const ids = body.lessonIds;
+        await prisma.$transaction(async (tx) => {
+          for (let i = 0; i < ids.length; i += 1) {
+            await tx.lesson.updateMany({
+              where: { id: ids[i], sectionId },
+              data: { position: -(i + 1) },
+            });
+          }
+          for (let i = 0; i < ids.length; i += 1) {
+            await tx.lesson.updateMany({
+              where: { id: ids[i], sectionId },
+              data: { position: i + 1 },
+            });
+          }
+        });
+      } else {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds or sectionId + lessonIds required.');
+      }
+      res.json(ok({ reordered: true }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Duplicate an assessment as a new DRAFT on the same lesson. */
+  router.post('/admin/ops/assessments/:assessmentId/clone', ...adminWrite, async (req, res, next) => {
+    try {
+      const assessmentId = String(req.params['assessmentId'] ?? '');
+      const source = await prisma.assessment.findUnique({ where: { id: assessmentId } });
+      if (!source) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
+      const rawContent = (source.content ?? {}) as Record<string, unknown>;
+      const clonedContent = {
+        ...rawContent,
+        ...(typeof rawContent['titleAr'] === 'string'
+          ? { titleAr: `${rawContent['titleAr']} (نسخة)` }
+          : {}),
+        ...(typeof rawContent['titleEn'] === 'string'
+          ? { titleEn: `${rawContent['titleEn']} (Copy)` }
+          : {}),
+      };
+      const cloned = await prisma.assessment.create({
+        data: {
+          lessonId: source.lessonId,
+          kind: source.kind,
+          required: source.required,
+          status: 'DRAFT',
+          content: clonedContent as never,
+          version: 0,
+        },
+      });
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: 'ASSESSMENT_CLONED',
+        entityType: 'Assessment',
+        entityId: cloned.id,
+        metadata: { sourceId: source.id },
+      });
+      res.status(201).json(ok({ id: cloned.id }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Public free preview metadata for a published course. */
+  router.get('/catalog/courses/:slug/preview', async (req, res, next) => {
+    try {
+      const slug = String(req.params['slug'] ?? '');
+      const course = await prisma.course.findFirst({
+        where: { slug, status: 'PUBLISHED', deletionRequestedAt: null },
+        select: {
+          id: true,
+          sections: {
+            orderBy: { position: 'asc' },
+            select: {
+              lessons: {
+                where: { isFreePreview: true },
+                orderBy: { position: 'asc' },
+                select: {
+                  id: true,
+                  titleAr: true,
+                  titleEn: true,
+                  media: { select: { status: true, durationSeconds: true, externalAssetId: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!course) {
+        res.json(ok({ previews: [] }));
+        return;
+      }
+      const previews = course.sections
+        .flatMap((s) => s.lessons)
+        .filter((l) => l.media?.status === 'READY' && Boolean(l.media.externalAssetId))
+        .map((l) => ({
+          lessonId: l.id,
+          titleAr: l.titleAr,
+          titleEn: l.titleEn,
+          durationSeconds: l.media?.durationSeconds ?? null,
+          streamUrl: `/api/catalog/preview-video/${encodeURIComponent(l.id)}`,
+        }));
+      res.json(ok({ previews }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Public redirect to short-lived R2 signed URL for explicitly marked free-preview lessons ONLY (0 Worker RAM). */
+  router.get('/catalog/preview-video/:lessonId', async (req, res, next) => {
+    try {
+      const lessonId = String(req.params['lessonId'] ?? '');
+      const lesson = await prisma.lesson.findUnique({
+        where: { id: lessonId },
+        select: {
+          isFreePreview: true,
+          section: { select: { course: { select: { status: true, deletionRequestedAt: true } } } },
+          media: { select: { status: true, externalAssetId: true } },
+        },
+      });
+      if (
+        !lesson ||
+        !lesson.isFreePreview ||
+        lesson.section.course.status !== 'PUBLISHED' ||
+        lesson.section.course.deletionRequestedAt !== null ||
+        lesson.media?.status !== 'READY' ||
+        !lesson.media.externalAssetId ||
+        !storage
+      ) {
+        throw new ApiError(404, 'NOT_FOUND', 'Free preview video not available.');
+      }
+      const key = lesson.media.externalAssetId.startsWith('videos/')
+        ? lesson.media.externalAssetId
+        : `videos/${lesson.media.externalAssetId}`;
+      const signedUrl = storage.presign('GET', key, 600);
+      res.setHeader('Cache-Control', 'no-store');
+      res.redirect(302, signedUrl);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}

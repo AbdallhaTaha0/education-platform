@@ -4,7 +4,7 @@ import { useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
-import { Field, adornedInputClassName } from '../../../components/ui/Field';
+import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import {
   IconArrowEnd,
   IconArrowStart,
@@ -35,8 +35,54 @@ export function StudentDirectoryPage(): JSX.Element {
   const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [profileStudent, setProfileStudent] = useState<string | null>(null);
+  const [grantStudent, setGrantStudent] = useState<string | null>(null);
+  const [grantCourses, setGrantCourses] = useState<Array<{ id: string; titleAr: string; titleEn: string }>>([]);
+  const [grantCourseId, setGrantCourseId] = useState('');
+  const [grantDays, setGrantDays] = useState('30');
+  const [grantReason, setGrantReason] = useState('');
+  const [grantBusy, setGrantBusy] = useState(false);
+  const [grantNotice, setGrantNotice] = useState<Record<string, string>>({});
   const [parentStatus, setParentStatus] = useState<Record<string, string>>({});
   const [parentBusy, setParentBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!grantStudent || grantCourses.length > 0) return;
+    void apiFetch<{ data: { courses: Array<{ id: string; titleAr: string; titleEn: string }> } }>(
+      '/admin/catalog/courses?page=1&pageSize=100',
+      { retryOnAuth: true },
+    )
+      .then((res) => setGrantCourses(res.data.courses ?? []))
+      .catch(() => undefined);
+  }, [grantStudent, grantCourses.length]);
+
+  async function submitGrant(studentId: string): Promise<void> {
+    if (grantBusy || !grantCourseId || !grantReason.trim()) return;
+    setGrantBusy(true);
+    setGrantNotice((old) => ({ ...old, [studentId]: '' }));
+    try {
+      await apiFetch(`/admin/ops/students/${studentId}/grant-access`, {
+        method: 'POST',
+        retryOnAuth: true,
+        body: {
+          courseId: grantCourseId,
+          days: grantDays.trim() ? Number(grantDays) : null,
+          reason: grantReason.trim(),
+        },
+      });
+      setGrantReason('');
+      setGrantNotice((old) => ({
+        ...old,
+        [studentId]: ar ? 'تم منح أو تمديد الاشتراك بنجاح.' : 'Access granted or extended.',
+      }));
+    } catch {
+      setGrantNotice((old) => ({
+        ...old,
+        [studentId]: ar ? 'تعذر منح الاشتراك. تأكد من البيانات وجرّب تاني.' : 'Failed to grant access.',
+      }));
+    } finally {
+      setGrantBusy(false);
+    }
+  }
   const cursor = cursors[cursors.length - 1];
   const number = (value: number): string => new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB').format(value);
 
@@ -273,6 +319,15 @@ export function StudentDirectoryPage(): JSX.Element {
                                 <Button
                                   type="button"
                                   size="sm"
+                                  variant={grantStudent === s.id ? 'admin' : 'secondary'}
+                                  data-testid={`student-grant-btn-${s.id}`}
+                                  onClick={() => setGrantStudent((v) => (v === s.id ? null : s.id))}
+                                >
+                                  <span>{ar ? 'منح / تمديد اشتراك' : 'Grant / extend access'}</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
                                   variant="secondary"
                                   data-testid={`student-parent-wa-${s.id}`}
                                   disabled={parentBusy === s.id}
@@ -297,6 +352,62 @@ export function StudentDirectoryPage(): JSX.Element {
                                 </p>
                               ) : null}
 
+                              {grantStudent === s.id ? (
+                                <div className="mt-2 space-y-2.5 border-t border-border/70 pt-3 text-sm">
+                                  <p className="font-bold text-ink">
+                                    {ar ? 'منح أو تمديد اشتراك يدوي' : 'Manual grant or extension'}
+                                  </p>
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    <select
+                                      aria-label={ar ? 'اختار الكورس' : 'Select course'}
+                                      value={grantCourseId}
+                                      onChange={(e) => setGrantCourseId(e.target.value)}
+                                      className={textInputClassName(false)}
+                                    >
+                                      <option value="">{ar ? 'اختار الكورس…' : 'Select course…'}</option>
+                                      {grantCourses.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                          {ar ? c.titleAr : c.titleEn}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <input
+                                      type="number"
+                                      aria-label={ar ? 'عدد الأيام' : 'Days'}
+                                      min={1}
+                                      max={3650}
+                                      value={grantDays}
+                                      onChange={(e) => setGrantDays(e.target.value)}
+                                      placeholder={ar ? 'عدد الأيام (مثال 30)' : 'Days (e.g. 30)'}
+                                      className={textInputClassName(false, 'tabular-nums')}
+                                    />
+                                  </div>
+                                  <input
+                                    type="text"
+                                    aria-label={ar ? 'سبب المنح' : 'Audit reason'}
+                                    value={grantReason}
+                                    onChange={(e) => setGrantReason(e.target.value)}
+                                    placeholder={ar ? 'السبب (مثال: دفع نقدي / منحة)...' : 'Audit reason (e.g. cash / scholarship)…'}
+                                    className={textInputClassName(false)}
+                                  />
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="admin"
+                                      disabled={grantBusy || !grantCourseId || !grantReason.trim()}
+                                      onClick={() => void submitGrant(s.id)}
+                                    >
+                                      {grantBusy ? (ar ? 'جاري التنفيذ…' : 'Saving…') : ar ? 'تأكيد المنح / التمديد' : 'Confirm grant'}
+                                    </Button>
+                                    {grantNotice[s.id] ? (
+                                      <span role="status" className="text-xs font-bold text-primary-strong">
+                                        {grantNotice[s.id]}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              ) : null}
                               {profileOpen ? <StudentProfileForm key={s.id} studentId={s.id} /> : null}
                               {devicesOpen ? <AdminStudentDevices studentId={s.id} /> : null}
                             </Card>
