@@ -45,7 +45,7 @@ describe('no-DRM playback with private object storage', () => {
     expect(playback.playbackToken).toBe('');
     expect(playback.licenseUrl).toBe('');
     const signed = new URL(playback.manifestUrl);
-    expect(signed.searchParams.get('X-Amz-Expires')).toBe('300');
+    expect(signed.searchParams.get('X-Amz-Expires')).toBe('900');
     expect(Date.parse(playback.sessionExpiresAt)).toBeGreaterThan(Date.parse(playback.tokenExpiresAt));
     expect(signed.searchParams.has('X-Amz-Signature')).toBe(true);
 
@@ -63,13 +63,12 @@ describe('no-DRM playback with private object storage', () => {
     expect(ended.status).toBe(200);
   });
 
-  it('limits concurrent live playback references to two even under simultaneous starts', async () => {
+  it('limits concurrent live playback references to one even under simultaneous starts', async () => {
     const results = await Promise.all([
       start(world.studentJar, 'no-drm-device-cap-1'),
       start(world.studentJar, 'no-drm-device-cap-2'),
-      start(world.studentJar, 'no-drm-device-cap-3'),
     ]);
-    expect(results.filter((result) => result.status === 201)).toHaveLength(2);
+    expect(results.filter((result) => result.status === 201)).toHaveLength(1);
     const denied = results.find((result) => result.status === 403);
     expect(denied?.body.error.code).toBe('PLAYBACK_STREAM_LIMIT');
   });

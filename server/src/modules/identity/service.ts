@@ -133,7 +133,22 @@ async function establishSession(
     refreshSecret: timing.refreshSecret,
     expectedPasswordHash,
   });
-  getLogger().info({ userId: user.id, sessionId: timing.sessionId }, 'session established');
+  // Single-session login: revoke and tombstone all prior sessions so any other
+  // signed-in device is rejected immediately on its next request.
+  const revokedIds = await revokeAllUserSessions(
+    ctx.prisma,
+    user.id,
+    'new-login',
+    now,
+    timing.sessionId,
+  );
+  for (const id of revokedIds) {
+    await tombstone(ctx, id);
+  }
+  getLogger().info(
+    { userId: user.id, sessionId: timing.sessionId, revokedPriorSessions: revokedIds.length },
+    'session established',
+  );
   return {
     user,
     cookies: await buildSessionCookies(

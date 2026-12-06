@@ -252,15 +252,20 @@ export async function revokeSessionFamily(
   return updated.count;
 }
 
-/** Revoke every session family of a user (logout-all). */
+/** Revoke every session family of a user (logout-all or single-session login). */
 export async function revokeAllUserSessions(
   prisma: PrismaClient,
   userId: string,
   reason: string,
   nowMs: number,
+  excludeSessionId?: string,
 ): Promise<string[]> {
   const sessions = await prisma.authSession.findMany({
-    where: { userId, revokedAt: null },
+    where: {
+      userId,
+      revokedAt: null,
+      ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
+    },
     select: { id: true },
   });
   const ids = sessions.map((s) => s.id);
