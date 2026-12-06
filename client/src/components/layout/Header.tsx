@@ -64,7 +64,7 @@ export function Header({
     try { setLogoutError((await logout()) !== null); }
     finally { setSigningOut(false); }
   }
-  const signedIn = status === 'authenticated';
+  const signedIn = status === 'authenticated' && user !== null;
   const admin = signedIn && user?.role === 'ADMIN';
   const codingEnabled = useCodingIde();
   const label = (ar: string, en: string): string => (lang === 'ar' ? ar : en);
@@ -282,7 +282,7 @@ export function Header({
         </Container>
       </header>
       <nav
-        className={`mobile-dock${admin ? ' mobile-dock--admin' : ''}`}
+        className={`mobile-dock md:hidden${admin ? ' mobile-dock--admin' : ''}`}
         style={{ gridTemplateColumns: `repeat(${mobileEntries.length}, minmax(0, 1fr))` }}
         aria-label={label('القائمة الرئيسية', 'Main navigation')}
         data-testid="mobile-dock"

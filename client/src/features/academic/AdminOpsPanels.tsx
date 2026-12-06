@@ -46,23 +46,30 @@ const AUDIT_ACTION_META: Record<string, { ar: string; en: string; tone: AuditTon
   DEVICE_RELEASE: { ar: 'إلغاء ربط جهاز / جلسة', en: 'Device session released', tone: 'success' },
   DEVICE_RELEASE_REQUESTED: { ar: 'طلب إلغاء ربط جهاز', en: 'Device release requested', tone: 'info' },
   DEVICE_RELEASE_REFUSED: { ar: 'رفض إلغاء ربط جهاز', en: 'Device release refused', tone: 'danger' },
+  COURSE_PURCHASED: { ar: 'شراء واشتراك في كورس', en: 'Course purchased', tone: 'success' },
+  SUBSCRIPTION_PURCHASED: { ar: 'شراء اشتراك كورس', en: 'Subscription purchased', tone: 'success' },
+  RESOURCE_UPLOADED: { ar: 'رفع ملف / مرفق للدرس', en: 'Lesson resource uploaded', tone: 'info' },
+  RESOURCE_DELETED: { ar: 'حذف ملف / مرفق للدرس', en: 'Lesson resource deleted', tone: 'danger' },
+  DELETION_REQUESTED: { ar: 'طلب حذف محتوى', en: 'Deletion requested', tone: 'danger' },
+  DELETION_COMPLETED: { ar: 'اكتمال حذف محتوى', en: 'Deletion completed', tone: 'danger' },
 };
 
 const AUDIT_ENTITY_META: Record<string, { ar: string; en: string }> = {
-  RechargeRequest: { ar: 'طلب شحن', en: 'Recharge request' },
-  AssessmentSubmission: { ar: 'حل واجب', en: 'Submission' },
-  Assessment: { ar: 'واجب / اختبار', en: 'Assessment' },
-  Lesson: { ar: 'درس', en: 'Lesson' },
-  Course: { ar: 'كورس', en: 'Course' },
-  CourseSection: { ar: 'قسم كورس', en: 'Course section' },
-  SubscriptionPlan: { ar: 'باقة اشتراك', en: 'Plan' },
-  Subscription: { ar: 'اشتراك', en: 'Subscription' },
-  User: { ar: 'حساب مستخدم', en: 'User' },
-  Coupon: { ar: 'كوبون خصم', en: 'Coupon' },
-  NotificationEvent: { ar: 'إعلان جماعي', en: 'Announcement' },
-  LessonResource: { ar: 'ملف درس', en: 'Lesson resource' },
-  Purchase: { ar: 'عملية شراء', en: 'Purchase' },
-  MediaMapping: { ar: 'فيديو درس', en: 'Lesson video' },
+  RECHARGEREQUEST: { ar: 'طلب شحن', en: 'Recharge request' },
+  ASSESSMENTSUBMISSION: { ar: 'حل واجب', en: 'Submission' },
+  ASSESSMENT: { ar: 'واجب / اختبار', en: 'Assessment' },
+  LESSON: { ar: 'درس', en: 'Lesson' },
+  COURSE: { ar: 'كورس', en: 'Course' },
+  COURSESECTION: { ar: 'قسم كورس', en: 'Course section' },
+  SUBSCRIPTIONPLAN: { ar: 'باقة اشتراك', en: 'Plan' },
+  SUBSCRIPTION: { ar: 'اشتراك', en: 'Subscription' },
+  USER: { ar: 'حساب مستخدم', en: 'User' },
+  COUPON: { ar: 'كوبون خصم', en: 'Coupon' },
+  NOTIFICATIONEVENT: { ar: 'إعلان جماعي', en: 'Announcement' },
+  LESSONRESOURCE: { ar: 'ملف درس', en: 'Lesson resource' },
+  PURCHASE: { ar: 'عملية شراء', en: 'Purchase' },
+  MEDIAMAPPING: { ar: 'فيديو درس', en: 'Lesson video' },
+  CATALOGDELETIONOPERATION: { ar: 'عملية حذف', en: 'Deletion operation' },
 };
 
 const AUDIT_QUICK_FILTERS: Array<{ value: string; ar: string; en: string }> = [
@@ -118,7 +125,8 @@ function formatAuditAction(action: string, ar: boolean): { label: string; tone: 
 }
 
 function formatAuditEntity(entityType: string, ar: boolean): string {
-  const known = AUDIT_ENTITY_META[entityType];
+  const key = entityType.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const known = AUDIT_ENTITY_META[key];
   if (known) return ar ? known.ar : known.en;
   return entityType;
 }
@@ -737,8 +745,8 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                     onClick={() => selectAuditQuickFilter(item.value)}
                     className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
                       active
-                        ? 'border-admin bg-admin text-white'
-                        : 'border-border bg-field text-ink hover:border-admin/50 hover:bg-surface'
+                        ? 'border-primary-strong bg-primary-strong text-white'
+                        : 'border-border bg-field text-ink hover:border-primary/50 hover:bg-surface'
                     }`}
                   >
                     {ar ? item.ar : item.en}
