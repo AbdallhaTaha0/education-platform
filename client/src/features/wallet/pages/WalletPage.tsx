@@ -98,7 +98,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
           <h1 className="page-title text-ink">{t.walletTitle}</h1>
           <p className="mt-2 max-w-[65ch] text-sm text-muted sm:text-base">{t.walletBody}</p>
 
-          {loading ? (
+          {loading && wallet === null ? (
             <div className="mt-5">
               <Loading text={t.loading} />
             </div>
