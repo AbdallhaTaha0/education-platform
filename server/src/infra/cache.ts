@@ -198,7 +198,11 @@ export class CloudflareCache implements PlatformCache {
 
   async setTombstone(sessionId: string, ttlSec: number): Promise<void> {
     this.localTombstones.set(tombstoneKey(sessionId), Date.now() + ttlSec * 1000);
-    await this.kv.put(tombstoneKey(sessionId), '1', { expirationTtl: Math.max(60, ttlSec) });
+    // D1 `AuthSession.revokedAt` is already checked on every request; swallow KV
+    // quota errors (e.g. Free-tier 1k writes/day) so logout never fails.
+    await this.kv
+      .put(tombstoneKey(sessionId), '1', { expirationTtl: Math.max(60, ttlSec) })
+      .catch(() => undefined);
   }
 
   async hasTombstone(sessionId: string): Promise<boolean> {

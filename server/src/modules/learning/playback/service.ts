@@ -30,10 +30,12 @@ import { assertLessonUnlocked } from '../../assessments/progression.js';
 // Keep the no-DRM branch aligned with the platform's existing two-device
 // allowance by limiting each account to two live playback references.
 const NO_DRM_MAX_CONCURRENT_SESSIONS = 2;
-// Keep the durable playback-reference lease one hour, matching the session
-// lifetime used by the DRM-backed provider. The signed object URL remains
-// short-lived (five minutes) and is refreshed through the platform endpoint.
+// Keep the durable playback-reference lease one hour, matching the signed
+// R2 object URL lifetime (3600s) so students never experience mid-lesson
+// 5-minute URL expirations or spurious player reloads.
 const NO_DRM_SESSION_TTL_MS = 60 * 60_000;
+const NO_DRM_URL_TTL_SEC = 3600;
+const NO_DRM_TOKEN_RENEW_MS = 50 * 60_000;
 
 export interface PlaybackDeps {
   prisma: PrismaClient;
@@ -58,21 +60,24 @@ export async function createPlaybackSession(
     if (!deps.storage || !input.binding.externalAssetIdInternal)
       throw new LearningError('MEDIA_NOT_READY');
     const objectKey = `lesson-videos/${input.binding.externalAssetIdInternal}`;
-    const object = await deps.storage.headObject(objectKey);
-    if (!object) throw new LearningError('MEDIA_NOT_READY');
-    const expires = new Date(input.nowMs + 5 * 60_000);
+    const expires = new Date(input.nowMs + NO_DRM_TOKEN_RENEW_MS);
     const sessionExpires = new Date(input.nowMs + NO_DRM_SESSION_TTL_MS);
     const reference = await withEntityLocks(
-      [`playback:${input.binding.studentId}`, `media:${input.binding.externalAssetId}`],
+      [`playback:${input.binding.studentId}`],
       () =>
         deps.prisma.$transaction(async (tx) => {
           const now = new Date(input.nowMs);
+          // Close expired NO_DRM sessions AND supersede any stale ACTIVE session
+          // for the same lesson so refreshing a tab never hits the 2-stream cap.
           await tx.playbackReference.updateMany({
             where: {
               studentId: input.binding.studentId,
               provider: 'NO_DRM',
               status: 'ACTIVE',
-              sessionExpiresAt: { lte: now },
+              OR: [
+                { sessionExpiresAt: { lte: now } },
+                { lessonId: input.binding.lessonId },
+              ],
             },
             data: {
               status: 'TERMINATED',
@@ -125,7 +130,7 @@ export async function createPlaybackSession(
       playbackToken: '',
       tokenExpiresAt: expires.toISOString(),
       sessionExpiresAt: sessionExpires.toISOString(),
-      manifestUrl: deps.storage.presign('GET', objectKey, 300),
+      manifestUrl: deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC),
       licenseUrl: '',
       drmProvider: 'NONE',
       watermark: {
@@ -287,13 +292,9 @@ export async function renewPlaybackToken(
       return { renewed: false, reason: 'SESSION_GONE' };
     }
     const objectKey = `lesson-videos/${media.assetId}`;
-    if (!(await deps.storage.headObject(objectKey))) {
-      await terminateNoDrmReference(deps.prisma, reference.id, input.nowMs);
-      return { renewed: false, reason: 'SESSION_GONE' };
-    }
-    const expires = new Date(input.nowMs + 5 * 60_000);
+    const expires = new Date(input.nowMs + NO_DRM_TOKEN_RENEW_MS);
     const sessionExpires = new Date(input.nowMs + NO_DRM_SESSION_TTL_MS);
-    const manifestUrl = deps.storage.presign('GET', objectKey, 300);
+    const manifestUrl = deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC);
     await deps.prisma.playbackReference.updateMany({
       where: { id: reference.id, status: 'ACTIVE' },
       data: { tokenExpiresAt: expires, sessionExpiresAt: sessionExpires },
@@ -387,7 +388,7 @@ async function recheckEntitlement(
   nowMs: number,
 ): Promise<{ allowed: boolean }> {
   const subscriptions = await prisma.subscription.findMany({
-    where: { studentId },
+    where: { studentId, courseId },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });
   return evaluateEntitlement(subscriptions, courseId, nowMs);

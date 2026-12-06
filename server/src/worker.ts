@@ -363,15 +363,38 @@ export default {
         return new Response(response.body, { status: response.status, headers });
       }
 
-      // 3. Public bilingual SSR & SEO routes
+      // 3. Public bilingual SSR & SEO routes (with 60s edge cache for anonymous GETs)
       if (isSsrPath(url.pathname)) {
+        type EdgeCacheLike = {
+          match(req: Request): Promise<Response | undefined>;
+          put(req: Request, res: Response): Promise<void>;
+        };
+        const edgeCaches = (globalThis as unknown as { caches?: { default?: EdgeCacheLike } }).caches;
+        const edgeCache = edgeCaches?.default;
+        const canEdgeCache =
+          Boolean(edgeCache) &&
+          request.method === 'GET' &&
+          !url.search &&
+          !(request.headers.get('cookie') ?? '').includes('edu_access=');
+        const cacheKey = canEdgeCache ? new Request(url.toString(), { method: 'GET' }) : null;
+        if (edgeCache && cacheKey) {
+          const cached = await edgeCache.match(cacheKey).catch(() => undefined);
+          if (cached) return cached;
+        }
         const { app } = getIsolateRuntime(env, url.origin);
         const seoPath = url.pathname === '/' ? '/seo/' : `/seo${url.pathname}`;
         const response = await dispatchExpress(app, request, `${seoPath}${url.search}`, clientIp);
         const headers = new Headers(response.headers);
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
         headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        return new Response(response.body, { status: response.status, headers });
+        if (canEdgeCache && response.status === 200) {
+          headers.set('Cache-Control', 'public, max-age=60, s-maxage=60');
+        }
+        const finalRes = new Response(response.body, { status: response.status, headers });
+        if (edgeCache && cacheKey && response.status === 200) {
+          _ctx.waitUntil(edgeCache.put(cacheKey, finalRes.clone()).catch(() => undefined));
+        }
+        return finalRes;
       }
 
       // 4. Static hashed assets served from edge ASSETS binding

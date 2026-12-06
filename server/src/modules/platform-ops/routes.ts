@@ -37,22 +37,26 @@ export function createPlatformOpsRouter(deps: {
       const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
       const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
 
-      const [recharges, activeSubs, weeklyLearners] = await Promise.all([
+      const [recharges, groupedSubs, weeklyLearners, pendingRechargesCount] = await Promise.all([
         prisma.rechargeRequest.findMany({
           where: { status: 'APPROVED', reviewedAt: { gte: sixMonthsAgo } },
           select: { amountPiastres: true, channel: true, reviewedAt: true },
         }),
-        prisma.subscription.findMany({
+        prisma.subscription.groupBy({
+          by: ['courseId'],
           where: {
             startsAt: { lte: now },
             OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
           },
-          select: { courseId: true },
+          _count: { _all: true },
         }),
         prisma.lessonProgress.findMany({
           where: { updatedAt: { gte: sevenDaysAgo } },
           select: { studentId: true },
           distinct: ['studentId'],
+        }),
+        prisma.rechargeRequest.count({
+          where: { status: 'PENDING' },
         }),
       ]);
 
@@ -73,8 +77,28 @@ export function createPlatformOpsRouter(deps: {
         });
       }
       let totalApprovedPiastres = 0;
+      let totalApprovedCount = 0;
+      const channelTotals = {
+        instapayPiastres: 0,
+        instapayCount: 0,
+        mobileWalletPiastres: 0,
+        mobileWalletCount: 0,
+        bankPiastres: 0,
+        bankCount: 0,
+      };
       for (const r of recharges) {
         totalApprovedPiastres += r.amountPiastres;
+        totalApprovedCount += 1;
+        if (r.channel === 'INSTAPAY') {
+          channelTotals.instapayPiastres += r.amountPiastres;
+          channelTotals.instapayCount += 1;
+        } else if (r.channel === 'MOBILE_WALLET') {
+          channelTotals.mobileWalletPiastres += r.amountPiastres;
+          channelTotals.mobileWalletCount += 1;
+        } else {
+          channelTotals.bankPiastres += r.amountPiastres;
+          channelTotals.bankCount += 1;
+        }
         const dt = r.reviewedAt ?? now;
         const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
         const bucket = monthlyMap.get(key);
@@ -86,11 +110,9 @@ export function createPlatformOpsRouter(deps: {
         else bucket.bankPiastres += r.amountPiastres;
       }
 
-      const rawCounts = new Map<string, number>();
-      for (const sub of activeSubs) {
-        rawCounts.set(sub.courseId, (rawCounts.get(sub.courseId) ?? 0) + 1);
-      }
-      const topIds = [...rawCounts.entries()]
+      const totalActiveSubscriptions = groupedSubs.reduce((sum, g) => sum + g._count._all, 0);
+      const topIds = groupedSubs
+        .map((g) => [g.courseId, g._count._all] as const)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 6);
       const topCourseRows = topIds.length
@@ -109,12 +131,22 @@ export function createPlatformOpsRouter(deps: {
         })
         .filter((x): x is NonNullable<typeof x> => x !== null);
 
+      const monthlyRevenue = [...monthlyMap.values()];
+      const currentMonthPiastres = monthlyRevenue[monthlyRevenue.length - 1]?.totalPiastres ?? 0;
+      const previousMonthPiastres = monthlyRevenue[monthlyRevenue.length - 2]?.totalPiastres ?? 0;
+
       res.json(
         ok({
           asOf: now.toISOString(),
           totalRevenue6MonthsPiastres: totalApprovedPiastres,
+          totalApprovedCount,
+          pendingRechargesCount,
+          currentMonthPiastres,
+          previousMonthPiastres,
+          totalActiveSubscriptions,
           weeklyActiveLearners: weeklyLearners.length,
-          monthlyRevenue: [...monthlyMap.values()],
+          channelTotals,
+          monthlyRevenue,
           topCourses,
         }),
       );
@@ -494,19 +526,28 @@ export function createPlatformOpsRouter(deps: {
         select: { id: true },
       });
 
-      for (const recipientId of recipientIds) {
-        await prisma.notificationAudience.upsert({
-          where: { eventId_recipientId: { eventId: event.id, recipientId } },
-          create: { eventId: event.id, recipientId },
-          update: {},
+      // Batch audience inserts in chunks of 50 to avoid Worker subrequest timeouts.
+      // For <= 50 recipients, materialize + push immediately; for larger audiences,
+      // leave deliveryStatus = PENDING so the 5-min cron delivery worker fans out safely.
+      const CHUNK = 50;
+      for (let i = 0; i < recipientIds.length; i += CHUNK) {
+        const slice = recipientIds.slice(i, i + CHUNK);
+        await prisma.notificationAudience.createMany({
+          data: slice.map((recipientId) => ({ eventId: event.id, recipientId })),
         });
-        await materializeNotification(prisma, event.id, recipientId, () => now.getTime());
       }
-      await prisma.notificationEvent.update({
-        where: { id: event.id },
-        data: { deliveryStatus: 'COMPLETED' },
-      });
-      await Promise.all(recipientIds.map((uid) => pushLiveSignal(uid)));
+      if (recipientIds.length <= CHUNK) {
+        await Promise.all(
+          recipientIds.map((recipientId) =>
+            materializeNotification(prisma, event.id, recipientId, () => now.getTime()),
+          ),
+        );
+        await prisma.notificationEvent.update({
+          where: { id: event.id },
+          data: { deliveryStatus: 'COMPLETED' },
+        });
+        await Promise.all(recipientIds.map((uid) => pushLiveSignal(uid)));
+      }
 
       await audit(prisma, {
         actorUserId: actorId(req),
@@ -689,7 +730,7 @@ export function createPlatformOpsRouter(deps: {
         select: {
           isFreePreview: true,
           section: { select: { course: { select: { status: true, deletionRequestedAt: true } } } },
-          media: { select: { status: true, externalAssetId: true } },
+          media: { select: { status: true, assetId: true, externalAssetId: true } },
         },
       });
       if (
@@ -698,15 +739,14 @@ export function createPlatformOpsRouter(deps: {
         lesson.section.course.status !== 'PUBLISHED' ||
         lesson.section.course.deletionRequestedAt !== null ||
         lesson.media?.status !== 'READY' ||
-        !lesson.media.externalAssetId ||
+        (!lesson.media.assetId && !lesson.media.externalAssetId) ||
         !storage
       ) {
         throw new ApiError(404, 'NOT_FOUND', 'Free preview video not available.');
       }
-      const key = lesson.media.externalAssetId.startsWith('videos/')
-        ? lesson.media.externalAssetId
-        : `videos/${lesson.media.externalAssetId}`;
-      const signedUrl = storage.presign('GET', key, 600);
+      const objectId = lesson.media.assetId ?? lesson.media.externalAssetId;
+      const key = objectId.startsWith('lesson-videos/') ? objectId : `lesson-videos/${objectId}`;
+      const signedUrl = storage.presign('GET', key, 1800);
       res.setHeader('Cache-Control', 'no-store');
       res.redirect(302, signedUrl);
     } catch (err) {
