@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiFetch, ApiError, useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
@@ -8,6 +8,133 @@ import { Loading, Notice } from '../../components/ui/Notice';
 import { formatEgp } from '../catalog/types/models';
 
 export type OpsSection = 'analytics' | 'coupons' | 'announcements' | 'audit';
+
+type AuditTone = 'success' | 'danger' | 'info' | 'neutral';
+
+const AUDIT_ACTION_META: Record<string, { ar: string; en: string; tone: AuditTone }> = {
+  RECHARGE_SUBMITTED: { ar: 'إرسال طلب شحن', en: 'Recharge submitted', tone: 'info' },
+  RECHARGE_APPROVED: { ar: 'اعتماد طلب شحن', en: 'Recharge approved', tone: 'success' },
+  RECHARGE_REJECTED: { ar: 'رفض طلب شحن', en: 'Recharge rejected', tone: 'danger' },
+  ASSESSMENT_SAVE: { ar: 'حفظ واجب / اختبار', en: 'Assessment saved', tone: 'info' },
+  ASSESSMENT_PUBLISH: { ar: 'نشر واجب / اختبار', en: 'Assessment published', tone: 'success' },
+  ASSESSMENT_CLONED: { ar: 'نسخ واجب / اختبار', en: 'Assessment cloned', tone: 'info' },
+  ASSESSMENT_SUBMISSION_REVIEWED: { ar: 'تصحيح حل طالب', en: 'Submission graded', tone: 'success' },
+  ASSESSMENT_SUBMITTED: { ar: 'تسليم حل واجب', en: 'Submission received', tone: 'info' },
+  STUDENT_PROFILE_VIEWED: { ar: 'عرض ملف طالب', en: 'Student profile viewed', tone: 'neutral' },
+  MEDIA_INTENT_CREATED: { ar: 'بدء رفع فيديو', en: 'Video upload started', tone: 'info' },
+  MEDIA_COMPLETED: { ar: 'اكتمال رفع فيديو', en: 'Video upload completed', tone: 'success' },
+  MEDIA_DELETED: { ar: 'حذف فيديو', en: 'Video deleted', tone: 'danger' },
+  LESSON_CREATED: { ar: 'إضافة درس جديد', en: 'Lesson created', tone: 'info' },
+  LESSON_UPDATED: { ar: 'تعديل درس', en: 'Lesson updated', tone: 'info' },
+  LESSON_DELETED: { ar: 'حذف درس', en: 'Lesson deleted', tone: 'danger' },
+  LESSON_PREVIEW_ENABLED: { ar: 'تفعيل معاينة مجانية لدرس', en: 'Lesson preview enabled', tone: 'success' },
+  LESSON_PREVIEW_DISABLED: { ar: 'إلغاء معاينة مجانية لدرس', en: 'Lesson preview disabled', tone: 'neutral' },
+  COURSE_CREATED: { ar: 'إنشاء كورس جديد', en: 'Course created', tone: 'info' },
+  COURSE_UPDATED: { ar: 'تعديل بيانات كورس', en: 'Course updated', tone: 'info' },
+  COURSE_PUBLISHED: { ar: 'نشر كورس', en: 'Course published', tone: 'success' },
+  COURSE_UNPUBLISHED: { ar: 'إلغاء نشر كورس', en: 'Course unpublished', tone: 'neutral' },
+  COURSE_DELETED: { ar: 'حذف كورس', en: 'Course deleted', tone: 'danger' },
+  SECTION_CREATED: { ar: 'إضافة قسم جديد', en: 'Section created', tone: 'info' },
+  SECTION_UPDATED: { ar: 'تعديل قسم', en: 'Section updated', tone: 'info' },
+  PLAN_CREATED: { ar: 'إضافة باقة اشتراك', en: 'Plan created', tone: 'info' },
+  PLAN_UPDATED: { ar: 'تعديل سعر باقة', en: 'Plan updated', tone: 'info' },
+  ADMIN_SUBSCRIPTION_GRANTED: { ar: 'منح اشتراك يدوي', en: 'Subscription granted', tone: 'success' },
+  ADMIN_SUBSCRIPTION_EXTENDED: { ar: 'تمديد اشتراك يدوي', en: 'Subscription extended', tone: 'success' },
+  COUPON_CREATED: { ar: 'إنشاء كوبون خصم', en: 'Coupon created', tone: 'success' },
+  COUPON_UPDATED: { ar: 'تحديث كوبون خصم', en: 'Coupon updated', tone: 'info' },
+  ADMIN_ANNOUNCEMENT_SENT: { ar: 'إرسال إعلان جماعي', en: 'Bulk announcement sent', tone: 'info' },
+  DEVICE_RELEASE: { ar: 'إلغاء ربط جهاز / جلسة', en: 'Device session released', tone: 'success' },
+  DEVICE_RELEASE_REQUESTED: { ar: 'طلب إلغاء ربط جهاز', en: 'Device release requested', tone: 'info' },
+  DEVICE_RELEASE_REFUSED: { ar: 'رفض إلغاء ربط جهاز', en: 'Device release refused', tone: 'danger' },
+};
+
+const AUDIT_ENTITY_META: Record<string, { ar: string; en: string }> = {
+  RechargeRequest: { ar: 'طلب شحن', en: 'Recharge request' },
+  AssessmentSubmission: { ar: 'حل واجب', en: 'Submission' },
+  Assessment: { ar: 'واجب / اختبار', en: 'Assessment' },
+  Lesson: { ar: 'درس', en: 'Lesson' },
+  Course: { ar: 'كورس', en: 'Course' },
+  CourseSection: { ar: 'قسم كورس', en: 'Course section' },
+  SubscriptionPlan: { ar: 'باقة اشتراك', en: 'Plan' },
+  Subscription: { ar: 'اشتراك', en: 'Subscription' },
+  User: { ar: 'حساب مستخدم', en: 'User' },
+  Coupon: { ar: 'كوبون خصم', en: 'Coupon' },
+  NotificationEvent: { ar: 'إعلان جماعي', en: 'Announcement' },
+  LessonResource: { ar: 'ملف درس', en: 'Lesson resource' },
+  Purchase: { ar: 'عملية شراء', en: 'Purchase' },
+  MediaMapping: { ar: 'فيديو درس', en: 'Lesson video' },
+};
+
+const AUDIT_QUICK_FILTERS: Array<{ value: string; ar: string; en: string }> = [
+  { value: '', ar: 'الكل', en: 'All' },
+  { value: 'RECHARGE', ar: 'الشحن', en: 'Recharges' },
+  { value: 'ASSESSMENT', ar: 'الواجبات', en: 'Assessments' },
+  { value: 'LESSON', ar: 'الدروس', en: 'Lessons' },
+  { value: 'MEDIA', ar: 'الفيديوهات', en: 'Videos' },
+  { value: 'SUBSCRIPTION', ar: 'الاشتراكات', en: 'Subscriptions' },
+  { value: 'DEVICE', ar: 'الأجهزة', en: 'Devices' },
+  { value: 'COUPON', ar: 'الكوبونات', en: 'Coupons' },
+  { value: 'ANNOUNCEMENT', ar: 'الإعلانات', en: 'Announcements' },
+];
+
+const ARABIC_FILTER_ALIASES: Array<[string, string]> = [
+  ['شحن', 'RECHARGE'],
+  ['واجب', 'ASSESSMENT'],
+  ['اختبار', 'ASSESSMENT'],
+  ['تصحيح', 'ASSESSMENT_SUBMISSION'],
+  ['درس', 'LESSON'],
+  ['دروس', 'LESSON'],
+  ['كورس', 'COURSE'],
+  ['فيديو', 'MEDIA'],
+  ['اشتراك', 'SUBSCRIPTION'],
+  ['جهاز', 'DEVICE'],
+  ['أجهزة', 'DEVICE'],
+  ['اجهزة', 'DEVICE'],
+  ['كوبون', 'COUPON'],
+  ['إعلان', 'ANNOUNCEMENT'],
+  ['اعلان', 'ANNOUNCEMENT'],
+  ['طالب', 'STUDENT'],
+];
+
+function normalizeAuditQuery(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  for (const [arTerm, code] of ARABIC_FILTER_ALIASES) {
+    if (trimmed.includes(arTerm)) return code;
+  }
+  return trimmed.toUpperCase();
+}
+
+function formatAuditAction(action: string, ar: boolean): { label: string; tone: AuditTone } {
+  const known = AUDIT_ACTION_META[action];
+  if (known) return { label: ar ? known.ar : known.en, tone: known.tone };
+  const readable = action
+    .toLowerCase()
+    .split('_')
+    .filter(Boolean)
+    .map((part, i) => (i === 0 ? part.charAt(0).toUpperCase() + part.slice(1) : part))
+    .join(' ');
+  return { label: readable || action, tone: 'neutral' };
+}
+
+function formatAuditEntity(entityType: string, ar: boolean): string {
+  const known = AUDIT_ENTITY_META[entityType];
+  if (known) return ar ? known.ar : known.en;
+  return entityType;
+}
+
+function auditBadgeClass(tone: AuditTone): string {
+  if (tone === 'success') {
+    return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+  }
+  if (tone === 'danger') {
+    return 'border-rose-200 bg-rose-50 text-rose-800';
+  }
+  if (tone === 'info') {
+    return 'border-admin-border bg-admin-selected text-admin';
+  }
+  return 'border-border bg-field text-ink';
+}
 
 interface AnalyticsPayload {
   totalRevenue6MonthsPiastres: number;
@@ -93,10 +220,14 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditRow[]>([]);
-  const [auditFilter, setAuditFilter] = useState('');
+  const [auditLoaded, setAuditLoaded] = useState(false);
+  const [auditQuery, setAuditQuery] = useState('');
+  const [appliedAuditFilter, setAppliedAuditFilter] = useState('');
+  const [auditBusy, setAuditBusy] = useState(false);
   const [courses, setCourses] = useState<CourseOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const auditRequestSeq = useRef(0);
 
   // Coupon form
   const [code, setCode] = useState('');
@@ -115,38 +246,93 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   const [annBodyEn, setAnnBodyEn] = useState('');
   const [annBusy, setAnnBusy] = useState(false);
 
-  const loadTab = useCallback(async (target: OpsSection) => {
-    if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
-    setLoading(true);
-    setMsg(null);
-    try {
-      if (target === 'analytics') {
-        const res = await apiFetch<{ data: AnalyticsPayload }>('/admin/ops/analytics', { retryOnAuth: true });
-        setAnalytics(res.data);
-      } else if (target === 'coupons') {
-        const res = await apiFetch<{ data: { coupons: CouponRow[] } }>('/admin/ops/coupons', { retryOnAuth: true });
-        setCoupons(res.data.coupons);
-      } else if (target === 'audit') {
-        const q = auditFilter.trim() ? `?action=${encodeURIComponent(auditFilter.trim())}` : '';
-        const res = await apiFetch<{ data: { events: AuditRow[] } }>(`/admin/ops/audit-logs${q}`, { retryOnAuth: true });
+  const loadAudit = useCallback(
+    async (filterValue: string) => {
+      if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
+      const reqId = ++auditRequestSeq.current;
+      setAuditBusy(true);
+      setMsg(null);
+      try {
+        const normalized = normalizeAuditQuery(filterValue);
+        const q = normalized ? `?action=${encodeURIComponent(normalized)}` : '';
+        const res = await apiFetch<{ data: { events: AuditRow[] } }>(`/admin/ops/audit-logs${q}`, {
+          retryOnAuth: true,
+        });
+        if (reqId !== auditRequestSeq.current) return;
         setAuditEvents(res.data.events);
-      } else if (target === 'announcements' && courses.length === 0) {
-        const res = await apiFetch<{ data: { courses: CourseOption[] } }>('/admin/catalog/courses?page=1&pageSize=100', { retryOnAuth: true });
-        setCourses(res.data.courses ?? []);
+        setAuditLoaded(true);
+      } catch {
+        if (reqId !== auditRequestSeq.current) return;
+        setMsg({
+          kind: 'error',
+          text: ar ? 'تعذر تحميل البيانات دلوقتي. جرّب تاني.' : 'Could not load data right now. Please retry.',
+        });
+      } finally {
+        if (reqId === auditRequestSeq.current) {
+          setAuditBusy(false);
+        }
       }
-    } catch {
-      setMsg({
-        kind: 'error',
-        text: ar ? 'تعذر تحميل البيانات دلوقتي. جرّب تاني.' : 'Could not load data right now. Please retry.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [ar, auditFilter, courses.length, status, user?.role]);
+    },
+    [ar, status, user?.role],
+  );
+
+  const loadTab = useCallback(
+    async (target: OpsSection) => {
+      if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
+      if (target === 'audit') {
+        await loadAudit(appliedAuditFilter);
+        return;
+      }
+      setLoading(true);
+      setMsg(null);
+      try {
+        if (target === 'analytics') {
+          const res = await apiFetch<{ data: AnalyticsPayload }>('/admin/ops/analytics', { retryOnAuth: true });
+          setAnalytics(res.data);
+        } else if (target === 'coupons') {
+          const res = await apiFetch<{ data: { coupons: CouponRow[] } }>('/admin/ops/coupons', { retryOnAuth: true });
+          setCoupons(res.data.coupons);
+        } else if (target === 'announcements' && courses.length === 0) {
+          const res = await apiFetch<{ data: { courses: CourseOption[] } }>(
+            '/admin/catalog/courses?page=1&pageSize=100',
+            { retryOnAuth: true },
+          );
+          setCourses(res.data.courses ?? []);
+        }
+      } catch {
+        setMsg({
+          kind: 'error',
+          text: ar ? 'تعذر تحميل البيانات دلوقتي. جرّب تاني.' : 'Could not load data right now. Please retry.',
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [appliedAuditFilter, ar, courses.length, loadAudit, status, user?.role],
+  );
 
   useEffect(() => {
     void loadTab(tab);
   }, [tab, loadTab]);
+
+  function submitAuditSearch(event: FormEvent): void {
+    event.preventDefault();
+    const trimmed = auditQuery.trim();
+    if (trimmed === appliedAuditFilter) {
+      void loadAudit(trimmed);
+      return;
+    }
+    setAppliedAuditFilter(trimmed);
+  }
+
+  function selectAuditQuickFilter(value: string): void {
+    setAuditQuery('');
+    if (value === appliedAuditFilter) {
+      void loadAudit(value);
+      return;
+    }
+    setAppliedAuditFilter(value);
+  }
 
   async function createCoupon(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -511,48 +697,128 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
 
       {tab === 'audit' ? (
         <Card className="rounded-2xl border-border bg-surface !p-5">
-          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="text-base font-extrabold text-ink">
-              {ar ? 'سجل العمليات الإدارية' : 'Admin audit log'}
-            </h2>
-            <div className="flex w-full items-center gap-2 sm:w-auto">
-              <input
-                type="search"
-                aria-label={ar ? 'تصفية سجل العمليات' : 'Filter audit log'}
-                value={auditFilter}
-                onChange={(e) => setAuditFilter(e.target.value)}
-                placeholder={ar ? 'تصفية بالعملية (مثل RECHARGE)...' : 'Filter action (e.g. RECHARGE)…'}
-                className={`${textInputClassName(false)} min-w-0 flex-1 sm:w-[240px]`}
-              />
-              <Button type="button" size="sm" variant="secondary" onClick={() => void loadTab('audit')}>
-                {ar ? 'بحث' : 'Search'}
-              </Button>
+          <div className="mb-4 space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-extrabold text-ink">
+                  {ar ? 'سجل العمليات الإدارية' : 'Admin audit log'}
+                </h2>
+                {auditLoaded ? (
+                  <span className="rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-bold tabular-nums text-muted">
+                    {auditEvents.length}
+                  </span>
+                ) : null}
+              </div>
+              <form
+                onSubmit={submitAuditSearch}
+                className="flex w-full items-center gap-2 sm:w-auto"
+              >
+                <input
+                  type="search"
+                  aria-label={ar ? 'تصفية سجل العمليات' : 'Filter audit log'}
+                  value={auditQuery}
+                  onChange={(e) => setAuditQuery(e.target.value)}
+                  placeholder={ar ? 'ابحث (مثل: شحن، واجب، درس)…' : 'Search (e.g. RECHARGE, LESSON)…'}
+                  className={`${textInputClassName(false)} min-w-0 flex-1 sm:w-[240px]`}
+                />
+                <Button type="submit" size="sm" variant="admin" disabled={auditBusy}>
+                  {auditBusy ? (ar ? 'جاري البحث…' : 'Searching…') : ar ? 'بحث' : 'Search'}
+                </Button>
+              </form>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={ar ? 'تصفية سريعة' : 'Quick filters'}>
+              {AUDIT_QUICK_FILTERS.map((item) => {
+                const active = normalizeAuditQuery(appliedAuditFilter) === item.value;
+                return (
+                  <button
+                    key={item.value || 'all'}
+                    type="button"
+                    onClick={() => selectAuditQuickFilter(item.value)}
+                    className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
+                      active
+                        ? 'border-admin bg-admin text-white'
+                        : 'border-border bg-field text-ink hover:border-admin/50 hover:bg-surface'
+                    }`}
+                  >
+                    {ar ? item.ar : item.en}
+                  </button>
+                );
+              })}
             </div>
           </div>
-          {auditEvents.length === 0 ? (
-            <p className="text-sm text-muted">{ar ? 'مفيش عمليات مطابقة.' : 'No matching audit events.'}</p>
+
+          {!auditLoaded && auditBusy ? (
+            <Loading text={ar ? 'جاري تحميل السجل…' : 'Loading audit log…'} />
+          ) : auditEvents.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">
+              {ar ? 'مفيش عمليات مطابقة للتصفية دي.' : 'No matching audit events.'}
+            </p>
           ) : (
             <div className="-mx-2 overflow-x-auto px-2">
-              <table className="w-full min-w-[540px] text-start text-xs sm:text-sm">
-                <thead className="bg-field text-muted">
+              <table className="w-full min-w-[600px] text-start text-xs sm:text-sm">
+                <thead className="border-b border-border bg-field text-muted">
                   <tr>
-                    <th className="whitespace-nowrap p-2.5 text-start">{ar ? 'العملية' : 'Action'}</th>
-                    <th className="whitespace-nowrap p-2.5 text-start">{ar ? 'المسؤول' : 'Actor'}</th>
-                    <th className="whitespace-nowrap p-2.5 text-start">{ar ? 'العنصر' : 'Entity'}</th>
-                    <th className="whitespace-nowrap p-2.5 text-start">{ar ? 'التوقيت' : 'Time'}</th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-start font-bold">
+                      {ar ? 'العملية' : 'Action'}
+                    </th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-start font-bold">
+                      {ar ? 'المسؤول' : 'Actor'}
+                    </th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-start font-bold">
+                      {ar ? 'العنصر' : 'Entity'}
+                    </th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-start font-bold">
+                      {ar ? 'التوقيت' : 'Time'}
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/70">
-                  {auditEvents.map((ev) => (
-                    <tr key={ev.id}>
-                      <td className="whitespace-nowrap p-2.5 font-mono font-bold text-ink" dir="ltr">{ev.action}</td>
-                      <td className="p-2.5 text-ink">{ev.actor.displayName}</td>
-                      <td className="whitespace-nowrap p-2.5 font-mono text-muted" dir="ltr">{ev.entityType}</td>
-                      <td className="whitespace-nowrap p-2.5 tabular-nums text-muted">
-                        {new Date(ev.createdAt).toLocaleString(ar ? 'ar-EG' : 'en-GB')}
-                      </td>
-                    </tr>
-                  ))}
+                <tbody
+                  className={`divide-y divide-border/70 transition-opacity ${
+                    auditBusy ? 'opacity-60' : 'opacity-100'
+                  }`}
+                >
+                  {auditEvents.map((ev) => {
+                    const actionInfo = formatAuditAction(ev.action, ar);
+                    const isAdminActor = ev.actor.role === 'ADMIN';
+                    return (
+                      <tr key={ev.id} className="hover:bg-field/40">
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          <span
+                            title={ev.action}
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${auditBadgeClass(
+                              actionInfo.tone,
+                            )}`}
+                          >
+                            {actionInfo.label}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-ink">{ev.actor.displayName}</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                isAdminActor
+                                  ? 'bg-admin-selected text-admin'
+                                  : 'bg-field text-muted'
+                              }`}
+                            >
+                              {isAdminActor ? (ar ? 'إدارة' : 'Admin') : ar ? 'طالب' : 'Student'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 font-medium text-muted">
+                          {formatAuditEntity(ev.entityType, ar)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-muted">
+                          {new Date(ev.createdAt).toLocaleString(ar ? 'ar-EG' : 'en-GB', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
