@@ -1,0 +1,47 @@
+name: Weekly D1 Database Backup
+
+on:
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  group: d1-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Export Cloudflare D1 Backup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm --prefix server ci
+
+      - name: Export remote D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mkdir -p backups/d1
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          npx --prefix server wrangler d1 export fayq-platform-db --remote --config wrangler.toml --output "backups/d1/fayq-platform-db-${STAMP}.sql"
+          gzip -9 "backups/d1/fayq-platform-db-${STAMP}.sql"
+
+      - name: Upload compressed D1 backup artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: d1-backup-${{ github.run_id }}
+          retention-days: 30
+          path: backups/d1/*.sql.gz
