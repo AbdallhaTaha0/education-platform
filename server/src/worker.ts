@@ -107,7 +107,7 @@ function buildConfig(env: WorkerEnv, requestOrigin?: string): ServerConfig {
     }
     stringEnv.ALLOWED_ORIGINS = existing.join(',');
   } else if (!stringEnv.ALLOWED_ORIGINS) {
-    stringEnv.ALLOWED_ORIGINS = 'https://fayq-education-platform.workers.dev';
+    stringEnv.ALLOWED_ORIGINS = 'https://fayqedu.com';
   }
   return loadConfig(stringEnv);
 }

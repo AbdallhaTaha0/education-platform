@@ -4,7 +4,7 @@
 
 FAYQ is a bilingual (**Arabic RTL primary**, **English LTR secondary**) recorded programming courses platform for Egyptian secondary students (`أولى ثانوي` / `تانية ثانوي`), deployed on **Cloudflare Workers + D1 + R2 + KV + Durable Objects**.
 
-- **Live Deployment**: https://fayq-education-platform.at010abdallha.workers.dev
+- **Live Deployment**: https://fayqedu.com
 
 ---
 
