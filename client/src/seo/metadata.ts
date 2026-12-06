@@ -37,16 +37,16 @@ function publicImage(origin: string, coverUrl?: string | null, courseId?: string
 const copy = {
   ar: {
     home: [
-      'كورسات البرمجة لطلاب المرحلة الثانوية | FAYQ',
-      'كورسات برمجة مسجّلة لطلاب المرحلة الثانوية. تصفّح كورسات الشرح الشهري والمراجعات والباقات، وراجع السعر وشروط الوصول بوضوح قبل الاشتراك.',
+      'منصة FAYQ | كورسات برمجة اونلاين لطلاب المرحلة الثانوية',
+      'منصة FAYQ لتعلم البرمجة اونلاين لطلاب المرحلة الثانوية في مصر. كورسات برمجة مسجلة، شرح شهري، مراجعات نهائية، باقات تعليمية، وتدريبات واختبارات عملية بأسعار واضحة.',
     ],
     courses: [
-      'كورسات البرمجة والمراجعات والباقات | FAYQ',
-      'تصفّح كورسات البرمجة حسب الصف والترم والسنة الدراسية، وقارن بين الشرح الشهري والمراجعات والباقات ومدة الوصول لكل عرض.',
+      'كورسات البرمجة والمراجعات والباقات للثانوية | FAYQ',
+      'تصفح كورسات البرمجة اونلاين لطلاب أولى وتانية وتالتة ثانوي حسب الصف والترم. قارن بين كورسات الشرح الشهري والمراجعات والباقات ومدة الاشتراك قبل التسجيل.',
     ],
     support: [
-      'المساعدة والدعم | FAYQ',
-      'إجابات سريعة عن تسجيل الدخول، الشحن اليدوي للمحفظة، الاشتراك في الكورسات، الدروس والاختبارات، وطرق التواصل مع دعم FAYQ.',
+      'الدعم الفني والمساعدة — الاشتراك والشحن | FAYQ',
+      'مركز مساعدة منصة FAYQ: إجابات سريعة حول إنشاء الحساب، شحن المحفظة، الاشتراك في كورسات البرمجة المسجلة، الدروس والاختبارات، والتواصل مع الدعم الفني.',
     ],
     'not-found': ['الصفحة غير موجودة | FAYQ', 'اتأكد من الرابط أو ارجع تصفّح كورسات البرمجة على FAYQ.'],
     terms: [
@@ -64,16 +64,16 @@ const copy = {
   },
   en: {
     home: [
-      'Programming courses for secondary students | FAYQ',
-      'Recorded programming courses for secondary students. Explore monthly courses, revisions and packages, and review prices and access terms before subscribing.',
+      'FAYQ | Online Programming & Coding Courses for High School',
+      'FAYQ is an online programming platform for high school and secondary students in Egypt. Recorded coding lessons, monthly courses, exam revisions, study packages, and quizzes.',
     ],
     courses: [
-      'Programming courses, revisions and packages | FAYQ',
-      'Browse programming courses by grade, term and academic year. Compare monthly courses, revisions, packages and their displayed access terms.',
+      'High School Programming Courses, Revisions & Packages | FAYQ',
+      'Browse recorded high school programming and coding courses by grade, term, and academic year. Compare monthly classes, exam revisions, study packages, and access plans.',
     ],
     support: [
-      'Help and support | FAYQ',
-      'Find help with sign-in, manual recharge, subscriptions, lessons and assessments, and contact FAYQ support when contact details are available.',
+      'Help & Support — Enrollment, Wallet & Courses | FAYQ',
+      'FAYQ Help Center: answers on account sign-in, wallet recharge, subscribing to recorded programming courses, lessons, assessments, and contacting support.',
     ],
     'not-found': ['Page not found | FAYQ', 'Check the link or browse programming courses on FAYQ.'],
     terms: [
@@ -89,6 +89,11 @@ const copy = {
       'The refund policy is pending owner review and adoption.',
     ],
   },
+};
+
+const pageKeywords = {
+  ar: 'منصة FAYQ, كورسات برمجة للثانوية, تعلم البرمجة اونلاين, كورسات برمجة مسجلة, شرح برمجة اولى وتانية وتالتة ثانوي, مراجعات برمجة, باقات كورسات برمجة مصر',
+  en: 'FAYQ, high school programming courses, secondary school coding courses, learn programming online Egypt, recorded coding lessons, programming exam revisions, coding quizzes',
 };
 export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | null) {
   const localized = copy[lang];
@@ -133,6 +138,7 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
       description,
       url: canonical,
       inLanguage: lang,
+      keywords: pageKeywords[lang],
     });
     if (route === 'home')
       schema.push(
@@ -145,10 +151,13 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
         },
         {
           '@context': 'https://schema.org',
-          '@type': 'Organization',
+          '@type': 'EducationalOrganization',
           name: 'FAYQ',
           url: data!.origin + '/',
           logo: data!.origin + '/favicon.svg',
+          description,
+          areaServed: { '@type': 'Country', name: 'Egypt' },
+          knowsAbout: ['Programming', 'Computer Science', 'Coding Education', 'البرمجة', 'تعلم البرمجة'],
         },
       );
     if (course)

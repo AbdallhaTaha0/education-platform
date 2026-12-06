@@ -15,6 +15,8 @@ describe('public SEO boundaries', () => {
     expect(meta.alternatives.map(a => a.url)).toEqual(['https://seo.example.test/ar', 'https://seo.example.test/en']);
     expect(meta.robots).toBe('index, follow');
     expect(meta.schema.find(s => s['@type'] === 'WebSite')).not.toHaveProperty('potentialAction');
+    expect(meta.schema.find(s => s['@type'] === 'EducationalOrganization')).toMatchObject({ name: 'FAYQ' });
+    expect(meta.schema.find(s => s['@type'] === 'WebPage')).toMatchObject({ keywords: expect.stringContaining('programming') });
     expect(meta.image).toContain('/assets/fayq-founders-1280');
     expect(meta.preloadImage).toMatchObject({ href: expect.stringContaining('/assets/fayq-founders-1280') });
   });
