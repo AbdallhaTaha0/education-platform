@@ -24,13 +24,29 @@ export type Route =
   | 'learn'
   | 'practice'
   | 'assessment'
-  | 'admin-practice' | 'admin-students' | 'admin-policies' | 'admin-support' | 'support' | 'terms' | 'privacy' | 'refunds' | 'not-found';
+  | 'admin-practice'
+  | 'admin-students'
+  | 'admin-policies'
+  | 'admin-support'
+  | 'admin-analytics'
+  | 'admin-coupons'
+  | 'admin-announcements'
+  | 'admin-audit'
+  | 'support'
+  | 'terms'
+  | 'privacy'
+  | 'refunds'
+  | 'not-found';
 
 export function routeFromHash(): Route {
   const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || (window.location.pathname === '/' || window.location.pathname === '/index.html' ? '' : '#/unknown');
   if (hash === '#/admin/support') return 'admin-support';
   if (hash === '#/admin/students') return 'admin-students';
   if (hash === '#/admin/policies') return 'admin-policies';
+  if (hash === '#/admin/analytics') return 'admin-analytics';
+  if (hash === '#/admin/coupons') return 'admin-coupons';
+  if (hash === '#/admin/announcements') return 'admin-announcements';
+  if (hash === '#/admin/audit') return 'admin-audit';
   if (hash === '#/support') return 'support';
   if (hash === '#/terms') return 'terms';
   if (hash === '#/privacy') return 'privacy';
