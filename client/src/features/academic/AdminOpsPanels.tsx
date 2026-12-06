@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { apiFetch, ApiError } from '../../auth';
+import { apiFetch, ApiError, useAuth } from '../../auth';
 import { useLang } from '../../i18n';
-import { Card } from '../../components/ui/Card';
+import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Field, textInputClassName } from '../../components/ui/Field';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { formatEgp } from '../catalog/types/models';
 
-type OpsTab = 'analytics' | 'coupons' | 'announcements' | 'audit';
+export type OpsSection = 'analytics' | 'coupons' | 'announcements' | 'audit';
 
 interface AnalyticsPayload {
   totalRevenue6MonthsPiastres: number;
@@ -56,10 +56,39 @@ interface CourseOption {
   titleEn: string;
 }
 
-export function AdminOpsPanels(): JSX.Element {
+const SECTION_META: Record<OpsSection, { titleAr: string; titleEn: string; descAr: string; descEn: string }> = {
+  analytics: {
+    titleAr: 'تحليلات الإيرادات والنشاط',
+    titleEn: 'Revenue & learning analytics',
+    descAr: 'تابع الإيرادات المعتمدة شهريًا والطلاب النشطين وأكثر الكورسات اشتراكًا.',
+    descEn: 'Track monthly approved revenue, weekly active learners, and top courses.',
+  },
+  coupons: {
+    titleAr: 'كوبونات الخصم',
+    titleEn: 'Promo coupons',
+    descAr: 'أنشئ وأدر أكواد الخصم (نسبة مئوية أو مبلغ ثابت بالجنيه) للعروض والحملات.',
+    descEn: 'Create and manage percentage or fixed EGP discount codes for campaigns.',
+  },
+  announcements: {
+    titleAr: 'إعلان جماعي للطلاب',
+    titleEn: 'Bulk student announcements',
+    descAr: 'ابعت إشعار فوري داخل المنصة لكل الطلاب أو لصف دراسي أو لمشتركي كورس محدد.',
+    descEn: 'Send an instant in-app notification to all students, a grade, or a specific course.',
+  },
+  audit: {
+    titleAr: 'سجل العمليات الإدارية',
+    titleEn: 'Admin audit log',
+    descAr: 'راجع كل التعديلات والقرارات الإدارية (الشحن، الأسعار، الكوبونات، التصحيح) بالتوقيت.',
+    descEn: 'Review timestamped administrative actions across payments, pricing, coupons, and grading.',
+  },
+};
+
+export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
-  const [tab, setTab] = useState<OpsTab>('analytics');
+  const { status, user } = useAuth();
+  const tab = section;
+  const meta = SECTION_META[section];
 
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
@@ -86,7 +115,8 @@ export function AdminOpsPanels(): JSX.Element {
   const [annBodyEn, setAnnBodyEn] = useState('');
   const [annBusy, setAnnBusy] = useState(false);
 
-  const loadTab = useCallback(async (target: OpsTab) => {
+  const loadTab = useCallback(async (target: OpsSection) => {
+    if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
     setLoading(true);
     setMsg(null);
     try {
@@ -112,7 +142,7 @@ export function AdminOpsPanels(): JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [ar, auditFilter, courses.length]);
+  }, [ar, auditFilter, courses.length, status, user?.role]);
 
   useEffect(() => {
     void loadTab(tab);
@@ -204,39 +234,26 @@ export function AdminOpsPanels(): JSX.Element {
     }
   }
 
-  const tabs: Array<{ id: OpsTab; ar: string; en: string }> = [
-    { id: 'analytics', ar: 'تحليلات الإيرادات', en: 'Revenue & Analytics' },
-    { id: 'coupons', ar: 'كوبونات الخصم', en: 'Promo Coupons' },
-    { id: 'announcements', ar: 'إعلان جماعي للطلاب', en: 'Bulk Announcements' },
-    { id: 'audit', ar: 'سجل العمليات', en: 'Audit Log' },
-  ];
-
   return (
-    <section
-      data-testid="admin-ops-panels"
-      className="mt-8 space-y-4 border-t border-border/70 pt-6 text-start"
-    >
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label={ar ? 'أدوات الإدارة المتقدمة' : 'Admin operations'}>
-        {tabs.map((item) => {
-          const active = tab === item.id;
-          return (
-            <Button
-              key={item.id}
-              type="button"
-              size="sm"
-              variant={active ? 'admin' : 'secondary'}
-              data-testid={`admin-ops-tab-${item.id}`}
-              aria-pressed={active}
-              onClick={() => setTab(item.id)}
-            >
-              {ar ? item.ar : item.en}
-            </Button>
-          );
-        })}
-      </div>
+    <main id="main">
+      <Container>
+        <section
+          data-testid={`admin-ops-page-${section}`}
+          className="space-y-5 py-6 text-start md:py-8"
+        >
+          <header className="border-b border-border/70 pb-4">
+            <h1 className="page-title text-ink">{ar ? meta.titleAr : meta.titleEn}</h1>
+            <p className="mt-1.5 text-sm text-muted sm:text-base">
+              {ar ? meta.descAr : meta.descEn}
+            </p>
+          </header>
 
-      {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null}
-      {loading ? <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} /> : null}
+          {user?.role !== 'ADMIN' ? (
+            <Notice kind="error">{ar ? 'متاح لحسابات الإدارة فقط' : 'ADMIN only'}</Notice>
+          ) : (
+            <>
+              {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null}
+              {loading ? <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} /> : null}
 
       {tab === 'analytics' && analytics ? (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -542,6 +559,10 @@ export function AdminOpsPanels(): JSX.Element {
           )}
         </Card>
       ) : null}
-    </section>
+            </>
+          )}
+        </section>
+      </Container>
+    </main>
   );
 }

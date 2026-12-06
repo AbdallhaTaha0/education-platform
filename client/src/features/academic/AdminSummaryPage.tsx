@@ -20,7 +20,6 @@ import {
 import { formatEgp } from '../catalog/types/models';
 import { displayDeadline } from './model';
 import { useRealtimeTick } from '../notifications/context';
-import { AdminOpsPanels } from './AdminOpsPanels';
 
 type Summary = {
   asOf: string;
@@ -322,7 +321,6 @@ export function AdminSummaryPage({
                       ? 'العدد الساري بيشمل الكورسات غير المنشورة، بس المشاهدة بتحتاج إن الكورس يكون منشور. أرصدة المحافظ مش إيرادات فعلية. الأرقام دي من السجلات الحالية للمنصة.'
                       : 'Active access includes unpublished courses; viewing requires publication. Wallet balances are not revenue. Counts reflect current platform records.'}
                   </p>
-                  <AdminOpsPanels />
                 </>
               ) : null}
             </>

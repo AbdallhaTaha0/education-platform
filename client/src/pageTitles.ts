@@ -34,7 +34,18 @@ const KEYS: Record<Route, string | null> = {
   practice: 'learningTitle',
   assessment: 'learningTitle',
   'admin-practice': 'navAdmin',
-  'admin-students':'navAdmin', 'admin-policies':'navAdmin', 'admin-support':'navAdmin', support:null, terms:null, privacy:null, refunds:null, 'not-found':null,
+  'admin-students': 'navAdmin',
+  'admin-policies': 'navAdmin',
+  'admin-support': 'navAdmin',
+  'admin-analytics': 'navAdmin',
+  'admin-coupons': 'navAdmin',
+  'admin-announcements': 'navAdmin',
+  'admin-audit': 'navAdmin',
+  support: null,
+  terms: null,
+  privacy: null,
+  refunds: null,
+  'not-found': null,
 };
 
 /** Resolve the document title for a route from localized labels. */
