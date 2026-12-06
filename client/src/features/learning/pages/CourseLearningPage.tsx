@@ -239,14 +239,40 @@ export function CourseLearningPage({
   }
 
   if (errorCode !== null || data === null) {
+    const signInLost = [
+      'TOKEN_MISSING',
+      'TOKEN_INVALID',
+      'SESSION_EXPIRED',
+      'SESSION_REVOKED',
+    ].includes(errorCode ?? '');
     return (
       <Container id="main">
         <main className="py-8">
           <h1 className="mb-4 page-title text-ink">{t('learningTitle')}</h1>
           <ErrorBlock
-            message={t('learningLoadError')}
-            retryLabel={lang === 'ar' ? 'إعادة المحاولة' : t('retry')}
-            onRetry={reload}
+            message={
+              signInLost
+                ? lang === 'ar'
+                  ? 'تم تسجيل خروجك من الجلسة (ربما تم تسجيل الدخول من جهاز آخر). سجّل دخولك مرة أخرى للمتابعة.'
+                  : 'Your session ended (this account may have been signed in on another device). Sign in again to continue.'
+                : t('learningLoadError')
+            }
+            retryLabel={
+              signInLost
+                ? lang === 'ar'
+                  ? 'تسجيل الدخول'
+                  : 'Sign in'
+                : lang === 'ar'
+                  ? 'إعادة المحاولة'
+                  : t('retry')
+            }
+            onRetry={
+              signInLost
+                ? () => {
+                    window.location.hash = '#/login';
+                  }
+                : reload
+            }
           />
         </main>
       </Container>
