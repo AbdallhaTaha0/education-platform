@@ -24,6 +24,7 @@ COOKIE_SECURE = "true"
 AUTH_ISSUER = "fayq-education-platform"
 AUTH_AUDIENCE = "fayq-education-platform"
 CODING_IDE_ENABLED = "false"
+SEO_INDEXING_ENABLED = "true"
 
 [assets]
 directory = "client/dist"

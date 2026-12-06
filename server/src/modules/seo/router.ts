@@ -202,6 +202,7 @@ export function createSeoRouter(
     }
   });
   router.get('/', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
     res.redirect(308, '/ar');
   });
   router.get('*', async (req, res) => {
@@ -261,12 +262,13 @@ export function createSeoRouter(
         status = 404;
       } else if (!match[2] || isCatalog) {
         data.page = match[2] ? 'courses' : 'home';
-        [data.courses, data.packages] = await Promise.all([
-          listPublishedCourses(prisma),
-          listPackages(prisma) as Promise<SiteData['packages']>,
-        ]);
-        if (!isCatalog) {
-          data.courses = data.courses.slice(0, 3);
+        if (isCatalog) {
+          [data.courses, data.packages] = await Promise.all([
+            listPublishedCourses(prisma),
+            listPackages(prisma) as Promise<SiteData['packages']>,
+          ]);
+        } else {
+          data.courses = (await listPublishedCourses(prisma)).slice(0, 3);
           data.packages = [];
         }
         if (
