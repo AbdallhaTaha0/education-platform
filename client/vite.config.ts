@@ -29,6 +29,21 @@ export default defineConfig(({ isSsrBuild }) => ({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    rollupOptions: { output: { entryFileNames: isSsrBuild ? "[name].mjs" : "assets/[name]-[hash].js" } },
+    rollupOptions: {
+      output: {
+        entryFileNames: isSsrBuild ? '[name].mjs' : 'assets/[name]-[hash].js',
+        ...(isSsrBuild
+          ? {}
+          : {
+              manualChunks(id) {
+                if (id.includes('node_modules/dashjs')) return 'vendor-dashjs';
+                if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+                  return 'vendor-react';
+                }
+                return undefined;
+              },
+            }),
+      },
+    },
   },
 }));

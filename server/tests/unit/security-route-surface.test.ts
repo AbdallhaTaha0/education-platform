@@ -9,6 +9,17 @@ import { signAccessToken } from '../../src/modules/identity/tokens.js';
 import { createLogger } from '../../src/logger.js';
 // Explicit snapshot of the audit inventory; update when adding protected routes.
 const routes = [
+  ['get', '/admin/ops/analytics'],
+  ['get', '/admin/ops/audit-logs'],
+  ['get', '/admin/ops/coupons'],
+  ['post', '/admin/ops/coupons'],
+  ['patch', '/admin/ops/coupons/11111111-1111-1111-1111-111111111111'],
+  ['get', '/coupons/preview'],
+  ['post', '/admin/ops/students/11111111-1111-1111-1111-111111111111/grant-access'],
+  ['post', '/admin/ops/announcements'],
+  ['patch', '/admin/ops/lessons/11111111-1111-1111-1111-111111111111/preview'],
+  ['post', '/admin/ops/courses/11111111-1111-1111-1111-111111111111/reorder'],
+  ['post', '/admin/ops/assessments/11111111-1111-1111-1111-111111111111/clone'],
   ['get', '/admin/courses/11111111-1111-1111-1111-111111111111/students'],
   ['get', '/admin/courses/11111111-1111-1111-1111-111111111111/students/11111111-1111-1111-1111-111111111111/views'],
   ['get', '/admin/students/11111111-1111-1111-1111-111111111111/report-courses'],

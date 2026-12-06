@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError } from '../../../auth';
+import { apiFetch, ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { Field } from '../../../components/ui/Field';
@@ -101,6 +101,27 @@ export function MediaUploader({
     changed.current = onChanged;
   }, [onChanged]);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [previewEnabled, setPreviewEnabled] = useState(false);
+  const [previewBusy, setPreviewBusy] = useState(false);
+
+  async function toggleFreePreview(): Promise<void> {
+    if (previewBusy) return;
+    setPreviewBusy(true);
+    setError(null);
+    try {
+      const next = !previewEnabled;
+      await apiFetch(`/admin/ops/lessons/${encodeURIComponent(lessonId)}/preview`, {
+        method: 'PATCH',
+        retryOnAuth: true,
+        body: { isFreePreview: next },
+      });
+      setPreviewEnabled(next);
+    } catch {
+      setError('SERVICE_ERROR');
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
 
   async function remove(): Promise<void> {
     if (busy || syncInFlight.current || !canReplace) return;
@@ -307,6 +328,24 @@ export function MediaUploader({
           className="min-h-[44px] w-full max-w-full cursor-pointer rounded-xl border border-dashed border-border-strong bg-field px-3 py-2 text-xs text-ink file:me-3 file:rounded-lg file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink"
         />
       </Field>
+      {mediaStatus === 'READY' ? (
+        <Button
+          type="button"
+          size="sm"
+          variant={previewEnabled ? 'admin' : 'secondary'}
+          data-testid={`lesson-preview-toggle-${lessonId}`}
+          disabled={previewBusy}
+          onClick={() => void toggleFreePreview()}
+        >
+          {previewEnabled
+            ? ar
+              ? 'معاينة مجانية: مفعّلة'
+              : 'Free preview: ON'
+            : ar
+              ? 'تفعيل كمعاينة مجانية'
+              : 'Set as free preview'}
+        </Button>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button

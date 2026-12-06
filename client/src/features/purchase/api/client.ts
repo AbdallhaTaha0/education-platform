@@ -7,11 +7,16 @@ export { newIdempotencyKey };
 export async function purchaseCourse(
   planId: string,
   idempotencyKey: string,
+  couponCode?: string,
 ): Promise<PurchaseReceipt> {
   const body = await apiFetch<{ data: PurchaseReceipt }>('/wallet/purchases', {
     method: 'POST',
     retryOnAuth: false,
-    body: { planId, idempotencyKey },
+    body: {
+      planId,
+      idempotencyKey,
+      ...(couponCode ? { couponCode } : {}),
+    },
   });
   return body.data;
 }

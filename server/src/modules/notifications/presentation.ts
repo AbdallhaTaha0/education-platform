@@ -52,6 +52,12 @@ const COPY: Record<
     bodyAr: 'رفض المدرس حلك للواجب وتم إقفال الدروس التالية حتى إعادة التسليم. راجع ملاحظات المدرس وأعد إرسال الحل.',
     bodyEn: 'The instructor did not approve your solution and subsequent lessons are locked until you resubmit. Review the feedback and submit again.',
   },
+  ADMIN_ANNOUNCEMENT: {
+    titleAr: 'إعلان من منصة FAYQ',
+    titleEn: 'Announcement from FAYQ',
+    bodyAr: 'لديك رسالة جديدة من إدارة المنصة.',
+    bodyEn: 'You have a new message from the platform team.',
+  },
 };
 
 export interface PresentationRow {
@@ -61,7 +67,18 @@ export interface PresentationRow {
   occurredAt: Date;
   expiresAt: Date;
   readAt: Date | null;
-  audience: { event: { eventKey?: string; type: NotificationType; courseId: string | null; schemaVersion: number } };
+  audience: {
+    event: {
+      eventKey?: string;
+      type: NotificationType;
+      courseId: string | null;
+      schemaVersion: number;
+      customTitleAr?: string | null;
+      customTitleEn?: string | null;
+      customBodyAr?: string | null;
+      customBodyEn?: string | null;
+    };
+  };
 }
 
 const SUBMISSION_EVENT_KEY = /^assessment:submission:([0-9a-f-]{36}):submitted$/i;
@@ -98,7 +115,14 @@ export function presentNotification(
   const submissionId = submissionIdFromEventKey(event.eventKey);
   const studentName = submissionId ? submissionStudents?.get(submissionId) : undefined;
   const copy =
-    studentName && event.type === 'ASSESSMENT_SUBMITTED'
+    event.type === 'ADMIN_ANNOUNCEMENT'
+      ? {
+          titleAr: event.customTitleAr || baseCopy.titleAr,
+          titleEn: event.customTitleEn || baseCopy.titleEn,
+          bodyAr: event.customBodyAr || baseCopy.bodyAr,
+          bodyEn: event.customBodyEn || baseCopy.bodyEn,
+        }
+      : studentName && event.type === 'ASSESSMENT_SUBMITTED'
       ? {
           ...baseCopy,
           bodyAr: `قام الطالب ${studentName} برفع حل واجب ويحتاج إلى مراجعة.`,

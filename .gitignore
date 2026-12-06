@@ -23,6 +23,9 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Backups (never commit database dumps)
+backups/
+
 # Docker / volumes (never commit local database data)
 docker/volumes/
 docker/browser/evidence/

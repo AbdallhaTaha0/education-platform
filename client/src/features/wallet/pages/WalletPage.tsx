@@ -24,6 +24,14 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
   const { status, user } = useAuth();
   const { t, lang } = useLang();
   const ar = lang === 'ar';
+  const returnPurchaseHash = (() => {
+    try {
+      const saved = window.sessionStorage.getItem('fayq_return_purchase_hash');
+      return saved && saved.startsWith('#/purchase/') ? saved : null;
+    } catch {
+      return null;
+    }
+  })();
   const {
     loading,
     wallet,
@@ -157,6 +165,16 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <IconBook size={16} />
                   <span>{ar ? 'اختار كورسك بعد الشحن' : 'Choose your course after recharge'}</span>
                 </Button>
+                {returnPurchaseHash ? (
+                  <Button
+                    variant="primary"
+                    data-testid="wallet-return-to-purchase"
+                    onClick={() => go(returnPurchaseHash)}
+                  >
+                    <IconArrowEnd size={16} />
+                    <span>{ar ? 'ارجع اشتري الكورس دلوقتي' : 'Return to buy course now'}</span>
+                  </Button>
+                ) : null}
                 <Button variant="secondary" onClick={() => go('#/purchases')}>
                   <IconReceipt size={16} />
                   <span>{t.purchaseHistory}</span>

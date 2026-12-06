@@ -71,6 +71,7 @@ model User {
   pythonRuns PythonRun[]
   studentProfile StudentProfile?
   m10ViewSessions M10VideoViewSession[]
+  couponRedemptions CouponRedemption[]
 
   @@index([role])
 }
@@ -421,6 +422,7 @@ model Lesson {
   titleAr   String
   titleEn   String
   position  Int
+  isFreePreview Boolean @default(false)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   media     MediaMapping?
@@ -889,6 +891,7 @@ enum NotificationType {
   ASSESSMENT_RESUBMITTED
   ASSESSMENT_APPROVED
   ASSESSMENT_REJECTED
+  ADMIN_ANNOUNCEMENT
 }
 
 enum NotificationDeliveryStatus {
@@ -914,10 +917,45 @@ model NotificationEvent {
   leaseExpiresAt    DateTime?
   fanoutCursor      String?
   lastErrorCategory String?
+  customTitleAr     String?
+  customTitleEn     String?
+  customBodyAr      String?
+  customBodyEn      String?
   audience          NotificationAudience[]
 
   @@index([deliveryStatus, nextAttemptAt, id])
   @@index([expiresAt])
+}
+
+model Coupon {
+  id             String             @id @default(uuid())
+  code           String             @unique
+  discountType   String
+  discountValue  Int
+  maxRedemptions Int?
+  redeemedCount  Int                @default(0)
+  expiresAt      DateTime?
+  active         Boolean            @default(true)
+  courseId       String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  redemptions    CouponRedemption[]
+
+  @@index([active, expiresAt])
+}
+
+model CouponRedemption {
+  id               String   @id @default(uuid())
+  couponId         String
+  coupon           Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  studentId        String
+  student          User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  purchaseId       String?
+  discountPiastres Int
+  createdAt        DateTime @default(now())
+
+  @@unique([couponId, studentId])
+  @@index([studentId])
 }
 
 /// Frozen recipients. A notice cannot exist without this owning audience row.
