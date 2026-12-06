@@ -39,6 +39,7 @@ import { LearningError } from '../errors.js';
 import { audit } from '../../catalog/audit.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_DRM_MAX_CONCURRENT_SESSIONS = 2;
 
 export interface DeviceView {
   reference: string;
@@ -116,7 +117,36 @@ export async function inspectStudentDevices(
 ): Promise<DeviceInspection> {
   const studentId = assertStudentId(studentIdRaw);
   const externalUserId = await resolveStudentExternalId(prisma, studentId);
-  if (drm === null) throw new LearningError('DEVICE_INSPECTION_UNAVAILABLE');
+  if (drm === null) {
+    const now = new Date();
+    const sessions = await prisma.playbackReference.findMany({
+      where: {
+        studentId,
+        provider: 'NO_DRM',
+        status: 'ACTIVE',
+        sessionExpiresAt: { gt: now },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: { id: true, createdAt: true, updatedAt: true },
+    });
+    return {
+      studentId,
+      maxDevices: NO_DRM_MAX_CONCURRENT_SESSIONS,
+      activeCount: sessions.length,
+      freeSlots: Math.max(0, NO_DRM_MAX_CONCURRENT_SESSIONS - sessions.length),
+      truncated: false,
+      unavailable: false,
+      devices: sessions.map((s) => ({
+        reference: s.id,
+        status: 'ACTIVE',
+        createdAt: s.createdAt.toISOString(),
+        lastSeenAt: s.updatedAt.toISOString(),
+        activePlayback: false,
+        releasable: true,
+      })),
+    };
+  }
   let inspected;
   try {
     inspected = await drm.inspectUserDevices(externalUserId);
@@ -495,7 +525,37 @@ export async function releaseStudentDevice(
   const studentId = assertStudentId(studentIdRaw);
   const reference = assertDeviceReference(referenceRaw);
   const externalUserId = await resolveStudentExternalId(prisma, studentId);
-  if (drm === null) throw new LearningError('DEVICE_RELEASE_UNAVAILABLE');
+  if (drm === null) {
+    const now = new Date(nowMs);
+    const released = await withStudentLock(prisma, studentId, async (tx) => {
+      const result = await tx.playbackReference.updateMany({
+        where: {
+          id: reference,
+          studentId,
+          provider: 'NO_DRM',
+          status: 'ACTIVE',
+        },
+        data: {
+          status: 'TERMINATED',
+          terminationStatus: 'COMPLETED',
+          pendingEndReason: null,
+          nextTerminationAt: null,
+          endedAt: now,
+        },
+      });
+      if (result.count > 0) {
+        await audit(tx as never, {
+          actorUserId: adminId,
+          action: DEVICE_RELEASE_OUTCOME_ACTION,
+          entityType: 'User',
+          entityId: studentId,
+          metadata: { deviceReference: reference, evidence: 'no-drm-session' },
+        });
+      }
+      return result.count > 0;
+    });
+    return { released, auditPending: false };
+  }
   // Recover crashed/uncertain work for this student before acting. A failed
   // sweep never blocks the requested release; the per-reference paths below
   // reconcile the selected reference exactly.
