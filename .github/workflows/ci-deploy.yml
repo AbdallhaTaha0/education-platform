@@ -78,7 +78,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: production
-      url: https://fayq-education-platform.at010abdallha.workers.dev
+      url: https://fayqedu.com
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -116,4 +116,4 @@ jobs:
         run: npx --prefix server wrangler deploy --config wrangler.toml
 
       - name: Verify live readiness endpoint
-        run: curl -fsS https://fayq-education-platform.at010abdallha.workers.dev/api/health/ready
+        run: curl -fsS https://fayqedu.com/api/health/ready
