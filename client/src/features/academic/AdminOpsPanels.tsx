@@ -146,7 +146,20 @@ function auditBadgeClass(tone: AuditTone): string {
 
 interface AnalyticsPayload {
   totalRevenue6MonthsPiastres: number;
+  totalApprovedCount?: number;
+  pendingRechargesCount?: number;
+  currentMonthPiastres?: number;
+  previousMonthPiastres?: number;
+  totalActiveSubscriptions?: number;
   weeklyActiveLearners: number;
+  channelTotals?: {
+    instapayPiastres: number;
+    instapayCount: number;
+    mobileWalletPiastres: number;
+    mobileWalletCount: number;
+    bankPiastres: number;
+    bankCount: number;
+  };
   monthlyRevenue: Array<{
     month: string;
     totalPiastres: number;
@@ -162,6 +175,20 @@ interface AnalyticsPayload {
     slug: string;
     activeStudents: number;
   }>;
+}
+
+function formatMonthLabel(ym: string, ar: boolean): string {
+  const parts = ym.split('-');
+  if (parts.length !== 2) return ym;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return ym;
+  const date = new Date(Date.UTC(year, month - 1, 1));
+  return new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', {
+    month: 'short',
+    year: '2-digit',
+    timeZone: 'UTC',
+  }).format(date);
 }
 
 interface CouponRow {
@@ -449,71 +476,272 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
               {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null}
               {loading ? <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} /> : null}
 
-      {tab === 'analytics' && analytics ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card className="rounded-2xl border-border bg-surface !p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-extrabold text-ink">
-                {ar ? 'الإيرادات المعتمدة (آخر ٦ شهور)' : 'Approved revenue (last 6 months)'}
-              </h2>
-              <strong className="text-xl font-extrabold tabular-nums text-primary-strong">
-                {formatEgp(analytics.totalRevenue6MonthsPiastres, lang)}
-              </strong>
-            </div>
-            <p className="mt-1 text-xs font-semibold text-muted">
-              {ar
-                ? `الطلاب النشطون آخر ٧ أيام: ${analytics.weeklyActiveLearners}`
-                : `Active learners (last 7 days): ${analytics.weeklyActiveLearners}`}
-            </p>
-            <div className="mt-4 space-y-2.5">
-              {(() => {
-                const max = Math.max(1, ...analytics.monthlyRevenue.map((m) => m.totalPiastres));
-                return analytics.monthlyRevenue.map((m) => (
-                  <div key={m.month} className="space-y-1 text-xs tabular-nums">
-                    <div className="flex items-center justify-between gap-2">
-                      <span dir="ltr" className="font-mono font-bold text-ink">{m.month}</span>
-                      <span className="font-bold text-ink">
-                        {formatEgp(m.totalPiastres, lang)}{' '}
-                        <span className="text-muted">({m.count})</span>
-                      </span>
-                    </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-field">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${Math.round((m.totalPiastres / max) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                ));
-              })()}
-            </div>
-          </Card>
+      {tab === 'analytics' && analytics ? (() => {
+        const totalApprovedCount =
+          analytics.totalApprovedCount ??
+          analytics.monthlyRevenue.reduce((sum, m) => sum + m.count, 0);
+        const currentMonth =
+          analytics.currentMonthPiastres ??
+          analytics.monthlyRevenue[analytics.monthlyRevenue.length - 1]?.totalPiastres ??
+          0;
+        const previousMonth =
+          analytics.previousMonthPiastres ??
+          analytics.monthlyRevenue[analytics.monthlyRevenue.length - 2]?.totalPiastres ??
+          0;
+        const avgTicket =
+          totalApprovedCount > 0
+            ? Math.round(analytics.totalRevenue6MonthsPiastres / totalApprovedCount)
+            : 0;
+        const pendingRecharges = analytics.pendingRechargesCount ?? 0;
+        const totalSubs =
+          analytics.totalActiveSubscriptions ??
+          analytics.topCourses.reduce((sum, c) => sum + c.activeStudents, 0);
+        const momDeltaPct =
+          previousMonth > 0
+            ? Math.round(((currentMonth - previousMonth) / previousMonth) * 100)
+            : currentMonth > 0
+              ? 100
+              : 0;
+        const channels = analytics.channelTotals ?? {
+          instapayPiastres: analytics.monthlyRevenue.reduce((s, m) => s + m.instapayPiastres, 0),
+          instapayCount: 0,
+          mobileWalletPiastres: analytics.monthlyRevenue.reduce((s, m) => s + m.mobileWalletPiastres, 0),
+          mobileWalletCount: 0,
+          bankPiastres: analytics.monthlyRevenue.reduce((s, m) => s + m.bankPiastres, 0),
+          bankCount: 0,
+        };
+        const channelRows = [
+          {
+            key: 'instapay',
+            label: ar ? 'إنستاباي (InstaPay)' : 'InstaPay',
+            piastres: channels.instapayPiastres,
+            count: channels.instapayCount,
+            barClass: 'bg-primary',
+          },
+          {
+            key: 'wallet',
+            label: ar ? 'فودافون كاش / محافظ إلكترونية' : 'Mobile Wallets',
+            piastres: channels.mobileWalletPiastres,
+            count: channels.mobileWalletCount,
+            barClass: 'bg-emerald-500',
+          },
+          {
+            key: 'bank',
+            label: ar ? 'تحويل بنكي' : 'Bank Transfer',
+            piastres: channels.bankPiastres,
+            count: channels.bankCount,
+            barClass: 'bg-amber-500',
+          },
+        ];
+        const maxMonth = Math.max(1, ...analytics.monthlyRevenue.map((m) => m.totalPiastres));
+        const maxCourseStudents = Math.max(1, ...analytics.topCourses.map((c) => c.activeStudents));
 
-          <Card className="rounded-2xl border-border bg-surface !p-5">
-            <h2 className="text-base font-extrabold text-ink">
-              {ar ? 'أكثر الكورسات اشتراكًا' : 'Top courses by active students'}
-            </h2>
-            {analytics.topCourses.length === 0 ? (
-              <p className="mt-3 text-sm text-muted">
-                {ar ? 'مفيش اشتراكات نشطة حاليًا.' : 'No active enrollments yet.'}
-              </p>
-            ) : (
-              <ul className="mt-3 divide-y divide-border/70">
-                {analytics.topCourses.map((c) => (
-                  <li key={c.courseId} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <span className="min-w-0 flex-1 truncate font-bold text-ink">
-                      {ar ? c.titleAr : c.titleEn}
-                    </span>
-                    <span className="shrink-0 rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-admin">
-                      {c.activeStudents} {ar ? 'طالب' : 'students'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-      ) : null}
+        return (
+          <div className="space-y-4">
+            {/* KPI Summary Row */}
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Card className="rounded-2xl border-border bg-surface !p-4">
+                <p className="text-xs font-bold text-muted">
+                  {ar ? 'إجمالي الإيرادات (٦ شهور)' : '6-month revenue'}
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-primary-strong">
+                  {formatEgp(analytics.totalRevenue6MonthsPiastres, lang)}
+                </p>
+                <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
+                  {ar ? `${totalApprovedCount} عملية شحن معتمدة` : `${totalApprovedCount} approved recharges`}
+                </p>
+              </Card>
+
+              <Card className="rounded-2xl border-border bg-surface !p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-muted">
+                    {ar ? 'إيرادات الشهر الحالي' : 'This month'}
+                  </p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
+                      momDeltaPct > 0
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : momDeltaPct < 0
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-field text-muted'
+                    }`}
+                  >
+                    {momDeltaPct > 0 ? `+${momDeltaPct}%` : momDeltaPct < 0 ? `${momDeltaPct}%` : '0%'}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
+                  {formatEgp(currentMonth, lang)}
+                </p>
+                <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
+                  {ar
+                    ? `الشهر السابق: ${formatEgp(previousMonth, lang)}`
+                    : `Last month: ${formatEgp(previousMonth, lang)}`}
+                </p>
+              </Card>
+
+              <Card className="rounded-2xl border-border bg-surface !p-4">
+                <p className="text-xs font-bold text-muted">
+                  {ar ? 'متوسط قيمة الشحن' : 'Average recharge'}
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
+                  {formatEgp(avgTicket, lang)}
+                </p>
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold tabular-nums text-muted">
+                    {ar ? `قيد المراجعة: ${pendingRecharges}` : `Pending review: ${pendingRecharges}`}
+                  </span>
+                  {pendingRecharges > 0 ? (
+                    <a
+                      href="#/admin/recharge"
+                      className="font-bold text-primary-strong underline-offset-2 hover:underline"
+                    >
+                      {ar ? 'مراجعة' : 'Review'}
+                    </a>
+                  ) : null}
+                </div>
+              </Card>
+
+              <Card className="rounded-2xl border-border bg-surface !p-4">
+                <p className="text-xs font-bold text-muted">
+                  {ar ? 'الطلاب النشطون (٧ أيام)' : 'Weekly active learners'}
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
+                  {analytics.weeklyActiveLearners}
+                </p>
+                <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
+                  {ar ? `إجمالي الاشتراكات النشطة: ${totalSubs}` : `Active subscriptions: ${totalSubs}`}
+                </p>
+              </Card>
+            </div>
+
+            {/* 6-Month Vertical Revenue Bar Chart */}
+            <Card className="rounded-2xl border-border bg-surface !p-5">
+              <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-ink">
+                    {ar ? 'تطور الإيرادات الشهرية' : 'Monthly revenue trend'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {ar ? 'مقارنة آخر ٦ شهور بالجنيه المصري وعدد عمليات الشحن المعتمدة' : 'Last 6 months approved EGP revenue and recharge count'}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-6 items-end gap-2 pt-2 sm:gap-4" style={{ minHeight: 200 }}>
+                {analytics.monthlyRevenue.map((m, idx) => {
+                  const isCurrent = idx === analytics.monthlyRevenue.length - 1;
+                  const pct = m.totalPiastres > 0 ? Math.max(8, Math.round((m.totalPiastres / maxMonth) * 100)) : 2;
+                  return (
+                    <div key={m.month} className="flex flex-col items-center gap-2 text-center">
+                      <span className="text-[11px] font-bold tabular-nums text-ink sm:text-xs">
+                        {m.totalPiastres > 0 ? formatEgp(m.totalPiastres, lang) : '0'}
+                      </span>
+                      <div className="flex h-36 w-full max-w-[56px] items-end justify-center rounded-xl bg-field/80 p-1">
+                        <div
+                          className={`w-full rounded-lg transition-all ${
+                            isCurrent ? 'bg-primary-strong' : 'bg-primary/70'
+                          }`}
+                          style={{ height: `${pct}%` }}
+                          title={`${formatMonthLabel(m.month, ar)}: ${formatEgp(m.totalPiastres, lang)} (${m.count})`}
+                        />
+                      </div>
+                      <div className="space-y-0.5">
+                        <p className={`text-xs font-bold ${isCurrent ? 'text-primary-strong' : 'text-ink'}`}>
+                          {formatMonthLabel(m.month, ar)}
+                        </p>
+                        <p className="text-[11px] tabular-nums text-muted">
+                          {ar ? `${m.count} عملية` : `${m.count} tx`}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+
+            {/* Bottom 2-Column Breakdown: Channels + Top Courses */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="rounded-2xl border-border bg-surface !p-5">
+                <h2 className="text-base font-extrabold text-ink">
+                  {ar ? 'توزيع الإيرادات حسب وسيلة الدفع' : 'Revenue by payment channel'}
+                </h2>
+                <div className="mt-4 space-y-3.5">
+                  {channelRows.map((ch) => {
+                    const share =
+                      analytics.totalRevenue6MonthsPiastres > 0
+                        ? Math.round((ch.piastres / analytics.totalRevenue6MonthsPiastres) * 100)
+                        : 0;
+                    return (
+                      <div key={ch.key} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                          <span className="font-bold text-ink">{ch.label}</span>
+                          <span className="font-extrabold tabular-nums text-ink">
+                            {formatEgp(ch.piastres, lang)}{' '}
+                            <span className="font-semibold text-muted">({share}%)</span>
+                          </span>
+                        </div>
+                        <div className="h-2.5 overflow-hidden rounded-full bg-field">
+                          <div
+                            className={`h-full rounded-full ${ch.barClass}`}
+                            style={{ width: `${share}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              <Card className="rounded-2xl border-border bg-surface !p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-extrabold text-ink">
+                    {ar ? 'أكثر الكورسات اشتراكًا' : 'Top courses by active students'}
+                  </h2>
+                  <a
+                    href="#/admin/catalog"
+                    className="text-xs font-bold text-primary-strong hover:underline"
+                  >
+                    {ar ? 'إدارة الكورسات' : 'Manage courses'}
+                  </a>
+                </div>
+                {analytics.topCourses.length === 0 ? (
+                  <p className="mt-4 text-sm text-muted">
+                    {ar ? 'مفيش اشتراكات نشطة حاليًا.' : 'No active enrollments yet.'}
+                  </p>
+                ) : (
+                  <ul className="mt-4 space-y-3">
+                    {analytics.topCourses.map((c, idx) => {
+                      const pct = Math.round((c.activeStudents / maxCourseStudents) * 100);
+                      return (
+                        <li key={c.courseId} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-3 text-sm">
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
+                              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-field text-xs font-extrabold tabular-nums text-muted">
+                                {idx + 1}
+                              </span>
+                              <span className="truncate font-bold text-ink">
+                                {ar ? c.titleAr : c.titleEn}
+                              </span>
+                            </div>
+                            <span className="shrink-0 rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-admin">
+                              {c.activeStudents} {ar ? 'طالب' : 'students'}
+                            </span>
+                          </div>
+                          <div className="h-2 overflow-hidden rounded-full bg-field">
+                            <div
+                              className="h-full rounded-full bg-primary/80"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          </div>
+        );
+      })() : null}
 
       {tab === 'coupons' ? (
         <div className="space-y-4">

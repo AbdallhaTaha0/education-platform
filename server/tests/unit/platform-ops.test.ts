@@ -127,17 +127,17 @@ describe('platform-ops HTTP route security & free-preview delivery', () => {
     const findUnique = vi.fn().mockResolvedValue({
       isFreePreview: true,
       section: { course: { status: 'PUBLISHED', deletionRequestedAt: null } },
-      media: { status: 'READY', externalAssetId: 'demo-asset-123' },
+      media: { status: 'READY', assetId: 'demo-asset-123', externalAssetId: 'ext-123' },
     });
     const storage = {
-      presign: vi.fn().mockReturnValue('https://r2.example/videos/demo-asset-123?sig=ok'),
+      presign: vi.fn().mockReturnValue('https://r2.example/lesson-videos/demo-asset-123?sig=ok'),
     } as unknown as StorageClient;
     const app = makeOpsRouterApp({ lesson: { findUnique } } as unknown as PrismaClient, storage);
 
     const res = await request(app).get('/api/catalog/preview-video/lesson-1');
     expect(res.status).toBe(302);
-    expect(res.headers['location']).toBe('https://r2.example/videos/demo-asset-123?sig=ok');
+    expect(res.headers['location']).toBe('https://r2.example/lesson-videos/demo-asset-123?sig=ok');
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(storage.presign).toHaveBeenCalledWith('GET', 'videos/demo-asset-123', 600);
+    expect(storage.presign).toHaveBeenCalledWith('GET', 'lesson-videos/demo-asset-123', 1800);
   });
 });

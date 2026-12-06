@@ -369,9 +369,14 @@ export async function detectCrossedSubscriptions(
     });
     if (active.length === 0) break;
 
+    const studentIds = [...new Set(active.map((r) => r.studentId))];
     const courseIds = [...new Set(active.map((r) => r.courseId))];
     const subscriptions = await prisma.subscription.findMany({
-      where: { courseId: { in: courseIds }, startsAt: { lte: new Date(nowMs) } },
+      where: {
+        studentId: { in: studentIds },
+        courseId: { in: courseIds },
+        startsAt: { lte: new Date(nowMs) },
+      },
       select: { studentId: true, courseId: true, expiresAt: true },
     });
     const latest = new Map<string, Date | null>();

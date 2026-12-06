@@ -230,11 +230,19 @@ export function DashLessonPlayer({
     onExpireRef.current?.();
   }, [entitlementLost, dispatch]);
 
+  // Keep latest renewed no-DRM URL in a ref so renewal never tears down
+  // an active <video> element mid-playback; if a long pause causes a network
+  // error, the error handler transparently swaps to the latest renewed URL once.
+  const latestNoDrmUrlRef = useRef(grant.manifestUrl);
+  latestNoDrmUrlRef.current = grant.manifestUrl;
+  const noDrmFallbackRetriedRef = useRef(false);
+
   useEffect(() => {
     const video = videoRef.current;
     if (video === null) return;
     setCanPlay(false); setQualities([]); setQuality('auto'); setQualityFailed(false);
     video.playbackRate = 1;
+    noDrmFallbackRetriedRef.current = false;
     if (grant.drmProvider === 'NONE') {
       playerRef.current = null;
       const onMetadata = () => {
@@ -252,6 +260,18 @@ export function DashLessonPlayer({
       };
       const onCanPlay = () => setCanPlay(true);
       const onError = () => {
+        // Ignore teardown errors when src was intentionally cleared on unmount.
+        if (!video.getAttribute('src')) return;
+        const latestUrl = latestNoDrmUrlRef.current;
+        if (!noDrmFallbackRetriedRef.current && latestUrl && video.src !== latestUrl) {
+          noDrmFallbackRetriedRef.current = true;
+          const savedTime = Number.isFinite(video.currentTime) ? video.currentTime : grantRefPosition.current;
+          grantRefPosition.current = savedTime;
+          resumeApplied.current = false;
+          video.src = latestUrl;
+          video.load();
+          return;
+        }
         const code = classifyMediaFailure({
           errorCode: video.error?.code ?? null,
           videoWidth: video.videoWidth,
@@ -263,7 +283,7 @@ export function DashLessonPlayer({
       video.addEventListener('loadedmetadata', onMetadata);
       video.addEventListener('canplay', onCanPlay);
       video.addEventListener('error', onError);
-      video.src = grant.manifestUrl;
+      video.src = latestNoDrmUrlRef.current;
       video.load();
       return () => {
         captureProgress(video);
@@ -399,7 +419,7 @@ export function DashLessonPlayer({
       clearSession();
     };
   }, [
-    grant.manifestUrl,
+    grant.referenceId,
     grant.licenseUrl,
     grant.drmProvider,
     dispatch,
