@@ -4,6 +4,7 @@ import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Field, textInputClassName } from '../../components/ui/Field';
+import { FayqSelect } from '../../components/ui/FayqSelect';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { formatEgp } from '../catalog/types/models';
 
@@ -762,15 +763,15 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 />
               </Field>
               <Field id="coupon-type" label={ar ? 'نوع الخصم' : 'Type'} className="!mb-0">
-                <select
+                <FayqSelect
                   id="coupon-type"
                   value={discountType}
-                  onChange={(e) => setDiscountType(e.target.value as 'PERCENT' | 'FIXED_PIASTRES')}
-                  className={textInputClassName(false)}
-                >
-                  <option value="PERCENT">{ar ? 'نسبة مئوية (%)' : 'Percentage (%)'}</option>
-                  <option value="FIXED_PIASTRES">{ar ? 'مبلغ ثابت (ج.م)' : 'Fixed amount (EGP)'}</option>
-                </select>
+                  onChange={(val) => setDiscountType(val as 'PERCENT' | 'FIXED_PIASTRES')}
+                  options={[
+                    { value: 'PERCENT', label: ar ? 'نسبة مئوية (%)' : 'Percentage (%)' },
+                    { value: 'FIXED_PIASTRES', label: ar ? 'مبلغ ثابت (ج.م)' : 'Fixed amount (EGP)' },
+                  ]}
+                />
               </Field>
               <Field
                 id="coupon-value"
@@ -860,38 +861,37 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
           <form onSubmit={(e) => void sendAnnouncement(e)} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id="ann-audience" label={ar ? 'الجمهور المستهدف' : 'Target audience'} className="!mb-0">
-                <select
+                <FayqSelect
                   id="ann-audience"
                   value={annAudience}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setAnnAudience(
-                      e.target.value as 'ALL' | 'FIRST_SECONDARY' | 'SECOND_SECONDARY' | 'COURSE',
+                      val as 'ALL' | 'FIRST_SECONDARY' | 'SECOND_SECONDARY' | 'COURSE',
                     )
                   }
-                  className={textInputClassName(false)}
-                >
-                  <option value="ALL">{ar ? 'كل الطلاب' : 'All students'}</option>
-                  <option value="FIRST_SECONDARY">{ar ? 'أولى ثانوي فقط' : '1st Secondary only'}</option>
-                  <option value="SECOND_SECONDARY">{ar ? 'تانية ثانوي فقط' : '2nd Secondary only'}</option>
-                  <option value="COURSE">{ar ? 'المشتركين في كورس محدد' : 'Enrolled in a specific course'}</option>
-                </select>
+                  options={[
+                    { value: 'ALL', label: ar ? 'كل الطلاب' : 'All students' },
+                    { value: 'FIRST_SECONDARY', label: ar ? 'أولى ثانوي فقط' : '1st Secondary only' },
+                    { value: 'SECOND_SECONDARY', label: ar ? 'تانية ثانوي فقط' : '2nd Secondary only' },
+                    { value: 'COURSE', label: ar ? 'المشتركين في كورس محدد' : 'Enrolled in a specific course' },
+                  ]}
+                />
               </Field>
               {annAudience === 'COURSE' ? (
                 <Field id="ann-course" label={ar ? 'اختار الكورس' : 'Select course'} className="!mb-0">
-                  <select
+                  <FayqSelect
                     id="ann-course"
                     required
                     value={annCourseId}
-                    onChange={(e) => setAnnCourseId(e.target.value)}
-                    className={textInputClassName(false)}
-                  >
-                    <option value="">{ar ? 'اختار…' : 'Choose…'}</option>
-                    {courses.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {ar ? c.titleAr : c.titleEn}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setAnnCourseId}
+                    options={[
+                      { value: '', label: ar ? 'اختار…' : 'Choose…' },
+                      ...courses.map((c) => ({
+                        value: c.id,
+                        label: ar ? c.titleAr : c.titleEn,
+                      })),
+                    ]}
+                  />
                 </Field>
               ) : null}
             </div>

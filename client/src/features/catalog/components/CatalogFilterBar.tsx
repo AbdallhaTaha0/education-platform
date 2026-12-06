@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Container } from '../../../components/ui/Card';
-import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
+import { Field, adornedInputClassName } from '../../../components/ui/Field';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import {
   IconCheck,
   IconChevronDown,
@@ -183,90 +184,81 @@ export function CatalogFilterBar({
             } mt-4 gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3`}
           >
             <Field id="catalog-grade" label={ar ? 'صفّك الدراسي' : 'Your grade'} className="!mb-0">
-              <select
+              <FayqSelect
                 id="catalog-grade"
-                className={textInputClassName(false)}
                 value={grade}
-                onChange={(e) => onGradeChange(e.target.value)}
-              >
-                <option value="">{ar ? 'كل الصفوف' : 'All grades'}</option>
-                {['FIRST_SECONDARY', 'SECOND_SECONDARY'].map((g) => (
-                  <option key={g} value={g}>
-                    {gradeLabel(g, lang)}
-                  </option>
-                ))}
-              </select>
+                onChange={onGradeChange}
+                options={[
+                  { value: '', label: ar ? 'كل الصفوف' : 'All grades' },
+                  ...['FIRST_SECONDARY', 'SECOND_SECONDARY'].map((g) => ({
+                    value: g,
+                    label: gradeLabel(g, lang),
+                  })),
+                ]}
+              />
             </Field>
             <Field id="catalog-subject" label={t.subject} className="!mb-0">
-              <select
+              <FayqSelect
                 id="catalog-subject"
-                className={textInputClassName(false)}
                 value={subjectId}
-                onChange={(e) => onSubjectChange(e.target.value)}
-              >
-                <option value="">{t.allSubjects}</option>
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {ar ? s.nameAr : s.nameEn}
-                  </option>
-                ))}
-              </select>
+                onChange={onSubjectChange}
+                options={[
+                  { value: '', label: t.allSubjects },
+                  ...subjects.map((s) => ({
+                    value: s.id,
+                    label: ar ? s.nameAr : s.nameEn,
+                  })),
+                ]}
+              />
             </Field>
             <Field id="catalog-teacher" label={t.teacher} className="!mb-0">
-              <select
+              <FayqSelect
                 id="catalog-teacher"
-                className={textInputClassName(false)}
                 value={teacherId}
-                onChange={(e) => onTeacherChange(e.target.value)}
-              >
-                <option value="">{t.allTeachers}</option>
-                {teachers.map((te) => (
-                  <option key={te.id} value={te.id}>
-                    {ar ? te.nameAr : te.nameEn}
-                  </option>
-                ))}
-              </select>
+                onChange={onTeacherChange}
+                options={[
+                  { value: '', label: t.allTeachers },
+                  ...teachers.map((te) => ({
+                    value: te.id,
+                    label: ar ? te.nameAr : te.nameEn,
+                  })),
+                ]}
+              />
             </Field>
             <Field id="catalog-term" label={ar ? 'الترم' : 'Term'} className="!mb-0">
-              <select
+              <FayqSelect
                 id="catalog-term"
-                className={textInputClassName(false, 'tabular-nums')}
                 value={term}
-                onChange={(e) => onTermChange(e.target.value)}
-              >
-                <option value="">{ar ? 'كل الترمات' : 'All terms'}</option>
-                <option value="1">{ar ? 'الترم الأول' : 'Term 1'}</option>
-                <option value="2">{ar ? 'الترم الثاني' : 'Term 2'}</option>
-              </select>
+                onChange={onTermChange}
+                options={[
+                  { value: '', label: ar ? 'كل الترمات' : 'All terms' },
+                  { value: '1', label: ar ? 'الترم الأول' : 'Term 1' },
+                  { value: '2', label: ar ? 'الترم الثاني' : 'Term 2' },
+                ]}
+              />
             </Field>
             <Field id="catalog-year" label={ar ? 'السنة الدراسية' : 'Academic year'} className="!mb-0">
-              <select
+              <FayqSelect
                 id="catalog-year"
-                className={textInputClassName(false, 'tabular-nums')}
                 value={year}
-                onChange={(e) => onYearChange(e.target.value)}
-              >
-                <option value="">{ar ? 'كل السنوات' : 'All years'}</option>
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+                onChange={onYearChange}
+                options={[
+                  { value: '', label: ar ? 'كل السنوات' : 'All years' },
+                  ...years.map((y) => ({ value: String(y), label: String(y) })),
+                ]}
+              />
             </Field>
             <Field id="catalog-kind" label={ar ? 'نوع الكورس' : 'Course type'} className="!mb-0">
-              <select
+              <FayqSelect
                 id="catalog-kind"
-                className={textInputClassName(false)}
                 value={kind}
-                onChange={(e) => onKindChange(e.target.value)}
-              >
-                <option value="">{ar ? 'الشرح والمراجعات' : 'Monthly and revision'}</option>
-                <option value="MONTHLY_EXPLANATION">
-                  {ar ? 'شرح شهري' : 'Monthly course'}
-                </option>
-                <option value="REVISION">{ar ? 'مراجعات' : 'Revision'}</option>
-              </select>
+                onChange={onKindChange}
+                options={[
+                  { value: '', label: ar ? 'الشرح والمراجعات' : 'Monthly and revision' },
+                  { value: 'MONTHLY_EXPLANATION', label: ar ? 'شرح شهري' : 'Monthly course' },
+                  { value: 'REVISION', label: ar ? 'مراجعات' : 'Revision' },
+                ]}
+              />
             </Field>
           </div>
         </div>

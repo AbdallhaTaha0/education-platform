@@ -6,6 +6,7 @@ import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import { Field, textInputClassName } from '../../../components/ui/Field';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { IconArrowEnd, IconCheck, IconUpload } from '../../../components/ui/Icons';
 import { Notice, Loading } from '../../../components/ui/Notice';
 import { submitRecharge } from '../api/client';
@@ -325,25 +326,25 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                         </Field>
 
                         <Field id="rch-channel" label={t.fieldChannel}>
-                          <select
+                          <FayqSelect
                             id="rch-channel"
                             name="channel"
                             required
                             value={channel}
-                            onChange={(e) => setChannel(e.target.value as RechargeChannel | '')}
-                            className={textInputClassName(false)}
-                          >
-                            <option value="">{t.selectChannel}</option>
-                            {channelOptions.map((c) => (
-                              <option key={c} value={c}>
-                                {c === 'INSTAPAY'
-                                  ? t.channelInstapay
-                                  : c === 'BANK_TRANSFER'
-                                    ? t.channelBank
-                                    : t.channelMobile}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => setChannel(val as RechargeChannel | '')}
+                            options={[
+                              { value: '', label: t.selectChannel },
+                              ...channelOptions.map((c) => ({
+                                value: c,
+                                label:
+                                  c === 'INSTAPAY'
+                                    ? t.channelInstapay
+                                    : c === 'BANK_TRANSFER'
+                                      ? t.channelBank
+                                      : t.channelMobile,
+                              })),
+                            ]}
+                          />
                         </Field>
                       </div>
                     </section>
