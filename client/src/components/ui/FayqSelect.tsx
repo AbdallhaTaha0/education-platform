@@ -136,7 +136,7 @@ export function FayqSelect({
 
   const sizeClass =
     size === 'sm'
-      ? 'min-h-[40px] px-3 py-1.5 text-sm'
+      ? 'min-h-[44px] px-3 py-1.5 text-sm'
       : 'min-h-[48px] px-4 py-2.5 text-base';
 
   return (

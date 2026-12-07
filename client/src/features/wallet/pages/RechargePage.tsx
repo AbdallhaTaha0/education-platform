@@ -173,8 +173,33 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
               <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-muted sm:text-base">
                 {t.rechargeSubmittedBody}
               </p>
+              <dl className="mt-4 grid gap-2.5 rounded-xl border border-border bg-surface p-4 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs font-semibold text-muted">{ar ? 'رقم الطلب' : 'Request ID'}</dt>
+                  <dd className="mt-0.5 font-mono font-bold text-ink">
+                    <bdi dir="ltr">#{doneId.slice(0, 8).toUpperCase()}</bdi>
+                  </dd>
+                </div>
+                {piastres !== null ? (
+                  <div>
+                    <dt className="text-xs font-semibold text-muted">{ar ? 'المبلغ المرسل' : 'Submitted amount'}</dt>
+                    <dd className="mt-0.5 font-extrabold tabular-nums text-primary-strong">
+                      <Money piastres={piastres} />
+                    </dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt className="text-xs font-semibold text-muted">{ar ? 'الوقت المتوقع' : 'Expected review'}</dt>
+                  <dd className="mt-0.5 font-semibold text-ink">
+                    {ar ? 'خلال ساعات العمل اليوم' : 'Same day during support hours'}
+                  </dd>
+                </div>
+              </dl>
               <FormActions>
                 <Button onClick={() => go('#/wallet')}>{t.backToWallet}</Button>
+                <Button variant="secondary" onClick={() => go('#/support')}>
+                  {ar ? 'تواصل مع الدعم' : 'Contact support'}
+                </Button>
               </FormActions>
             </Card>
           </Container>
@@ -273,7 +298,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 <form onSubmit={(e) => void onSubmit(e)} noValidate>
                   <fieldset disabled={busy || !channelOptions.length} className="space-y-5">
                     {/* Step 1: Amount & Channel */}
-                    <section className="rounded-control border border-border bg-field/60 p-4 sm:p-5">
+                    <section className="pt-1">
                       <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
                         <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
                           {ar ? '١' : '1'}
@@ -307,7 +332,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                                   data-testid={`recharge-quick-amount-${preset}`}
                                   aria-pressed={active}
                                   onClick={() => setAmount(String(preset))}
-                                  className={`min-h-[36px] cursor-pointer rounded-control border px-2.5 py-1 text-xs font-bold tabular-nums transition-colors ${
+                                  className={`min-h-[44px] cursor-pointer rounded-control border px-3 py-1.5 text-xs font-bold tabular-nums transition-colors ${
                                     active
                                       ? 'border-primary-strong bg-selected text-primary-strong'
                                       : 'border-border bg-surface text-muted hover:border-border-strong hover:text-ink'
@@ -350,7 +375,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                     </section>
 
                     {/* Step 2: Transfer Details */}
-                    <section className="rounded-control border border-border bg-field/60 p-4 sm:p-5">
+                    <section className="border-t border-border pt-5">
                       <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
                         <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
                           {ar ? '٢' : '2'}

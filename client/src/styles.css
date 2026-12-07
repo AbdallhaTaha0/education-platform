@@ -83,7 +83,7 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   --font-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Arial, sans-serif;
-  --font-arabic: 'Noto Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
+  --font-arabic: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
   --font-latin: 'Inter', 'Segoe UI', Arial, sans-serif;
   color-scheme: dark;
 }
@@ -347,6 +347,14 @@ input[type='datetime-local'] {
 
 details > summary {
   cursor: pointer;
+}
+
+details.group > summary {
+  list-style: none;
+}
+
+details.group > summary::-webkit-details-marker {
+  display: none;
 }
 
 input::placeholder,
@@ -1139,7 +1147,7 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 .learning-player-settings {
   position: absolute;
   bottom: calc(100% - 8px);
-  right: 8px;
+  inset-inline-end: 8px;
   width: 240px;
   max-width: calc(100% - 16px);
   padding: 8px;
