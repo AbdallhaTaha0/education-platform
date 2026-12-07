@@ -3,6 +3,7 @@ import { Button } from '../../../components/ui/Button';
 import { IconPlus, IconTrash } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { textInputClassName } from '../../../components/ui/Field';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import type { IDEMode } from '../../ide/types';
 import { TypedValueEditor } from '../TypedValueEditor';
 import type { Check } from './types';
@@ -43,25 +44,22 @@ export function CheckBuilder({
         >
           <label className="block text-start">
             <span className="text-sm font-semibold text-ink">{label('نوع الاختبار', 'Check type')}</span>
-            <select
+            <FayqSelect
               value={c.type}
-              className={`${textInputClassName(false)} mt-1.5`}
-              onChange={(e) =>
+              className="mt-1.5"
+              onChange={(val) =>
                 update(i, {
-                  type: e.target.value,
+                  type: val,
                   ...(c.steps ? { steps: c.steps } : {}),
-                  ...(!['console', 'function'].includes(e.target.value)
-                    ? { selector: c.selector ?? '' }
-                    : {}),
-                  ...(['attribute', 'style', 'function'].includes(e.target.value)
+                  ...(!['console', 'function'].includes(val) ? { selector: c.selector ?? '' } : {}),
+                  ...(['attribute', 'style', 'function'].includes(val)
                     ? { name: c.name ?? '' }
                     : {}),
-                  ...(e.target.value === 'function' ? { args: c.args ?? [] } : {}),
-                  ...(e.target.value !== 'exists' ? { expected: c.expected ?? '' } : {}),
+                  ...(val === 'function' ? { args: c.args ?? [] } : {}),
+                  ...(val !== 'exists' ? { expected: c.expected ?? '' } : {}),
                 })
               }
-            >
-              {[
+              options={[
                 ...(mode === 'web'
                   ? [
                       ['exists', 'وجود عنصر', 'Element exists'],
@@ -75,12 +73,11 @@ export function CheckBuilder({
                     : []),
                 ['console', 'مخرجات console.log', 'Printed output (console.log)'],
                 ['function', 'القيمة الراجعة من الدالة', 'Function return value'],
-              ].map(([v, a, e]) => (
-                <option key={v} value={v}>
-                  {label(a, e)}
-                </option>
-              ))}
-            </select>
+              ].map(([v, a, e]) => ({
+                value: v,
+                label: label(a, e),
+              }))}
+            />
           </label>
           {!['console', 'function'].includes(c.type) ? (
             <label className="block text-start">
@@ -225,22 +222,20 @@ export function CheckBuilder({
               data-testid="check-interaction"
               className="grid items-end gap-2 md:grid-cols-4"
             >
-              <select
-                aria-label={label('تفاعل قبل الاختبار', 'Interaction before check')}
+              <FayqSelect
+                ariaLabel={label('تفاعل قبل الاختبار', 'Interaction before check')}
                 value={s.action}
-                className={textInputClassName(false)}
-                onChange={(e) =>
+                onChange={(val) =>
                   update(i, {
                     ...c,
-                    steps: c.steps!.map((old, k) =>
-                      k === j ? { ...old, action: e.target.value } : old,
-                    ),
+                    steps: c.steps!.map((old, k) => (k === j ? { ...old, action: val } : old)),
                   })
                 }
-              >
-                <option value="click">{label('نقرة', 'Click')}</option>
-                <option value="input">{label('إدخال', 'Input')}</option>
-              </select>
+                options={[
+                  { value: 'click', label: label('نقرة', 'Click') },
+                  { value: 'input', label: label('إدخال', 'Input') },
+                ]}
+              />
               <input
                 required
                 maxLength={256}

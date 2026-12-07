@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { FormActions } from '../../components/ui/FormActions';
 import { PaginatedCollection } from '../../components/ui/Pagination';
 import { Field, textInputClassName } from '../../components/ui/Field';
+import { FayqSelect } from '../../components/ui/FayqSelect';
 import { EmptyState, Loading, Notice } from '../../components/ui/Notice';
 import { ConfirmDialog, StatusBadge } from '../../components/ui/Dialog';
 import {
@@ -482,25 +483,19 @@ export function AdminPackagesPage(): JSX.Element {
                               label={`${ar ? 'الكورس' : 'Course'} ${i + 1}`}
                               className={i === 2 ? 'md:col-span-2 !mb-0' : '!mb-0'}
                             >
-                              <select
+                              <FayqSelect
                                 id={`pkg-member-${i}`}
                                 required
-                                aria-invalid={fieldError === 'courseIds' || undefined}
-                                aria-describedby={
-                                  fieldError === 'courseIds' && i === 0 ? 'pkg-members-error' : undefined
-                                }
-                                className={textInputClassName(fieldError === 'courseIds')}
+                                invalid={fieldError === 'courseIds'}
                                 value={form.courseIds[i] ?? ''}
-                                onChange={(e) =>
+                                onChange={(val) =>
                                   setForm({
                                     ...form,
                                     courseIds: form.courseIds.map((id, j) => {
-                                      if (j === i) return e.target.value;
-                                      if (i !== 0 || j === 0 || !e.target.value) return id;
+                                      if (j === i) return val;
+                                      if (i !== 0 || j === 0 || !val) return id;
                                       const selected = eligible.find((course) => course.id === id);
-                                      const nextFirst = eligible.find(
-                                        (course) => course.id === e.target.value,
-                                      );
+                                      const nextFirst = eligible.find((course) => course.id === val);
                                       return selected?.grade === nextFirst?.grade &&
                                         selected?.subjectId === nextFirst?.subjectId &&
                                         selected?.teacherId === nextFirst?.teacherId
@@ -509,31 +504,35 @@ export function AdminPackagesPage(): JSX.Element {
                                     }),
                                   })
                                 }
-                              >
-                                <option value="">
-                                  {ar ? 'اختار كورس شهري…' : 'Choose a monthly course'}
-                                </option>
-                                {packageCourseOptions(i).map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {gradeLabel(c.grade, lang)} • {c.teachingMonth} •{' '}
-                                    {ar ? c.titleAr : c.titleEn}
-                                    {c.status !== 'PUBLISHED'
-                                      ? ar
-                                        ? ' (لسه ما اتنشرش)'
-                                        : ' (not published yet)'
-                                      : ''}
-                                  </option>
-                                ))}
-                                {editing &&
-                                form.courseIds[i] &&
-                                !eligible.some((c) => c.id === form.courseIds[i]) ? (
-                                  <option value={form.courseIds[i]}>
-                                    {ar
-                                      ? 'الكورس ده مبقاش متاح؛ اختار بديل قبل النشر'
-                                      : 'Unavailable course; replace before publication'}
-                                  </option>
-                                ) : null}
-                              </select>
+                                options={[
+                                  {
+                                    value: '',
+                                    label: ar ? 'اختار كورس شهري…' : 'Choose a monthly course',
+                                  },
+                                  ...packageCourseOptions(i).map((c) => ({
+                                    value: c.id,
+                                    label: `${gradeLabel(c.grade, lang)} • ${c.teachingMonth} • ${ar ? c.titleAr : c.titleEn}${
+                                      c.status !== 'PUBLISHED'
+                                        ? ar
+                                          ? ' (لسه ما اتنشرش)'
+                                          : ' (not published yet)'
+                                        : ''
+                                    }`,
+                                  })),
+                                  ...(editing &&
+                                  form.courseIds[i] &&
+                                  !eligible.some((c) => c.id === form.courseIds[i])
+                                    ? [
+                                        {
+                                          value: form.courseIds[i],
+                                          label: ar
+                                            ? 'الكورس ده مبقاش متاح؛ اختار بديل قبل النشر'
+                                            : 'Unavailable course; replace before publication',
+                                        },
+                                      ]
+                                    : []),
+                                ]}
+                              />
                               {fieldError === 'courseIds' && i === 0 ? (
                                 <p id="pkg-members-error" className="mt-1.5 text-sm font-semibold text-error-fg">
                                   {ar
@@ -548,15 +547,14 @@ export function AdminPackagesPage(): JSX.Element {
 
                       <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
                         <Field id="pkg-status" label={ar ? 'حالة الباقة' : 'Package status'} className="!mb-0">
-                          <select
+                          <FayqSelect
                             id="pkg-status"
-                            className={textInputClassName(false)}
                             value={form.status}
-                            onChange={(e) => setForm({ ...form, status: e.target.value })}
-                          >
-                            {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((s) => (
-                              <option key={s} value={s}>
-                                {s === 'DRAFT'
+                            onChange={(val) => setForm({ ...form, status: val })}
+                            options={['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((s) => ({
+                              value: s,
+                              label:
+                                s === 'DRAFT'
                                   ? ar
                                     ? 'مسودة'
                                     : 'Draft'
@@ -566,10 +564,9 @@ export function AdminPackagesPage(): JSX.Element {
                                       : 'Published'
                                     : ar
                                       ? 'مؤرشفة'
-                                      : 'Archived'}
-                              </option>
-                            ))}
-                          </select>
+                                      : 'Archived',
+                            }))}
+                          />
                         </Field>
                         {saveDisabledReason ? (
                           <p className="rounded-control border border-pending-fg/50 bg-pending-bg/60 px-3 py-2.5 text-xs font-semibold text-pending-fg">

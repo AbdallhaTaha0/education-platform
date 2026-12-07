@@ -8,6 +8,7 @@ import { StatusBadge } from '../../components/ui/Dialog';
 import { IconCheck, IconEdit, IconPlus, IconTrash } from '../../components/ui/Icons';
 import { Notice, Loading } from '../../components/ui/Notice';
 import { textInputClassName } from '../../components/ui/Field';
+import { FayqSelect } from '../../components/ui/FayqSelect';
 import { assessmentApi, errorLabel } from './api';
 import { modeName, type IDEMode } from '../ide/types';
 import { ModeTabs } from '../ide/ModeTabs';
@@ -550,14 +551,15 @@ export function AdminAssessmentPanel({
                   <span className="text-sm font-semibold text-ink">
                     {label('نوع التقييم', 'Assessment type')}
                   </span>
-                  <select
-                    className={`${textInputClassName(false)} mt-1.5`}
+                  <FayqSelect
+                    className="mt-1.5"
                     value={kind}
-                    onChange={(e) => setKind(e.target.value)}
-                  >
-                    <option value="ASSIGNMENT">{label('واجب', 'Assignment')}</option>
-                    <option value="QUIZ">{label('اختبار', 'Quiz')}</option>
-                  </select>
+                    onChange={(val) => setKind(val)}
+                    options={[
+                      { value: 'ASSIGNMENT', label: label('واجب', 'Assignment') },
+                      { value: 'QUIZ', label: label('اختبار', 'Quiz') },
+                    ]}
+                  />
                 </label>
                 <fieldset data-testid="assessment-requirement" className="min-w-0 space-y-2">
                   <legend className="text-sm font-semibold text-ink">
@@ -669,32 +671,39 @@ export function AdminAssessmentPanel({
                           <span className="text-sm font-semibold text-ink">
                             {label('نوع السؤال', 'Question type')}
                           </span>
-                          <select
-                            data-testid="question-type"
-                            aria-label={label('نوع السؤال', 'Question type')}
-                            className={`${textInputClassName(false)} mt-1.5`}
+                          <FayqSelect
+                            testId="question-type"
+                            ariaLabel={label('نوع السؤال', 'Question type')}
+                            className="mt-1.5"
                             value={q.type}
-                            onChange={(e) =>
-                              changeQuestionType(index, e.target.value as Question['type'])
-                            }
-                          >
-                            {codingEnabled ? (
-                              <option value="PROGRAM">
-                                {label('مسألة مدخلات ومخرجات', 'Input/output problem')}
-                              </option>
-                            ) : null}
-                            {codingEnabled && content.ide !== 'python' ? (
-                              <option value="CODING">
-                                {label('اختبارات سلوك', 'Behavior checks')}
-                              </option>
-                            ) : null}
-                            <option value="CHOICE">
-                              {label('اختيار من متعدد', 'Multiple choice')}
-                            </option>
-                            <option value="ESSAY">
-                              {label('مقالي (كتابة أو صورة الحل)', 'Essay (text or photo)')}
-                            </option>
-                          </select>
+                            onChange={(val) => changeQuestionType(index, val as Question['type'])}
+                            options={[
+                              ...(codingEnabled
+                                ? [
+                                    {
+                                      value: 'PROGRAM',
+                                      label: label('مسألة مدخلات ومخرجات', 'Input/output problem'),
+                                    },
+                                  ]
+                                : []),
+                              ...(codingEnabled && content.ide !== 'python'
+                                ? [
+                                    {
+                                      value: 'CODING',
+                                      label: label('اختبارات سلوك', 'Behavior checks'),
+                                    },
+                                  ]
+                                : []),
+                              {
+                                value: 'CHOICE',
+                                label: label('اختيار من متعدد', 'Multiple choice'),
+                              },
+                              {
+                                value: 'ESSAY',
+                                label: label('مقالي (كتابة أو صورة الحل)', 'Essay (text or photo)'),
+                              },
+                            ]}
+                          />
                         </label>
                         <Button
                           variant="secondary"

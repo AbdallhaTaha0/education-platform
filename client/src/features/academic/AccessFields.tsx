@@ -1,5 +1,6 @@
 import { useLang } from '../../i18n';
 import { Field, textInputClassName } from '../../components/ui/Field';
+import { FayqSelect } from '../../components/ui/FayqSelect';
 import type { AccessMode } from './model';
 export interface AccessDraft {
   mode: AccessMode;
@@ -20,21 +21,20 @@ export function AccessFields({
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field id={`${prefix}-mode`} label={ar ? 'مدة الاشتراك في الكورس' : 'Course access'}>
-        <select
+        <FayqSelect
           id={`${prefix}-mode`}
-          className={textInputClassName(false)}
           value={value.mode}
-          onChange={(e) => onChange({ ...value, mode: e.target.value as AccessMode })}
-        >
-          <option value="DURATION">{ar ? 'مدة بالأيام' : 'Duration from purchase'}</option>
-          <option value="TERM_END">{ar ? 'حتى نهاية الترم' : 'Until term end'}</option>
-          <option value="YEAR_END">
-            {ar ? 'حتى نهاية السنة' : 'Until academic-year end'}
-          </option>
-          <option value="UNTIL_REMOVAL">
-            {ar ? 'مفتوح بدون انتهاء' : 'Until permanent removal, no expiry'}
-          </option>
-        </select>
+          onChange={(v) => onChange({ ...value, mode: v as AccessMode })}
+          options={[
+            { value: 'DURATION', label: ar ? 'مدة بالأيام' : 'Duration from purchase' },
+            { value: 'TERM_END', label: ar ? 'حتى نهاية الترم' : 'Until term end' },
+            { value: 'YEAR_END', label: ar ? 'حتى نهاية السنة' : 'Until academic-year end' },
+            {
+              value: 'UNTIL_REMOVAL',
+              label: ar ? 'مفتوح بدون انتهاء' : 'Until permanent removal, no expiry',
+            },
+          ]}
+        />
       </Field>
       {value.mode === 'DURATION' ? (
         <Field id={`${prefix}-days`} label={ar ? 'المدة بالأيام' : 'Duration in days'}>

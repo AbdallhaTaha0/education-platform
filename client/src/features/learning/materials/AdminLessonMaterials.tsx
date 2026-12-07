@@ -1,4 +1,5 @@
 import { Button } from "../../../components/ui/Button";
+import { ConfirmDialog } from "../../../components/ui/Dialog";
 import { PaginatedCollection } from "../../../components/ui/Pagination";
 /** ADMIN lesson-file authoring (course-learning UI).
  *
@@ -68,6 +69,7 @@ export function AdminLessonMaterials({
   const [resourceError, setResourceError] = useState<string | null>(null);
   const [resourceNotice, setResourceNotice] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
   const [fileReset, setFileReset] = useState(0);
   const mutating = resourceBusy || removingId !== null;
@@ -144,12 +146,6 @@ export function AdminLessonMaterials({
 
   async function removeResource(resourceId: string): Promise<void> {
     if (mutating || blockedReason) return;
-    if (
-      !window.confirm(
-        ar ? "إزالة هذا الملف من الدرس؟" : "Remove this file from the lesson?",
-      )
-    )
-      return;
     setRemovingId(resourceId);
     setResourceError(null);
     setResourceNotice(null);
@@ -244,7 +240,11 @@ export function AdminLessonMaterials({
                           ? "هذا الملف موروث من الإصدار المنشور ولا يمكن إزالته من هذه المسودة."
                           : "This file is inherited from the published version and cannot be removed from this draft."
                         : undefined}
-                      onClick={() => void removeResource(resource.id)}
+                      onClick={() => {
+                        if (!mutating && !blockedReason) {
+                          setConfirmRemoveId(resource.id);
+                        }
+                      }}
                       data-testid={`admin-resource-remove-${resource.id}`}
                       className="inline-flex min-h-[44px] items-center rounded-control border border-border px-2 font-bold"
                     >
@@ -340,6 +340,21 @@ export function AdminLessonMaterials({
           </fieldset>
         </>
       ) : null}
+      <ConfirmDialog
+        open={confirmRemoveId !== null}
+        title={ar ? "إزالة الملف" : "Remove file"}
+        body={
+          ar ? "إزالة هذا الملف من الدرس؟" : "Remove this file from the lesson?"
+        }
+        confirmLabel={ar ? "إزالة" : "Remove"}
+        cancelLabel={ar ? "إلغاء" : "Cancel"}
+        onConfirm={() => {
+          const id = confirmRemoveId;
+          setConfirmRemoveId(null);
+          if (id) void removeResource(id);
+        }}
+        onCancel={() => setConfirmRemoveId(null)}
+      />
     </section>
   );
 }

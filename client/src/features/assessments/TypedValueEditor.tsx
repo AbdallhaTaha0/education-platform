@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLang } from "../../i18n";
 import { Button } from "../../components/ui/Button";
 import { textInputClassName } from "../../components/ui/Field";
+import { FayqSelect } from "../../components/ui/FayqSelect";
 import {
   initialValue,
   parseNumber,
@@ -42,24 +43,16 @@ export function TypedValueEditor({
         <span>
           {name} · {label("نوع القيمة", "Value type")}
         </span>
-        <select
-          aria-label={`${name} value type`}
-          className={textInputClassName(false)}
+        <FayqSelect
+          ariaLabel={`${name} value type`}
           value={type}
-          onChange={(event) =>
-            onChange(initialValue(event.target.value as ValueType))
-          }
-        >
-          {TYPES.map(([key, ar, en]) => (
-            <option
-              key={key}
-              value={key}
-              disabled={consoleOutput && ["object", "array"].includes(key)}
-            >
-              {label(ar, en)}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => onChange(initialValue(val as ValueType))}
+          options={TYPES.map(([key, ar, en]) => ({
+            value: key,
+            label: label(ar, en),
+            disabled: consoleOutput && ["object", "array"].includes(key),
+          }))}
+        />
       </label>
       {consoleOutput ? (
         <p className="text-xs text-muted">
@@ -89,16 +82,15 @@ export function TypedValueEditor({
       {type === "boolean" ? (
         <label className="block">
           {name}
-          <select
-            aria-label={name}
-            dir="ltr"
-            className={textInputClassName(false)}
+          <FayqSelect
+            ariaLabel={name}
             value={String(value)}
-            onChange={(event) => onChange(event.target.value === "true")}
-          >
-            <option value="false">false</option>
-            <option value="true">true</option>
-          </select>
+            onChange={(val) => onChange(val === "true")}
+            options={[
+              { value: "false", label: "false" },
+              { value: "true", label: "true" },
+            ]}
+          />
         </label>
       ) : null}
       {type === "null" ? <p dir="ltr">null</p> : null}
