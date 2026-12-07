@@ -86,7 +86,7 @@ export async function studentAssessment(db: PrismaClient, studentId: string, id:
     db.assessmentSubmission.findFirst({
       where: { studentId, assessmentId: id },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { id: true, state: true, result: true, createdAt: true },
+      select: { id: true, state: true, result: true, answers: true, createdAt: true },
     }),
   ]);
   return { id, lessonId: a.lessonId, courseId: a.lesson.section.courseId, kind: a.kind, required: a.required, version: v.version, content: publicContent(v.content as unknown as Content), passed: !!pass, draft, latestSubmission };
@@ -140,6 +140,9 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
       const imageKeys = input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k));
       if (imageKeys.length) {
         await tx.materialObject.updateMany({ where: { storageKey: { in: imageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
+      }
+      if (essay) {
+        await tx.assessmentDraft.deleteMany({ where: { studentId, context: id } });
       }
       if (!essay && result?.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId, assessmentId: id } }, create: { studentId, assessmentId: id, passedVersion: version.version }, update: {} });
       return { id: submission.id, state: submission.state, duplicate: false, notifyAdmin: essay || a.kind === 'ASSIGNMENT', resubmission: priorSubmissions > 0 };
