@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Field, textInputClassName } from '../../components/ui/Field';
 import { FayqSelect } from '../../components/ui/FayqSelect';
 import { Loading, Notice } from '../../components/ui/Notice';
+import { ConfirmDialog } from '../../components/ui/Dialog';
 import { formatEgp } from '../catalog/types/models';
 
 export type OpsSection = 'analytics' | 'coupons' | 'announcements' | 'audit';
@@ -134,10 +135,10 @@ function formatAuditEntity(entityType: string, ar: boolean): string {
 
 function auditBadgeClass(tone: AuditTone): string {
   if (tone === 'success') {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+    return 'border-success-fg/40 bg-success-bg text-success-fg';
   }
   if (tone === 'danger') {
-    return 'border-rose-200 bg-rose-50 text-rose-800';
+    return 'border-error-fg/40 bg-error-bg text-error-fg';
   }
   if (tone === 'info') {
     return 'border-admin-border bg-admin-selected text-admin';
@@ -272,6 +273,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   const [maxUses, setMaxUses] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
+  const [togglingCouponId, setTogglingCouponId] = useState<string | null>(null);
 
   // Announcement form
   const [annAudience, setAnnAudience] = useState<'ALL' | 'FIRST_SECONDARY' | 'SECOND_SECONDARY' | 'COURSE'>('ALL');
@@ -281,6 +283,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   const [annBodyAr, setAnnBodyAr] = useState('');
   const [annBodyEn, setAnnBodyEn] = useState('');
   const [annBusy, setAnnBusy] = useState(false);
+  const [annConfirmOpen, setAnnConfirmOpen] = useState(false);
 
   const loadAudit = useCallback(
     async (filterValue: string) => {
@@ -406,6 +409,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   }
 
   async function toggleCoupon(row: CouponRow): Promise<void> {
+    if (togglingCouponId) return;
+    setTogglingCouponId(row.id);
+    setMsg(null);
     try {
       await apiFetch(`/admin/ops/coupons/${row.id}`, {
         method: 'PATCH',
@@ -413,14 +419,28 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
         body: { active: !row.active },
       });
       setCoupons((prev) => prev.map((c) => (c.id === row.id ? { ...c, active: !row.active } : c)));
+      setMsg({
+        kind: 'success',
+        text: !row.active
+          ? ar ? `تم تفعيل الكوبون ${row.code}.` : `Coupon ${row.code} enabled.`
+          : ar ? `تم تعطيل الكوبون ${row.code}.` : `Coupon ${row.code} disabled.`,
+      });
     } catch {
       setMsg({ kind: 'error', text: ar ? 'تعذر تحديث حالة الكوبون.' : 'Could not update coupon.' });
+    } finally {
+      setTogglingCouponId(null);
     }
   }
 
-  async function sendAnnouncement(event: FormEvent): Promise<void> {
+  function requestAnnouncementConfirm(event: FormEvent): void {
     event.preventDefault();
     if (annBusy) return;
+    setAnnConfirmOpen(true);
+  }
+
+  async function sendAnnouncement(): Promise<void> {
+    if (annBusy) return;
+    setAnnConfirmOpen(false);
     setAnnBusy(true);
     setMsg(null);
     try {
@@ -471,7 +491,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
           </header>
 
           {user?.role !== 'ADMIN' ? (
-            <Notice kind="error">{ar ? 'متاح لحسابات الإدارة فقط' : 'ADMIN only'}</Notice>
+            <Notice kind="error">
+              {ar ? 'الصفحة دي متاحة لحسابات الإدارة فقط.' : 'This section is available to administrator accounts only.'}
+            </Notice>
           ) : (
             <>
               {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null}
@@ -561,9 +583,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
                       momDeltaPct > 0
-                        ? 'bg-emerald-50 text-emerald-700'
+                        ? 'bg-success-bg text-success-fg'
                         : momDeltaPct < 0
-                          ? 'bg-rose-50 text-rose-700'
+                          ? 'bg-error-bg text-error-fg'
                           : 'bg-field text-muted'
                     }`}
                   >
@@ -841,9 +863,12 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                       type="button"
                       size="sm"
                       variant={c.active ? 'secondary' : 'admin'}
+                      disabled={togglingCouponId === c.id}
                       onClick={() => void toggleCoupon(c)}
                     >
-                      {c.active ? (ar ? 'تعطيل' : 'Disable') : ar ? 'تفعيل' : 'Enable'}
+                      {togglingCouponId === c.id
+                        ? ar ? 'جاري التحديث…' : 'Updating…'
+                        : c.active ? (ar ? 'تعطيل' : 'Disable') : ar ? 'تفعيل' : 'Enable'}
                     </Button>
                   </li>
                 ))}
@@ -858,7 +883,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
           <h2 className="mb-3 text-base font-extrabold text-ink">
             {ar ? 'إرسال إشعار جماعي للطلاب' : 'Send bulk in-app announcement'}
           </h2>
-          <form onSubmit={(e) => void sendAnnouncement(e)} className="space-y-3">
+          <form onSubmit={requestAnnouncementConfirm} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id="ann-audience" label={ar ? 'الجمهور المستهدف' : 'Target audience'} className="!mb-0">
                 <FayqSelect
@@ -928,6 +953,35 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
               {annBusy ? (ar ? 'جاري الإرسال…' : 'Sending…') : ar ? 'إرسال الإعلان الآن' : 'Send announcement now'}
             </Button>
           </form>
+          <ConfirmDialog
+            open={annConfirmOpen}
+            title={ar ? 'تأكيد إرسال الإعلان الجماعي' : 'Confirm bulk announcement'}
+            body={
+              ar
+                ? `سيتم إرسال إشعار فوري بعنوان «${annTitleAr.trim()}» إلى ${
+                    annAudience === 'ALL'
+                      ? 'كل الطلاب المسجلين في المنصة'
+                      : annAudience === 'FIRST_SECONDARY'
+                        ? 'طلاب أولى ثانوي'
+                        : annAudience === 'SECOND_SECONDARY'
+                          ? 'طلاب تانية ثانوي'
+                          : 'المشتركين في الكورس المحدد'
+                  }. هل تريد المتابعة؟`
+                : `This will immediately send "${(annTitleEn || annTitleAr).trim()}" to ${
+                    annAudience === 'ALL'
+                      ? 'all registered students'
+                      : annAudience === 'FIRST_SECONDARY'
+                        ? '1st Secondary students'
+                        : annAudience === 'SECOND_SECONDARY'
+                          ? '2nd Secondary students'
+                          : 'students enrolled in the selected course'
+                  }. Continue?`
+            }
+            confirmLabel={ar ? 'نعم، أرسل الإعلان' : 'Send announcement'}
+            cancelLabel={ar ? 'إلغاء' : 'Cancel'}
+            onConfirm={() => void sendAnnouncement()}
+            onCancel={() => setAnnConfirmOpen(false)}
+          />
         </Card>
       ) : null}
 
@@ -954,7 +1008,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   aria-label={ar ? 'تصفية سجل العمليات' : 'Filter audit log'}
                   value={auditQuery}
                   onChange={(e) => setAuditQuery(e.target.value)}
-                  placeholder={ar ? 'ابحث (مثل: شحن، واجب، درس)…' : 'Search (e.g. RECHARGE, LESSON)…'}
+                  placeholder={ar ? 'ابحث (مثل: شحن، واجب، درس)…' : 'Search (e.g. recharge, lesson)…'}
                   className={`${textInputClassName(false)} min-w-0 flex-1 sm:w-[240px]`}
                 />
                 <Button type="submit" size="sm" variant="admin" disabled={auditBusy}>
@@ -971,9 +1025,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                     key={item.value || 'all'}
                     type="button"
                     onClick={() => selectAuditQuickFilter(item.value)}
-                    className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
+                    className={`min-h-[44px] rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
                       active
-                        ? 'border-primary-strong bg-primary-strong text-white'
+                        ? 'border-primary-strong bg-primary text-primary-ink'
                         : 'border-border bg-field text-ink hover:border-primary/50 hover:bg-surface'
                     }`}
                   >

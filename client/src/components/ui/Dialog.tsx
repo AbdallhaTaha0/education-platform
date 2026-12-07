@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Button } from './Button';
 import { FormActions } from './FormActions';
-import { IconAlert, IconCheck, IconClock, IconInfo } from './Icons';
+import { IconAlert, IconCheck, IconClock, IconClose, IconInfo } from './Icons';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -65,6 +65,9 @@ export function ConfirmDialog({
     <div
       ref={dialogRef}
       tabIndex={-1}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
@@ -102,15 +105,28 @@ export function Dialog({ open, title, onClose, children }: DialogProps): JSX.Ele
     <div
       ref={dialogRef}
       tabIndex={-1}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div className="max-h-[calc(100dvh-2rem)] min-w-0 w-full max-w-lg overflow-y-auto overscroll-contain rounded-card border border-border-strong bg-elevated p-4 shadow-lift sm:p-6">
-        <h2 data-dialog-initial tabIndex={-1} className="mb-3 text-xl font-bold text-ink">
-          {title}
-        </h2>
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <h2 data-dialog-initial tabIndex={-1} className="m-0 text-xl font-bold text-ink">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-transparent text-muted transition-colors hover:border-border hover:bg-surface hover:text-ink"
+          >
+            <IconClose size={18} />
+          </button>
+        </div>
         {children}
       </div>
     </div>

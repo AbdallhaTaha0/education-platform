@@ -151,14 +151,14 @@ export function CatalogFilterBar({
             </div>
           ) : null}
 
-          {/* Mobile disclosure toggle so mobile students see course cards above the fold */}
-          <div className="mt-3.5 border-t border-border pt-3 md:hidden">
+          {/* Progressive disclosure toggle on both mobile and desktop (removes duplicate grade/subject dropdowns) */}
+          <div className="mt-3.5 border-t border-border pt-3">
             <button
               type="button"
               aria-expanded={mobileFiltersOpen}
               aria-controls="catalog-advanced-filters"
               onClick={() => setMobileFiltersOpen((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-primary-strong/60"
+              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-primary-strong/60 sm:w-auto sm:min-w-[220px]"
             >
               <span className="inline-flex items-center gap-2">
                 <IconFilter size={16} className="text-primary-strong" />
@@ -176,41 +176,13 @@ export function CatalogFilterBar({
             </button>
           </div>
 
-          {/* Detailed select filters: always mounted in DOM; collapsed on <768px unless opened */}
+          {/* Secondary filters (teacher, term, year, course type) — collapsed until opened */}
           <div
             id="catalog-advanced-filters"
             className={`${
-              mobileFiltersOpen ? 'grid' : 'hidden md:grid'
-            } mt-4 gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3`}
+              mobileFiltersOpen ? 'grid' : 'hidden'
+            } mt-4 gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4`}
           >
-            <Field id="catalog-grade" label={ar ? 'صفّك الدراسي' : 'Your grade'} className="!mb-0">
-              <FayqSelect
-                id="catalog-grade"
-                value={grade}
-                onChange={onGradeChange}
-                options={[
-                  { value: '', label: ar ? 'كل الصفوف' : 'All grades' },
-                  ...['FIRST_SECONDARY', 'SECOND_SECONDARY'].map((g) => ({
-                    value: g,
-                    label: gradeLabel(g, lang),
-                  })),
-                ]}
-              />
-            </Field>
-            <Field id="catalog-subject" label={t.subject} className="!mb-0">
-              <FayqSelect
-                id="catalog-subject"
-                value={subjectId}
-                onChange={onSubjectChange}
-                options={[
-                  { value: '', label: t.allSubjects },
-                  ...subjects.map((s) => ({
-                    value: s.id,
-                    label: ar ? s.nameAr : s.nameEn,
-                  })),
-                ]}
-              />
-            </Field>
             <Field id="catalog-teacher" label={t.teacher} className="!mb-0">
               <FayqSelect
                 id="catalog-teacher"
