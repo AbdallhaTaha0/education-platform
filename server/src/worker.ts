@@ -68,6 +68,10 @@ setEdgeSsrBundle({
   renderPublicPage: renderPublicPage as (data: SiteData) => { head: string; body: string },
 });
 
+const SSR_ASSET_VERSION = (
+  (EDGE_INDEX_HTML as string).match(/\/assets\/[^"'?\s]+/g)?.join(',') ?? 'v1'
+).replace(/[^a-zA-Z0-9._-]/g, '');
+
 export interface WorkerEnv {
   DB: unknown;
   SESSION_KV: KVNamespaceLike;
@@ -368,7 +372,7 @@ export default {
         return new Response(response.body, { status: response.status, headers });
       }
 
-      // 3. Public bilingual SSR & SEO routes (with 60s edge cache for anonymous GETs)
+      // 3. Public bilingual SSR & SEO routes (with 60s versioned edge cache for anonymous GETs)
       if (isSsrPath(url.pathname)) {
         type EdgeCacheLike = {
           match(req: Request): Promise<Response | undefined>;
@@ -381,10 +385,16 @@ export default {
           request.method === 'GET' &&
           !url.search &&
           !(request.headers.get('cookie') ?? '').includes('edu_access=');
-        const cacheKey = canEdgeCache ? new Request(url.toString(), { method: 'GET' }) : null;
+        const cacheUrl = canEdgeCache ? new URL(url.toString()) : null;
+        if (cacheUrl) cacheUrl.searchParams.set('__v', SSR_ASSET_VERSION);
+        const cacheKey = cacheUrl ? new Request(cacheUrl.toString(), { method: 'GET' }) : null;
         if (edgeCache && cacheKey) {
           const cached = await edgeCache.match(cacheKey).catch(() => undefined);
-          if (cached) return cached;
+          if (cached) {
+            const cachedHeaders = new Headers(cached.headers);
+            cachedHeaders.set('Cache-Control', 'no-cache, must-revalidate');
+            return new Response(cached.body, { status: cached.status, headers: cachedHeaders });
+          }
         }
         const { app } = getIsolateRuntime(env, url.origin);
         const seoPath = url.pathname === '/' ? '/seo/' : `/seo${url.pathname}`;
@@ -392,12 +402,16 @@ export default {
         const headers = new Headers(response.headers);
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
         headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        if (canEdgeCache && response.status === 200) {
-          headers.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
-        }
+        headers.set('Cache-Control', 'no-cache, must-revalidate');
         const finalRes = new Response(response.body, { status: response.status, headers });
         if (edgeCache && cacheKey && response.status === 200) {
-          _ctx.waitUntil(edgeCache.put(cacheKey, finalRes.clone()).catch(() => undefined));
+          const edgeHeaders = new Headers(headers);
+          edgeHeaders.set('Cache-Control', 'public, max-age=60');
+          _ctx.waitUntil(
+            edgeCache
+              .put(cacheKey, new Response(finalRes.clone().body, { status: finalRes.status, headers: edgeHeaders }))
+              .catch(() => undefined),
+          );
         }
         return finalRes;
       }
@@ -410,8 +424,11 @@ export default {
         headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
         headers.set('X-Frame-Options', 'SAMEORIGIN');
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+        const contentType = (assetRes.headers.get('content-type') ?? '').toLowerCase();
         if (url.pathname.startsWith('/assets/') && assetRes.ok) {
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (contentType.includes('text/html')) {
+          headers.set('Cache-Control', 'no-cache, must-revalidate');
         } else if (assetRes.ok) {
           headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
         }

@@ -164,7 +164,7 @@ async function establishSession(
 }
 
 export interface RegisterInput {
-  nationalId: unknown;
+  nationalId?: unknown;
   parentPhone: unknown;
   schoolYear: unknown;
   governorate: unknown;
@@ -181,17 +181,19 @@ async function assertNoRegistrationConflict(
   prisma: PrismaClient,
   email: string,
   phone: string,
-  nationalIdFingerprint: string,
+  nationalIdFingerprint: string | null,
 ): Promise<void> {
   const [conflict, profileConflict] = await Promise.all([
     prisma.user.findFirst({
       where: { OR: [{ email }, { phone }] },
       select: { email: true, phone: true },
     }),
-    prisma.studentProfile.findUnique({
-      where: { nationalIdFingerprint },
-      select: { userId: true },
-    }),
+    nationalIdFingerprint
+      ? prisma.studentProfile.findUnique({
+          where: { nationalIdFingerprint },
+          select: { userId: true },
+        })
+      : Promise.resolve(null),
   ]);
   if (conflict) {
     if (conflict.email === email)
@@ -240,24 +242,32 @@ export async function register(
       { field: 'parentPhone' },
     );
   }
-  const protectedId = protectNationalId(body.nationalId, ctx.auth.studentDataKeys, userId);
+  const hasNationalId =
+    typeof body.nationalId === 'string'
+      ? body.nationalId.trim().length > 0
+      : body.nationalId !== undefined && body.nationalId !== null;
+  const protectedId = hasNationalId
+    ? protectNationalId(body.nationalId, ctx.auth.studentDataKeys, userId)
+    : undefined;
+  const nationalIdFingerprint = protectedId?.nationalIdFingerprint ?? null;
 
-  await assertNoRegistrationConflict(ctx.prisma, email, phone, protectedId.nationalIdFingerprint);
+  await assertNoRegistrationConflict(ctx.prisma, email, phone, nationalIdFingerprint);
   const passwordHash = await hashPassword(password, ctx.auth.argon2);
   const now = nowOf(ctx);
   const timing = newSessionTiming(now);
+  const registrationLocks = [
+    `register:email:${email}`,
+    `register:phone:${phone}`,
+    ...(nationalIdFingerprint ? [`register:nid:${nationalIdFingerprint}`] : []),
+  ];
   await withEntityLocks(
-    [
-      `register:email:${email}`,
-      `register:phone:${phone}`,
-      `register:nid:${protectedId.nationalIdFingerprint}`,
-    ],
+    registrationLocks,
     async () => {
-      await assertNoRegistrationConflict(ctx.prisma, email, phone, protectedId.nationalIdFingerprint);
+      await assertNoRegistrationConflict(ctx.prisma, email, phone, nationalIdFingerprint);
       try {
         await ctx.prisma.$transaction([
           ctx.prisma.user.create({
-            data: { id: userId, email, phone, displayName, passwordHash, role: 'STUDENT', studentProfile: { create: { ...details, ...protectedId } } },
+            data: { id: userId, email, phone, displayName, passwordHash, role: 'STUDENT', studentProfile: { create: { ...details, ...(protectedId ?? {}) } } },
           }),
           ctx.prisma.authSession.create({
             data: {

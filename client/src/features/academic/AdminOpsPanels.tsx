@@ -45,6 +45,9 @@ const AUDIT_ACTION_META: Record<string, { ar: string; en: string; tone: AuditTon
   ADMIN_SUBSCRIPTION_EXTENDED: { ar: 'تمديد اشتراك يدوي', en: 'Subscription extended', tone: 'success' },
   COUPON_CREATED: { ar: 'إنشاء كوبون خصم', en: 'Coupon created', tone: 'success' },
   COUPON_UPDATED: { ar: 'تحديث كوبون خصم', en: 'Coupon updated', tone: 'info' },
+  COUPON_ENABLED: { ar: 'تفعيل كوبون', en: 'Coupon enabled', tone: 'success' },
+  COUPON_DISABLED: { ar: 'تعطيل كوبون', en: 'Coupon disabled', tone: 'neutral' },
+  WALLET_VOUCHER_REDEEMED: { ar: 'شحن محفظة بكود فوري', en: 'Wallet voucher redeemed', tone: 'success' },
   ADMIN_ANNOUNCEMENT_SENT: { ar: 'إرسال إعلان جماعي', en: 'Bulk announcement sent', tone: 'info' },
   DEVICE_RELEASE: { ar: 'إلغاء ربط جهاز / جلسة', en: 'Device session released', tone: 'success' },
   DEVICE_RELEASE_REQUESTED: { ar: 'طلب إلغاء ربط جهاز', en: 'Device release requested', tone: 'info' },
@@ -269,7 +272,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
 
   // Coupon form
   const [code, setCode] = useState('');
-  const [discountType, setDiscountType] = useState<'PERCENT' | 'FIXED_PIASTRES'>('PERCENT');
+  const [discountType, setDiscountType] = useState<'PERCENT' | 'FIXED_PIASTRES' | 'WALLET_CREDIT_PIASTRES'>('PERCENT');
   const [discountInput, setDiscountInput] = useState('20');
   const [maxUses, setMaxUses] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
@@ -785,14 +788,20 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   className={textInputClassName(false, 'font-mono uppercase')}
                 />
               </Field>
-              <Field id="coupon-type" label={ar ? 'نوع الخصم' : 'Type'} className="!mb-0">
+              <Field id="coupon-type" label={ar ? 'نوع الكود' : 'Type'} className="!mb-0">
                 <FayqSelect
                   id="coupon-type"
                   value={discountType}
-                  onChange={(val) => setDiscountType(val as 'PERCENT' | 'FIXED_PIASTRES')}
+                  onChange={(val) =>
+                    setDiscountType(val as 'PERCENT' | 'FIXED_PIASTRES' | 'WALLET_CREDIT_PIASTRES')
+                  }
                   options={[
-                    { value: 'PERCENT', label: ar ? 'نسبة مئوية (%)' : 'Percentage (%)' },
-                    { value: 'FIXED_PIASTRES', label: ar ? 'مبلغ ثابت (ج.م)' : 'Fixed amount (EGP)' },
+                    { value: 'PERCENT', label: ar ? 'خصم بنسبة مئوية (%)' : 'Percentage discount (%)' },
+                    { value: 'FIXED_PIASTRES', label: ar ? 'خصم مبلغ ثابت (ج.م)' : 'Fixed discount (EGP)' },
+                    {
+                      value: 'WALLET_CREDIT_PIASTRES',
+                      label: ar ? 'كود شحن محفظة فوري (ج.م)' : 'Wallet top-up voucher (EGP)',
+                    },
                   ]}
                 />
               </Field>
@@ -853,7 +862,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                       <p className="text-xs text-muted tabular-nums">
                         {c.discountType === 'PERCENT'
                           ? `${c.discountValue}%`
-                          : formatEgp(c.discountValue, lang)}{' '}
+                          : c.discountType === 'WALLET_CREDIT_PIASTRES'
+                            ? `${ar ? 'شحن محفظة:' : 'Wallet credit:'} ${formatEgp(c.discountValue, lang)}`
+                            : formatEgp(c.discountValue, lang)}{' '}
                         · {ar ? 'مستخدم:' : 'Used:'} {c.redeemedCount}
                         {c.maxRedemptions ? `/${c.maxRedemptions}` : ''}
                       </p>

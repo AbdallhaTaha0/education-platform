@@ -200,17 +200,21 @@ export function PurchasePage({
       setAppliedCoupon(null);
       const code = err instanceof ApiError ? err.code : 'COUPON_INVALID';
       setCouponError(
-        code === 'COUPON_ALREADY_USED'
+        code === 'COUPON_WALLET_ONLY'
           ? ar
-            ? 'استخدمت الكوبون ده قبل كده.'
-            : 'You have already used this coupon.'
-          : code === 'COUPON_EXHAUSTED'
+            ? 'ده كود شحن رصيد للمحفظة — استخدمه في صفحة المحفظة.'
+            : 'This is a wallet top-up voucher. Redeem it on your Wallet page.'
+          : code === 'COUPON_ALREADY_USED'
             ? ar
-              ? 'الكوبون وصل للحد الأقصى للاستخدام.'
-              : 'This coupon has reached its limit.'
-            : ar
-              ? 'كود الخصم غير صحيح أو منتهي الصلاحية.'
-              : 'Coupon code is invalid or expired.',
+              ? 'استخدمت الكوبون ده قبل كده.'
+              : 'You have already used this coupon.'
+            : code === 'COUPON_EXHAUSTED'
+              ? ar
+                ? 'الكوبون وصل للحد الأقصى للاستخدام.'
+                : 'This coupon has reached its limit.'
+              : ar
+                ? 'كود الخصم غير صحيح أو منتهي الصلاحية.'
+                : 'Coupon code is invalid or expired.',
       );
     } finally {
       setCouponBusy(false);
@@ -429,9 +433,40 @@ export function PurchasePage({
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
                 <dt className="shrink-0 text-sm text-muted">{t.priceLabel}</dt>
                 <dd className="text-lg font-extrabold text-ink">
-                  {price === 0 ? ar ? 'مجاني' : 'Free' : <Money piastres={price} />}
+                  {price === 0 ? (
+                    ar ? 'مجاني' : 'Free'
+                  ) : appliedCoupon ? (
+                    <span className="inline-flex flex-wrap items-baseline gap-2">
+                      <span className="text-sm font-semibold text-muted line-through">
+                        <Money piastres={price} />
+                      </span>
+                      <span className="text-primary-strong">
+                        {appliedCoupon.finalPricePiastres === 0
+                          ? ar
+                            ? 'مجاني بالكوبون'
+                            : 'Free with coupon'
+                          : <Money piastres={appliedCoupon.finalPricePiastres} />}
+                      </span>
+                    </span>
+                  ) : (
+                    <Money piastres={price} />
+                  )}
                 </dd>
               </div>
+              {appliedCoupon ? (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                  <dt className="shrink-0 text-sm text-muted">
+                    {ar ? 'خصم الكوبون' : 'Coupon discount'} (
+                    <bdi dir="ltr" className="font-mono font-bold text-ink">
+                      {appliedCoupon.code}
+                    </bdi>
+                    )
+                  </dt>
+                  <dd className="font-extrabold text-success-fg">
+                    -<Money piastres={appliedCoupon.discountPiastres} />
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
                 <dt className="shrink-0 text-sm text-muted">{t.durationLabel}</dt>
                 <dd className="text-end text-sm font-bold text-ink">
@@ -469,45 +504,61 @@ export function PurchasePage({
                 <label htmlFor="purchase-coupon-input" className="block text-xs font-bold text-ink">
                   {ar ? 'عندك كود خصم؟' : 'Have a promo coupon?'}
                 </label>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <input
-                    id="purchase-coupon-input"
-                    type="text"
-                    dir="ltr"
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                    placeholder={ar ? 'مثال: FAYQ20' : 'e.g. FAYQ20'}
-                    data-testid="purchase-coupon-input"
-                    className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[160px] flex-1`}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    data-testid="purchase-coupon-apply"
-                    disabled={couponBusy || !couponInput.trim()}
-                    onClick={() => void applyCoupon()}
-                  >
-                    {couponBusy ? (ar ? 'جاري التحقق…' : 'Checking…') : ar ? 'تطبيق الكود' : 'Apply'}
-                  </Button>
-                </div>
                 {appliedCoupon ? (
-                  <p role="status" data-testid="purchase-coupon-applied" className="mt-2 text-xs font-bold text-success-fg">
-                    {ar ? (
-                      <>
-                        تم تطبيق كود <span className="font-mono">{appliedCoupon.code}</span> — خصم{' '}
-                        <Money piastres={appliedCoupon.discountPiastres} /> · السعر الجديد:{' '}
-                        <Money piastres={appliedCoupon.finalPricePiastres} />
-                      </>
-                    ) : (
-                      <>
-                        Applied <span className="font-mono">{appliedCoupon.code}</span> — saved{' '}
-                        <Money piastres={appliedCoupon.discountPiastres} /> · New total:{' '}
-                        <Money piastres={appliedCoupon.finalPricePiastres} />
-                      </>
-                    )}
-                  </p>
-                ) : null}
+                  <div
+                    role="status"
+                    data-testid="purchase-coupon-applied"
+                    className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-control border border-success-fg/30 bg-success-bg px-3 py-2 text-xs font-bold text-success-fg"
+                  >
+                    <span>
+                      {ar ? (
+                        <>
+                          ✓ تم تطبيق <bdi dir="ltr" className="font-mono">{appliedCoupon.code}</bdi> — وفّرت{' '}
+                          <Money piastres={appliedCoupon.discountPiastres} />
+                        </>
+                      ) : (
+                        <>
+                          ✓ Applied <bdi dir="ltr" className="font-mono">{appliedCoupon.code}</bdi> — saved{' '}
+                          <Money piastres={appliedCoupon.discountPiastres} />
+                        </>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="purchase-coupon-remove"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponError('');
+                      }}
+                      className="rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-extrabold text-error-fg transition-colors hover:border-error-fg/50"
+                    >
+                      {ar ? 'إزالة ×' : 'Remove ×'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <input
+                      id="purchase-coupon-input"
+                      type="text"
+                      dir="ltr"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder={ar ? 'مثال: FAYQ20' : 'e.g. FAYQ20'}
+                      data-testid="purchase-coupon-input"
+                      className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[160px] flex-1`}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="purchase-coupon-apply"
+                      disabled={couponBusy || !couponInput.trim()}
+                      onClick={() => void applyCoupon()}
+                    >
+                      {couponBusy ? (ar ? 'جاري التحقق…' : 'Checking…') : ar ? 'تطبيق الكود' : 'Apply'}
+                    </Button>
+                  </div>
+                )}
                 {couponError ? (
                   <p role="alert" className="mt-2 text-xs font-bold text-error-fg">
                     {couponError}

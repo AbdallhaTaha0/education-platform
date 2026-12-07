@@ -13,7 +13,7 @@ function safeProfile(profile: PublicProfile | null) {
     governorate: profile?.governorate ?? '', schoolName: profile?.schoolName ?? '',
     nationalIdMasked: profile?.nationalIdLast4 ? `**********${profile.nationalIdLast4}` : null,
     version: profile?.version ?? 0,
-    complete: Boolean(profile?.nationalIdLast4 && profile.parentPhone && profile.schoolYear && profile.governorate),
+    complete: Boolean(profile?.parentPhone && profile.schoolYear && profile.governorate),
   };
 }
 function checkId(id: string) {
@@ -36,7 +36,13 @@ export async function editStudentProfile(ctx: IdentityContext, userId: string, a
   if (Object.keys(body).some(k => !['nationalId','parentPhone','schoolYear','governorate','schoolName','version'].includes(k))) throw new ApiError(400, 'INVALID_FIELD', 'Unsupported student detail.');
   if (!Number.isInteger(body.version) || (body.version as number) < 0) throw new ApiError(400, 'VALIDATION_ERROR', 'Profile version is required.', { field: 'version' });
   const details = validateStudentDetails(body, false);
-  const protectedId = body.nationalId === undefined ? undefined : protectNationalId(body.nationalId, ctx.auth.studentDataKeys, userId);
+  const hasNationalId =
+    typeof body.nationalId === 'string'
+      ? body.nationalId.trim().length > 0
+      : body.nationalId !== undefined && body.nationalId !== null;
+  const protectedId = hasNationalId
+    ? protectNationalId(body.nationalId, ctx.auth.studentDataKeys, userId)
+    : undefined;
   const fields = Object.keys(details).concat(protectedId ? ['nationalId'] : []);
   if (!fields.length) throw new ApiError(400, 'VALIDATION_ERROR', 'No changes supplied.');
   try {
@@ -58,8 +64,7 @@ export async function editStudentProfile(ctx: IdentityContext, userId: string, a
       const existing = await tx.studentProfile.findUnique({ where: { userId } });
       if ((existing?.version ?? 0) !== body.version) throw new ApiError(409, 'PROFILE_CHANGED', 'Profile changed. Reload before saving.');
       if (!admin && protectedId && existing?.nationalIdFingerprint) throw new ApiError(403, 'NATIONAL_ID_ADMIN_ONLY', 'Ask ADMIN to correct your national ID.');
-      if (!admin && !existing?.nationalIdFingerprint) {
-        if (!protectedId) throw new ApiError(400, 'VALIDATION_ERROR', 'National ID is required to complete your details.', { field: 'nationalId' });
+      if (!admin && (!existing?.parentPhone || !existing?.schoolYear || !existing?.governorate)) {
         validateStudentDetails(body, true);
       }
       const profile = await tx.studentProfile.upsert({ where: { userId }, create: { userId, ...details, ...protectedId, version: 1 }, update: { ...details, ...protectedId, version: { increment: 1 } }, select: selection });

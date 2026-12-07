@@ -1,6 +1,8 @@
-import { useAuth } from '../../../auth';
+import { useState, type FormEvent } from 'react';
+import { apiFetch, ApiError, useAuth } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
+import { textInputClassName } from '../../../components/ui/Field';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
 import {
@@ -44,6 +46,60 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
     setPage,
     setPageSize,
   } = useWallet();
+  const [voucherCode, setVoucherCode] = useState('');
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  const [voucherMsg, setVoucherMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+
+  async function redeemVoucher(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    const trimmed = voucherCode.trim().toUpperCase();
+    if (!trimmed || voucherBusy) return;
+    setVoucherBusy(true);
+    setVoucherMsg(null);
+    try {
+      const res = await apiFetch<{
+        data: { code: string; creditedPiastres: number; balancePiastres: number };
+      }>('/coupons/redeem-wallet', {
+        method: 'POST',
+        retryOnAuth: false,
+        body: { code: trimmed },
+      });
+      setVoucherCode('');
+      const egp = (res.data.creditedPiastres / 100).toFixed(res.data.creditedPiastres % 100 === 0 ? 0 : 2);
+      setVoucherMsg({
+        kind: 'success',
+        text: ar
+          ? `تم شحن محفظتك بمبلغ ${egp} ج.م بنجاح باستخدام الكود ${res.data.code}!`
+          : `Added ${egp} EGP to your wallet with voucher ${res.data.code}!`,
+      });
+      void reload();
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : 'COUPON_INVALID';
+      setVoucherMsg({
+        kind: 'error',
+        text:
+          code === 'COUPON_CHECKOUT_ONLY'
+            ? ar
+              ? 'ده كوبون خصم للكورسات — استخدمه في صفحة شراء الكورس أو الباقة.'
+              : 'This is a discount coupon. Apply it at course or package checkout.'
+            : code === 'COUPON_ALREADY_USED'
+              ? ar
+                ? 'استخدمت كود الشحن ده قبل كده.'
+                : 'You have already redeemed this voucher.'
+              : code === 'COUPON_EXHAUSTED'
+                ? ar
+                  ? 'كود الشحن وصل للحد الأقصى للاستخدام.'
+                  : 'This voucher has reached its usage limit.'
+                : ar
+                  ? 'كود الشحن غير صحيح أو منتهي الصلاحية.'
+                  : 'Voucher code is invalid or expired.',
+      });
+    } finally {
+      setVoucherBusy(false);
+    }
+  }
 
   if (status === 'anonymous' || (status !== 'loading' && !user)) {
     return (
@@ -180,6 +236,56 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <span>{t.purchaseHistory}</span>
                 </Button>
               </FormActions>
+
+              {user?.role === 'STUDENT' ? (
+                <form
+                  onSubmit={(e) => void redeemVoucher(e)}
+                  className="mt-5 rounded-control border border-border bg-field/60 p-4"
+                  data-testid="wallet-voucher-form"
+                >
+                  <label htmlFor="wallet-voucher-input" className="block text-xs font-extrabold text-ink">
+                    {ar ? 'عندك كود شحن رصيد فوري؟' : 'Have a wallet top-up voucher?'}
+                  </label>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <input
+                      id="wallet-voucher-input"
+                      type="text"
+                      dir="ltr"
+                      value={voucherCode}
+                      onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                      placeholder={ar ? 'مثال: GIFT100' : 'e.g. GIFT100'}
+                      data-testid="wallet-voucher-input"
+                      className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[180px] flex-1`}
+                    />
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="wallet-voucher-submit"
+                      disabled={voucherBusy || !voucherCode.trim()}
+                    >
+                      {voucherBusy
+                        ? ar
+                          ? 'جاري الشحن…'
+                          : 'Redeeming…'
+                        : ar
+                          ? 'شحن بالكود'
+                          : 'Redeem voucher'}
+                    </Button>
+                  </div>
+                  {voucherMsg ? (
+                    <p
+                      role={voucherMsg.kind === 'error' ? 'alert' : 'status'}
+                      data-testid="wallet-voucher-message"
+                      className={`mt-2 text-xs font-bold ${
+                        voucherMsg.kind === 'success' ? 'text-success-fg' : 'text-error-fg'
+                      }`}
+                    >
+                      {voucherMsg.text}
+                    </p>
+                  ) : null}
+                </form>
+              ) : null}
             </Card>
           ) : null}
 
