@@ -4,6 +4,7 @@ import { useLang } from '../../../i18n';
 import { learningApi, LearningApiError } from '../api/client';
 import type { DeviceInspection } from '../types/models';
 import { Button } from '../../../components/ui/Button';
+import { ConfirmDialog } from '../../../components/ui/Dialog';
 import { Loading, Notice } from '../../../components/ui/Notice';
 
 function formatDateTime(value: string, lang: string): string {
@@ -20,6 +21,7 @@ export function AdminStudentDevices({ studentId }: { studentId: string }): JSX.E
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const [releasing, setReleasing] = useState<string | null>(null);
+  const [confirmReleaseRef, setConfirmReleaseRef] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   // Reference whose release outcome is uncertain (timeout/error that may
   // follow an external success). Reconciled against the refreshed inspection
@@ -152,10 +154,7 @@ export function AdminStudentDevices({ studentId }: { studentId: string }): JSX.E
                       <Button
                         variant="secondary"
                         disabled={releasing === d.reference || busy}
-                        onClick={() => {
-                          const confirmed = window.confirm(ar ? 'تأكيد تحرير هذا التسجيل غير النشط؟' : 'Confirm releasing this inactive registration?');
-                          if (confirmed) void release(d.reference);
-                        }}
+                        onClick={() => setConfirmReleaseRef(d.reference)}
                       >
                         {releasing === d.reference ? (ar ? 'جارٍ التحرير…' : 'Releasing…') : (ar ? 'تحرير جهاز غير نشط' : 'Release inactive device')}
                       </Button>
@@ -168,6 +167,19 @@ export function AdminStudentDevices({ studentId }: { studentId: string }): JSX.E
           {data.devices.length === 0 ? <p className="mt-2 text-sm text-muted">{ar ? 'لا توجد تسجيلات.' : 'No registrations.'}</p> : null}
         </div>
       ) : null}
+      <ConfirmDialog
+        open={confirmReleaseRef !== null}
+        title={ar ? 'تحرير جهاز غير نشط' : 'Release inactive device'}
+        body={ar ? 'تأكيد تحرير هذا التسجيل غير النشط؟' : 'Confirm releasing this inactive registration?'}
+        confirmLabel={ar ? 'تحرير جهاز غير نشط' : 'Release inactive device'}
+        cancelLabel={ar ? 'إلغاء' : 'Cancel'}
+        onConfirm={() => {
+          const ref = confirmReleaseRef;
+          setConfirmReleaseRef(null);
+          if (ref) void release(ref);
+        }}
+        onCancel={() => setConfirmReleaseRef(null)}
+      />
     </section>
   );
 }

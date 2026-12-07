@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { IconChevronDown, IconExternalLink } from '../../../components/ui/Icons';
 import { tr, type CopyKey } from '../copy';
 import { useParentReportHandoff, type HandoffNote, type OpenedReportSelection } from '../useParentReportHandoff';
@@ -83,20 +84,25 @@ export function ParentReportWorkspace({
           </p>
         </div>
         <div className="flex w-full flex-wrap items-end gap-2.5 sm:w-auto">
-          <label className="min-w-32 flex-1 text-sm font-semibold text-ink sm:flex-none">
-            {ar ? 'فترة التقرير' : 'Period'}
-            <select
-              data-testid="report-type-picker"
+          <div className="min-w-32 flex-1 text-sm font-semibold text-ink sm:flex-none">
+            <label htmlFor="parent-report-type-picker" className="mb-1 block">
+              {ar ? 'فترة التقرير' : 'Period'}
+            </label>
+            <FayqSelect
+              id="parent-report-type-picker"
+              testId="report-type-picker"
+              size="sm"
               value={reportType}
               disabled={busy}
-              onChange={(event) => setReportType(event.target.value as ReportType)}
-              className="mt-1 block min-h-[44px] w-full rounded-control border border-border-strong bg-field px-3 text-ink"
-            >
-              <option value="WEEK">{ar ? 'أسبوع' : 'One week'}</option>
-              <option value="TWO_WEEKS">{ar ? 'أسبوعين' : 'Two weeks'}</option>
-              <option value="FOUR_WEEKS">{ar ? 'شهر (٤ أسابيع)' : 'Month (4 weeks)'}</option>
-            </select>
-          </label>
+              ariaLabel={ar ? 'فترة التقرير' : 'Period'}
+              onChange={(next) => setReportType(next as ReportType)}
+              options={[
+                { value: 'WEEK', label: ar ? 'أسبوع' : 'One week' },
+                { value: 'TWO_WEEKS', label: ar ? 'أسبوعين' : 'Two weeks' },
+                { value: 'FOUR_WEEKS', label: ar ? 'شهر (٤ أسابيع)' : 'Month (4 weeks)' },
+              ]}
+            />
+          </div>
           <Button
             type="button"
             variant="admin"

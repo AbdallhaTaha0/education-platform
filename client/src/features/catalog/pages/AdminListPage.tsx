@@ -3,7 +3,8 @@ import { ApiError, useAuth } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
-import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
+import { Field, adornedInputClassName } from '../../../components/ui/Field';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import {
@@ -233,29 +234,29 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
                 <span className="mb-2 block text-sm font-semibold text-ink">
                   {labelText as string}
                 </span>
-                <select
-                  aria-label={labelText as string}
-                  className={textInputClassName(false)}
+                <FayqSelect
+                  ariaLabel={labelText as string}
                   value={value as string}
-                  onChange={(e) => (setter as (s: string) => void)(e.target.value)}
-                >
-                  <option value="">{ar ? 'الكل' : 'All'}</option>
-                  {(options as string[]).map((s) => (
-                    <option key={s} value={s}>
-                      {i === 0
-                        ? businessState(s, ar)
-                        : i === 1
-                          ? s === 'FIRST_SECONDARY'
-                            ? ar
-                              ? 'أولى ثانوي'
-                              : 'First secondary'
-                            : ar
-                              ? 'تانية ثانوي'
-                              : 'Second secondary'
-                          : s}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => (setter as (s: string) => void)(val)}
+                  options={[
+                    { value: '', label: ar ? 'الكل' : 'All' },
+                    ...(options as string[]).map((s) => ({
+                      value: s,
+                      label:
+                        i === 0
+                          ? businessState(s, ar)
+                          : i === 1
+                            ? s === 'FIRST_SECONDARY'
+                              ? ar
+                                ? 'أولى ثانوي'
+                                : 'First secondary'
+                              : ar
+                                ? 'تانية ثانوي'
+                                : 'Second secondary'
+                            : s,
+                    })),
+                  ]}
+                />
               </label>
             ))}
           </div>

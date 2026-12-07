@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLang } from "../../i18n";
 import { textInputClassName } from "../../components/ui/Field";
+import { FayqSelect } from "../../components/ui/FayqSelect";
 import { Button } from "../../components/ui/Button";
 import { FormActions } from "../../components/ui/FormActions";
 import { Notice } from "../../components/ui/Notice";
@@ -89,35 +90,38 @@ export function ProgramSettings({
         {field("تنسيق المخرجات بالعربية", "outputAr", "rtl")}
         {field("Output format in English", "outputEn", "ltr")}
       </div>
-      <label>
+      <label className="block">
         {label("طريقة مقارنة الإجابة", "Output comparison")}
-        <select
-          data-testid="program-comparison"
-          className={textInputClassName(false)}
+        <FayqSelect
+          testId="program-comparison"
           value={value.comparison}
-          onChange={(e) =>
+          onChange={(val) =>
             onChange({
               ...value,
-              comparison: e.target.value as ProgramSettingsValue["comparison"],
+              comparison: val as ProgramSettingsValue["comparison"],
             })
           }
-        >
-          <option value="tokens">
-            {label(
-              "كلمات/أرقام (تجاهل فروق المسافات)",
-              "Tokens (ignore whitespace differences)",
-            )}
-          </option>
-          <option value="exact">
-            {label(
-              "نص مطابق (تجاهل المسافات في نهاية المخرجات)",
-              "Exact text (ignore trailing whitespace)",
-            )}
-          </option>
-          <option value="json">
-            {label("قيمة JSON بنفس الأنواع", "JSON value with matching types")}
-          </option>
-        </select>
+          options={[
+            {
+              value: "tokens",
+              label: label(
+                "كلمات/أرقام (تجاهل فروق المسافات)",
+                "Tokens (ignore whitespace differences)",
+              ),
+            },
+            {
+              value: "exact",
+              label: label(
+                "نص مطابق (تجاهل المسافات في نهاية المخرجات)",
+                "Exact text (ignore trailing whitespace)",
+              ),
+            },
+            {
+              value: "json",
+              label: label("قيمة JSON بنفس الأنواع", "JSON value with matching types"),
+            },
+          ]}
+        />
       </label>
       {value.comparison === "json" && mode !== "python" ? (
         <p className="text-sm text-muted">
@@ -230,17 +234,16 @@ export function ProgramSettings({
           />
         </Suspense>
       </details>
-      <label>
+      <label className="block">
         {label("توليد الاختبارات المخفية", "Hidden input generator")}
-        <select
-          data-testid="program-generator"
-          className={textInputClassName(false)}
+        <FayqSelect
+          testId="program-generator"
           value={value.generator.mode}
-          onChange={(e) =>
+          onChange={(val) =>
             onChange({
               ...value,
               generator:
-                e.target.value === "integer"
+                val === "integer"
                   ? { mode: "integer", min: -10, max: 10, count: 10 }
                   : {
                       mode: "custom",
@@ -251,14 +254,17 @@ export function ProgramSettings({
                     },
             })
           }
-        >
-          <option value="integer">
-            {label("أرقام صحيحة ضمن نطاق", "Integers in a range")}
-          </option>
-          <option value="custom">
-            {label("مولّد مدخلات مخصص", "Custom input generator")}
-          </option>
-        </select>
+          options={[
+            {
+              value: "integer",
+              label: label("أرقام صحيحة ضمن نطاق", "Integers in a range"),
+            },
+            {
+              value: "custom",
+              label: label("مولّد مدخلات مخصص", "Custom input generator"),
+            },
+          ]}
+        />
       </label>
       {value.generator.mode === "integer" ? (
         <div className="grid gap-3 md:grid-cols-3">

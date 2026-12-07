@@ -5,6 +5,7 @@ import { FormActions } from '../../../components/ui/FormActions';
 import { Card } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import { Field, textInputClassName } from '../../../components/ui/Field';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { IconCheck, IconClose, IconCourses } from '../../../components/ui/Icons';
 import { AcademicFields } from '../../academic/AcademicFields';
 import type { Academic } from '../../academic/model';
@@ -374,38 +375,36 @@ export function CourseForm({
 
         <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
           <Field id="cf-subject" label={t.subject}>
-            <select
+            <FayqSelect
               id="cf-subject"
               required
-              className={textInputClassName(false)}
               value={subjectId}
-              onChange={(e) => setSubjectId(e.target.value)}
-            >
-              <option value="">{ar ? 'اختار المادة…' : 'Select subject'}</option>
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id} disabled={!s.active && s.id !== subjectId}>
-                  {ar ? s.nameAr : s.nameEn}
-                  {!s.active ? (ar ? ' (متوقف)' : ' (inactive)') : ''}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSubjectId(val)}
+              options={[
+                { value: '', label: ar ? 'اختار المادة…' : 'Select subject' },
+                ...subjects.map((s) => ({
+                  value: s.id,
+                  disabled: !s.active && s.id !== subjectId,
+                  label: `${ar ? s.nameAr : s.nameEn}${!s.active ? (ar ? ' (متوقف)' : ' (inactive)') : ''}`,
+                })),
+              ]}
+            />
           </Field>
           <Field id="cf-teacher" label={t.teacher}>
-            <select
+            <FayqSelect
               id="cf-teacher"
               required
-              className={textInputClassName(false)}
               value={teacherId}
-              onChange={(e) => setTeacherId(e.target.value)}
-            >
-              <option value="">{ar ? 'اختار المدرس…' : 'Select teacher'}</option>
-              {teachers.map((te) => (
-                <option key={te.id} value={te.id} disabled={!te.active && te.id !== teacherId}>
-                  {ar ? te.nameAr : te.nameEn}
-                  {!te.active ? (ar ? ' (متوقف)' : ' (inactive)') : ''}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setTeacherId(val)}
+              options={[
+                { value: '', label: ar ? 'اختار المدرس…' : 'Select teacher' },
+                ...teachers.map((te) => ({
+                  value: te.id,
+                  disabled: !te.active && te.id !== teacherId,
+                  label: `${ar ? te.nameAr : te.nameEn}${!te.active ? (ar ? ' (متوقف)' : ' (inactive)') : ''}`,
+                })),
+              ]}
+            />
           </Field>
         </div>
 

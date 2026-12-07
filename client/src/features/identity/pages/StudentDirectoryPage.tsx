@@ -3,6 +3,8 @@ import { apiFetch, useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
+import { ConfirmDialog } from '../../../components/ui/Dialog';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import {
@@ -44,6 +46,7 @@ export function StudentDirectoryPage(): JSX.Element {
   const [grantNotice, setGrantNotice] = useState<Record<string, string>>({});
   const [parentStatus, setParentStatus] = useState<Record<string, string>>({});
   const [parentBusy, setParentBusy] = useState<string | null>(null);
+  const [confirmSwitchStudentId, setConfirmSwitchStudentId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!grantStudent || grantCourses.length > 0) return;
@@ -291,14 +294,8 @@ export function StudentDirectoryPage(): JSX.Element {
                                   variant={profileOpen ? 'admin' : 'secondary'}
                                   aria-expanded={profileOpen}
                                   onClick={() => {
-                                    if (
-                                      document.querySelector('[data-testid=student-profile-form][data-dirty=true]') &&
-                                      !window.confirm(
-                                        ar
-                                          ? 'في تعديلات على بيانات الطالب لسه ما اتحفظتش وهتضيع لو كمّلت. متأكد؟'
-                                          : 'Unsaved student details may be lost. Continue?',
-                                      )
-                                    ) {
+                                    if (document.querySelector('[data-testid=student-profile-form][data-dirty=true]')) {
+                                      setConfirmSwitchStudentId(s.id);
                                       return;
                                     }
                                     setProfileStudent((v) => (v === s.id ? null : s.id));
@@ -358,19 +355,18 @@ export function StudentDirectoryPage(): JSX.Element {
                                     {ar ? 'منح أو تمديد اشتراك يدوي' : 'Manual grant or extension'}
                                   </p>
                                   <div className="grid gap-2 sm:grid-cols-2">
-                                    <select
-                                      aria-label={ar ? 'اختار الكورس' : 'Select course'}
+                                    <FayqSelect
+                                      ariaLabel={ar ? 'اختار الكورس' : 'Select course'}
                                       value={grantCourseId}
-                                      onChange={(e) => setGrantCourseId(e.target.value)}
-                                      className={textInputClassName(false)}
-                                    >
-                                      <option value="">{ar ? 'اختار الكورس…' : 'Select course…'}</option>
-                                      {grantCourses.map((c) => (
-                                        <option key={c.id} value={c.id}>
-                                          {ar ? c.titleAr : c.titleEn}
-                                        </option>
-                                      ))}
-                                    </select>
+                                      onChange={setGrantCourseId}
+                                      options={[
+                                        { value: '', label: ar ? 'اختار الكورس…' : 'Select course…' },
+                                        ...grantCourses.map((c) => ({
+                                          value: c.id,
+                                          label: ar ? c.titleAr : c.titleEn,
+                                        })),
+                                      ]}
+                                    />
                                     <input
                                       type="number"
                                       aria-label={ar ? 'عدد الأيام' : 'Days'}
@@ -454,6 +450,25 @@ export function StudentDirectoryPage(): JSX.Element {
           )}
         </Container>
       </section>
+      <ConfirmDialog
+        open={confirmSwitchStudentId !== null}
+        title={ar ? 'تعديلات غير محفوظة' : 'Unsaved changes'}
+        body={
+          ar
+            ? 'في تعديلات على بيانات الطالب لسه ما اتحفظتش وهتضيع لو كمّلت. متأكد؟'
+            : 'Unsaved student details may be lost. Continue?'
+        }
+        confirmLabel={ar ? 'متابعة' : 'Continue'}
+        cancelLabel={ar ? 'إلغاء' : 'Cancel'}
+        onConfirm={() => {
+          const targetId = confirmSwitchStudentId;
+          setConfirmSwitchStudentId(null);
+          if (targetId !== null) {
+            setProfileStudent((v) => (v === targetId ? null : targetId));
+          }
+        }}
+        onCancel={() => setConfirmSwitchStudentId(null)}
+      />
     </main>
   );
 }

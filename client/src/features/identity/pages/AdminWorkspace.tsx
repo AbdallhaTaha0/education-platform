@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useLang } from '../../../i18n';
 import type { Route } from '../../../routes';
 import { useCodingIde } from '../../../features';
+import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { useConfirmNavigation } from '../../../components/ui/UnsavedChanges';
 import {
   IconCourses,
@@ -152,27 +153,25 @@ export function AdminWorkspace({
           ) : null}
         </div>
 
-        <label htmlFor="admin-mobile-destination" className="mt-3 block text-xs font-bold text-muted sm:hidden">
-          {ar ? 'الانتقال إلى' : 'Go to'}
-          <select
+        <div className="mt-3 block text-xs font-bold text-muted sm:hidden">
+          <label htmlFor="admin-mobile-destination" className="mb-1.5 block">
+            {ar ? 'الانتقال إلى' : 'Go to'}
+          </label>
+          <FayqSelect
             id="admin-mobile-destination"
+            ariaLabel={ar ? 'الانتقال إلى' : 'Go to'}
             value={(current.links.find((link) => link.routes.includes(route)) ?? current.links[0]).href}
-            className="mt-1.5 min-h-[48px] w-full rounded-control border border-admin-border bg-field px-3 py-2.5 text-base text-ink focus:border-admin focus:ring-2 focus:ring-admin/25"
-            onChange={(event) => {
-              if (confirmLeave()) window.location.hash = event.target.value;
+            onChange={(nextHash) => {
+              if (confirmLeave()) window.location.hash = nextHash;
             }}
-          >
-            {visibleGroups.map((group) => (
-              <optgroup key={group.id} label={ar ? group.ar : group.en}>
-                {group.links.map((link) => (
-                  <option key={link.href} value={link.href}>
-                    {ar ? link.ar : link.en}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+            options={visibleGroups.flatMap((group) =>
+              group.links.map((link) => ({
+                value: link.href,
+                label: `${ar ? group.ar : group.en} — ${ar ? link.ar : link.en}`,
+              })),
+            )}
+          />
+        </div>
 
         <nav
           aria-label={ar ? 'تبويبات لوحة الإدارة' : 'Admin dashboard tabs'}

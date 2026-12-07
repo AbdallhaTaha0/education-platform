@@ -5,6 +5,7 @@ import { useLang } from '../../i18n';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/Dialog';
 import { textInputClassName } from '../../components/ui/Field';
+import { FayqSelect } from '../../components/ui/FayqSelect';
 import {
   IconArrowEnd,
   IconArrowStart,
@@ -347,18 +348,18 @@ export function AdminSubmissionReview({
             </label>
             <label className="min-w-[180px] text-sm font-semibold text-ink">
               {label('تصفية بالنتيجة', 'Result on this page')}
-              <select
+              <FayqSelect
                 value={result}
-                onChange={(e) => setResult(e.target.value)}
-                className={`${textInputClassName(false)} mt-1.5`}
-              >
-                <option value="">{label('كل النتائج', 'All results')}</option>
-                {['PENDING_REVIEW', 'CORRECT', 'INCORRECT', 'ERROR'].map((s) => (
-                  <option key={s} value={s}>
-                    {stateLabel(s)}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setResult(val)}
+                className="mt-1.5"
+                options={[
+                  { value: '', label: label('كل النتائج', 'All results') },
+                  ...['PENDING_REVIEW', 'CORRECT', 'INCORRECT', 'ERROR'].map((s) => ({
+                    value: s,
+                    label: stateLabel(s),
+                  })),
+                ]}
+              />
             </label>
             <Button
               variant="secondary"

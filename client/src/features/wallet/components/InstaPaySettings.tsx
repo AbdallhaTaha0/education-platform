@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
+import { ConfirmDialog } from '../../../components/ui/Dialog';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Field, textInputClassName } from '../../../components/ui/Field';
 import { IconCheck, IconTrash, IconUpload, IconWallet } from '../../../components/ui/Icons';
@@ -37,6 +38,7 @@ export function InstaPaySettings({
   const [done, setDone] = useState(false);
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [qrMessage, setQrMessage] = useState('');
+  const [confirmRemoveQr, setConfirmRemoveQr] = useState(false);
   const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
   const confirmLeave = useUnsavedChanges(
     dirty || !!qrFile,
@@ -329,18 +331,7 @@ export function InstaPaySettings({
                 variant="danger"
                 size="sm"
                 disabled={busy || dirty}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      label(
-                        'عايز تحذف صورة QR بس؟ بيانات الحساب نفسها هتفضل محفوظة زي ما هي.',
-                        'Remove only the QR image? Receiving details will remain.',
-                      ),
-                    )
-                  ) {
-                    void changeQr(true);
-                  }
-                }}
+                onClick={() => setConfirmRemoveQr(true)}
                 data-testid="remove-instapay-qr"
               >
                 <IconTrash size={15} />
@@ -374,6 +365,21 @@ export function InstaPaySettings({
           {label('إعادة تحميل البيانات', 'Reload details')}
         </Button>
       </FormActions>
+      <ConfirmDialog
+        open={confirmRemoveQr}
+        title={label('حذف صورة QR', 'Remove QR image')}
+        body={label(
+          'عايز تحذف صورة QR بس؟ بيانات الحساب نفسها هتفضل محفوظة زي ما هي.',
+          'Remove only the QR image? Receiving details will remain.',
+        )}
+        confirmLabel={label('حذف صورة QR', 'Remove QR image')}
+        cancelLabel={ar ? 'إلغاء' : 'Cancel'}
+        onConfirm={() => {
+          setConfirmRemoveQr(false);
+          void changeQr(true);
+        }}
+        onCancel={() => setConfirmRemoveQr(false)}
+      />
     </Wrapper>
   );
 }

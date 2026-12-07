@@ -7,6 +7,7 @@ import { Card, Container } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import { Field, textInputClassName } from '../../../components/ui/Field';
 import { FayqSelect } from '../../../components/ui/FayqSelect';
+import { FayqDatePicker } from '../../../components/ui/FayqDatePicker';
 import { IconArrowEnd, IconCheck, IconUpload } from '../../../components/ui/Icons';
 import { Notice, Loading } from '../../../components/ui/Notice';
 import { submitRecharge } from '../api/client';
@@ -408,14 +409,12 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                         </Field>
 
                         <Field id="rch-date" label={t.fieldTransferDate}>
-                          <input
+                          <FayqDatePicker
                             id="rch-date"
                             name="transferDate"
-                            type="date"
                             required
                             value={transferDate}
-                            onChange={(e) => setTransferDate(e.target.value)}
-                            className={textInputClassName(false, 'tabular-nums')}
+                            onChange={setTransferDate}
                           />
                         </Field>
 

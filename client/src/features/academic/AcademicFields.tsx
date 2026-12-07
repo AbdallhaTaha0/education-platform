@@ -1,5 +1,6 @@
 import { useLang } from '../../i18n';
 import { Field, textInputClassName } from '../../components/ui/Field';
+import { FayqSelect } from '../../components/ui/FayqSelect';
 import { emptyAcademic, type Academic } from './model';
 export function AcademicFields({
   value,
@@ -38,15 +39,15 @@ export function AcademicFields({
       {value !== null ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field id="academic-grade" label={ar ? 'الصف' : 'Grade'}>
-            <select
+            <FayqSelect
               id="academic-grade"
-              className={textInputClassName(false)}
               value={value.grade ?? ''}
-              onChange={(e) => update({ grade: e.target.value, term: value.term ?? 1 })}
-            >
-              <option value="FIRST_SECONDARY">{ar ? 'أولى ثانوي' : 'First secondary'}</option>
-              <option value="SECOND_SECONDARY">{ar ? 'تانية ثانوي' : 'Second secondary'}</option>
-            </select>
+              onChange={(v) => update({ grade: v, term: value.term ?? 1 })}
+              options={[
+                { value: 'FIRST_SECONDARY', label: ar ? 'أولى ثانوي' : 'First secondary' },
+                { value: 'SECOND_SECONDARY', label: ar ? 'تانية ثانوي' : 'Second secondary' },
+              ]}
+            />
           </Field>
           <Field
             id="academic-year"
@@ -63,35 +64,33 @@ export function AcademicFields({
             />
           </Field>
           <Field id="academic-term" label={ar ? 'الترم' : 'Term'}>
-            <select
+            <FayqSelect
               id="academic-term"
               required
-              className={textInputClassName(false)}
-              value={value.term ?? ''}
-              onChange={(e) => update({ term: Number(e.target.value) })}
-            >
-              <option value="" disabled>
-                {ar ? 'اختر الترم' : 'Choose a term'}
-              </option>
-              <option value="1">{ar ? 'الترم الأول' : 'Term 1'}</option>
-              <option value="2">{ar ? 'الترم الثاني' : 'Term 2'}</option>
-            </select>
+              value={value.term != null ? String(value.term) : ''}
+              placeholder={ar ? 'اختر الترم' : 'Choose a term'}
+              onChange={(v) => update({ term: Number(v) })}
+              options={[
+                { value: '1', label: ar ? 'الترم الأول' : 'Term 1' },
+                { value: '2', label: ar ? 'الترم الثاني' : 'Term 2' },
+              ]}
+            />
           </Field>
           <Field id="academic-kind" label={ar ? 'نوع الكورس' : 'Course type'}>
-            <select
+            <FayqSelect
               id="academic-kind"
-              className={textInputClassName(false)}
               value={value.courseKind ?? ''}
-              onChange={(e) =>
+              onChange={(v) =>
                 update({
-                  courseKind: e.target.value,
-                  teachingMonth: e.target.value === 'REVISION' ? null : value.teachingMonth,
+                  courseKind: v,
+                  teachingMonth: v === 'REVISION' ? null : value.teachingMonth,
                 })
               }
-            >
-              <option value="MONTHLY_EXPLANATION">{ar ? 'شرح شهري' : 'Monthly explanation'}</option>
-              <option value="REVISION">{ar ? 'مراجعة' : 'Revision'}</option>
-            </select>
+              options={[
+                { value: 'MONTHLY_EXPLANATION', label: ar ? 'شرح شهري' : 'Monthly explanation' },
+                { value: 'REVISION', label: ar ? 'مراجعة' : 'Revision' },
+              ]}
+            />
           </Field>
           {value.courseKind === 'MONTHLY_EXPLANATION' ? (
             <Field id="academic-month" label={ar ? 'شهر الشرح' : 'Teaching month'}>

@@ -6,6 +6,7 @@ import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
 import { Dialog } from '../../../components/ui/Dialog';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
+import { FayqDatePicker } from '../../../components/ui/FayqDatePicker';
 import {
   IconCheck,
   IconClock,
@@ -256,13 +257,11 @@ export function AdminRechargePage(): JSX.Element {
                   label={ar ? 'تاريخ التحويل' : 'Transfer date'}
                   className="!mb-0"
                 >
-                  <input
+                  <FayqDatePicker
                     id="recharge-request-date"
-                    type="date"
-                    className={`${textInputClassName(false)} tabular-nums`}
                     value={date}
-                    onChange={(e) => {
-                      setDate(e.target.value);
+                    onChange={(val) => {
+                      setDate(val);
                       setPage(1);
                     }}
                   />

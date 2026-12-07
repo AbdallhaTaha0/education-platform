@@ -5,6 +5,7 @@ import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Field, textInputClassName } from '../../components/ui/Field';
 import { FayqSelect } from '../../components/ui/FayqSelect';
+import { FayqDatePicker } from '../../components/ui/FayqDatePicker';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { ConfirmDialog } from '../../components/ui/Dialog';
 import { formatEgp } from '../catalog/types/models';
@@ -823,12 +824,10 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 />
               </Field>
               <Field id="coupon-exp" label={ar ? 'تاريخ الانتهاء (اختياري)' : 'Expires (optional)'} className="!mb-0">
-                <input
+                <FayqDatePicker
                   id="coupon-exp"
-                  type="date"
                   value={expiresAt}
-                  onChange={(e) => setExpiresAt(e.target.value)}
-                  className={textInputClassName(false, 'tabular-nums')}
+                  onChange={setExpiresAt}
                 />
               </Field>
               <div className="sm:col-span-2 lg:col-span-5">

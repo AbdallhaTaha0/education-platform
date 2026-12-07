@@ -1,5 +1,6 @@
 import { useLang } from '../../i18n';
 import type { ReactNode } from 'react';
+import { FayqSelect } from './FayqSelect';
 
 export interface SectionTab { id: string; ar: string; en: string; descriptionAr: string; descriptionEn: string }
 
@@ -10,13 +11,17 @@ export function SectionTabs({ tabs, value, onChange, prefix, label, disabled = f
 }): JSX.Element {
   const { lang } = useLang(); const ar = lang === 'ar';
   return <>
-    {compactMobile ? <label className="my-4 block text-sm font-semibold text-ink sm:hidden" htmlFor={`${prefix}-mobile`}>
-      {label}
-      <select id={`${prefix}-mobile`} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}
-        className="mt-2 min-h-[48px] w-full rounded-control border border-border-strong bg-field px-3 py-2.5 text-base text-ink transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus:border-primary-strong focus:ring-2 focus:ring-primary/25">
-        {tabs.map(tab => <option key={tab.id} value={tab.id}>{ar ? tab.ar : tab.en}</option>)}
-      </select>
-    </label> : null}
+    {compactMobile ? <div className="my-4 block text-sm font-semibold text-ink sm:hidden">
+      <label className="mb-2 block" htmlFor={`${prefix}-mobile`}>{label}</label>
+      <FayqSelect
+        id={`${prefix}-mobile`}
+        value={value}
+        disabled={disabled}
+        ariaLabel={label}
+        onChange={next => { onChange(next); }}
+        options={tabs.map(tab => ({ value: tab.id, label: ar ? tab.ar : tab.en }))}
+      />
+    </div> : null}
     <div role="tablist" aria-label={label} className={`my-5 flex-wrap gap-2 ${compactMobile ? 'hidden sm:flex' : 'flex'}`} data-testid={`${prefix}-tabs`}>
     {tabs.map((tab, index) => <button key={tab.id} type="button" role="tab"
       id={`${prefix}-tab-${tab.id}`} aria-controls={`${prefix}-panel-${tab.id}`}
