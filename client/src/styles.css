@@ -161,6 +161,22 @@ body {
   font-size: 16px;
   line-height: 1.75;
   overflow-x: clip;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable],
+code,
+pre,
+.font-mono,
+.select-text,
+.cm-editor,
+.cm-content {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 html[data-theme='light'] body {
@@ -171,8 +187,8 @@ html[data-theme='light'] body {
 }
 
 ::selection {
-  background: var(--fayq-cyan);
-  color: var(--fayq-obsidian);
+  background: rgb(0 196 220 / 0.25);
+  color: inherit;
 }
 
 a,
@@ -658,17 +674,55 @@ code {
   display: inline-flex;
   flex-direction: column;
   gap: 4px;
-  direction: ltr;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fayq-wordmark--full {
+  align-items: center;
+}
+
+.fayq-wordmark__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fayq-wordmark__sep {
+  width: 1.5px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+
+.fayq-wordmark--full .fayq-wordmark__sep {
+  height: 30px;
+}
+
+.fayq-wordmark__ar {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--color-primary-strong);
+  white-space: nowrap;
+}
+
+.fayq-wordmark--full .fayq-wordmark__ar {
+  font-size: 26px;
 }
 
 .fayq-wordmark small {
   direction: initial;
   font-size: 14px;
+  color: var(--color-muted);
 }
 
 .fayq-wordmark__letters {
   max-width: 100%;
   overflow: visible;
+  display: block;
 }
 
 .site-header__tools {
@@ -763,6 +817,15 @@ code {
     width: 84px;
     height: 34px;
   }
+  .site-brand .fayq-wordmark__row {
+    gap: 8px;
+  }
+  .site-brand .fayq-wordmark__sep {
+    height: 20px;
+  }
+  .site-brand .fayq-wordmark__ar {
+    font-size: 18px;
+  }
   .desktop-navigation {
     gap: 2px;
   }
@@ -791,6 +854,15 @@ code {
   .site-brand .fayq-wordmark__letters {
     width: 80px;
     height: 34px;
+  }
+  .site-brand .fayq-wordmark__row {
+    gap: 7px;
+  }
+  .site-brand .fayq-wordmark__sep {
+    height: 19px;
+  }
+  .site-brand .fayq-wordmark__ar {
+    font-size: 17px;
   }
   .header-auth-actions a,
   .header-auth-actions button {

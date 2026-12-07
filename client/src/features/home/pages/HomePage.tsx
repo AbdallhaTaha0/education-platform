@@ -51,7 +51,7 @@ function HeroSection({
   const workspaceHref = userRole === 'ADMIN' ? '#/admin/summary' : '#/dashboard';
 
   return (
-    <section className="py-7 md:py-10 lg:py-12" aria-labelledby="hero-title">
+    <section className="select-none py-7 md:py-10 lg:py-12" aria-labelledby="hero-title">
       <Container>
         <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_0.95fr] lg:gap-12">
           <div className="min-w-0 text-start">
