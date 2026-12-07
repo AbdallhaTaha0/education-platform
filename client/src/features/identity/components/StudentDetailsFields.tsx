@@ -147,7 +147,7 @@ export function StudentDetailsFields({
                     'رقم قومي بديل (اتركه فاضي للاحتفاظ بالحالي)',
                     'Replacement national ID (leave blank to keep current)',
                   )
-                : label('الرقم القومي', 'National ID')
+                : label('الرقم القومي (اختياري)', 'National ID (optional)')
             }
             error={error('nationalId')}
           >
@@ -158,7 +158,6 @@ export function StudentDetailsFields({
               type="text"
               inputMode="numeric"
               autoComplete="off"
-              required={!maskedId && !admin}
               minLength={14}
               maxLength={14}
               pattern="[0-9٠-٩۰-۹]{14}"

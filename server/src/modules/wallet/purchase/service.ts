@@ -199,6 +199,13 @@ export async function purchaseCourse(
         ) {
           throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
         }
+        if (coupon.discountType === 'WALLET_CREDIT_PIASTRES') {
+          throw new ApiError(
+            400,
+            'COUPON_WALLET_ONLY',
+            'This code is a wallet recharge voucher. Redeem it on your Wallet page.',
+          );
+        }
         if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
           throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
         }

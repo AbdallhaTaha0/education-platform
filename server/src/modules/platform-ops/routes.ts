@@ -10,12 +10,16 @@ import {
   requireSessionCsrf,
 } from '../identity/middleware.js';
 import { audit } from '../catalog/audit.js';
+import { withEntityLocks } from '../../infra/locks-do.js';
+import { lockWallet, postEntry } from '../wallet/ledger.js';
 import { computeCouponDiscount } from '../wallet/purchase/service.js';
+import { requireStudent } from '../wallet/purchase/packages.js';
 import { materializeNotification, NOTIFICATION_RETENTION_MS } from '../notifications/store.js';
 import { pushLiveSignal } from '../notifications/live-signal.js';
 
 const adminRead = [requireAuth, requireAdmin];
 const adminWrite = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+const studentWrite = [requireOrigin, requireAuth, requireSessionCsrf];
 
 function actorId(req: Express.Request): string {
   const auth = (req as unknown as { auth?: { userId?: string } }).auth;
@@ -224,7 +228,13 @@ export function createPlatformOpsRouter(deps: {
           field: 'code',
         });
       }
-      const discountType = body['discountType'] === 'PERCENT' ? 'PERCENT' : 'FIXED_PIASTRES';
+      const rawType = body['discountType'];
+      const discountType =
+        rawType === 'PERCENT'
+          ? 'PERCENT'
+          : rawType === 'WALLET_CREDIT_PIASTRES'
+            ? 'WALLET_CREDIT_PIASTRES'
+            : 'FIXED_PIASTRES';
       const discountValue = Number(body['discountValue']);
       if (!Number.isInteger(discountValue) || discountValue <= 0) {
         throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid discount value.', {
@@ -253,9 +263,11 @@ export function createPlatformOpsRouter(deps: {
         throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid expiry date.', { field: 'expiresAt' });
       }
       const courseId =
-        typeof body['courseId'] === 'string' && body['courseId'].trim()
-          ? body['courseId'].trim()
-          : null;
+        discountType === 'WALLET_CREDIT_PIASTRES'
+          ? null
+          : typeof body['courseId'] === 'string' && body['courseId'].trim()
+            ? body['courseId'].trim()
+            : null;
 
       let created;
       try {
@@ -329,30 +341,53 @@ export function createPlatformOpsRouter(deps: {
     }
   });
 
-  /** Student coupon preview before purchase. */
+  /** Student coupon preview before course or package purchase. */
   router.get('/coupons/preview', requireAuth, async (req, res, next) => {
     try {
       const studentId = actorId(req);
       const code =
         typeof req.query['code'] === 'string' ? req.query['code'].trim().toUpperCase() : '';
       const planId = typeof req.query['planId'] === 'string' ? req.query['planId'].trim() : '';
-      if (!code || !planId) {
-        throw new ApiError(400, 'VALIDATION_ERROR', 'code and planId are required.');
+      const packageId =
+        typeof req.query['packageId'] === 'string' ? req.query['packageId'].trim() : '';
+      if (!code || (!planId && !packageId)) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'code and planId or packageId are required.');
       }
-      const [plan, coupon] = await Promise.all([
-        prisma.subscriptionPlan.findUnique({ where: { id: planId }, include: { course: true } }),
-        prisma.coupon.findUnique({ where: { code } }),
-      ]);
-      if (!plan) throw new ApiError(404, 'PLAN_NOT_FOUND', 'Plan not found.');
+      const coupon = await prisma.coupon.findUnique({ where: { code } });
       const now = new Date();
-      if (
-        !coupon ||
-        !coupon.active ||
-        (coupon.expiresAt !== null && coupon.expiresAt <= now) ||
-        (coupon.courseId !== null && coupon.courseId !== plan.courseId)
-      ) {
+      if (!coupon || !coupon.active || (coupon.expiresAt !== null && coupon.expiresAt <= now)) {
         throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
       }
+      if (coupon.discountType === 'WALLET_CREDIT_PIASTRES') {
+        throw new ApiError(
+          400,
+          'COUPON_WALLET_ONLY',
+          'This code is a wallet recharge voucher. Redeem it on your Wallet page.',
+        );
+      }
+
+      let originalPricePiastres: number;
+      if (planId) {
+        const plan = await prisma.subscriptionPlan.findUnique({
+          where: { id: planId },
+          include: { course: true },
+        });
+        if (!plan) throw new ApiError(404, 'PLAN_NOT_FOUND', 'Plan not found.');
+        if (coupon.courseId !== null && coupon.courseId !== plan.courseId) {
+          throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
+        }
+        originalPricePiastres = plan.currentPricePiastres;
+      } else {
+        const pkg = await prisma.coursePackage.findUnique({ where: { id: packageId } });
+        if (!pkg || pkg.status !== 'PUBLISHED') {
+          throw new ApiError(404, 'PACKAGE_NOT_FOUND', 'Package not found.');
+        }
+        if (coupon.courseId !== null) {
+          throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid for packages.');
+        }
+        originalPricePiastres = pkg.pricePiastres;
+      }
+
       if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
         throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
       }
@@ -363,7 +398,7 @@ export function createPlatformOpsRouter(deps: {
         throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already used this coupon.');
       }
       const discountPiastres = computeCouponDiscount(
-        plan.currentPricePiastres,
+        originalPricePiastres,
         coupon.discountType,
         coupon.discountValue,
       );
@@ -372,11 +407,86 @@ export function createPlatformOpsRouter(deps: {
           code: coupon.code,
           discountType: coupon.discountType,
           discountValue: coupon.discountValue,
-          originalPricePiastres: plan.currentPricePiastres,
+          originalPricePiastres,
           discountPiastres,
-          finalPricePiastres: Math.max(0, plan.currentPricePiastres - discountPiastres),
+          finalPricePiastres: Math.max(0, originalPricePiastres - discountPiastres),
         }),
       );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Student wallet voucher redemption (credits wallet balance immediately). */
+  router.post('/coupons/redeem-wallet', ...studentWrite, async (req, res, next) => {
+    try {
+      const studentId = actorId(req);
+      await requireStudent(prisma, studentId);
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const code = typeof body['code'] === 'string' ? body['code'].trim().toUpperCase() : '';
+      if (!/^[A-Z0-9_-]{3,32}$/.test(code)) {
+        throw new ApiError(400, 'COUPON_INVALID', 'Voucher code is invalid or expired.');
+      }
+      const result = await withEntityLocks([`wallet:${studentId}`, `coupon:${code}`], () =>
+        prisma.$transaction(async (tx) => {
+          const coupon = await tx.coupon.findUnique({ where: { code } });
+          const now = new Date();
+          if (!coupon || !coupon.active || (coupon.expiresAt !== null && coupon.expiresAt <= now)) {
+            throw new ApiError(400, 'COUPON_INVALID', 'Voucher code is invalid or expired.');
+          }
+          if (coupon.discountType !== 'WALLET_CREDIT_PIASTRES') {
+            throw new ApiError(
+              400,
+              'COUPON_CHECKOUT_ONLY',
+              'This is a discount coupon. Apply it at course or package checkout.',
+            );
+          }
+          if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
+            throw new ApiError(409, 'COUPON_EXHAUSTED', 'This voucher has reached its usage limit.');
+          }
+          const used = await tx.couponRedemption.findUnique({
+            where: { couponId_studentId: { couponId: coupon.id, studentId } },
+          });
+          if (used) {
+            throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already redeemed this voucher.');
+          }
+          const wallet = await lockWallet(tx, studentId);
+          const redemption = await tx.couponRedemption.create({
+            data: {
+              couponId: coupon.id,
+              studentId,
+              purchaseId: null,
+              discountPiastres: coupon.discountValue,
+            },
+          });
+          await tx.coupon.update({
+            where: { id: coupon.id },
+            data: { redeemedCount: { increment: 1 } },
+          });
+          await postEntry(
+            tx,
+            wallet.id,
+            coupon.discountValue,
+            'CREDIT_RECHARGE',
+            'COUPON_VOUCHER',
+            redemption.id,
+          );
+          await audit(tx, {
+            actorUserId: studentId,
+            action: 'WALLET_VOUCHER_REDEEMED',
+            entityType: 'Coupon',
+            entityId: coupon.id,
+            metadata: { code: coupon.code, amountPiastres: coupon.discountValue },
+          });
+          return {
+            code: coupon.code,
+            creditedPiastres: coupon.discountValue,
+            balancePiastres: wallet.balancePiastres + coupon.discountValue,
+          };
+        }),
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(ok(result));
     } catch (err) {
       next(err);
     }

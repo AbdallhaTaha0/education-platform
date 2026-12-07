@@ -6,6 +6,7 @@ import { lockedMembers, lockPackage } from '../../catalog/packages.js';
 import { audit } from '../../catalog/audit.js';
 import { lockWallet, postEntry } from '../ledger.js';
 import { assertIdempotencyKey } from '../money.js';
+import { computeCouponDiscount } from './service.js';
 
 const purchaseInclude = { items: { orderBy: { position: 'asc' as const } }, subscriptions: true };
 export async function requireStudent(prisma: PrismaClient, studentId: string) {
@@ -45,10 +46,14 @@ export async function packageReview(prisma: PrismaClient, studentId: string, pac
 
 export async function purchasePackage(prisma: PrismaClient, studentId: string, raw: unknown) {
   await requireStudent(prisma, studentId);
-  rejectUnknownFields(raw, new Set(['packageId', 'expectedVersion', 'idempotencyKey']));
+  rejectUnknownFields(raw, new Set(['packageId', 'expectedVersion', 'idempotencyKey', 'couponCode']));
   const body = raw as Record<string, unknown>;
   const packageId = assertUuid(body.packageId, 'packageId');
   const key = assertIdempotencyKey(body.idempotencyKey);
+  const couponCode =
+    typeof body.couponCode === 'string' && body.couponCode.trim().length > 0
+      ? body.couponCode.trim().toUpperCase()
+      : null;
   if (
     typeof body.expectedVersion !== 'number' ||
     !Number.isInteger(body.expectedVersion) ||
@@ -104,7 +109,43 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
       throw new ApiError(409, 'OFFER_CHANGED', 'Review the latest terms.');
     if (pkg.endsAt <= now)
       throw new ApiError(409, 'OFFER_EXPIRED', 'The package deadline has passed.');
-    if (wallet.balancePiastres < pkg.pricePiastres)
+    let appliedCoupon: { id: string; code: string; discountPiastres: number } | null = null;
+    let effectivePrice = pkg.pricePiastres;
+    if (couponCode) {
+      const coupon = await tx.coupon.findUnique({ where: { code: couponCode } });
+      if (
+        !coupon ||
+        !coupon.active ||
+        (coupon.expiresAt !== null && coupon.expiresAt <= now) ||
+        coupon.courseId !== null
+      ) {
+        throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
+      }
+      if (coupon.discountType === 'WALLET_CREDIT_PIASTRES') {
+        throw new ApiError(
+          400,
+          'COUPON_WALLET_ONLY',
+          'This code is a wallet recharge voucher. Redeem it on your Wallet page.',
+        );
+      }
+      if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
+        throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+      }
+      const alreadyUsed = await tx.couponRedemption.findUnique({
+        where: { couponId_studentId: { couponId: coupon.id, studentId } },
+      });
+      if (alreadyUsed) {
+        throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already used this coupon.');
+      }
+      const discountPiastres = computeCouponDiscount(
+        pkg.pricePiastres,
+        coupon.discountType,
+        coupon.discountValue,
+      );
+      effectivePrice = Math.max(0, pkg.pricePiastres - discountPiastres);
+      appliedCoupon = { id: coupon.id, code: coupon.code, discountPiastres };
+    }
+    if (wallet.balancePiastres < effectivePrice)
       throw new ApiError(402, 'INSUFFICIENT_FUNDS', 'Wallet balance is insufficient.');
     const purchase = await tx.packagePurchase.create({
       data: {
@@ -113,7 +154,7 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
         version: pkg.version,
         titleAr: pkg.titleAr,
         titleEn: pkg.titleEn,
-        pricePiastres: pkg.pricePiastres,
+        pricePiastres: effectivePrice,
         endsAt: pkg.endsAt,
         idempotencyKey: key,
         items: {
@@ -141,14 +182,30 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
       },
       include: purchaseInclude,
     });
-    await postEntry(
-      tx,
-      wallet.id,
-      -pkg.pricePiastres,
-      'DEBIT_PURCHASE',
-      'PACKAGE_PURCHASE',
-      purchase.id,
-    );
+    if (appliedCoupon) {
+      await tx.couponRedemption.create({
+        data: {
+          couponId: appliedCoupon.id,
+          studentId,
+          purchaseId: purchase.id,
+          discountPiastres: appliedCoupon.discountPiastres,
+        },
+      });
+      await tx.coupon.update({
+        where: { id: appliedCoupon.id },
+        data: { redeemedCount: { increment: 1 } },
+      });
+    }
+    if (effectivePrice > 0) {
+      await postEntry(
+        tx,
+        wallet.id,
+        -effectivePrice,
+        'DEBIT_PURCHASE',
+        'PACKAGE_PURCHASE',
+        purchase.id,
+      );
+    }
     await audit(tx, {
       actorUserId: studentId,
       action: 'PACKAGE_PURCHASED',
@@ -157,7 +214,11 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
       metadata: {
         packageId: pkg.id,
         version: pkg.version,
-        pricePiastres: pkg.pricePiastres,
+        pricePiastres: effectivePrice,
+        originalPricePiastres: pkg.pricePiastres,
+        ...(appliedCoupon
+          ? { couponCode: appliedCoupon.code, discountPiastres: appliedCoupon.discountPiastres }
+          : {}),
         courseIds: courses.map((c) => c.id),
       },
     });

@@ -5,6 +5,7 @@ import { apiFetch, ApiError, useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { textInputClassName } from '../../components/ui/Field';
 import { FormActions } from '../../components/ui/FormActions';
 import {
   IconArrowEnd,
@@ -37,6 +38,14 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
   const [loading, setLoading] = useState(initial === undefined);
   const [busy, setBusy] = useState(false);
   const [key] = useState(newIdempotencyKey);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountPiastres: number;
+    finalPricePiastres: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -96,12 +105,49 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     if (status !== 'loading') void load();
   }, [load, status]);
 
+  async function applyCoupon(): Promise<void> {
+    const trimmed = couponInput.trim().toUpperCase();
+    if (!trimmed || couponBusy || !pkg) return;
+    setCouponBusy(true);
+    setCouponError('');
+    try {
+      const res = await apiFetch<{
+        data: { code: string; discountPiastres: number; finalPricePiastres: number };
+      }>(`/coupons/preview?code=${encodeURIComponent(trimmed)}&packageId=${encodeURIComponent(pkg.id)}`, {
+        retryOnAuth: true,
+      });
+      setAppliedCoupon(res.data);
+    } catch (err) {
+      setAppliedCoupon(null);
+      const code = err instanceof ApiError ? err.code : 'COUPON_INVALID';
+      setCouponError(
+        code === 'COUPON_WALLET_ONLY'
+          ? ar
+            ? 'ده كود شحن رصيد للمحفظة — استخدمه في صفحة المحفظة.'
+            : 'This is a wallet top-up voucher. Redeem it on your Wallet page.'
+          : code === 'COUPON_ALREADY_USED'
+            ? ar
+              ? 'استخدمت الكوبون ده قبل كده.'
+              : 'You have already used this coupon.'
+            : code === 'COUPON_EXHAUSTED'
+              ? ar
+                ? 'الكوبون وصل للحد الأقصى للاستخدام.'
+                : 'This coupon has reached its limit.'
+              : ar
+                ? 'كود الخصم غير صحيح أو غير متاح للباقات.'
+                : 'Coupon code is invalid, expired, or not valid for packages.',
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
   async function buy(): Promise<void> {
     if (busy || !review || !pkg || !pkg.available) return;
     setBusy(true);
     setError('');
     try {
-      setReceipt(await buySchoolPackage(pkg.id, review.version, key));
+      setReceipt(await buySchoolPackage(pkg.id, review.version, key, appliedCoupon?.code));
     } catch (err) {
       setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
     } finally {
@@ -312,9 +358,38 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     <div className="pb-3">
                       <dt className="text-xs font-semibold text-muted">{t.priceLabel}</dt>
                       <dd className="mt-1 text-2xl font-extrabold tabular-nums text-ink">
-                        {formatEgp(pkg.pricePiastres, lang)}
+                        {appliedCoupon ? (
+                          <span className="inline-flex flex-wrap items-baseline gap-2">
+                            <span className="text-base font-semibold text-muted line-through">
+                              {formatEgp(pkg.pricePiastres, lang)}
+                            </span>
+                            <span className="text-primary-strong">
+                              {appliedCoupon.finalPricePiastres === 0
+                                ? ar
+                                  ? 'مجاني بالكوبون'
+                                  : 'Free with coupon'
+                                : formatEgp(appliedCoupon.finalPricePiastres, lang)}
+                            </span>
+                          </span>
+                        ) : (
+                          formatEgp(pkg.pricePiastres, lang)
+                        )}
                       </dd>
                     </div>
+                    {appliedCoupon ? (
+                      <div className="py-3">
+                        <dt className="text-xs font-semibold text-muted">
+                          {ar ? 'خصم الكوبون' : 'Coupon discount'} (
+                          <bdi dir="ltr" className="font-mono font-bold text-ink">
+                            {appliedCoupon.code}
+                          </bdi>
+                          )
+                        </dt>
+                        <dd className="mt-1 text-sm font-extrabold tabular-nums text-success-fg">
+                          -{formatEgp(appliedCoupon.discountPiastres, lang)}
+                        </dd>
+                      </div>
+                    ) : null}
                     <div className="py-3">
                       <dt className="text-xs font-semibold text-muted">
                         {ar ? 'موعد انتهاء كل كورسات الباقة' : 'All included courses end together'}
@@ -335,6 +410,77 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       </div>
                     ) : null}
                   </dl>
+
+                  {status === 'authenticated' &&
+                  user?.role === 'STUDENT' &&
+                  pkg.available &&
+                  pkg.pricePiastres > 0 ? (
+                    <div className="mt-4 rounded-control border border-border bg-field/60 p-3.5">
+                      <label htmlFor="package-coupon-input" className="block text-xs font-bold text-ink">
+                        {ar ? 'عندك كود خصم على الباقة؟' : 'Have a package promo coupon?'}
+                      </label>
+                      {appliedCoupon ? (
+                        <div
+                          role="status"
+                          data-testid="package-coupon-applied"
+                          className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-control border border-success-fg/30 bg-success-bg px-3 py-2 text-xs font-bold text-success-fg"
+                        >
+                          <span>
+                            {ar ? (
+                              <>
+                                ✓ تم تطبيق <bdi dir="ltr" className="font-mono">{appliedCoupon.code}</bdi> — وفّرت{' '}
+                                {formatEgp(appliedCoupon.discountPiastres, lang)}
+                              </>
+                            ) : (
+                              <>
+                                ✓ Applied <bdi dir="ltr" className="font-mono">{appliedCoupon.code}</bdi> — saved{' '}
+                                {formatEgp(appliedCoupon.discountPiastres, lang)}
+                              </>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid="package-coupon-remove"
+                            onClick={() => {
+                              setAppliedCoupon(null);
+                              setCouponError('');
+                            }}
+                            className="rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-extrabold text-error-fg transition-colors hover:border-error-fg/50"
+                          >
+                            {ar ? 'إزالة ×' : 'Remove ×'}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <input
+                            id="package-coupon-input"
+                            type="text"
+                            dir="ltr"
+                            value={couponInput}
+                            onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                            placeholder={ar ? 'مثال: BUNDLE100' : 'e.g. BUNDLE100'}
+                            data-testid="package-coupon-input"
+                            className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[140px] flex-1`}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            data-testid="package-coupon-apply"
+                            disabled={couponBusy || !couponInput.trim()}
+                            onClick={() => void applyCoupon()}
+                          >
+                            {couponBusy ? (ar ? 'جاري التحقق…' : 'Checking…') : ar ? 'تطبيق الكود' : 'Apply'}
+                          </Button>
+                        </div>
+                      )}
+                      {couponError ? (
+                        <p role="alert" className="mt-2 text-xs font-bold text-error-fg">
+                          {couponError}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   <div className="mt-5">
                     {status === 'anonymous' ? (
@@ -357,7 +503,8 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                           ? 'الباقة دي مش متاحة للشراء دلوقتي.'
                           : 'This package cannot currently be purchased.'}
                       </Notice>
-                    ) : balance !== null && balance < pkg.pricePiastres ? (
+                    ) : balance !== null &&
+                      balance < (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) ? (
                       <a
                         href="#/wallet/recharge"
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"

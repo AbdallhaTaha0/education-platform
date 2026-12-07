@@ -101,12 +101,18 @@ export async function buySchoolPackage(
   packageId: string,
   expectedVersion: number,
   idempotencyKey: string,
+  couponCode?: string,
 ): Promise<PackageReceipt> {
   return (
     await apiFetch<{ data: PackageReceipt }>('/wallet/package-purchases', {
       method: 'POST',
       retryOnAuth: false,
-      body: { packageId, expectedVersion, idempotencyKey },
+      body: {
+        packageId,
+        expectedVersion,
+        idempotencyKey,
+        ...(couponCode ? { couponCode } : {}),
+      },
     })
   ).data;
 }
