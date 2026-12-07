@@ -68,7 +68,7 @@ interface Assessment {
     questions: Question[];
   };
   draft: { revision: number; content: Answer[] } | null;
-  latestSubmission?: (Result & { createdAt: string }) | null;
+  latestSubmission?: (Result & { createdAt: string; answers?: Answer[] }) | null;
 }
 interface Result {
   id: string;
@@ -127,6 +127,18 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     if (redirectTimer.current !== null) clearTimeout(redirectTimer.current);
   }, []);
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
+  const clearLocalPreviews = (): void => {
+    setLocalPreviews((old) => {
+      for (const url of Object.values(old)) URL.revokeObjectURL(url);
+      return {};
+    });
+  };
+  useEffect(() => () => {
+    setLocalPreviews((old) => {
+      for (const url of Object.values(old)) URL.revokeObjectURL(url);
+      return {};
+    });
+  }, []);
   const [result, setResult] = useState<Result | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<Array<{ id: string; state: string; createdAt: string }>>(
@@ -176,6 +188,8 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   useEffect(() => {
     let active = true;
     setAssessment(null);
+    setAnswers([]);
+    clearLocalPreviews();
     setHistoryPage(1);
     setDirty(false);
     setResult(null);
@@ -342,6 +356,14 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       });
       if (response.state === 'PENDING_REVIEW') {
         setChecking(null);
+        clearLocalPreviews();
+        setDirty(false);
+        setAnswers((old) =>
+          old.map((a) => {
+            const q = assessment.content.questions.find((item) => item.id === a.questionId);
+            return q?.type === 'ESSAY' ? { questionId: a.questionId, text: '' } : a;
+          }),
+        );
         setResult({ id: response.id, state: 'PENDING_REVIEW', result: { pendingReview: true } });
         setHistoryPage(1);
         setHistoryRetry((v) => v + 1);
@@ -456,6 +478,55 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     {assessment.latestSubmission.result.feedback}
                   </p>
                 ) : null}
+                {(() => {
+                  const prevEssays = (assessment.latestSubmission.answers ?? []).filter(
+                    (a) => Boolean(a.text?.trim() || a.image),
+                  );
+                  if (!prevEssays.length) return null;
+                  return (
+                    <details
+                      className="mt-3 rounded-control border border-current/25 bg-surface/90 p-3 text-ink"
+                      open={assessment.latestSubmission.state === 'INCORRECT'}
+                    >
+                      <summary className="cursor-pointer text-xs font-extrabold text-ink">
+                        {label('إجابتك السابقة اللي بعتّها', 'Your previous submitted answer')}
+                      </summary>
+                      <div className="mt-2.5 space-y-3">
+                        {prevEssays.map((prev) => {
+                          const qIdx = assessment.content.questions.findIndex(
+                            (item) => item.id === prev.questionId,
+                          );
+                          return (
+                            <div key={prev.questionId} className="space-y-2 text-sm">
+                              {prevEssays.length > 1 && qIdx >= 0 ? (
+                                <p className="text-xs font-bold text-muted">
+                                  {label(`السؤال ${qIdx + 1}`, `Question ${qIdx + 1}`)}
+                                </p>
+                              ) : null}
+                              {prev.text?.trim() ? (
+                                <p className="whitespace-pre-wrap rounded-control border border-border bg-field px-3 py-2 text-sm text-ink">
+                                  {prev.text}
+                                </p>
+                              ) : null}
+                              {prev.image ? (
+                                <div className="space-y-1">
+                                  <p dir="ltr" className="font-mono text-xs text-muted">
+                                    {prev.image.filename}
+                                  </p>
+                                  <img
+                                    src={`/api/assessments/submissions/${encodeURIComponent(assessment.latestSubmission!.id)}/images/${encodeURIComponent(prev.questionId)}`}
+                                    alt={label('صورة إجابتك السابقة', 'Your previously submitted photo')}
+                                    className="max-h-64 w-auto rounded-control border border-border object-contain"
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  );
+                })()}
               </div>
             ) : null}
 
