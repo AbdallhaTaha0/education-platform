@@ -93,10 +93,12 @@ function SubmissionValue({
 export function AdminSubmissionReview({
   assessmentId,
   title,
+  initialSubmissionId,
   onClose,
 }: {
   assessmentId: string;
   title: string;
+  initialSubmissionId?: string;
   onClose: () => void;
 }): JSX.Element {
   const { lang } = useLang();
@@ -117,6 +119,7 @@ export function AdminSubmissionReview({
   const [newIds, setNewIds] = useState<Set<string>>(() => new Set());
   const seenIdsRef = useRef<Set<string>>(new Set());
   const realtimeTick = useRealtimeTick();
+  const lastTickRef = useRef(realtimeTick);
   const pendingCount =
     page?.submissions.filter((s) => s.state === 'PENDING_REVIEW').length ?? 0;
   const shown = (
@@ -140,10 +143,22 @@ export function AdminSubmissionReview({
   const detailPanel = useRef<HTMLDivElement>(null);
   useFocusedWorkspace(true, workspace, onClose);
 
+  const consumedInitialSubmission = useRef<string | null>(null);
+
   useEffect(() => {
     let active = true;
     setPage(null);
-    setSelected(null);
+    const shouldPreselect =
+      cursor === null &&
+      Boolean(initialSubmissionId) &&
+      consumedInitialSubmission.current !== initialSubmissionId;
+    if (shouldPreselect && initialSubmissionId) {
+      consumedInitialSubmission.current = initialSubmissionId;
+      setSelected(initialSubmissionId);
+      setScrollTick((n) => n + 1);
+    } else {
+      setSelected(null);
+    }
     setDetail(null);
     setError('');
     setNewIds(new Set());
@@ -162,10 +177,12 @@ export function AdminSubmissionReview({
     return () => {
       active = false;
     };
-  }, [assessmentId, cursor, ar]);
+  }, [assessmentId, cursor]);
 
   useEffect(() => {
-    if (realtimeTick === 0 || cursor !== null) return;
+    if (realtimeTick === lastTickRef.current) return;
+    lastTickRef.current = realtimeTick;
+    if (cursor !== null) return;
     let active = true;
     void assessmentApi<Page>(`/admin/assessments/${assessmentId}/submissions?limit=10`)
       .then((data) => {

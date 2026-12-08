@@ -44,7 +44,7 @@ interface Harness {
   starts: Array<{ courseRef: string; lessonId: string; referenceId: string }>;
   startQueue: Array<Deferred<{ viewSessionId: string }>>;
   heartbeats: Array<{ viewSessionId: string; playedMs: number }>;
-  heartbeatQueue: Array<Deferred<{ playedMilliseconds: number }>>;
+  heartbeatQueue: Array<Deferred<{ playedMilliseconds: number; counted?: boolean }>>;
 }
 
 function harness(): Harness {
@@ -286,5 +286,28 @@ describe('grant supersession and stale responses', () => {
     expect(h.manager.observe(playing(0))).toBe(0);
     expect(h.manager.observe(playing(1000))).toBe(0);
     expect(h.manager.playedMs).toBe(0);
+  });
+
+  it('stops sending heartbeats once the view is reported as counted', async () => {
+    const h = harness();
+    h.manager.attach('c', 'l', 'ref-1');
+    h.startQueue[0]!.resolve({ viewSessionId: 'view-1' });
+    await flush();
+    await flush();
+
+    h.manager.observe(playing(0));
+    h.manager.observe(playing(1000));
+    h.manager.observe(playing(2000));
+    const p1 = h.manager.heartbeatNow({});
+    h.heartbeatQueue[0]!.resolve({ playedMilliseconds: 2000, counted: true });
+    await expect(p1).resolves.toEqual({ sent: true });
+    expect(h.manager.isCounted).toBe(true);
+
+    h.manager.observe(playing(40_000));
+    await expect(h.manager.heartbeatNow({})).resolves.toEqual({ sent: false });
+    await expect(h.manager.heartbeatNow({ keepalive: true, force: true })).resolves.toEqual({
+      sent: false,
+    });
+    expect(h.heartbeats).toHaveLength(1);
   });
 });

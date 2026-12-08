@@ -34,7 +34,7 @@ export function DeletionPanel({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (operation === null || operation.status === 'COMPLETED') return;
+    if (operation === null || operation.status === 'COMPLETED' || operation.status === 'FAILED') return;
     const timer = setTimeout(() => {
       void (async () => {
         try {

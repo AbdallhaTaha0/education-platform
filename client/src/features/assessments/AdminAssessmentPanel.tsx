@@ -42,9 +42,13 @@ const WebIDE = lazy(() =>
 export function AdminAssessmentPanel({
   lessonId,
   initiallyOpen = false,
+  initialAssessmentId,
+  initialSubmissionId,
 }: {
   lessonId: string;
   initiallyOpen?: boolean;
+  initialAssessmentId?: string;
+  initialSubmissionId?: string;
 }): JSX.Element {
   const { lang, setLang } = useLang();
   const codingEnabled = useCodingIde();
@@ -120,9 +124,23 @@ export function AdminAssessmentPanel({
     setList(r.assessments);
   };
 
+  const appliedDeepLink = useRef<string | null>(null);
+
   useEffect(() => {
     if (open) void reload().catch((e) => setError(errorLabel(e, ar)));
   }, [open, lessonId]);
+
+  useEffect(() => {
+    if (!initialAssessmentId || list.length === 0) return;
+    const key = `${initialAssessmentId}:${initialSubmissionId ?? ''}`;
+    if (appliedDeepLink.current === key) return;
+    const match = list.find((entry) => entry.id === initialAssessmentId);
+    if (match) {
+      appliedDeepLink.current = key;
+      setEditing(false);
+      setReview(match);
+    }
+  }, [initialAssessmentId, initialSubmissionId, list]);
 
   function edit(entry?: Entry): void {
     if (busy || !discard()) return;
@@ -883,9 +901,12 @@ export function AdminAssessmentPanel({
 
           {review ? (
             <AdminSubmissionReview
-              key={review.id}
+              key={`${review.id}-${initialSubmissionId ?? ''}`}
               assessmentId={review.id}
               title={ar ? review.content.titleAr : review.content.titleEn}
+              initialSubmissionId={
+                initialAssessmentId === review.id ? initialSubmissionId : undefined
+              }
               onClose={() => setReview(null)}
             />
           ) : null}

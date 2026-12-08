@@ -89,7 +89,7 @@ export class UserRealtimeDurableObject {
       this.ctx.acceptWebSocket(server, [sessionId, `exp:${expMs}`]);
       server.send(
         JSON.stringify({
-          event: 'notifications:changed',
+          event: 'notifications:connected',
           data: { schemaVersion: 1, revision },
         }),
       );

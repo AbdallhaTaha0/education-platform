@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
-import { deliverRechargeNotification, recordRecharge } from '../../notifications/producers.js';
+import {
+  deliverRechargeNotification,
+  recordRecharge,
+  recordRechargeSubmitted,
+} from '../../notifications/producers.js';
 import { pushLiveSignalToAdmins } from '../../notifications/live-signal.js';
 import { Prisma } from '@prisma/client';
 import { ApiError } from '../../identity/errors.js';
@@ -193,7 +197,13 @@ export async function submitRecharge(
       });
       return request;
     });
-    await pushLiveSignalToAdmins(prisma);
+    await recordRechargeSubmitted(
+      prisma,
+      created.id,
+      input.senderName.trim(),
+      amountPiastres,
+      created.createdAt,
+    ).catch(() => pushLiveSignalToAdmins(prisma));
     return toStudentView(created as unknown as Record<string, unknown>);
   } catch (err) {
     if (storage && storageKey) {

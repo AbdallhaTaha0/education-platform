@@ -91,7 +91,7 @@ export function LessonAssessments({ lessonId }: { lessonId: string }): JSX.Eleme
                 href={`#/assessment/${a.id}`}
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-extrabold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
               >
-                <span>{ar ? 'ابدأ الحل' : 'Solve'}</span>
+                <span>{a.passed ? (ar ? 'عرض النتيجة' : 'View result') : ar ? 'ابدأ الحل' : 'Solve'}</span>
                 <IconArrowEnd size={15} />
               </a>
             </li>
