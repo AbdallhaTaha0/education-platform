@@ -176,22 +176,22 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
                   aria-label={lang === 'ar' ? 'كمّل من مكان ما وقفت' : 'Continue watching'}
                   className="rounded-2xl border border-primary/45 bg-elevated p-5 shadow-rest sm:p-6"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-extrabold uppercase tracking-wide text-primary-strong">
                         {lang === 'ar' ? 'كمّل من مكان ما وقفت' : 'Continue watching'}
                       </p>
-                      <h2 className="mt-1 truncate text-lg font-extrabold text-ink sm:text-xl">
+                      <h2 className="mt-1 break-words text-lg font-extrabold text-ink sm:truncate sm:text-xl">
                         {lang === 'ar' ? featured.titleAr : featured.titleEn}
                       </h2>
                       <div className="mt-3 max-w-md">
-                        <div className="mb-1 flex items-center justify-between text-xs font-semibold tabular-nums text-muted">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold tabular-nums text-muted">
                           <span>
                             {lang === 'ar'
                               ? `خلصت ${featured.completedLessons} من ${featured.totalLessons} دروس`
                               : `${featured.completedLessons} of ${featured.totalLessons} lessons completed`}
                           </span>
-                          <span className="font-extrabold text-primary-strong">{pct}%</span>
+                          <span className="shrink-0 font-extrabold text-primary-strong">{pct}%</span>
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-field">
                           <div
@@ -203,6 +203,7 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
                     </div>
                     <Button
                       variant="primary"
+                      className="w-full sm:w-auto"
                       data-testid="dashboard-continue-cta"
                       onClick={() => onContinue(featured.slug)}
                     >
@@ -228,7 +229,7 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
                 <PaginatedCollection
                   as="ul"
                   id="active-courses"
-                  className="grid gap-4 md:grid-cols-2"
+                  className="grid grid-cols-1 gap-4 md:grid-cols-2"
                 >
                   {data.active.map((item) => (
                     <SubscriptionCard
@@ -251,7 +252,7 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
                 <PaginatedCollection
                   as="ul"
                   id="expired-courses"
-                  className="grid gap-4 md:grid-cols-2"
+                  className="grid grid-cols-1 gap-4 md:grid-cols-2"
                 >
                   {data.expired.map((item) => (
                     <SubscriptionCard
