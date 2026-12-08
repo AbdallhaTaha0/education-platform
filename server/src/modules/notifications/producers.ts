@@ -63,6 +63,15 @@ export async function recordRecharge(
   return pending;
 }
 
+async function pushAndMarkDelivered(prisma: PrismaClient, recipientId: string): Promise<void> {
+  await pushLiveSignal(recipientId);
+  await prisma.$executeRaw`
+    UPDATE "NotificationInboxState"
+    SET "deliveredRevision" = "revision"
+    WHERE "userId" = ${recipientId} AND "deliveredRevision" < "revision"
+  `.catch(() => undefined);
+}
+
 /** Best-effort immediate inbox materialization after the recharge transaction commits.
  * If this fails transiently, the scheduled cron delivery pass still delivers the event. */
 export async function deliverRechargeNotification(
@@ -81,7 +90,7 @@ export async function deliverRechargeNotification(
       where: { id: pending.eventId },
       data: { deliveryStatus: 'COMPLETED' },
     });
-    await pushLiveSignal(pending.recipientId);
+    await pushAndMarkDelivered(prisma, pending.recipientId);
   } catch {
     // Scheduled cron delivery pass remains the durable fallback.
   }
@@ -99,9 +108,90 @@ export async function recordFirstPublication(tx: NotificationTx, courseId: strin
     undefined,
     courseId,
   );
-  await tx.$executeRaw`INSERT OR IGNORE INTO "NotificationAudience" ("eventId", "recipientId")
-    SELECT ${event.id}, id FROM "User" WHERE role = 'STUDENT'`;
+  if (course.grade) {
+    await tx.$executeRaw`INSERT OR IGNORE INTO "NotificationAudience" ("eventId", "recipientId")
+      SELECT ${event.id}, u.id FROM "User" u
+      LEFT JOIN "StudentProfile" sp ON sp."userId" = u.id
+      WHERE u.role = 'STUDENT' AND (sp."schoolYear" IS NULL OR sp."schoolYear" = ${course.grade})`;
+  } else {
+    await tx.$executeRaw`INSERT OR IGNORE INTO "NotificationAudience" ("eventId", "recipientId")
+      SELECT ${event.id}, id FROM "User" WHERE role = 'STUDENT'`;
+  }
   await tx.course.update({ where: { id: courseId }, data: { firstPublicationAt: now } });
+}
+
+/** Notify all ADMIN accounts when a student submits a new manual recharge request. */
+export async function recordRechargeSubmitted(
+  prisma: PrismaClient,
+  requestId: string,
+  studentName: string,
+  amountPiastres: number,
+  now: Date = new Date(),
+): Promise<void> {
+  const admins = await prisma.user.findMany({
+    where: { role: 'ADMIN' },
+    select: { id: true },
+  });
+  if (admins.length === 0) return;
+  const egp = (amountPiastres / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const event = await prisma.notificationEvent.upsert({
+    where: { eventKey: `recharge:${requestId}:submitted` },
+    create: {
+      eventKey: `recharge:${requestId}:submitted`,
+      type: 'RECHARGE_SUBMITTED',
+      customTitleAr: 'طلب شحن محفظة جديد',
+      customTitleEn: 'New wallet recharge request',
+      customBodyAr: `قدّم الطالب ${studentName} طلب شحن بمبلغ ${egp} ج.م وبانتظار مراجعة الإيصال.`,
+      customBodyEn: `${studentName} submitted a ${egp} EGP recharge request for review.`,
+      recordedAt: now,
+      occurredAt: now,
+      expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+      nextAttemptAt: now,
+    },
+    update: {},
+    select: { id: true },
+  });
+  for (const admin of admins) {
+    await prisma.notificationAudience.upsert({
+      where: { eventId_recipientId: { eventId: event.id, recipientId: admin.id } },
+      create: { eventId: event.id, recipientId: admin.id },
+      update: {},
+    });
+    await materializeNotification(prisma, event.id, admin.id, () => now.getTime());
+  }
+  await prisma.notificationEvent.update({
+    where: { id: event.id },
+    data: { deliveryStatus: 'COMPLETED' },
+  });
+  await Promise.all(admins.map((admin) => pushAndMarkDelivered(prisma, admin.id)));
+}
+
+/** Notify a student immediately when an admin manually grants or extends course access. */
+export async function recordSubscriptionGranted(
+  prisma: PrismaClient,
+  studentId: string,
+  courseId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const event = await prisma.notificationEvent.create({
+    data: {
+      eventKey: `subscription:grant:${studentId}:${courseId}:${now.getTime()}`,
+      type: 'SUBSCRIPTION_GRANTED',
+      courseId,
+      recordedAt: now,
+      occurredAt: now,
+      expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+      nextAttemptAt: now,
+      audience: { create: { recipientId: studentId } },
+    },
+    select: { id: true },
+  });
+  await materializeNotification(prisma, event.id, studentId, () => now.getTime());
+  await prisma.notificationEvent.update({
+    where: { id: event.id },
+    data: { deliveryStatus: 'COMPLETED' },
+  });
+  await pushAndMarkDelivered(prisma, studentId);
 }
 
 /** Notify all ADMIN accounts immediately when a student submits (or resubmits) an assignment/solution. */
@@ -144,7 +234,7 @@ export async function recordAssessmentSubmitted(
     where: { id: event.id },
     data: { deliveryStatus: 'COMPLETED' },
   });
-  await Promise.all(admins.map((admin) => pushLiveSignal(admin.id)));
+  await Promise.all(admins.map((admin) => pushAndMarkDelivered(prisma, admin.id)));
 }
 
 /** Notify the student immediately when an admin reviews their assignment submission. */
@@ -177,7 +267,7 @@ export async function recordAssessmentReviewed(
     where: { id: event.id },
     data: { deliveryStatus: 'COMPLETED' },
   });
-  await pushLiveSignal(studentId);
+  await pushAndMarkDelivered(prisma, studentId);
 }
 
 /** Discovery is advisory; entitlement is reread after course/wallet locks. */

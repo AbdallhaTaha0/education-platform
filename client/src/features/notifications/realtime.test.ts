@@ -91,6 +91,9 @@ describe('notification realtime lifecycle', () => {
     expect(synchronize).toHaveBeenCalledTimes(1);
     ws.onopen?.();
     await vi.advanceTimersByTimeAsync(100);
+    expect(synchronize).toHaveBeenCalledTimes(1);
+    ws.onopen?.();
+    await vi.advanceTimersByTimeAsync(100);
     expect(synchronize).toHaveBeenCalledTimes(2);
   });
 
@@ -134,5 +137,16 @@ describe('notification realtime lifecycle', () => {
     reject(new ApiError(401, 'SESSION_REVOKED', 'fixture'));
     await vi.advanceTimersByTimeAsync(0);
     expect(invalidated).not.toHaveBeenCalled();
+  });
+
+  it('skips periodic HTTP fallback polling while WebSocket is already OPEN', async () => {
+    start();
+    const ws = mock.sockets[0]!;
+    ws.readyState = FakeWebSocket.OPEN;
+    ws.onopen?.();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(synchronize).toHaveBeenCalledTimes(0);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(synchronize).toHaveBeenCalledTimes(0);
   });
 });

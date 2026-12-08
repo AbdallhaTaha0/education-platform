@@ -83,12 +83,63 @@ export async function loadDashboard(
   const active: DashboardSubscription[] = [];
   const expired: DashboardSubscription[] = [];
 
+  const enrolledCourseIds = [...byCourse.keys()];
+  const [allProgressRows, allLessons] = enrolledCourseIds.length
+    ? await Promise.all([
+        prisma.lessonProgress.findMany({
+          where: { studentId, courseId: { in: enrolledCourseIds } },
+          select: { courseId: true, lessonId: true, completedAt: true, lastAccessedAt: true },
+          orderBy: { lastAccessedAt: 'desc' },
+        }),
+        prisma.lesson.findMany({
+          where: { section: { courseId: { in: enrolledCourseIds } } },
+          select: {
+            id: true,
+            section: { select: { courseId: true } },
+            media: { select: { status: true, externalAssetId: true } },
+          },
+        }),
+      ])
+    : [[], []];
+
+  const progressByCourse = new Map<string, typeof allProgressRows>();
+  for (const row of allProgressRows) {
+    const arr = progressByCourse.get(row.courseId) ?? [];
+    arr.push(row);
+    progressByCourse.set(row.courseId, arr);
+  }
+  const lessonCountByCourse = new Map<string, number>();
+  const playableByCourse = new Map<string, Set<string>>();
+  for (const l of allLessons) {
+    const cid = l.section.courseId;
+    lessonCountByCourse.set(cid, (lessonCountByCourse.get(cid) ?? 0) + 1);
+    if (l.media && l.media.status === 'READY' && l.media.externalAssetId !== '') {
+      let set = playableByCourse.get(cid);
+      if (!set) {
+        set = new Set<string>();
+        playableByCourse.set(cid, set);
+      }
+      set.add(l.id);
+    }
+  }
+
   for (const [courseId, rows] of byCourse) {
     const decision = evaluateEntitlement(rows, courseId, nowMs);
     const head = rows[0];
     const course = courseById.get(courseId);
     if (head === undefined || course === undefined) continue;
-    const progress = await courseProgress(prisma, studentId, courseId);
+    const progressRows = progressByCourse.get(courseId) ?? [];
+    const playable = playableByCourse.get(courseId) ?? new Set<string>();
+    const completedIds = progressRows.filter((r) => r.completedAt !== null).map((r) => r.lessonId);
+    const resume = progressRows.find((r) => r.completedAt === null && playable.has(r.lessonId));
+    const progress = {
+      ...aggregateProgress({
+        totalLessons: lessonCountByCourse.get(courseId) ?? 0,
+        completedLessonIds: completedIds,
+        lastAccessedLessonId: resume?.lessonId ?? null,
+      }),
+      lastAccessedAt: progressRows[0]?.lastAccessedAt?.toISOString() ?? null,
+    };
     const entry: DashboardSubscription = {
       courseId,
       slug: course.slug,
@@ -122,38 +173,6 @@ export async function loadDashboard(
     active,
     expired,
     walletBalancePiastres: wallet?.balancePiastres ?? null,
-  };
-}
-
-async function courseProgress(prisma: PrismaClient, studentId: string, courseId: string) {
-  const [totalLessons, progressRows, playableLessonIds] = await Promise.all([
-    prisma.lesson.count({ where: { section: { courseId } } }),
-    prisma.lessonProgress.findMany({
-      where: { studentId, courseId },
-      select: { lessonId: true, completedAt: true, lastAccessedAt: true },
-      orderBy: { lastAccessedAt: 'desc' },
-    }),
-    prisma.lesson.findMany({
-      where: {
-        section: { courseId },
-        media: { status: 'READY', externalAssetId: { not: '' } },
-      },
-      select: { id: true },
-    }),
-  ]);
-  const playable = new Set(playableLessonIds.map((l) => l.id));
-  const completedIds = progressRows.filter((r) => r.completedAt !== null).map((r) => r.lessonId);
-  // Continue-learning target: the most recent incomplete lesson that the API
-  // would actually allow to play.
-  const resume = progressRows.find((r) => r.completedAt === null && playable.has(r.lessonId));
-  const aggregate = aggregateProgress({
-    totalLessons,
-    completedLessonIds: completedIds,
-    lastAccessedLessonId: resume?.lessonId ?? null,
-  });
-  return {
-    ...aggregate,
-    lastAccessedAt: progressRows[0]?.lastAccessedAt?.toISOString() ?? null,
   };
 }
 

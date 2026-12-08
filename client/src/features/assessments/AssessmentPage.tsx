@@ -157,7 +157,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     resultRef.current?.focus({ preventScroll: true });
     resultRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [persistedPass, result?.id, result?.state, assessment?.courseId, assessment?.lessonId, lang]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => {
+    if (!historyOpen) return;
     let live = true;
     setHistoryLoading(true);
     setHistoryError(false);
@@ -184,7 +186,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     return () => {
       live = false;
     };
-  }, [id, historyPage, historySize, historyRetry]);
+  }, [id, historyOpen, historyPage, historySize, historyRetry]);
   useEffect(() => {
     let active = true;
     setAssessment(null);
@@ -372,11 +374,6 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setResult({ id: response.id, state: 'PENDING_REVIEW', result: { pendingReview: true } });
         setHistoryPage(1);
         setHistoryRetry((v) => v + 1);
-        const courseHref = `#/learn/${encodeURIComponent(assessment.courseId)}`;
-        if (redirectTimer.current !== null) clearTimeout(redirectTimer.current);
-        redirectTimer.current = setTimeout(() => {
-          window.location.hash = courseHref;
-        }, 1200);
       } else {
         setResult(null);
         setChecking(response.id);
@@ -410,7 +407,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <a
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-control px-2 text-sm font-bold text-primary-strong no-underline transition-colors hover:bg-interactive hover:underline underline-offset-4"
-                  href={`#/learn/${assessment.courseId}`}
+                  href={`#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}`}
                 >
                   <IconArrowStart size={16} />
                   <span>{label('رجوع لدروس الكورس', 'Return to course lessons')}</span>
@@ -846,7 +843,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                 variant="secondary"
                 data-testid="assessment-return-course"
                 onClick={() => {
-                  window.location.hash = `#/learn/${encodeURIComponent(assessment.courseId)}`;
+                  window.location.hash = `#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}`;
                 }}
               >
                 <IconArrowStart size={16} />
@@ -957,7 +954,10 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               </div>
             ) : null}
 
-            <details className="group mt-6 rounded-card border border-border bg-surface p-4 sm:p-5">
+            <details
+              className="group mt-6 rounded-card border border-border bg-surface p-4 sm:p-5"
+              onToggle={(e) => setHistoryOpen(e.currentTarget.open)}
+            >
               <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-bold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
                 <span>{label('سجل المحاولات', 'Submission history')}</span>
                 <IconChevronDown
@@ -1015,16 +1015,14 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
                         h.state === 'CORRECT'
                           ? 'border-success-fg/45 bg-success-bg text-success-fg'
-                          : h.state === 'INCORRECT'
+                          : h.state === 'PENDING_REVIEW' || ['PENDING', 'RUNNING'].includes(h.state)
                             ? 'border-pending-fg/45 bg-pending-bg text-pending-fg'
-                            : ['PENDING', 'RUNNING'].includes(h.state)
-                              ? 'border-info-fg/45 bg-info-bg text-info-fg'
-                              : 'border-error-fg/45 bg-error-bg text-error-fg'
+                            : 'border-error-fg/45 bg-error-bg text-error-fg'
                       }`}
                     >
                       {h.state === 'CORRECT' ? (
                         <IconCheck size={12} />
-                      ) : ['PENDING', 'RUNNING'].includes(h.state) ? (
+                      ) : h.state === 'PENDING_REVIEW' || ['PENDING', 'RUNNING'].includes(h.state) ? (
                         <IconClock size={12} />
                       ) : (
                         <IconAlert size={12} />

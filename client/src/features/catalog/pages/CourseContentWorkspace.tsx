@@ -16,17 +16,34 @@ export function CourseContentWorkspace({
   onChanged,
   blockedReason,
   additionBlockedReason,
+  initialSectionId,
+  initialLessonId,
+  initialAssessmentId,
+  initialSubmissionId,
 }: {
   course: AdminCourseDetail;
   mode: 'video' | 'assessments' | 'materials';
   onChanged: () => Promise<void>;
   blockedReason?: string;
   additionBlockedReason?: string;
+  initialSectionId?: string;
+  initialLessonId?: string;
+  initialAssessmentId?: string;
+  initialSubmissionId?: string;
 }): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
   const confirmLeave = useConfirmNavigation();
-  const [selected, setSelected] = useState(course.sections[0]?.id ?? '');
+  const [selected, setSelected] = useState(() =>
+    initialSectionId && course.sections.some((s) => s.id === initialSectionId)
+      ? initialSectionId
+      : (course.sections[0]?.id ?? ''),
+  );
+  useEffect(() => {
+    if (initialSectionId && course.sections.some((s) => s.id === initialSectionId)) {
+      setSelected(initialSectionId);
+    }
+  }, [initialSectionId, course.sections]);
   const [search, setSearch] = useState('');
   const [createdSection, setCreatedSection] = useState<string | null>(null);
   const sectionHeading = useRef<HTMLHeadingElement>(null);
@@ -168,6 +185,9 @@ export function CourseContentWorkspace({
                 blockedReason={blockedReason}
                 additionBlockedReason={additionBlockedReason}
                 workspaceMode={mode}
+                initialLessonId={initialLessonId}
+                initialAssessmentId={initialAssessmentId}
+                initialSubmissionId={initialSubmissionId}
               />
               {mode === 'video' ? (
                 <DeletionPanel

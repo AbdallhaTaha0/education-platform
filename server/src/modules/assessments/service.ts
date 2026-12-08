@@ -145,7 +145,7 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         await tx.assessmentDraft.deleteMany({ where: { studentId, context: id } });
       }
       if (!essay && result?.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId, assessmentId: id } }, create: { studentId, assessmentId: id, passedVersion: version.version }, update: {} });
-      return { id: submission.id, state: submission.state, duplicate: false, notifyAdmin: essay || a.kind === 'ASSIGNMENT', resubmission: priorSubmissions > 0 };
+      return { id: submission.id, state: submission.state, duplicate: false, notifyAdmin: essay, resubmission: priorSubmissions > 0 };
     }),
   ).then(async (res) => {
     if (!res.duplicate && 'notifyAdmin' in res && res.notifyAdmin) {

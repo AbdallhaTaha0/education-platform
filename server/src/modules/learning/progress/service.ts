@@ -71,7 +71,10 @@ export async function recordProgress(
 
   const row = rows[0];
   if (row === undefined) throw new LearningError('VALIDATION_ERROR');
-  if (normalized.durationSeconds !== null && normalized.durationSeconds > 0) {
+  const bindingHasDuration =
+    'durationSeconds' in input.binding &&
+    (input.binding as { durationSeconds?: number | null }).durationSeconds != null;
+  if (normalized.durationSeconds !== null && normalized.durationSeconds > 0 && !bindingHasDuration) {
     // Backfill MediaMapping.durationSeconds once for videos uploaded without duration metadata.
     await prisma.mediaMapping
       .updateMany({

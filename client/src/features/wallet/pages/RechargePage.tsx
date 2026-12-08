@@ -13,7 +13,7 @@ import { Notice, Loading } from '../../../components/ui/Notice';
 import { submitRecharge } from '../api/client';
 import { newIdempotencyKey } from '../../../utils';
 import { compressPhotoIfNeeded } from '../../../utils/compressImage';
-import { useWallet } from '../hooks/useWallet';
+import { usePaymentInstructions } from '../hooks/useWallet';
 import { Money } from '../components/Money';
 import type { RechargeChannel } from '../types/models';
 import { PaymentDetails } from '../components/PaymentDetails';
@@ -63,7 +63,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const { t, lang } = useLang();
   const ar = lang === 'ar';
   const { user } = useAuth();
-  const { instructions, instructionsError, reload } = useWallet();
+  const { instructions, instructionsError, reload } = usePaymentInstructions();
   const [amount, setAmount] = useState(() => initialAmountFromHash());
   const [channel, setChannel] = useState<RechargeChannel | ''>('');
   const [reference, setReference] = useState('');
@@ -214,7 +214,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
     [
       ar ? '٢' : '2',
       ar ? 'بيانات التحويل' : 'Transfer details',
-      Boolean(reference.trim() && transferDate && senderName.trim() && senderPhone.trim()),
+      Boolean(transferDate && senderName.trim() && senderPhone.trim()),
     ],
     [ar ? '٣' : '3', ar ? 'ارفع صورة الإيصال' : 'Receipt proof', file !== null && !fileError],
   ] as const;

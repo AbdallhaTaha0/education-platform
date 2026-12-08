@@ -356,7 +356,7 @@ export function AdminSearchField({
       >
         <input
           id="admin-search"
-          dir="ltr"
+          dir="auto"
           className={adornedInputClassName()}
           value={value}
           onChange={(e) => onChange(e.target.value)}

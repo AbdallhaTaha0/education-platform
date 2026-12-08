@@ -25,6 +25,7 @@ export type Route =
   | 'practice'
   | 'assessment'
   | 'admin-practice'
+  | 'admin-reviews'
   | 'admin-students'
   | 'admin-policies'
   | 'admin-support'
@@ -53,6 +54,7 @@ export function routeFromHash(): Route {
   if (hash === '#/refunds') return 'refunds';
   if (hash === '#/practice') return 'practice';
   if (hash === '#/admin/practice') return 'admin-practice';
+  if (hash === '#/admin/reviews') return 'admin-reviews';
   if (hash.startsWith('#/assessment/')) return 'assessment';
   if (hash === '#/register' || hash.startsWith('#/register?')) return 'register';
   if (hash === '#/login' || hash.startsWith('#/login?')) return 'login';
@@ -105,6 +107,25 @@ export function adminCourseIdFromHash(): string {
 
 export function adminCourseTabFromHash(): string | null {
   return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab');
+}
+
+export interface AdminCourseDeepLink {
+  tab: string | null;
+  sectionId: string | null;
+  lessonId: string | null;
+  assessmentId: string | null;
+  submissionId: string | null;
+}
+
+export function adminCourseDeepLinkFromHash(): AdminCourseDeepLink {
+  const params = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+  return {
+    tab: params.get('tab'),
+    sectionId: params.get('section'),
+    lessonId: params.get('lesson'),
+    assessmentId: params.get('assessment'),
+    submissionId: params.get('submission'),
+  };
 }
 
 /** Course slug for the protected learning route (#/learn/:slug). */
