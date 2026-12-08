@@ -26,7 +26,11 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
   );
   router.get('/courses/:id/cover', asyncRoute(async (req, res) => {
     const image = await readCourseCover(ctx.prisma, req.params.id);
-    res.set({ 'Content-Type': image.mime, 'Cache-Control': 'public, max-age=0, must-revalidate', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(image.bytes));
+    const cacheControl =
+      typeof req.query.v === 'string' && req.query.v.length > 0
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=0, must-revalidate';
+    res.set({ 'Content-Type': image.mime, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(image.bytes));
   }));
   router.get(
     '/packages',

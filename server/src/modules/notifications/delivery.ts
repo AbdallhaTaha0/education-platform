@@ -106,17 +106,23 @@ export async function signalOnce(
     token = randomUUID();
   const state = await withEntityLocks(['cron:notifications:signal'], () =>
     prisma.$transaction(async (tx) => {
-      const candidates = await tx.notificationInboxState.findMany({
-        where: {
-          signalNextAttemptAt: { lte: now },
-          ...(userId ? { userId } : {}),
-          OR: [{ signalLeaseExpiresAt: null }, { signalLeaseExpiresAt: { lte: now } }],
-        },
-        orderBy: [{ signalNextAttemptAt: 'asc' }, { userId: 'asc' }],
-        take: 25,
-        select: { userId: true, revision: true, deliveredRevision: true },
-      });
-      const due = candidates.find((c) => c.revision > c.deliveredRevision);
+      const candidates = userId
+        ? await tx.$queryRaw<Array<{ userId: string }>>`
+            SELECT "userId" FROM "NotificationInboxState"
+            WHERE "userId" = ${userId}
+              AND "revision" > "deliveredRevision"
+              AND "signalNextAttemptAt" <= ${now}
+              AND ("signalLeaseExpiresAt" IS NULL OR "signalLeaseExpiresAt" <= ${now})
+            ORDER BY "signalNextAttemptAt" ASC, "userId" ASC
+            LIMIT 1`
+        : await tx.$queryRaw<Array<{ userId: string }>>`
+            SELECT "userId" FROM "NotificationInboxState"
+            WHERE "revision" > "deliveredRevision"
+              AND "signalNextAttemptAt" <= ${now}
+              AND ("signalLeaseExpiresAt" IS NULL OR "signalLeaseExpiresAt" <= ${now})
+            ORDER BY "signalNextAttemptAt" ASC, "userId" ASC
+            LIMIT 1`;
+      const due = candidates[0];
       if (!due) return null;
       return tx.notificationInboxState.update({
         where: { userId: due.userId },

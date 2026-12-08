@@ -34,6 +34,7 @@ const KEYS: Record<Route, string | null> = {
   practice: 'learningTitle',
   assessment: 'learningTitle',
   'admin-practice': 'navAdmin',
+  'admin-reviews': 'navAdmin',
   'admin-students': 'navAdmin',
   'admin-policies': 'navAdmin',
   'admin-support': 'navAdmin',

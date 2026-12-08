@@ -39,7 +39,11 @@ export function NotificationsPage(): JSX.Element {
         : item.type === 'ASSESSMENT_APPROVED' || item.type === 'ASSESSMENT_REJECTED';
     }
     if (category === 'wallet') {
-      return item.type === 'RECHARGE_APPROVED' || item.type === 'RECHARGE_REJECTED';
+      return (
+        item.type === 'RECHARGE_SUBMITTED' ||
+        item.type === 'RECHARGE_APPROVED' ||
+        item.type === 'RECHARGE_REJECTED'
+      );
     }
     return true;
   });
@@ -393,15 +397,23 @@ export function NotificationsPage(): JSX.Element {
                                   <span>
                                     {item.target?.kind === 'WALLET'
                                       ? t.notificationsOpenWallet
-                                      : item.target?.kind === 'ADMIN_ASSESSMENTS'
+                                      : item.target?.kind === 'ADMIN_RECHARGE'
                                         ? lang === 'ar'
-                                          ? 'مراجعة الحلول'
-                                          : 'Review submissions'
-                                        : item.target?.kind === 'COURSE_LEARN'
+                                          ? 'مراجعة طلبات الشحن'
+                                          : 'Review recharges'
+                                        : item.target?.kind === 'ADMIN_ASSESSMENTS'
                                           ? lang === 'ar'
-                                            ? 'العودة للكورس'
-                                            : 'Open course'
-                                          : t.notificationsOpenCourse}
+                                            ? 'مراجعة الحلول'
+                                            : 'Review submissions'
+                                          : item.target?.kind === 'STUDENT_ASSESSMENT'
+                                            ? lang === 'ar'
+                                              ? 'راجع الملاحظة وأعد الحل'
+                                              : 'Review feedback & resubmit'
+                                            : item.target?.kind === 'COURSE_LEARN'
+                                              ? lang === 'ar'
+                                                ? 'العودة للكورس'
+                                                : 'Open course'
+                                              : t.notificationsOpenCourse}
                                   </span>
                                   <IconArrowEnd size={16} />
                                 </a>

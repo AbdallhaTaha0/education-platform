@@ -54,6 +54,7 @@ export function useViewTracking(
       (viewSessionId, playedMs, options) =>
         viewApi.heartbeat(viewSessionId, playedMs, options).then((body) => ({
           playedMilliseconds: body.view.playedMilliseconds,
+          counted: body.view.counted,
         })),
     );
   }
@@ -90,6 +91,10 @@ export function useViewTracking(
     // reports actual playback; the elapsed clock gates on paused/seeking/
     // buffering so idle intervals send nothing new.
     const timer = setInterval(() => {
+      if (manager.isCounted) {
+        clearInterval(timer);
+        return;
+      }
       const video = videoRef.current;
       if (video === null) return;
       if (video.paused || video.ended) return;

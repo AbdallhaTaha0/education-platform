@@ -75,12 +75,14 @@ async function probeVideoFile(file: File): Promise<VideoProbeResult> {
 export function MediaUploader({
   lessonId,
   mediaStatus,
+  isFreePreview = false,
   onChanged,
   blockedReason,
   canReplace = false,
 }: {
   lessonId: string;
   mediaStatus: string | null;
+  isFreePreview?: boolean;
   onChanged: () => Promise<void>;
   blockedReason?: string;
   canReplace?: boolean;
@@ -101,7 +103,10 @@ export function MediaUploader({
     changed.current = onChanged;
   }, [onChanged]);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [previewEnabled, setPreviewEnabled] = useState(false);
+  const [previewEnabled, setPreviewEnabled] = useState(isFreePreview);
+  useEffect(() => {
+    setPreviewEnabled(isFreePreview);
+  }, [isFreePreview, lessonId]);
   const [previewBusy, setPreviewBusy] = useState(false);
 
   async function toggleFreePreview(): Promise<void> {
@@ -116,6 +121,7 @@ export function MediaUploader({
         body: { isFreePreview: next },
       });
       setPreviewEnabled(next);
+      await changed.current();
     } catch {
       setError('SERVICE_ERROR');
     } finally {

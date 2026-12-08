@@ -39,6 +39,7 @@ import { PublicCatalogPage } from './features/catalog/pages/PublicCatalogPage';
 import { OfferPage } from './features/catalog/pages/OfferPage';
 const AdminListPage = lazy(() => import('./features/catalog/pages/AdminListPage').then(module => ({ default: module.AdminListPage })));
 const AdminDetailPage = lazy(() => import('./features/catalog/pages/AdminDetailPage').then(module => ({ default: module.AdminDetailPage })));
+const AdminPendingReviewsPage = lazy(() => import('./features/assessments/AdminPendingReviewsPage').then(module => ({ default: module.AdminPendingReviewsPage })));
 import { HomePage } from './features/home/pages/HomePage';
 const WalletPage = lazy(() => import('./features/wallet/pages/WalletPage').then(module => ({ default: module.WalletPage })));
 const RechargePage = lazy(() => import('./features/wallet/pages/RechargePage').then(module => ({ default: module.RechargePage })));
@@ -190,11 +191,12 @@ function Shell(): JSX.Element {
         <PurchasePage key={planIdFromHash()} planId={planIdFromHash()} go={go} />
       ) : null}
       {route === 'admin-recharge' ? <AccountWorkspace route={route}><AdminRechargePage /></AccountWorkspace> : null}
+      {route === 'admin-reviews' ? <AccountWorkspace route={route}><AdminPendingReviewsPage /></AccountWorkspace> : null}
       {route === 'dashboard' ? (
         <AccountWorkspace route={route}>
           <DashboardPage
             onContinue={(slug) => go(`#/learn/${encodeURIComponent(slug)}`)}
-            onRenew={() => go('#/wallet')}
+            onRenew={(slug) => go(`#/courses/${encodeURIComponent(slug)}`)}
             onBrowse={() => go('#/courses')}
           />
         </AccountWorkspace>
@@ -221,7 +223,7 @@ function Shell(): JSX.Element {
             </main>
           }
         >
-          <CourseLearningPage key={`${user?.id ?? 'anonymous'}:${learnSlugFromHash()}`} courseSlug={learnSlugFromHash()} initialLessonId={learnLessonFromHash()} autoResume={learnResumeFromHash()} onRenew={() => go('#/wallet')} />
+          <CourseLearningPage key={`${user?.id ?? 'anonymous'}:${learnSlugFromHash()}`} courseSlug={learnSlugFromHash()} initialLessonId={learnLessonFromHash()} autoResume={learnResumeFromHash()} onRenew={(slug) => go(`#/courses/${encodeURIComponent(slug)}`)} />
         </Suspense>
       ) : null}
       </Suspense>

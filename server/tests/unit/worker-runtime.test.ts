@@ -63,6 +63,12 @@ function createMockDb(options: {
                   [1, options.email, '+201000000001', 1],
                 ];
               }
+              if (sql.includes('hasDeletion')) {
+                return [
+                  ['hasDeletion', 'hasPlayback', 'hasMaterial', 'hasEvent', 'hasSignal'],
+                  [options.hasPendingDeletion ? 1 : 0, 0, 0, 0, 0],
+                ];
+              }
               if (sql.includes('CatalogDeletionOperation') && options.hasPendingDeletion && !sql.includes('ORDER BY')) {
                 return [['id'], ['del-op-1']];
               }
@@ -310,6 +316,10 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
     expect(envA.kv.ops).not.toContain('get:sessrev:sess-b');
     expect(envB.kv.ops).not.toContain('get:sessrev:sess-b');
     expect(envB.kv.ops).not.toContain('get:sessrev:sess-a');
+    expect(envA.kv.ops).toContain('put:sessrev:sess-a');
+    expect(envA.kv.ops).not.toContain('put:sessrev:sess-b');
+    expect(envB.kv.ops).toContain('put:sessrev:sess-b');
+    expect(envB.kv.ops).not.toContain('put:sessrev:sess-a');
 
     // Same-env concurrent findUnique queries (Prisma DataLoader batchLoader) also succeed
     const [batchA1, batchA2] = await Promise.all([

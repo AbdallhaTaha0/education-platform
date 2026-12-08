@@ -16,6 +16,7 @@ import { computeCouponDiscount } from '../wallet/purchase/service.js';
 import { requireStudent } from '../wallet/purchase/packages.js';
 import { materializeNotification, NOTIFICATION_RETENTION_MS } from '../notifications/store.js';
 import { pushLiveSignal } from '../notifications/live-signal.js';
+import { recordSubscriptionGranted } from '../notifications/producers.js';
 
 const adminRead = [requireAuth, requireAdmin];
 const adminWrite = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
@@ -554,7 +555,9 @@ export function createPlatformOpsRouter(deps: {
         entityId: sub.id,
         metadata: { studentId, courseId, days, reason: reason.slice(0, 240) },
       });
-      await pushLiveSignal(studentId);
+      await recordSubscriptionGranted(prisma, studentId, courseId, now).catch(() =>
+        pushLiveSignal(studentId),
+      );
       res.status(201).json(
         ok({
           id: sub.id,

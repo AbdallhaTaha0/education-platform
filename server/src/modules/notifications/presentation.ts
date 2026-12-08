@@ -4,6 +4,12 @@ const COPY: Record<
   NotificationType,
   { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }
 > = {
+  RECHARGE_SUBMITTED: {
+    titleAr: 'طلب شحن محفظة جديد',
+    titleEn: 'New wallet recharge request',
+    bodyAr: 'قدّم طالب طلب شحن جديد وبانتظار مراجعة الإيصال.',
+    bodyEn: 'A student submitted a new wallet recharge request for review.',
+  },
   RECHARGE_APPROVED: {
     titleAr: 'تمت الموافقة على طلب الشحن',
     titleEn: 'Recharge approved',
@@ -21,6 +27,12 @@ const COPY: Record<
     titleEn: 'A new course is available',
     bodyAr: 'تعرّف على الدورة وخيارات الاشتراك.',
     bodyEn: 'Explore the course and its subscription options.',
+  },
+  SUBSCRIPTION_GRANTED: {
+    titleAr: 'تم تفعيل اشتراكك في دورة',
+    titleEn: 'Course access granted',
+    bodyAr: 'تم تفعيل وصولك للدورة بنجاح. يمكنك بدء المشاهدة الآن.',
+    bodyEn: 'Your access to this course is now active. Start learning anytime.',
   },
   SUBSCRIPTION_EXPIRED: {
     titleAr: 'انتهى الاشتراك',
@@ -81,7 +93,7 @@ export interface PresentationRow {
   };
 }
 
-const SUBMISSION_EVENT_KEY = /^assessment:submission:([0-9a-f-]{36}):submitted$/i;
+const SUBMISSION_EVENT_KEY = /^assessment:submission:([0-9a-f-]{36}):(?:submitted|reviewed:\d+)$/i;
 
 export function submissionIdFromEventKey(eventKey: string | undefined): string | null {
   if (!eventKey) return null;
@@ -89,30 +101,67 @@ export function submissionIdFromEventKey(eventKey: string | undefined): string |
   return match ? match[1]! : null;
 }
 
+export interface SubmissionReviewTarget {
+  sectionId: string;
+  lessonId: string;
+  assessmentId: string;
+  required?: boolean;
+}
+
 /** Explicit projection: event keys, audience, delivery fields and source IDs never reach the client. */
 export function presentNotification(
   row: PresentationRow,
   publicCourses: ReadonlyMap<string, string>,
   submissionStudents?: ReadonlyMap<string, string>,
+  submissionTargets?: ReadonlyMap<string, SubmissionReviewTarget>,
 ) {
   const event = row.audience.event;
   const slug = event.courseId === null ? undefined : publicCourses.get(event.courseId);
-  const target =
-    event.type === 'RECHARGE_APPROVED' || event.type === 'RECHARGE_REJECTED'
-      ? { kind: 'WALLET' as const }
-      : event.type === 'ASSESSMENT_SUBMITTED' || event.type === 'ASSESSMENT_RESUBMITTED'
-        ? event.courseId
-          ? { kind: 'ADMIN_ASSESSMENTS' as const, courseId: event.courseId }
-          : null
-        : event.type === 'ASSESSMENT_APPROVED' || event.type === 'ASSESSMENT_REJECTED'
-          ? slug === undefined
-            ? null
-            : { kind: 'COURSE_LEARN' as const, slug }
-          : slug === undefined
-            ? null
-            : { kind: 'COURSE_OFFER' as const, slug };
-  const baseCopy = COPY[event.type];
   const submissionId = submissionIdFromEventKey(event.eventKey);
+  const reviewTarget = submissionId ? submissionTargets?.get(submissionId) : undefined;
+  const target =
+    event.type === 'RECHARGE_SUBMITTED'
+      ? { kind: 'ADMIN_RECHARGE' as const }
+      : event.type === 'RECHARGE_APPROVED' || event.type === 'RECHARGE_REJECTED'
+        ? { kind: 'WALLET' as const }
+        : event.type === 'ASSESSMENT_SUBMITTED' || event.type === 'ASSESSMENT_RESUBMITTED'
+          ? event.courseId
+            ? {
+                kind: 'ADMIN_ASSESSMENTS' as const,
+                courseId: event.courseId,
+                ...(reviewTarget && submissionId
+                  ? {
+                      sectionId: reviewTarget.sectionId,
+                      lessonId: reviewTarget.lessonId,
+                      assessmentId: reviewTarget.assessmentId,
+                      submissionId,
+                    }
+                  : {}),
+              }
+            : null
+          : event.type === 'ASSESSMENT_REJECTED'
+            ? reviewTarget?.assessmentId
+              ? { kind: 'STUDENT_ASSESSMENT' as const, assessmentId: reviewTarget.assessmentId }
+              : slug === undefined
+                ? null
+                : { kind: 'COURSE_LEARN' as const, slug }
+            : event.type === 'ASSESSMENT_APPROVED'
+              ? slug === undefined
+                ? null
+                : {
+                    kind: 'COURSE_LEARN' as const,
+                    slug,
+                    ...(reviewTarget?.lessonId ? { lessonId: reviewTarget.lessonId } : {}),
+                  }
+              : event.type === 'SUBSCRIPTION_GRANTED' ||
+                  (event.type === 'ADMIN_ANNOUNCEMENT' && event.courseId !== null)
+                ? slug === undefined
+                  ? null
+                  : { kind: 'COURSE_LEARN' as const, slug }
+                : slug === undefined
+                  ? null
+                  : { kind: 'COURSE_OFFER' as const, slug };
+  const baseCopy = COPY[event.type];
   const studentName = submissionId ? submissionStudents?.get(submissionId) : undefined;
   const copy =
     event.type === 'ADMIN_ANNOUNCEMENT'
@@ -122,7 +171,13 @@ export function presentNotification(
           bodyAr: event.customBodyAr || baseCopy.bodyAr,
           bodyEn: event.customBodyEn || baseCopy.bodyEn,
         }
-      : studentName && event.type === 'ASSESSMENT_SUBMITTED'
+      : event.type === 'ASSESSMENT_REJECTED' && reviewTarget?.required === false
+        ? {
+            ...baseCopy,
+            bodyAr: 'رفض المدرس حلك للواجب. راجع ملاحظات المدرس وأعد إرسال الحل.',
+            bodyEn: 'The instructor did not approve your solution. Review the feedback and submit again.',
+          }
+        : studentName && event.type === 'ASSESSMENT_SUBMITTED'
       ? {
           ...baseCopy,
           bodyAr: `قام الطالب ${studentName} برفع حل واجب ويحتاج إلى مراجعة.`,

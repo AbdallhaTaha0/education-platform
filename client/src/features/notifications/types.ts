@@ -1,7 +1,9 @@
 export type NotificationType =
+  | 'RECHARGE_SUBMITTED'
   | 'RECHARGE_APPROVED'
   | 'RECHARGE_REJECTED'
   | 'COURSE_PUBLISHED'
+  | 'SUBSCRIPTION_GRANTED'
   | 'SUBSCRIPTION_EXPIRED'
   | 'ASSESSMENT_SUBMITTED'
   | 'ASSESSMENT_RESUBMITTED'
@@ -23,9 +25,18 @@ export interface NotificationItem {
   readAt: string | null;
   target:
     | { kind: 'WALLET' }
+    | { kind: 'ADMIN_RECHARGE' }
     | { kind: 'COURSE_OFFER'; slug: string }
-    | { kind: 'COURSE_LEARN'; slug: string }
-    | { kind: 'ADMIN_ASSESSMENTS'; courseId: string }
+    | { kind: 'COURSE_LEARN'; slug: string; lessonId?: string }
+    | { kind: 'STUDENT_ASSESSMENT'; assessmentId: string }
+    | {
+        kind: 'ADMIN_ASSESSMENTS';
+        courseId: string;
+        sectionId?: string;
+        lessonId?: string;
+        assessmentId?: string;
+        submissionId?: string;
+      }
     | null;
 }
 export interface InboxMetadata {

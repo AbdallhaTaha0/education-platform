@@ -57,7 +57,7 @@ tag = "v1"
 new_sqlite_classes = ["MutexDurableObject", "UserRealtimeDurableObject"]
 
 [triggers]
-crons = ["*/5 * * * *", "0 2 * * *"]
+crons = ["*/15 * * * *", "0 2 * * *"]
 
 [[ratelimits]]
 name = "RL_LOGIN"

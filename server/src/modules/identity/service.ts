@@ -77,7 +77,11 @@ function nowOf(ctx: IdentityContext): number {
  * TTL covers the maximum remaining access-token lifetime. */
 async function tombstone(ctx: IdentityContext, sessionId: string): Promise<void> {
   await ensureRedis(ctx.redis);
-  await ctx.redis.set(tombstoneKey(sessionId), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+  if (typeof ctx.redis.setTombstone === 'function') {
+    await ctx.redis.setTombstone(sessionId, SESSION_TOMBSTONE_TTL_SEC);
+  } else {
+    await ctx.redis.set(tombstoneKey(sessionId), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+  }
 }
 
 function cookieFlags(ctx: IdentityContext): CookieFlags {
