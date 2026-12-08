@@ -176,6 +176,57 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
   }));
   admin.get('/:id/preparation', asyncRoute(async (req, res) => { res.json(ok(await preparationStatus(db, uuid(req.params.id)))); }));
   admin.post('/:id/archive', ...writes, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE'))); }));
+  admin.get('/pending-reviews', asyncRoute(async (_req, res) => {
+    const rows = await db.assessmentSubmission.findMany({
+      where: { state: 'PENDING_REVIEW' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 100,
+      select: {
+        id: true,
+        createdAt: true,
+        student: { select: { displayName: true, email: true } },
+        assessment: {
+          select: {
+            id: true,
+            content: true,
+            lesson: {
+              select: {
+                id: true,
+                titleAr: true,
+                titleEn: true,
+                section: {
+                  select: {
+                    id: true,
+                    course: { select: { id: true, titleAr: true, titleEn: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const reviews = rows.map((row) => {
+      const content = row.assessment.content as { titleAr?: string; titleEn?: string };
+      return {
+        submissionId: row.id,
+        createdAt: row.createdAt.toISOString(),
+        studentName: row.student.displayName,
+        studentEmail: row.student.email,
+        assessmentId: row.assessment.id,
+        assessmentTitleAr: content.titleAr ?? '',
+        assessmentTitleEn: content.titleEn ?? '',
+        lessonId: row.assessment.lesson.id,
+        lessonTitleAr: row.assessment.lesson.titleAr,
+        lessonTitleEn: row.assessment.lesson.titleEn,
+        sectionId: row.assessment.lesson.section.id,
+        courseId: row.assessment.lesson.section.course.id,
+        courseTitleAr: row.assessment.lesson.section.course.titleAr,
+        courseTitleEn: row.assessment.lesson.section.course.titleEn,
+      };
+    });
+    res.json(ok({ reviews }));
+  }));
   admin.get('/:id/submissions', asyncRoute(async (req, res) => {
     const assessmentId = uuid(req.params.id);
     if (!await db.assessment.findUnique({ where: { id: assessmentId }, select: { id: true } })) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');

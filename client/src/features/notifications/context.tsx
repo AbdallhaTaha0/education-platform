@@ -33,15 +33,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }): JS
     const synchronize = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) store.synchronize();
     };
-    window.addEventListener('focus', synchronize);
     window.addEventListener('online', synchronize);
-    document.addEventListener('visibilitychange', synchronize);
     return () => {
       disconnect();
       store.stop();
-      window.removeEventListener('focus', synchronize);
       window.removeEventListener('online', synchronize);
-      document.removeEventListener('visibilitychange', synchronize);
     };
   }, [owner, store]);
   return (

@@ -506,7 +506,17 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     ) : balance !== null &&
                       balance < (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) ? (
                       <a
-                        href="#/wallet/recharge"
+                        href={`#/wallet/recharge?amount=${Math.max(1, Math.ceil(((appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) - balance) / 100))}`}
+                        onClick={() => {
+                          try {
+                            window.sessionStorage.setItem(
+                              'fayq_return_purchase_hash',
+                              `#/package/${encodeURIComponent(pkg.id)}`,
+                            );
+                          } catch {
+                            /* ignore */
+                          }
+                        }}
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                       >
                         <span>{t.goRecharge}</span>

@@ -49,6 +49,10 @@ const routes = [
   ],
   [
     "get",
+    "/admin/assessments/pending-reviews"
+  ],
+  [
+    "get",
     "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions"
   ],
   [
@@ -574,6 +578,10 @@ const adminRoutes = [
   [
     "post",
     "/admin/assessments/11111111-1111-1111-1111-111111111111/publish"
+  ],
+  [
+    "get",
+    "/admin/assessments/pending-reviews"
   ],
   [
     "get",

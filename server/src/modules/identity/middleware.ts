@@ -5,7 +5,7 @@ import { ApiError } from './errors.js';
 import { ACCESS_COOKIE, parseCookies } from './cookies.js';
 import { CSRF_HEADER, verifyAnonymousCsrf, verifySessionCsrf } from './csrf.js';
 import { checkRateLimit, rateLimited, type RateLimit } from './rateLimit.js';
-import { getActiveSession, tombstoneKey } from './store.js';
+import { getActiveSession, SESSION_TOMBSTONE_TTL_SEC, tombstoneKey } from './store.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { verifyAccessToken, type Clock, type TokenConfig } from './tokens.js';
 import type { SafeUser } from './store.js';
@@ -14,7 +14,13 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      auth?: { userId: string; role: 'STUDENT' | 'ADMIN'; sessionId: string; user: SafeUser };
+      auth?: {
+        userId: string;
+        role: 'STUDENT' | 'ADMIN';
+        sessionId: string;
+        user: SafeUser;
+        csrfHash?: string | null;
+      };
     }
   }
 }
@@ -86,13 +92,21 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     const now = nowMs(deps);
     const claims = verifyAccessToken(token, deps.auth, now);
     await ensureRedis(deps.redis);
-    if (await deps.redis.exists(tombstoneKey(claims.sid))) {
+    const hasTombstone =
+      typeof deps.redis.hasTombstone === 'function'
+        ? await deps.redis.hasTombstone(claims.sid)
+        : Boolean(await deps.redis.exists(tombstoneKey(claims.sid)));
+    if (hasTombstone) {
       throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');
     }
     const check = await getActiveSession(deps.prisma, claims.sid, now);
     if (!check.ok) {
       if (check.reason === 'revoked') {
-        await deps.redis.set(tombstoneKey(claims.sid), '1', 'EX', 900);
+        if (typeof deps.redis.setTombstone === 'function') {
+          await deps.redis.setTombstone(claims.sid, SESSION_TOMBSTONE_TTL_SEC);
+        } else {
+          await deps.redis.set(tombstoneKey(claims.sid), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+        }
         throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');
       }
       if (check.reason === 'expired')
@@ -109,6 +123,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
       userId: check.user.id,
       role: check.user.role,
       sessionId: claims.sid,
+      csrfHash: check.csrfHash,
       user: {
         id: check.user.id,
         email: check.user.email,
@@ -140,12 +155,17 @@ export function requireSessionCsrf(req: Request, _res: Response, next: NextFunct
   const deps = req.app.get('identity') as GuardDeps;
   void (async () => {
     if (!req.auth) throw new ApiError(401, 'TOKEN_MISSING', 'Authentication is required.');
-    const session = await deps.prisma.authSession.findUnique({
-      where: { id: req.auth.sessionId },
-      select: { csrfHash: true },
-    });
+    const csrfHash =
+      req.auth.csrfHash ??
+      (
+        await deps.prisma.authSession.findUnique({
+          where: { id: req.auth.sessionId },
+          select: { csrfHash: true },
+        })
+      )?.csrfHash ??
+      null;
     const cookies = parseCookies(req.headers.cookie);
-    verifySessionCsrf(req.get(CSRF_HEADER), cookies['edu_csrf'], session?.csrfHash ?? null);
+    verifySessionCsrf(req.get(CSRF_HEADER), cookies['edu_csrf'], csrfHash);
     next();
   })().catch(next);
 }

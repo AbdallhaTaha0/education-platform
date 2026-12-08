@@ -27,7 +27,7 @@ export function AdminCourseTabs({
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    if (supplied || user?.role !== 'ADMIN') return;
+    if (!expanded || supplied || user?.role !== 'ADMIN' || loaded.length > 0) return;
     let active = true;
     setFailed(false);
     void fetchAdminCourses()
@@ -40,7 +40,7 @@ export function AdminCourseTabs({
     return () => {
       active = false;
     };
-  }, [supplied, user?.role]);
+  }, [expanded, supplied, user?.role, loaded.length]);
 
   const courses = (supplied ?? loaded).map((c) =>
     c.id === current && currentTitle ? { ...c, titleAr: currentTitle.ar, titleEn: currentTitle.en } : c,

@@ -55,10 +55,8 @@ function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState<T> {
 export function useDashboard(): AsyncState<DashboardPayload> {
   const state = useAsync(() => learningApi.dashboard(), []);
   useEffect(() => {
-    window.addEventListener('focus', state.reload);
     window.addEventListener('learning-progress-saved', state.reload);
     return () => {
-      window.removeEventListener('focus', state.reload);
       window.removeEventListener('learning-progress-saved', state.reload);
     };
   }, [state.reload]);

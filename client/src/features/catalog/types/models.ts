@@ -96,6 +96,7 @@ export interface AdminLesson {
   titleAr: string;
   titleEn: string;
   position: number;
+  isFreePreview?: boolean;
   media: AdminMedia | null;
 }
 

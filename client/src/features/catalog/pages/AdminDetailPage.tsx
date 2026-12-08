@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
@@ -25,7 +25,7 @@ import { useConfirmNavigation } from '../../../components/ui/UnsavedChanges';
 import { SectionTabs, SectionPanel, type SectionTab } from '../../../components/ui/SectionTabs';
 import { lessonAdditionBlockCode, structuralBlockCode } from '../editability';
 import { AdminCourseStudentsPanel } from '../../parent-reports/components/AdminCourseStudentsPanel';
-import { adminCourseTabFromHash } from '../../../routes';
+import { adminCourseDeepLinkFromHash } from '../../../routes';
 
 const courseTabs: SectionTab[] = [
   {
@@ -118,10 +118,22 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
   const { loading, course, error, reload } = useAdminCourse(courseId);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [deepLink, setDeepLink] = useState(() => adminCourseDeepLinkFromHash());
   const [workspace, setWorkspace] = useState(() => {
-    const requested = adminCourseTabFromHash();
+    const requested = deepLink.tab;
     return requested && courseTabs.some((tab) => tab.id === requested) ? requested : 'outline';
   });
+  useEffect(() => {
+    const onHash = () => {
+      const next = adminCourseDeepLinkFromHash();
+      setDeepLink(next);
+      if (next.tab && courseTabs.some((tab) => tab.id === next.tab)) {
+        setWorkspace(next.tab);
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const confirmLeave = useConfirmNavigation();
 
   if (loading) {
@@ -417,7 +429,7 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
                       />
                     </>
                   ) : null}
-                  {workspace === 'assessments' && !course.workingCopyId ? (
+                  {workspace === 'assessments' ? (
                     <CourseContentWorkspace
                       key={courseId}
                       course={course}
@@ -425,6 +437,10 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
                       onChanged={reload}
                       blockedReason={structuralReason}
                       additionBlockedReason={additionReason}
+                      initialSectionId={deepLink.sectionId ?? undefined}
+                      initialLessonId={deepLink.lessonId ?? undefined}
+                      initialAssessmentId={deepLink.assessmentId ?? undefined}
+                      initialSubmissionId={deepLink.submissionId ?? undefined}
                     />
                   ) : null}
                   {workspace === 'materials' ? (

@@ -195,13 +195,7 @@ export async function getCourseAdmin(prisma: PrismaClient, courseId: string) {
   assertUuid(courseId, 'courseId');
   const course = await prisma.course.findUnique({
     where: { id: courseId },
-    include: {
-      plans: { orderBy: { createdAt: 'asc' } },
-      sections: {
-        orderBy: { position: 'asc' },
-        include: { lessons: { orderBy: { position: 'asc' }, include: { media: true } } },
-      },
-    },
+    select: { id: true, historical: true },
   });
   if (course === null) throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
   if (course.historical) throw new ApiError(404, 'NOT_FOUND', 'Course not found.');

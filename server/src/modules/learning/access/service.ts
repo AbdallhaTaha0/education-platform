@@ -49,6 +49,7 @@ export interface ResolvedLesson extends LearningBinding {
   titleEn: string;
   position: number;
   mediaStatus: string | null;
+  durationSeconds: number | null;
 }
 
 /** Resolve a course the student may learn, enforcing entitlement. */
@@ -60,7 +61,7 @@ export async function resolveCourse(opts: ResolveOptions): Promise<ResolvedCours
     throw new LearningError('LESSON_NOT_FOUND');
   }
   const subscriptions = await opts.prisma.subscription.findMany({
-    where: { studentId: opts.studentId },
+    where: { studentId: opts.studentId, courseId: course.id },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });
   const decision = evaluateEntitlement(subscriptions, course.id, opts.nowMs);
@@ -123,6 +124,7 @@ export async function resolveLesson(
     titleEn: lesson.titleEn,
     position: lesson.position,
     mediaStatus: lesson.media.status,
+    durationSeconds: lesson.media.durationSeconds,
   };
 }
 

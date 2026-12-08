@@ -74,12 +74,19 @@ export function AdminRechargePage(): JSX.Element {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [dialogDone, setDialogDone] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [date, setDate] = useState('');
   const [channelFilter, setChannelFilter] = useState<'' | AdminRechargeRow['channel']>('');
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
   const [newRowIds, setNewRowIds] = useState<Set<string>>(() => new Set());
   const seenRowIdsRef = useRef<Set<string>>(new Set());
   const realtimeTick = useRealtimeTick();
+  const lastTickRef = useRef(realtimeTick);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
   const shown = channelFilter ? rows.filter((r) => r.channel === channelFilter) : rows;
 
   async function copyPhone(rowId: string, phone: string): Promise<void> {
@@ -110,7 +117,7 @@ export function AdminRechargePage(): JSX.Element {
       setError(null);
     }
     try {
-      const data = await fetchReviewPage(filter, page, pageSize, search, date);
+      const data = await fetchReviewPage(filter, page, pageSize, debouncedSearch, date);
       if (current !== request.current) return;
       if (silent && seenRowIdsRef.current.size > 0) {
         const arrived: string[] = [];
@@ -141,16 +148,21 @@ export function AdminRechargePage(): JSX.Element {
     } finally {
       if (!silent && current === request.current) setLoading(false);
     }
-  }, [filter, page, pageSize, search, date]);
+  }, [filter, page, pageSize, debouncedSearch, date]);
+
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
 
   useEffect(() => {
     void reload(false);
   }, [reload]);
 
   useEffect(() => {
-    if (realtimeTick === 0) return;
-    void reload(true);
-  }, [realtimeTick, reload]);
+    if (realtimeTick === lastTickRef.current) return;
+    lastTickRef.current = realtimeTick;
+    if (paymentTab !== 'review') return;
+    void reloadRef.current(true);
+  }, [realtimeTick, paymentTab]);
 
   function open(row: AdminRechargeRow): void {
     setSelected(row);
@@ -221,10 +233,10 @@ export function AdminRechargePage(): JSX.Element {
             onChange={setPaymentTab}
           />
           <SectionPanel tab={paymentTabs[1]} prefix="admin-payments" active={paymentTab === 'instapay'}>
-            <InstaPaySettings expanded />
+            {paymentTab === 'instapay' ? <InstaPaySettings expanded /> : null}
           </SectionPanel>
           <SectionPanel tab={paymentTabs[2]} prefix="admin-payments" active={paymentTab === 'vodafone'}>
-            <InstaPaySettings method="vodafone-cash" expanded />
+            {paymentTab === 'vodafone' ? <InstaPaySettings method="vodafone-cash" expanded /> : null}
           </SectionPanel>
           <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={paymentTab === 'review'}>
             <p className="mt-2 text-sm text-muted sm:text-base">{t.adminRechargeBody}</p>
