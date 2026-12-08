@@ -7,13 +7,14 @@ export interface CompressImageOptions {
   maxDimension?: number;
   maxBytes?: number;
   quality?: number;
+  format?: 'jpeg' | 'webp';
 }
 
-function replaceExtensionWithJpg(filename: string): string {
+function replaceExtension(filename: string, ext: 'jpg' | 'webp'): string {
   const dot = filename.lastIndexOf('.');
   const base = dot > 0 ? filename.slice(0, dot) : filename;
   const safe = base.replace(/[/\\]/g, '_').slice(0, 170) || 'photo';
-  return `${safe}.jpg`;
+  return `${safe}.${ext}`;
 }
 
 function loadImage(file: File): Promise<HTMLImageElement> {
@@ -32,8 +33,12 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   });
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mime: 'image/jpeg' | 'image/webp',
+  quality: number,
+): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
 }
 
 export async function compressPhotoIfNeeded(
@@ -41,13 +46,14 @@ export async function compressPhotoIfNeeded(
   options: CompressImageOptions = {},
 ): Promise<File> {
   const maxDimension = options.maxDimension ?? 1800;
-  const maxBytes = options.maxBytes ?? 1_500_000;
+  const maxBytes = options.maxBytes ?? 400_000;
   const quality = options.quality ?? 0.84;
+  const wantWebp = options.format === 'webp';
 
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     return file;
   }
-  if (file.size <= maxBytes) {
+  if (file.size <= maxBytes && (!wantWebp || file.type === 'image/webp')) {
     return file;
   }
   if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
@@ -74,16 +80,22 @@ export async function compressPhotoIfNeeded(
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
 
-    let blob = await canvasToBlob(canvas, quality);
+    let targetMime: 'image/jpeg' | 'image/webp' = wantWebp ? 'image/webp' : 'image/jpeg';
+    let blob = await canvasToBlob(canvas, targetMime, quality);
+    if (wantWebp && (!blob || blob.type !== 'image/webp')) {
+      targetMime = 'image/jpeg';
+      blob = await canvasToBlob(canvas, targetMime, quality);
+    }
     if (blob && blob.size > 4_500_000) {
-      blob = await canvasToBlob(canvas, 0.7);
+      blob = await canvasToBlob(canvas, targetMime, 0.7);
     }
     if (!blob || blob.size >= file.size) {
       return file;
     }
 
-    return new File([blob], replaceExtensionWithJpg(file.name), {
-      type: 'image/jpeg',
+    const ext = targetMime === 'image/webp' ? 'webp' : 'jpg';
+    return new File([blob], replaceExtension(file.name, ext), {
+      type: targetMime,
       lastModified: file.lastModified,
     });
   } catch {

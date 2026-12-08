@@ -37,16 +37,16 @@ function publicImage(origin: string, coverUrl?: string | null, courseId?: string
 const copy = {
   ar: {
     home: [
-      'منصة FAYQ | كورسات برمجة اونلاين لطلاب المرحلة الثانوية',
-      'منصة FAYQ لتعلم البرمجة اونلاين لطلاب المرحلة الثانوية في مصر. كورسات برمجة مسجلة، شرح شهري، مراجعات نهائية، باقات تعليمية، وتدريبات واختبارات عملية بأسعار واضحة.',
+      'فايق (FAYQ) | كورسات برمجة و Programming & AI لأولى وتانية ثانوي',
+      'منصة فايق (FAYQ) لتعلم البرمجة والذكاء الاصطناعي اونلاين لطلاب أولى وتانية ثانوي في مصر (عربي ولغات). كورسات مسجلة، معاينة مجانية، اختبارات، وواجبات بتصحيح فعلي.',
     ],
     courses: [
-      'كورسات البرمجة والمراجعات والباقات للثانوية | FAYQ',
-      'تصفح كورسات البرمجة اونلاين لطلاب أولى وتانية وتالتة ثانوي حسب الصف والترم. قارن بين كورسات الشرح الشهري والمراجعات والباقات ومدة الاشتراك قبل التسجيل.',
+      'كورسات البرمجة والباقات للثانوية | فايق (FAYQ)',
+      'تصفح كورسات Programming & AI اونلاين لطلاب أولى وتانية ثانوي (عربي ولغات) على منصة فايق (FAYQ). قارن بين الكورسات والباقات وابدأ بالمعاينة المجانية.',
     ],
     support: [
-      'الدعم الفني والمساعدة — الاشتراك والشحن | FAYQ',
-      'مركز مساعدة منصة FAYQ: إجابات سريعة حول إنشاء الحساب، شحن المحفظة، الاشتراك في كورسات البرمجة المسجلة، الدروس والاختبارات، والتواصل مع الدعم الفني.',
+      'الدعم الفني والمساعدة — الاشتراك والشحن | فايق (FAYQ)',
+      'مركز مساعدة منصة فايق (FAYQ): إجابات سريعة حول إنشاء الحساب، شحن المحفظة بإنستاباي أو فودافون كاش أو أكواد الشحن، الاشتراك في الكورسات، والتواصل مع الدعم الفني.',
     ],
     'not-found': ['الصفحة غير موجودة | FAYQ', 'اتأكد من الرابط أو ارجع تصفّح كورسات البرمجة على FAYQ.'],
     terms: [
@@ -92,7 +92,7 @@ const copy = {
 };
 
 const pageKeywords = {
-  ar: 'منصة FAYQ, كورسات برمجة للثانوية, تعلم البرمجة اونلاين, كورسات برمجة مسجلة, شرح برمجة اولى وتانية وتالتة ثانوي, مراجعات برمجة, باقات كورسات برمجة مصر',
+  ar: 'منصة فايق, فايق للبرمجة, منصة FAYQ, كورسات برمجة اولى ثانوي, كورسات برمجة تانية ثانوي, Programming and AI ثانوي, تعلم البرمجة اونلاين مصر, كورسات برمجة عربي ولغات, باقات كورسات برمجة',
   en: 'FAYQ, high school programming courses, secondary school coding courses, learn programming online Egypt, recorded coding lessons, programming exam revisions, coding quizzes',
 };
 export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | null) {
@@ -153,11 +153,12 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
           '@context': 'https://schema.org',
           '@type': 'EducationalOrganization',
           name: 'FAYQ',
+          alternateName: 'فايق',
           url: data!.origin + '/',
           logo: data!.origin + '/favicon.svg',
           description,
           areaServed: { '@type': 'Country', name: 'Egypt' },
-          knowsAbout: ['Programming', 'Computer Science', 'Coding Education', 'البرمجة', 'تعلم البرمجة'],
+          knowsAbout: ['Programming', 'AI', 'Computer Science', 'Coding Education', 'البرمجة', 'تعلم البرمجة', 'فايق'],
         },
       );
     if (course)

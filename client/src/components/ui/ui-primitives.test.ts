@@ -283,7 +283,7 @@ describe('Phase 1 Shared UI Primitives', () => {
 
     expect(compactHtml).toContain('data-testid="fayq-wordmark"');
     expect(compactHtml).toContain('FAYQ');
-    expect(fullHtml).toContain('تعلمها. برمجها. حققها.');
+    expect(fullHtml).toContain('اتعلمها. برمجها. اعملها.');
   });
 });
 
@@ -346,7 +346,7 @@ describe('Phase 1 Header and Footer Shell', () => {
 
   it('renders Footer with preserved bilingual FAYQ identity and navigation links', () => {
     const arFooter = renderWithProviders(createElement(Footer), { lang: 'ar' });
-    expect(arFooter).toContain('تعلمها. برمجها. حققها.');
+    expect(arFooter).toContain('اتعلمها. برمجها. اعملها.');
     expect(arFooter).toContain('FAYQ');
     expect(arFooter).toContain('/ar/courses');
     expect(arFooter).toContain('/ar/support');
