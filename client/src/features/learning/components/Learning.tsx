@@ -33,16 +33,46 @@ export interface LearningLabels {
   browseCourses: string;
 }
 
+export function formatResumeClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+export function formatDailyPace(
+  remainingDurationSeconds: number | null | undefined,
+  expiresAt: string | null,
+  lang: 'ar' | 'en',
+): string | null {
+  if (!remainingDurationSeconds || remainingDurationSeconds <= 0 || !expiresAt) return null;
+  const daysLeft = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+  if (!Number.isFinite(daysLeft) || daysLeft <= 0 || daysLeft > 60) return null;
+  const minsPerDay = Math.max(1, Math.ceil(remainingDurationSeconds / 60 / daysLeft));
+  if (minsPerDay >= 60) {
+    const hours = Math.floor(minsPerDay / 60);
+    const remMins = minsPerDay % 60;
+    return lang === 'ar'
+      ? `~${hours} س${remMins > 0 ? ` ${remMins} د` : ''}/يوم قبل الانتهاء`
+      : `~${hours}h${remMins > 0 ? ` ${remMins}m` : ''}/day to finish on time`;
+  }
+  return lang === 'ar'
+    ? `~${minsPerDay} د/يوم قبل الانتهاء`
+    : `~${minsPerDay}m/day to finish on time`;
+}
+
 export function SubscriptionCard({
   item,
   labels,
   onContinue,
+  onOpenAssessment,
   onRenew,
   lang,
 }: {
   item: DashboardSubscription;
   labels: LearningLabels;
-  onContinue?: (courseRef: string) => void;
+  onContinue?: (courseRef: string, lessonId?: string) => void;
+  onOpenAssessment?: (assessmentId: string) => void;
   onRenew?: (courseRef: string) => void;
   lang: 'ar' | 'en';
 }): JSX.Element {
@@ -53,6 +83,16 @@ export function SubscriptionCard({
     : lang === 'ar'
       ? 'مفتوح من غير مدة انتهاء — لحد الحذف النهائي'
       : 'No expiry, until permanent removal';
+  const reqTotal = item.requiredAssessmentsTotal ?? 0;
+  const reqPassed = item.requiredAssessmentsPassed ?? 0;
+  const pendingReview = item.pendingReviewAssessments ?? 0;
+  const needsRetry = item.needsRetryAssessments ?? 0;
+  const remainingText =
+    item.remainingDurationSeconds != null && item.remainingDurationSeconds > 0
+      ? formatDuration(item.remainingDurationSeconds)
+      : null;
+  const paceText = isActive ? formatDailyPace(item.remainingDurationSeconds, item.expiresAt, lang) : null;
+  const next = item.nextAction ?? null;
 
   return (
     <li
@@ -100,6 +140,66 @@ export function SubscriptionCard({
           label={`${title} — ${labels.progress}`}
           className="mt-2.5"
         />
+        {reqTotal > 0 || remainingText || paceText || pendingReview > 0 || needsRetry > 0 ? (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+            {reqTotal > 0 ? (
+              <span
+                data-testid="course-assessments-progress"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-muted"
+              >
+                <IconCheck size={11} className={reqPassed >= reqTotal ? 'text-success-fg' : 'text-muted'} />
+                <span>
+                  {lang === 'ar'
+                    ? `الاختبارات: ${reqPassed}/${reqTotal}`
+                    : `Assessments: ${reqPassed}/${reqTotal}`}
+                </span>
+              </span>
+            ) : null}
+            {remainingText ? (
+              <span
+                data-testid="course-remaining-time"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-muted"
+              >
+                <IconClock size={11} />
+                <span>
+                  {lang === 'ar' ? `متبقي ${remainingText}` : `${remainingText} left`}
+                </span>
+              </span>
+            ) : null}
+            {paceText ? (
+              <span
+                data-testid="course-pace-hint"
+                className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-primary-strong"
+              >
+                <span>{paceText}</span>
+              </span>
+            ) : null}
+            {pendingReview > 0 ? (
+              <span
+                data-testid="course-pending-review"
+                className="inline-flex items-center gap-1 rounded-full border border-pending-fg/40 bg-pending-bg/60 px-2 py-0.5 text-pending-fg"
+              >
+                <span>
+                  {lang === 'ar'
+                    ? `${pendingReview} بانتظار المراجعة`
+                    : `${pendingReview} pending review`}
+                </span>
+              </span>
+            ) : null}
+            {needsRetry > 0 ? (
+              <span
+                data-testid="course-needs-retry"
+                className="inline-flex items-center gap-1 rounded-full border border-error-fg/40 bg-error-bg/50 px-2 py-0.5 text-error-fg"
+              >
+                <span>
+                  {lang === 'ar'
+                    ? `${needsRetry} يحتاج إعادة حل`
+                    : `${needsRetry} needs retry`}
+                </span>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-auto flex flex-col gap-2 pt-4">
@@ -114,14 +214,47 @@ export function SubscriptionCard({
           </p>
         ) : null}
         {isActive && item.availableForLearning !== false && onContinue ? (
-          <Button
-            variant="primary"
-            className="w-full font-extrabold"
-            onClick={() => onContinue(item.slug)}
-          >
-            <IconPlay size={16} />
-            <span>{item.lastLessonId ? labels.resume : labels.continueLearning}</span>
-          </Button>
+          next?.kind === 'COMPLETE_ASSESSMENT' && onOpenAssessment ? (
+            <Button
+              variant="primary"
+              className="w-full font-extrabold"
+              data-testid="course-action-assessment"
+              onClick={() => onOpenAssessment(next.assessmentId)}
+            >
+              <IconLock size={15} />
+              <span>
+                {lang === 'ar' ? 'حل الاختبار المطلوب للمتابعة' : 'Complete required assessment'}
+              </span>
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              className="w-full font-extrabold"
+              onClick={() =>
+                onContinue(
+                  item.slug,
+                  next && (next.kind === 'RESUME_LESSON' || next.kind === 'START_LESSON')
+                    ? next.lessonId
+                    : undefined,
+                )
+              }
+            >
+              <IconPlay size={16} />
+              <span>
+                {next?.kind === 'RESUME_LESSON'
+                  ? lang === 'ar'
+                    ? `كمّل من ${formatResumeClock(next.positionSeconds)}`
+                    : `Resume at ${formatResumeClock(next.positionSeconds)}`
+                  : next?.kind === 'COMPLETED'
+                    ? lang === 'ar'
+                      ? 'مراجعة الكورس'
+                      : 'Review course'
+                    : item.lastLessonId
+                      ? labels.resume
+                      : labels.continueLearning}
+              </span>
+            </Button>
+          )
         ) : null}
         {!isActive && onRenew ? (
           <Button

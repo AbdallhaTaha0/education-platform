@@ -2,6 +2,37 @@
 
 export type SubscriptionState = 'ACTIVE' | 'EXPIRED';
 
+export type DashboardNextAction =
+  | {
+      kind: 'RESUME_LESSON';
+      lessonId: string;
+      lessonTitleAr: string;
+      lessonTitleEn: string;
+      positionSeconds: number;
+    }
+  | {
+      kind: 'COMPLETE_ASSESSMENT';
+      assessmentId: string;
+      lessonId: string;
+      lessonTitleAr: string;
+      lessonTitleEn: string;
+    }
+  | {
+      kind: 'START_LESSON';
+      lessonId: string;
+      lessonTitleAr: string;
+      lessonTitleEn: string;
+    }
+  | { kind: 'COMPLETED' };
+
+export interface DashboardStudySummary {
+  watchSecondsLast7Days: number;
+  lessonsCompletedLast7Days: number;
+  assessmentsPassedLast7Days: number;
+  streakDays: number;
+  activeDaysLast7Days: number;
+}
+
 export interface DashboardSubscription {
   courseId: string;
   slug: string;
@@ -16,12 +47,19 @@ export interface DashboardSubscription {
   completedLessons: number;
   lastLessonId: string | null;
   lastAccessedAt: string | null;
+  remainingDurationSeconds?: number | null;
+  requiredAssessmentsTotal?: number;
+  requiredAssessmentsPassed?: number;
+  pendingReviewAssessments?: number;
+  needsRetryAssessments?: number;
+  nextAction?: DashboardNextAction | null;
 }
 
 export interface DashboardPayload {
   active: DashboardSubscription[];
   expired: DashboardSubscription[];
   walletBalancePiastres: number | null;
+  studySummary?: DashboardStudySummary;
 }
 
 export interface LearningCourse {
