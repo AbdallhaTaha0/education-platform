@@ -57,7 +57,7 @@ export function SubscriptionCard({
   return (
     <li
       data-testid={`subscription-${item.state.toLowerCase()}`}
-      className={`group flex flex-col rounded-2xl border p-5 text-start transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift ${
+      className={`group flex min-w-0 flex-col rounded-2xl border p-5 text-start transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift ${
         isActive
           ? 'border-border bg-surface hover:border-primary/70'
           : 'border-border bg-surface/85 hover:border-border-strong'
@@ -65,7 +65,7 @@ export function SubscriptionCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-lg font-extrabold leading-snug text-ink">{title}</h3>
+          <h3 className="break-words text-lg font-extrabold leading-snug text-ink">{title}</h3>
           <p
             className={`mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums ${
               isActive
@@ -73,7 +73,7 @@ export function SubscriptionCard({
                 : 'border-error-fg/40 bg-error-bg/40 text-error-fg'
             }`}
           >
-            {isActive ? <IconClock size={14} /> : <IconAlert size={14} />}
+            {isActive ? <IconClock size={14} className="shrink-0" /> : <IconAlert size={14} className="shrink-0" />}
             <span className="truncate">{expiryLabel}</span>
           </p>
         </div>

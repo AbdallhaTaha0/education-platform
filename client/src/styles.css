@@ -978,7 +978,7 @@ html[data-virtual-keyboard='open'] .mobile-dock,
   padding-block: 28px;
   display: grid;
   gap: 24px;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
 
@@ -1040,31 +1040,43 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 }
 
 .workspace-mobile-menu__strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.workspace-mobile-menu__strip::-webkit-scrollbar {
-  display: none;
+.workspace-mobile-menu__strip li {
+  min-width: 0;
 }
 
 .workspace-mobile-menu__strip a {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
   min-height: 44px;
-  padding: 8px 16px;
+  padding: 8px 10px;
   border-radius: 999px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+}
+
+.workspace-mobile-menu__strip a > svg {
+  flex-shrink: 0;
+}
+
+.workspace-mobile-menu__strip a > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .workspace-mobile-menu__strip a:hover {
@@ -1283,7 +1295,7 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 }
 
 .learning-player-settings__options--speed {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   max-height: 220px;
 }
 
