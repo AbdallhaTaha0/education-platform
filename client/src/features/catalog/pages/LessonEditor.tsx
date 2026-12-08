@@ -36,6 +36,9 @@ export function LessonList({
   blockedReason,
   additionBlockedReason,
   workspaceMode = 'video',
+  initialLessonId,
+  initialAssessmentId,
+  initialSubmissionId,
 }: {
   sectionId: string;
   lessons: AdminLesson[];
@@ -43,6 +46,9 @@ export function LessonList({
   blockedReason?: string;
   additionBlockedReason?: string;
   workspaceMode?: 'video' | 'assessments' | 'materials';
+  initialLessonId?: string;
+  initialAssessmentId?: string;
+  initialSubmissionId?: string;
 }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
@@ -50,7 +56,16 @@ export function LessonList({
   const [titleEn, setTitleEn] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState(lessons[0]?.id ?? '');
+  const [selected, setSelected] = useState(() =>
+    initialLessonId && lessons.some((l) => l.id === initialLessonId)
+      ? initialLessonId
+      : (lessons[0]?.id ?? ''),
+  );
+  useEffect(() => {
+    if (initialLessonId && lessons.some((l) => l.id === initialLessonId)) {
+      setSelected(initialLessonId);
+    }
+  }, [initialLessonId, lessons]);
   const [search, setSearch] = useState('');
   const [revealCreated, setRevealCreated] = useState<string | null>(null);
   const editorRef = useRef<HTMLUListElement>(null);
@@ -258,6 +273,7 @@ export function LessonList({
                   <MediaUploader
                     lessonId={l.id}
                     mediaStatus={l.media?.status ?? null}
+                    isFreePreview={Boolean(l.isFreePreview)}
                     onChanged={onChanged}
                     blockedReason={additionBlockedReason}
                     canReplace={!blockedReason}
@@ -273,7 +289,7 @@ export function LessonList({
               ) : workspaceMode === 'materials' ? (
                 <AdminLessonMaterials lessonId={l.id} blockedReason={blockedReason} />
               ) : (
-                <AdminAssessmentPanel lessonId={l.id} initiallyOpen />
+                <AdminAssessmentPanel lessonId={l.id} initiallyOpen initialAssessmentId={initialAssessmentId} initialSubmissionId={initialSubmissionId} />
               )}
             </li>
           ) : null,

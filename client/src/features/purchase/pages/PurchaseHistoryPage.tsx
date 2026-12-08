@@ -265,8 +265,9 @@ export function PurchaseHistoryPage(): JSX.Element {
                                     ? 'ده اسم الكورس الحالي، أما السعر والشروط اللي تحت فهي بتاعة وقت الشراء.'
                                     : 'Current course name; the price and terms below are from your receipt.'}
                                 </p>
-                                <p className="mt-1.5 break-all text-start font-mono text-xs text-muted" dir="ltr">
-                                  {ar ? 'رقم الإيصال' : 'Receipt reference'}: {row.id}
+                                <p className="mt-1.5 break-all text-start text-xs text-muted">
+                                  {ar ? 'رقم الإيصال' : 'Receipt reference'}:{' '}
+                                  <bdi dir="ltr" className="font-mono">{row.id}</bdi>
                                 </p>
                               </div>
                               <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border/50 pt-2 sm:block sm:shrink-0 sm:border-t-0 sm:pt-0 sm:text-end">

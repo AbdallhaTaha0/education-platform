@@ -3,14 +3,29 @@ import { ApiError } from '../identity/errors.js';
 import { codingIdeEnabled, availableWithoutIde } from './availability.js';
 
 export async function lessonLocks(db: PrismaClient, studentId: string, courseId: string): Promise<Map<string, string[]>> {
-  const [sections, passed, pendingReview, preserved] = await Promise.all([
-    db.courseSection.findMany({ where: { courseId }, orderBy: { position: 'asc' }, include: { lessons: { orderBy: { position: 'asc' }, select: { id: true, assessments: { where: { status: 'PUBLISHED', required: true }, select: { id: true, version: true } } } } } }),
+  const sections = await db.courseSection.findMany({
+    where: { courseId },
+    orderBy: { position: 'asc' },
+    include: {
+      lessons: {
+        orderBy: { position: 'asc' },
+        select: {
+          id: true,
+          assessments: { where: { status: 'PUBLISHED', required: true }, select: { id: true, version: true } },
+        },
+      },
+    },
+  });
+  const lessons = sections.flatMap((s) => s.lessons);
+  const requirements = lessons.flatMap((l) => l.assessments);
+  if (requirements.length === 0) {
+    return new Map(lessons.map((l) => [l.id, []]));
+  }
+  const [passed, pendingReview, preserved] = await Promise.all([
     db.assessmentPass.findMany({ where: { studentId, assessment: { lesson: { section: { courseId } } } }, select: { assessmentId: true } }),
     db.assessmentSubmission.findMany({ where: { studentId, state: 'PENDING_REVIEW', assessment: { lesson: { section: { courseId } } } }, select: { assessmentId: true } }),
     db.preservedLessonUnlock.findMany({ where: { studentId, lesson: { section: { courseId } } }, select: { lessonId: true } }),
   ]);
-  const lessons = sections.flatMap((s) => s.lessons);
-  const requirements = lessons.flatMap((l) => l.assessments);
   const enabled = codingIdeEnabled();
   const versions = !enabled && requirements.length ? await db.assessmentVersion.findMany({ where: { OR: requirements.map((a) => ({ assessmentId: a.id, version: a.version })) }, select: { assessmentId: true, content: true } }) : [];
   const available = new Set(versions.filter((v) => availableWithoutIde(v.content)).map((v) => v.assessmentId));

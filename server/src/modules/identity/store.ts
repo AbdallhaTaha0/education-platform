@@ -29,7 +29,7 @@ export interface NewSession {
 }
 
 export type SessionCheck =
-  | { ok: true; sessionId: string; user: User; absoluteExpiresAt: Date }
+  | { ok: true; sessionId: string; user: User; absoluteExpiresAt: Date; csrfHash: string | null }
   | { ok: false; reason: 'missing' | 'revoked' | 'expired' };
 
 /** Durable session authority is D1/SQLite. KV holds only revocation
@@ -119,6 +119,7 @@ export async function getActiveSession(
     sessionId: session.id,
     user: session.user,
     absoluteExpiresAt: session.absoluteExpiresAt,
+    csrfHash: session.csrfHash,
   };
 }
 

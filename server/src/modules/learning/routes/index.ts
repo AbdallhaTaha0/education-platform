@@ -55,7 +55,7 @@ export function createLearningRouter(ctx: LearningRouteContext): Router {
       const c = ctxOf(req);
       const student = studentOf(req);
       const nowMs = c.now();
-      await detectCrossedSubscriptions(c.prisma, nowMs);
+      // Expiry reconciliation runs via scheduled cron
       res.status(200).json(ok(await loadDashboard(c.prisma, student.userId, nowMs)));
     }),
   );

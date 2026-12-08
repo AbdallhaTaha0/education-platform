@@ -62,11 +62,22 @@ export interface TrackingState {
   startedAt: Date;
 }
 
+let cachedTrackingState: TrackingState | null = null;
+
 /** Singleton coverage fence; replica-safe atomic insert, never backfills. */
 export async function ensureTrackingState(
   prisma: PrismaClient,
   nowMs: number,
 ): Promise<TrackingState> {
+  if (cachedTrackingState !== null) return cachedTrackingState;
+  const existing = await prisma.m10ViewTrackingState.findUnique({
+    where: { id: 'global' },
+    select: { id: true, startedAt: true },
+  });
+  if (existing !== null) {
+    cachedTrackingState = existing;
+    return existing;
+  }
   // Use a single INSERT ... ON CONFLICT statement. Prisma's emulated upsert
   // can race across replicas when the singleton row is first created.
   await prisma.$executeRaw`
@@ -74,10 +85,12 @@ export async function ensureTrackingState(
     VALUES ('global', ${new Date(nowMs)})
     ON CONFLICT ("id") DO NOTHING
   `;
-  return prisma.m10ViewTrackingState.findUniqueOrThrow({
+  const created = await prisma.m10ViewTrackingState.findUniqueOrThrow({
     where: { id: 'global' },
     select: { id: true, startedAt: true },
   });
+  cachedTrackingState = created;
+  return created;
 }
 
 export async function readTrackingState(prisma: PrismaClient): Promise<TrackingState | null> {
@@ -311,7 +324,7 @@ export async function recordHeartbeat(
   // Current access is re-decided from subscriptions at backend time, exactly
   // like the renewal path: progress/playback rows never grant access.
   const subscriptions = await prisma.subscription.findMany({
-    where: { studentId: input.studentId },
+    where: { studentId: input.studentId, courseId: existing.courseId },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });
   const decision = evaluateEntitlement(subscriptions, existing.courseId, input.nowMs);

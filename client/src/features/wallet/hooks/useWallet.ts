@@ -28,6 +28,7 @@ export function useWallet(): WalletState {
   const [instructionsError, setInstructionsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const realtimeTick = useRealtimeTick();
+  const lastTickRef = useRef(realtimeTick);
 
   const reload = useCallback(async (silent = false) => {
     const current = ++generation.current;
@@ -65,17 +66,52 @@ export function useWallet(): WalletState {
     }
   }, [page, pageSize]);
 
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+
   useEffect(() => {
     void reload(false);
-    const refresh = () => { void reload(true); };
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
   }, [reload]);
 
   useEffect(() => {
-    if (realtimeTick === 0) return;
-    void reload(true);
-  }, [realtimeTick, reload]);
+    if (realtimeTick === lastTickRef.current) return;
+    lastTickRef.current = realtimeTick;
+    void reloadRef.current(true);
+  }, [realtimeTick]);
 
   return { pagination, setPage, setPageSize: value => { size(value); setPage(1); }, loading, wallet, requests, instructions, instructionsError, error, reload };
+}
+
+export function usePaymentInstructions(): {
+  instructions: PaymentInstruction[] | null;
+  instructionsError: string | null;
+  reload: () => Promise<void>;
+} {
+  const [instructions, setInstructions] = useState<PaymentInstruction[] | null>(null);
+  const [instructionsError, setInstructionsError] = useState<string | null>(null);
+  const generation = useRef(0);
+
+  const reload = useCallback(async () => {
+    const current = ++generation.current;
+    try {
+      const received = await fetchInstructions();
+      if (current !== generation.current) return;
+      setInstructions(received);
+      setInstructionsError(null);
+    } catch (err) {
+      if (current !== generation.current) return;
+      if (err instanceof ApiError && err.code === 'PAYMENT_UNCONFIGURED') {
+        setInstructions([]);
+        setInstructionsError(null);
+      } else {
+        setInstructionsError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  return { instructions, instructionsError, reload };
 }

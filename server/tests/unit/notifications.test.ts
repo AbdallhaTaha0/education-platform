@@ -136,4 +136,109 @@ describe('notification safe presentation', () => {
     });
     expect(JSON.stringify(submitted)).not.toContain('eventKey');
   });
+
+  it('enriches admin assignment notification target with exact review deep-link IDs', () => {
+    const subId = '11111111-1111-4111-8111-111111111111';
+    const courseId = '22222222-2222-4222-8222-222222222222';
+    const sectionId = '33333333-3333-4333-8333-333333333333';
+    const lessonId = '44444444-4444-4444-8444-444444444444';
+    const assessmentId = '55555555-5555-4555-8555-555555555555';
+    const submitted = presentNotification(
+      {
+        ...base,
+        audience: {
+          event: {
+            eventKey: `assessment:submission:${subId}:submitted`,
+            type: 'ASSESSMENT_SUBMITTED',
+            courseId,
+            schemaVersion: 1,
+          },
+        },
+      },
+      new Map(),
+      new Map([[subId, 'Ahmed Ali']]),
+      new Map([[subId, { sectionId, lessonId, assessmentId }]]),
+    );
+    expect(submitted.target).toEqual({
+      kind: 'ADMIN_ASSESSMENTS',
+      courseId,
+      sectionId,
+      lessonId,
+      assessmentId,
+      submissionId: subId,
+    });
+  });
+
+  it('deep-links ASSESSMENT_REJECTED and ASSESSMENT_APPROVED and respects required flag', () => {
+    const subId = '11111111-1111-4111-8111-111111111111';
+    const courseId = '22222222-2222-4222-8222-222222222222';
+    const sectionId = '33333333-3333-4333-8333-333333333333';
+    const lessonId = '44444444-4444-4444-8444-444444444444';
+    const assessmentId = '55555555-5555-4555-8555-555555555555';
+    const targets = new Map([[subId, { sectionId, lessonId, assessmentId, required: false }]]);
+    const courses = new Map([[courseId, 'python-basics']]);
+
+    const rejectedOptional = presentNotification(
+      {
+        ...base,
+        audience: {
+          event: {
+            eventKey: `assessment:submission:${subId}:reviewed:1700000000000`,
+            type: 'ASSESSMENT_REJECTED',
+            courseId,
+            schemaVersion: 1,
+          },
+        },
+      },
+      courses,
+      undefined,
+      targets,
+    );
+    expect(rejectedOptional.target).toEqual({
+      kind: 'STUDENT_ASSESSMENT',
+      assessmentId,
+    });
+    expect(rejectedOptional.bodyEn).not.toContain('locked');
+    expect(rejectedOptional.bodyAr).not.toContain('إقفال');
+
+    const approved = presentNotification(
+      {
+        ...base,
+        audience: {
+          event: {
+            eventKey: `assessment:submission:${subId}:reviewed:1700000000001`,
+            type: 'ASSESSMENT_APPROVED',
+            courseId,
+            schemaVersion: 1,
+          },
+        },
+      },
+      courses,
+      undefined,
+      targets,
+    );
+    expect(approved.target).toEqual({
+      kind: 'COURSE_LEARN',
+      slug: 'python-basics',
+      lessonId,
+    });
+
+    const recharge = presentNotification(
+      {
+        ...base,
+        audience: { event: { type: 'RECHARGE_SUBMITTED', courseId: null, schemaVersion: 1 } },
+      },
+      courses,
+    );
+    expect(recharge.target).toEqual({ kind: 'ADMIN_RECHARGE' });
+
+    const granted = presentNotification(
+      {
+        ...base,
+        audience: { event: { type: 'SUBSCRIPTION_GRANTED', courseId, schemaVersion: 1 } },
+      },
+      courses,
+    );
+    expect(granted.target).toEqual({ kind: 'COURSE_LEARN', slug: 'python-basics' });
+  });
 });

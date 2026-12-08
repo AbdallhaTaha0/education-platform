@@ -363,13 +363,50 @@ export default {
 
       // 2. Platform API routes (/api/* -> /*)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+        const isCoverImage =
+          request.method === 'GET' &&
+          /^\/api\/catalog\/courses\/[^/]+\/cover$/.test(url.pathname) &&
+          url.searchParams.has('v');
+        const isPublicCatalogGet =
+          request.method === 'GET' &&
+          (url.pathname === '/api/catalog/courses' ||
+            url.pathname === '/api/catalog/packages' ||
+            url.pathname === '/api/catalog/subjects' ||
+            url.pathname === '/api/catalog/teachers' ||
+            url.pathname === '/api/support/contact');
+        const cacheablePublicApi = isCoverImage || isPublicCatalogGet;
+        type EdgeCacheLike = {
+          match(req: Request): Promise<Response | undefined>;
+          put(req: Request, res: Response): Promise<void>;
+        };
+        const edgeCaches = (globalThis as unknown as { caches?: { default?: EdgeCacheLike } }).caches;
+        const edgeCache = cacheablePublicApi ? edgeCaches?.default : undefined;
+        const cacheKey = cacheablePublicApi ? new Request(url.toString(), { method: 'GET' }) : null;
+        if (edgeCache && cacheKey) {
+          const cached = await edgeCache.match(cacheKey).catch(() => undefined);
+          if (cached) return cached;
+        }
+
         const { app } = getIsolateRuntime(env, url.origin);
         const stripped = url.pathname.slice(4) || '/';
         const response = await dispatchExpress(app, request, `${stripped}${url.search}`, clientIp);
         const headers = new Headers(response.headers);
-        headers.set('Cache-Control', 'no-store');
+        if (cacheablePublicApi && response.status === 200) {
+          headers.set(
+            'Cache-Control',
+            isCoverImage
+              ? 'public, max-age=31536000, immutable'
+              : 'public, max-age=30, stale-while-revalidate=60',
+          );
+        } else {
+          headers.set('Cache-Control', 'no-store');
+        }
         headers.set('X-Robots-Tag', 'noindex');
-        return new Response(response.body, { status: response.status, headers });
+        const finalRes = new Response(response.body, { status: response.status, headers });
+        if (edgeCache && cacheKey && response.status === 200) {
+          _ctx.waitUntil(edgeCache.put(cacheKey, finalRes.clone()).catch(() => undefined));
+        }
+        return finalRes;
       }
 
       // 3. Public bilingual SSR & SEO routes (with 60s versioned edge cache for anonymous GETs)
@@ -458,54 +495,47 @@ export default {
           return;
         }
 
-        // Cost-guard optimization ($5 Workers Paid Plan): check D1 first (25B included row reads)
-        // and only acquire a MutexDurableObject lock when pending work actually exists (0 DO calls when idle).
-        const pendingDeletion = await prisma.catalogDeletionOperation.findFirst({
-          where: { status: { in: ['PENDING', 'RUNNING'] } },
-          select: { id: true },
-        });
-        if (pendingDeletion) {
+        // Cost-guard optimization: run 1 single D1 query to check whether any maintenance work exists
+        // before acquiring any MutexDurableObject lock or running reconcilers (0 DO calls when idle).
+        const nowDate = new Date();
+        const staleCutoff = new Date(nowDate.getTime() - 60_000);
+        const [flags] = await prisma.$queryRaw<
+          Array<{
+            hasDeletion: number | bigint;
+            hasPlayback: number | bigint;
+            hasMaterial: number | bigint;
+            hasEvent: number | bigint;
+            hasSignal: number | bigint;
+          }>
+        >`
+          SELECT
+            EXISTS(SELECT 1 FROM "CatalogDeletionOperation" WHERE "status" IN ('PENDING', 'RUNNING') LIMIT 1) AS hasDeletion,
+            EXISTS(SELECT 1 FROM "PlaybackReference" WHERE "status" = 'ACTIVE' LIMIT 1) AS hasPlayback,
+            EXISTS(SELECT 1 FROM "MaterialObject" WHERE ("state" = 'PENDING' AND "updatedAt" <= ${staleCutoff}) OR "state" IN ('DELETE', 'DELETE_REQUIRED') LIMIT 1) AS hasMaterial,
+            EXISTS(SELECT 1 FROM "NotificationEvent" WHERE "deliveryStatus" IN ('PENDING', 'PROCESSING') AND "nextAttemptAt" <= ${nowDate} LIMIT 1) AS hasEvent,
+            EXISTS(SELECT 1 FROM "NotificationInboxState" WHERE "revision" > "deliveredRevision" AND "signalNextAttemptAt" <= ${nowDate} LIMIT 1) AS hasSignal
+        `;
+
+        if (Number(flags?.hasDeletion ?? 0) > 0) {
           await withEntityLocks(['cron:deletion'], async () => {
             await reconcilePendingOperations(prisma, config, createDrmClient, cache);
           });
         }
 
-        const nowDate = new Date();
-        const [duePlayback, dueMaterial] = await Promise.all([
-          prisma.playbackReference.findFirst({
-            where: { status: 'ACTIVE' },
-            select: { id: true },
-          }),
-          storage
-            ? prisma.materialObject.findFirst({
-                where: { state: 'PENDING', updatedAt: { lte: new Date(nowDate.getTime() - 60_000) } },
-                select: { storageKey: true },
-              })
-            : Promise.resolve(null),
-        ]);
-        if (duePlayback || dueMaterial) {
+        const hasPlayback = Number(flags?.hasPlayback ?? 0) > 0;
+        const hasMaterial = Boolean(storage) && Number(flags?.hasMaterial ?? 0) > 0;
+        if (hasPlayback || hasMaterial) {
           await withEntityLocks(['cron:learning-expiry'], async () => {
-            await reconcileExpiredSessions(prisma, cache, createDrmClient(config), Date.now());
-            if (storage) {
+            if (hasPlayback) {
+              await reconcileExpiredSessions(prisma, cache, createDrmClient(config), Date.now());
+            }
+            if (hasMaterial && storage) {
               await reconcileMaterialObjects({ prisma, storage, now: Date.now });
             }
           });
         }
 
-        const [dueEvent, dueSignal] = await Promise.all([
-          prisma.notificationEvent.findFirst({
-            where: {
-              deliveryStatus: { in: ['PENDING', 'PROCESSING'] },
-              nextAttemptAt: { lte: nowDate },
-            },
-            select: { id: true },
-          }),
-          prisma.notification.findFirst({
-            where: { signalPending: true, nextSignalAt: { lte: nowDate } },
-            select: { id: true },
-          }),
-        ]);
-        if (dueEvent || dueSignal) {
+        if (Number(flags?.hasEvent ?? 0) > 0 || Number(flags?.hasSignal ?? 0) > 0) {
           await runNotificationDeliveryPass(prisma, publisher);
         }
       };

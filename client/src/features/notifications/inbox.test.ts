@@ -258,6 +258,40 @@ describe('notification destinations', () => {
     ]) {
       expect(notificationHref({ ...item(), target: { kind: 'COURSE_OFFER', slug } })).toBeNull();
     }
+    expect(
+      notificationHref({
+        ...item(),
+        target: {
+          kind: 'ADMIN_ASSESSMENTS',
+          courseId: '22222222-2222-4222-8222-222222222222',
+          sectionId: '33333333-3333-4333-8333-333333333333',
+          lessonId: '44444444-4444-4444-8444-444444444444',
+          assessmentId: '55555555-5555-4555-8555-555555555555',
+          submissionId: '11111111-1111-4111-8111-111111111111',
+        },
+      }),
+    ).toBe(
+      '#/admin/courses/22222222-2222-4222-8222-222222222222?tab=assessments&section=33333333-3333-4333-8333-333333333333&lesson=44444444-4444-4444-8444-444444444444&assessment=55555555-5555-4555-8555-555555555555&submission=11111111-1111-4111-8111-111111111111',
+    );
+    expect(
+      notificationHref({ ...item(), target: { kind: 'ADMIN_RECHARGE' } }),
+    ).toBe('#/admin/recharge');
+    expect(
+      notificationHref({
+        ...item(),
+        target: { kind: 'STUDENT_ASSESSMENT', assessmentId: '55555555-5555-4555-8555-555555555555' },
+      }),
+    ).toBe('#/assessment/55555555-5555-4555-8555-555555555555');
+    expect(
+      notificationHref({
+        ...item(),
+        target: {
+          kind: 'COURSE_LEARN',
+          slug: 'python-basics',
+          lessonId: '44444444-4444-4444-8444-444444444444',
+        },
+      }),
+    ).toBe('#/learn/python-basics?lesson=44444444-4444-4444-8444-444444444444');
   });
 });
 
@@ -284,5 +318,18 @@ describe('acknowledging inbox entry', () => {
     const pending = deferred<InboxPage>(); const { store, api } = setup({ list: () => pending.promise });
     store.start(); store.open(true); store.close(); pending.resolve(page()); await loaded(store);
     expect(api.readAll).not.toHaveBeenCalled(); store.stop();
+  });
+  it('allows readAll from unread-count metadata before the inbox page is opened', async () => {
+    const readAll = vi.fn(async () => ({ changedCount: 2, ...metadata('5', 0, '4') }));
+    const { store } = setup({
+      count: async () => metadata('4', 2, '4'),
+      readAll,
+    });
+    store.start();
+    await vi.waitFor(() => expect(store.getSnapshot().unreadCount).toBe(2));
+    await store.readAll();
+    expect(readAll).toHaveBeenCalledWith('4');
+    expect(store.getSnapshot().unreadCount).toBe(0);
+    store.stop();
   });
 });
