@@ -293,7 +293,12 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     setUploadingQuestion(questionId);
     setError('');
     try {
-      const file = await compressPhotoIfNeeded(rawFile);
+      const file = await compressPhotoIfNeeded(rawFile, {
+        format: 'webp',
+        maxDimension: 1600,
+        maxBytes: 400_000,
+        quality: 0.82,
+      });
       if (file.size > 5 * 1024 * 1024) {
         setError(
           label(

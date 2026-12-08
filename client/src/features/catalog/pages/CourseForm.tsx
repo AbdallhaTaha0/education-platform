@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { compressPhotoIfNeeded } from '../../../utils/compressImage';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
@@ -248,7 +249,13 @@ export function CourseForm({
               setPhotoBusy(true);
               setPhotoError(false);
               setCoverImage(undefined);
-              void prepareCoursePhoto(file)
+              void compressPhotoIfNeeded(file, {
+                format: 'webp',
+                maxDimension: 1280,
+                maxBytes: 250_000,
+                quality: 0.82,
+              })
+                .then((ready) => prepareCoursePhoto(ready))
                 .then(setCoverImage)
                 .catch(() => setPhotoError(true))
                 .finally(() => setPhotoBusy(false));

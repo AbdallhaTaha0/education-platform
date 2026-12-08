@@ -19,9 +19,9 @@ export const SLOGAN_EN = 'Learn It. Code It. Get It.';
  * Natural Arabic rendering of the approved English slogan. The Arabic interface
  * shows this; the product name itself stays `FAYQ`.
  *
- * Owner-specified wording (correction round): "تعلمها. برمجها. حققها."
+ * Owner-specified wording: "اتعلمها. برمجها. اعملها."
  */
-export const SLOGAN_AR = 'تعلمها. برمجها. حققها.';
+export const SLOGAN_AR = 'اتعلمها. برمجها. اعملها.';
 
 export type BrandLang = 'ar' | 'en';
 

@@ -67,8 +67,8 @@ function HeroSection({
             </h1>
             <p className="mt-4 max-w-[50ch] text-base leading-relaxed text-muted md:text-[17px]">
               {c(
-                'كورسات برمجة مسجّلة لأولى وتانية ثانوي. اختار الكورسات المناسبة لصفّك، راجع تفاصيلها، وذاكر في الوقت اللي يناسبك.',
-                'Recorded courses for first and second secondary students. Find content for your grade, review the details and learn on your schedule.',
+                'كورسات Programming & AI مسجّلة لأولى وتانية ثانوي (عربي ولغات). افهم الفكرة واكتب الكود بإيدك، وحل اختبارات وواجبات بتصحيح فعلي في الوقت اللي يناسبك.',
+                'Recorded Programming & AI courses for first and second secondary students (Arabic & Languages). Understand every concept, practice with real quizzes and graded homework, and learn on your schedule.',
               )}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -93,10 +93,16 @@ function HeroSection({
                   className="inline-flex min-h-[44px] items-center rounded-xl border border-border-strong bg-elevated px-5 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive"
                   href="#/register"
                 >
-                  {c('إنشاء حساب', 'Create an account')}
+                  {c('ابدأ الآن مجانًا', 'Start free now')}
                 </a>
               )}
             </div>
+            <p className="mt-3 text-xs font-bold text-muted sm:text-sm">
+              {c(
+                'كورس تجريبي مجاني · معاينة لأول درس · بدون فيزا',
+                'Free starter course · Free first-lesson preview · No credit card needed',
+              )}
+            </p>
             <p className="mt-4 text-sm font-semibold text-muted" data-testid="brand-slogan">
               {slogan}
             </p>
@@ -163,7 +169,7 @@ function HeroSection({
               <figcaption className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-elevated px-4 py-3 text-start">
                 <span className="inline-flex items-center gap-2 text-xs font-extrabold text-primary-strong sm:text-sm">
                   <span className="inline-block h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
-                  {c('ابدأ من هنا · دروس برمجة مسجّلة وواضحة', 'Start here · Clear recorded lessons')}
+                  {c('ابدأ صح · شرح Programming & AI للغات والعربي', 'Start right · Programming & AI for Arabic & Languages')}
                 </span>
                 <button
                   type="button"
@@ -236,7 +242,7 @@ function StepsSection({ lang, steps }: { lang: Lang; steps: readonly TextPair[] 
             tabIndex={-1}
             className="scroll-mt-[100px] text-[clamp(26px,2.6vw,32px)] font-extrabold text-ink"
           >
-            {c('إزاي تشترك في 3 خطوات', 'Enroll in three steps')}
+            {c('إزاي فايق بتشتغل في 3 خطوات؟', 'Enroll in three steps')}
           </h2>
           <p className="mt-2 max-w-[56ch] text-sm font-semibold text-primary-strong sm:text-base">
             {c('من اختيار الكورس لحد أول درس', 'From choosing a course to your first lesson')}
@@ -322,7 +328,7 @@ function ClosingCtaSection({ lang }: { lang: Lang }): JSX.Element {
       <Container>
         <div className="flex flex-wrap items-center justify-between gap-5">
           <h2 className="text-xl font-extrabold text-ink sm:text-2xl">
-            {c('جاهز تبدأ مذاكرة؟', 'Find the right course for your studies.')}
+            {c('بلاش حفظ… افهم البرمجة واكتب الكود بإيدك.', 'Find the right course for your studies.')}
           </h2>
           <a
             className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl border border-transparent bg-primary px-6 py-2.5 text-sm font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed sm:text-base"
