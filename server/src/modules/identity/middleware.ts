@@ -14,7 +14,13 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      auth?: { userId: string; role: 'STUDENT' | 'ADMIN'; sessionId: string; user: SafeUser };
+      auth?: {
+        userId: string;
+        role: 'STUDENT' | 'ADMIN';
+        sessionId: string;
+        user: SafeUser;
+        csrfHash?: string | null;
+      };
     }
   }
 }
@@ -86,13 +92,20 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     const now = nowMs(deps);
     const claims = verifyAccessToken(token, deps.auth, now);
     await ensureRedis(deps.redis);
-    if (await deps.redis.exists(tombstoneKey(claims.sid))) {
+    const hasTombstone = deps.redis.hasTombstone
+      ? await deps.redis.hasTombstone(claims.sid)
+      : Boolean(await deps.redis.exists(tombstoneKey(claims.sid)));
+    if (hasTombstone) {
       throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');
     }
     const check = await getActiveSession(deps.prisma, claims.sid, now);
     if (!check.ok) {
       if (check.reason === 'revoked') {
-        await deps.redis.set(tombstoneKey(claims.sid), '1', 'EX', 900);
+        if (deps.redis.setTombstone) {
+          await deps.redis.setTombstone(claims.sid, 900);
+        } else {
+          await deps.redis.set(tombstoneKey(claims.sid), '1', 'EX', 900);
+        }
         throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');
       }
       if (check.reason === 'expired')
@@ -109,6 +122,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
       userId: check.user.id,
       role: check.user.role,
       sessionId: claims.sid,
+      csrfHash: check.csrfHash,
       user: {
         id: check.user.id,
         email: check.user.email,
@@ -140,12 +154,17 @@ export function requireSessionCsrf(req: Request, _res: Response, next: NextFunct
   const deps = req.app.get('identity') as GuardDeps;
   void (async () => {
     if (!req.auth) throw new ApiError(401, 'TOKEN_MISSING', 'Authentication is required.');
-    const session = await deps.prisma.authSession.findUnique({
-      where: { id: req.auth.sessionId },
-      select: { csrfHash: true },
-    });
+    // Reuse csrfHash already fetched by requireAuth to avoid a duplicate D1 query.
+    let csrfHash = req.auth.csrfHash;
+    if (csrfHash === undefined) {
+      const session = await deps.prisma.authSession.findUnique({
+        where: { id: req.auth.sessionId },
+        select: { csrfHash: true },
+      });
+      csrfHash = session?.csrfHash ?? null;
+    }
     const cookies = parseCookies(req.headers.cookie);
-    verifySessionCsrf(req.get(CSRF_HEADER), cookies['edu_csrf'], session?.csrfHash ?? null);
+    verifySessionCsrf(req.get(CSRF_HEADER), cookies['edu_csrf'], csrfHash);
     next();
   })().catch(next);
 }

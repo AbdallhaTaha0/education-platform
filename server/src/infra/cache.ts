@@ -8,6 +8,11 @@ export interface KVNamespaceLike {
   delete(key: string): Promise<void>;
 }
 
+/** Native Cloudflare Workers Rate Limiting API binding (`[[ratelimits]]`). */
+export interface RateLimiterLike {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 /**
  * Unified cache/rate-limit/tombstone/lease abstraction replacing ioredis.
  * - Production/Cloudflare Workers: CloudflareCache (KV + MutexDurableObject)
@@ -194,6 +199,7 @@ export class CloudflareCache implements PlatformCache {
   constructor(
     private readonly kv: KVNamespaceLike,
     private readonly lockProvider: LockProvider,
+    private readonly resolveRateLimiter?: (scope: string) => RateLimiterLike | undefined,
   ) {}
 
   async setTombstone(sessionId: string, ttlSec: number): Promise<void> {
@@ -221,6 +227,16 @@ export class CloudflareCache implements PlatformCache {
     ip: string,
     limit: RateLimitSpec,
   ): Promise<RateLimitDecision> {
+    // Prefer free native Cloudflare [[ratelimits]] binding (0 Durable Object calls).
+    const nativeLimiter = this.resolveRateLimiter?.(scope);
+    if (nativeLimiter) {
+      try {
+        const { success } = await nativeLimiter.limit({ key: `${scope}:${ip}` });
+        return success ? { allowed: true, retryAfterSec: 0 } : { allowed: false, retryAfterSec: limit.windowSec };
+      } catch {
+        // Fall through to Durable Object / isolate fallback if native limiter is unavailable.
+      }
+    }
     if (this.lockProvider.checkRateLimit) {
       return this.lockProvider.checkRateLimit(scope, ip, limit);
     }

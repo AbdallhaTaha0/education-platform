@@ -305,9 +305,10 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
     ]);
     expect(meA.status).toBe(401);
     expect(meB.status).toBe(401);
-    expect(envA.kv.ops).toContain('get:sessrev:sess-a');
+    // requireAuth uses isolate-local tombstones + authoritative D1 check (0 per-request KV reads).
+    expect(envA.kv.ops).not.toContain('get:sessrev:sess-a');
     expect(envA.kv.ops).not.toContain('get:sessrev:sess-b');
-    expect(envB.kv.ops).toContain('get:sessrev:sess-b');
+    expect(envB.kv.ops).not.toContain('get:sessrev:sess-b');
     expect(envB.kv.ops).not.toContain('get:sessrev:sess-a');
 
     // Same-env concurrent findUnique queries (Prisma DataLoader batchLoader) also succeed

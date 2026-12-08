@@ -215,12 +215,8 @@ export async function handleNotificationsWebSocket(
   const url = new URL(request.url);
   const csrfParam = url.searchParams.get('csrf') ?? undefined;
   const csrfCookie = cookies[CSRF_COOKIE];
-  const sessionRow = await deps.prisma.authSession.findUnique({
-    where: { id: identity.sid },
-    select: { csrfHash: true },
-  });
   try {
-    verifySessionCsrf(csrfParam, csrfCookie, sessionRow?.csrfHash ?? null);
+    verifySessionCsrf(csrfParam, csrfCookie, active.csrfHash);
   } catch {
     return new Response(JSON.stringify({ error: { code: 'CSRF_INVALID' } }), {
       status: 403,

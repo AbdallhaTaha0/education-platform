@@ -58,3 +58,13 @@ new_sqlite_classes = ["MutexDurableObject", "UserRealtimeDurableObject"]
 
 [triggers]
 crons = ["*/5 * * * *", "0 2 * * *"]
+
+[[ratelimits]]
+name = "RL_LOGIN"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "RL_REFRESH"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
