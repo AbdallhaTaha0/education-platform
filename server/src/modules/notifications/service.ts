@@ -51,14 +51,38 @@ async function presentRows(tx: NotificationTx, rows: PresentationRow[]) {
       ? []
       : tx.assessmentSubmission.findMany({
           where: { id: { in: submissionIds } },
-          select: { id: true, student: { select: { displayName: true } } },
+          select: {
+            id: true,
+            assessmentId: true,
+            student: { select: { displayName: true } },
+            assessment: {
+              select: {
+                required: true,
+                lessonId: true,
+                lesson: { select: { sectionId: true } },
+              },
+            },
+          },
         }),
   ]);
   const publicCourses = new Map(courses.map((course) => [course.id, course.slug]));
   const submissionStudents = new Map(
     submissions.map((sub) => [sub.id, sub.student.displayName]),
   );
-  return rows.map((row) => presentNotification(row, publicCourses, submissionStudents));
+  const submissionTargets = new Map(
+    submissions.map((sub) => [
+      sub.id,
+      {
+        sectionId: sub.assessment.lesson.sectionId,
+        lessonId: sub.assessment.lessonId,
+        assessmentId: sub.assessmentId,
+        required: sub.assessment.required,
+      },
+    ]),
+  );
+  return rows.map((row) =>
+    presentNotification(row, publicCourses, submissionStudents, submissionTargets),
+  );
 }
 
 export async function listInbox(ctx: NotificationContext, userId: string, query: InboxQuery) {

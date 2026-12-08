@@ -41,22 +41,56 @@ function errorInfo(error: unknown): { status: number; code: string } {
 function mergeMetadata(state: InboxState, data: InboxMetadata): Partial<InboxState> {
   // Decimal strings preserve revisions beyond JavaScript's safe integer range.
   return BigInt(data.revision) >= BigInt(state.revision)
-    ? { unreadCount: data.unreadCount, revision: data.revision, countError: null }
+    ? {
+        unreadCount: data.unreadCount,
+        revision: data.revision,
+        ...(!state.loaded && BigInt(data.throughSequence) > BigInt(state.throughSequence)
+          ? { throughSequence: data.throughSequence }
+          : {}),
+        countError: null,
+      }
     : {};
 }
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
 export function notificationHref(item: NotificationItem): string | null {
   if (item.target?.kind === 'WALLET') return '#/wallet';
+  if (item.target?.kind === 'ADMIN_RECHARGE') return '#/admin/recharge';
+  if (
+    item.target?.kind === 'STUDENT_ASSESSMENT' &&
+    UUID_RE.test(item.target.assessmentId)
+  ) {
+    return `#/assessment/${encodeURIComponent(item.target.assessmentId)}`;
+  }
   if (
     item.target?.kind === 'ADMIN_ASSESSMENTS' &&
-    /^[0-9a-f-]{36}$/i.test(item.target.courseId)
-  )
-    return `#/admin/courses/${encodeURIComponent(item.target.courseId)}?tab=assessments`;
+    UUID_RE.test(item.target.courseId)
+  ) {
+    const params = new URLSearchParams({ tab: 'assessments' });
+    if (item.target.sectionId && UUID_RE.test(item.target.sectionId)) {
+      params.set('section', item.target.sectionId);
+    }
+    if (item.target.lessonId && UUID_RE.test(item.target.lessonId)) {
+      params.set('lesson', item.target.lessonId);
+    }
+    if (item.target.assessmentId && UUID_RE.test(item.target.assessmentId)) {
+      params.set('assessment', item.target.assessmentId);
+    }
+    if (item.target.submissionId && UUID_RE.test(item.target.submissionId)) {
+      params.set('submission', item.target.submissionId);
+    }
+    return `#/admin/courses/${encodeURIComponent(item.target.courseId)}?${params.toString()}`;
+  }
   if (
     item.target?.kind === 'COURSE_LEARN' &&
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.target.slug) &&
     item.target.slug.length <= 120
-  )
-    return `#/learn/${encodeURIComponent(item.target.slug)}`;
+  ) {
+    const base = `#/learn/${encodeURIComponent(item.target.slug)}`;
+    return item.target.lessonId && UUID_RE.test(item.target.lessonId)
+      ? `${base}?lesson=${encodeURIComponent(item.target.lessonId)}`
+      : base;
+  }
   if (
     item.target?.kind === 'COURSE_OFFER' &&
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.target.slug) &&
@@ -243,7 +277,9 @@ export class InboxStore {
       if (BigInt(data.revision) >= BigInt(this.state.revision)) {
         this.patch({ ...apply(data), ...mergeMetadata(this.state, data) });
       }
-      await this.refresh(false);
+      if (this.opened || this.state.loaded) {
+        await this.refresh(false);
+      }
     } catch (error) {
       if (!this.active || request !== this.actionRequest) return;
       const code = this.failure(error);
@@ -269,7 +305,7 @@ export class InboxStore {
   readAll() {
     // Count responses and later pages never widen the observed first-page fence.
     const fence = this.state.throughSequence;
-    if (!this.state.loaded) return Promise.resolve();
+    if (!this.state.loaded && BigInt(fence) <= 0n) return Promise.resolve();
     return this.mutate(
       () => this.api.readAll(fence),
       'all',

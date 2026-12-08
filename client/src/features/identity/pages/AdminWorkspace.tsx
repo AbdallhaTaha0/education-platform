@@ -34,6 +34,7 @@ const groups = [
     descriptionEn: 'Edit course details, lessons, assessments and prices; manage packages and publishing.',
     links: [
       { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Manage courses', routes: ['admin-catalog', 'admin-course'] },
+      { href: '#/admin/reviews', ar: 'واجبات بانتظار المراجعة', en: 'Pending homework', routes: ['admin-reviews'] },
       { href: '#/admin/packages', ar: 'إدارة الباقات', en: 'Manage packages', routes: ['admin-packages'] },
     ],
   },

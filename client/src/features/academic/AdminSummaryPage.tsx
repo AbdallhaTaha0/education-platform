@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch, useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
@@ -71,9 +71,12 @@ export function AdminSummaryPage({
   const [loading, setLoading] = useState(false);
   const [retry, setRetry] = useState(0);
   const realtimeTick = useRealtimeTick();
+  const lastTickRef = useRef(realtimeTick);
 
   useEffect(() => {
-    if (realtimeTick === 0 || status !== 'authenticated' || user?.role !== 'ADMIN') return;
+    if (realtimeTick === lastTickRef.current) return;
+    lastTickRef.current = realtimeTick;
+    if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
     let live = true;
     apiFetch<{ data: Summary }>('/admin/catalog/summary', { retryOnAuth: true })
       .then((r) => {
@@ -235,7 +238,7 @@ export function AdminSummaryPage({
                   </a>
                   {(data.pendingEssayReviews ?? 0) > 0 ? (
                     <a
-                      href="#/notifications"
+                      href="#/admin/reviews"
                       data-testid="pending-essays-banner"
                       className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pending-fg/70 bg-pending-bg p-4 font-extrabold text-pending-fg no-underline transition-colors hover:border-pending-fg"
                     >
@@ -246,8 +249,8 @@ export function AdminSummaryPage({
                         />
                         <span>
                           {ar
-                            ? `عندك ${data.pendingEssayReviews} واجب مقالي بانتظار المراجعة — افتح الإشعارات للتصحيح`
-                            : `${data.pendingEssayReviews} essay submissions awaiting review — open notifications to grade`}
+                            ? `عندك ${data.pendingEssayReviews} واجب مقالي بانتظار المراجعة — افتح قائمة المراجعة`
+                            : `${data.pendingEssayReviews} essay submissions awaiting review — open review queue`}
                         </span>
                       </span>
                       <IconArrowEnd size={18} />
@@ -304,7 +307,7 @@ export function AdminSummaryPage({
                                     : key === 'pendingRecharges'
                                       ? '#/admin/recharge'
                                       : key === 'pendingEssayReviews'
-                                        ? '#/notifications'
+                                        ? '#/admin/reviews'
                                         : '#/admin/catalog'
                               }
                             >

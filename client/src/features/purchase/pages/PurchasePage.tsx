@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { purchaseLoginHash } from '../loginRedirect';
 import { localizeCode, useLang } from '../../../i18n';
@@ -95,10 +95,13 @@ export function PurchasePage({
   const [couponError, setCouponError] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
   const realtimeTick = useRealtimeTick();
+  const lastTickRef = useRef(realtimeTick);
   const key = useMemo(() => newIdempotencyKey(), []);
 
   useEffect(() => {
-    if (realtimeTick === 0 || status !== 'authenticated' || phase !== 'review') return;
+    if (realtimeTick === lastTickRef.current) return;
+    lastTickRef.current = realtimeTick;
+    if (status !== 'authenticated' || phase !== 'review') return;
     let live = true;
     void Promise.all([
       fetchWallet(),

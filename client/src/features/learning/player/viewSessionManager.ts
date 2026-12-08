@@ -58,7 +58,7 @@ export interface ViewHeartbeatTransport {
     viewSessionId: string,
     playedMilliseconds: number,
     options?: { keepalive?: boolean },
-  ): Promise<{ playedMilliseconds: number }>;
+  ): Promise<{ playedMilliseconds: number; counted?: boolean }>;
 }
 
 export class ViewSessionManager {
@@ -70,6 +70,7 @@ export class ViewSessionManager {
   private status: ViewSessionStatus = 'inactive';
   private attempt = 0;
   private lastSentMs = 0;
+  private counted = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -88,6 +89,7 @@ export class ViewSessionManager {
     this.status = 'starting';
     this.attempt = 0;
     this.lastSentMs = 0;
+    this.counted = false;
     void this.tryStart(this.generation);
   }
 
@@ -101,6 +103,7 @@ export class ViewSessionManager {
     this.status = 'inactive';
     this.attempt = 0;
     this.lastSentMs = 0;
+    this.counted = false;
     this.clock.reset();
   }
 
@@ -116,6 +119,10 @@ export class ViewSessionManager {
 
   get viewSessionId(): string | null {
     return this.attached ? this.viewId : null;
+  }
+
+  get isCounted(): boolean {
+    return this.attached && this.counted;
   }
 
   snapshot(): ViewSessionSnapshot {
@@ -136,13 +143,18 @@ export class ViewSessionManager {
   }> {
     const generation = this.generation;
     const id = this.viewId;
-    if (!this.attached || id === null) return { sent: false };
+    if (!this.attached || id === null || this.counted) return { sent: false };
     const total = this.clock.totalMs;
     if (!options.force && !options.keepalive && total === this.lastSentMs) {
       return { sent: false };
     }
+    let response: { playedMilliseconds: number; counted?: boolean };
     try {
-      await this.heartbeat(id, total, options.keepalive === true ? { keepalive: true } : undefined);
+      response = await this.heartbeat(
+        id,
+        total,
+        options.keepalive === true ? { keepalive: true } : undefined,
+      );
     } catch {
       // Best effort only: the next interval retries the same monotonic total.
       return { sent: false };
@@ -153,6 +165,9 @@ export class ViewSessionManager {
       return { sent: false };
     }
     this.lastSentMs = total;
+    if (response.counted === true) {
+      this.counted = true;
+    }
     return { sent: true };
   }
 

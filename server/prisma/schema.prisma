@@ -307,6 +307,7 @@ model AssessmentSubmission {
   @@unique([studentId, idempotencyKey])
   @@index([state, leasedUntil, createdAt])
   @@index([studentId, assessmentId, createdAt])
+  @@index([studentId, state])
   @@index([assessmentId, createdAt, id])
   @@index([createdAt])
 }
@@ -372,6 +373,8 @@ model StudentProfile {
   version Int @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([schoolYear])
 }
 
 model PythonRun {
@@ -635,7 +638,10 @@ model RechargeRequest {
   @@unique([channel, referenceNorm])
   @@unique([studentId, idempotencyKey])
   @@index([studentId, status])
+  @@index([studentId, createdAt])
   @@index([status])
+  @@index([status, reviewedAt])
+  @@index([status, createdAt])
 }
 
 /// M4 private proof storage, separated from request/audit metadata.
@@ -695,6 +701,8 @@ model Subscription {
   createdAt  DateTime @default(now())
 
   @@index([studentId, courseId])
+  @@index([courseId, expiresAt])
+  @@index([expiresAt])
   @@unique([packagePurchaseId, courseId])
 }
 
@@ -718,6 +726,8 @@ model CoursePackage {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   members PackageMember[]
+
+  @@index([status, createdAt])
 }
 
 /// Owner-editable public support details. No credentials or recovery tokens.
@@ -836,6 +846,7 @@ model LessonProgress {
   @@unique([studentId, lessonId])
   @@index([studentId, courseId])
   @@index([studentId, lastAccessedAt])
+  @@index([updatedAt])
 }
 
 /// Non-secret reference to an external DRM playback session.
@@ -883,9 +894,11 @@ model PlaybackReference {
 /// M6 durable notification intent. Only platform references are stored;
 /// there are no credential, proof, free-text or external DRM payload fields.
 enum NotificationType {
+  RECHARGE_SUBMITTED
   RECHARGE_APPROVED
   RECHARGE_REJECTED
   COURSE_PUBLISHED
+  SUBSCRIPTION_GRANTED
   SUBSCRIPTION_EXPIRED
   ASSESSMENT_SUBMITTED
   ASSESSMENT_RESUBMITTED
@@ -969,6 +982,7 @@ model NotificationAudience {
 
   @@id([eventId, recipientId])
   @@index([recipientId])
+  @@index([eventId, materializedAt])
 }
 
 model Notification {
@@ -1005,6 +1019,8 @@ model NotificationInboxState {
   signalNextAttemptAt DateTime @default(now())
   signalAttemptCount Int @default(0)
   updatedAt    DateTime @updatedAt
+
+  @@index([signalNextAttemptAt])
 }
 
 /// Minimal durable boundary evidence; never a copy of notice content.

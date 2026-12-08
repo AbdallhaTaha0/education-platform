@@ -21,6 +21,7 @@ export function connectInbox(
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let ws: WebSocket | null = null;
   let attempt = 0;
+  let hasConnectedOnce = false;
 
   const synchronize = () => {
     dirty = true;
@@ -82,7 +83,10 @@ export function connectInbox(
         }
         attempt = 0;
         connection('connected');
-        synchronize();
+        if (hasConnectedOnce) {
+          synchronize();
+        }
+        hasConnectedOnce = true;
       };
       socket.onmessage = (event) => {
         if (disposed || typeof event.data !== 'string') return;
@@ -134,11 +138,24 @@ export function connectInbox(
   }
 
   const recovery = setInterval(() => {
-    if (!disposed && navigator.onLine && document.visibilityState === 'visible') {
+    if (disposed || !navigator.onLine || document.visibilityState !== 'visible') return;
+    const isConnected = ws !== null && ws.readyState === WebSocket.OPEN;
+    if (isConnected) return;
+    store.synchronize();
+    if (!ws || ws.readyState === WebSocket.CLOSED) openSocket();
+  }, 60_000);
+
+  const onVisibility = () => {
+    if (disposed || !navigator.onLine || document.visibilityState !== 'visible') return;
+    const isConnected = ws !== null && ws.readyState === WebSocket.OPEN;
+    if (!isConnected) {
       store.synchronize();
       if (!ws || ws.readyState === WebSocket.CLOSED) openSocket();
     }
-  }, 30_000);
+  };
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
 
   openSocket();
 
@@ -147,6 +164,9 @@ export function connectInbox(
     clearInterval(recovery);
     clearTimeout(timer);
     clearTimeout(reconnectTimer);
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
     if (ws) {
       ws.onopen = null;
       ws.onmessage = null;

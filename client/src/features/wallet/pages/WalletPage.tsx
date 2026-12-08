@@ -29,7 +29,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
   const returnPurchaseHash = (() => {
     try {
       const saved = window.sessionStorage.getItem('fayq_return_purchase_hash');
-      return saved && saved.startsWith('#/purchase/') ? saved : null;
+      return saved && (saved.startsWith('#/purchase/') || saved.startsWith('#/package/')) ? saved : null;
     } catch {
       return null;
     }

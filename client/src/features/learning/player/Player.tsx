@@ -66,7 +66,7 @@ export interface PlayerProps {
   timeGetterRef?: React.MutableRefObject<() => number>;
 }
 
-const PROGRESS_INTERVAL_MS = 10_000;
+const PROGRESS_INTERVAL_MS = 25_000;
 /** setTimeout saturates above this, so a long wait is re-scheduled instead. */
 const MAX_TIMER_MS = 2_147_483_647;
 
