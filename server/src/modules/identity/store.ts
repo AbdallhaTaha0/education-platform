@@ -29,7 +29,7 @@ export interface NewSession {
 }
 
 export type SessionCheck =
-  | { ok: true; sessionId: string; user: User; absoluteExpiresAt: Date }
+  | { ok: true; sessionId: string; user: User; absoluteExpiresAt: Date; csrfHash: string | null }
   | { ok: false; reason: 'missing' | 'revoked' | 'expired' };
 
 /** Durable session authority is D1/SQLite. KV holds only revocation
@@ -119,6 +119,7 @@ export async function getActiveSession(
     sessionId: session.id,
     user: session.user,
     absoluteExpiresAt: session.absoluteExpiresAt,
+    csrfHash: session.csrfHash,
   };
 }
 
@@ -177,14 +178,16 @@ export async function rotateRefreshCredential(
         return { status: 'invalid' } as const;
       }
       const persistFamilyRevocation = async (reason: string): Promise<void> => {
-        await tx.authSession.update({
-          where: { id: row.sessionId },
-          data: { revokedAt: new Date(nowMs), revokeReason: reason },
-        });
-        await tx.refreshToken.updateMany({
-          where: { sessionId: row.sessionId, consumed: false },
-          data: { consumed: true, consumedAt: new Date(nowMs) },
-        });
+        await Promise.all([
+          tx.authSession.update({
+            where: { id: row.sessionId },
+            data: { revokedAt: new Date(nowMs), revokeReason: reason },
+          }),
+          tx.refreshToken.updateMany({
+            where: { sessionId: row.sessionId, consumed: false },
+            data: { consumed: true, consumedAt: new Date(nowMs) },
+          }),
+        ]);
       };
       if (row.consumed) {
         await persistFamilyRevocation('reuse');
@@ -212,17 +215,19 @@ export async function rotateRefreshCredential(
         verifySessionCsrf(input.csrf.header, input.csrf.cookie, session.csrfHash);
       }
       const newSecret = generateRefreshSecret();
-      await tx.refreshToken.update({
-        where: { id: row.id },
-        data: { consumed: true, consumedAt: new Date(nowMs) },
-      });
-      await tx.refreshToken.create({
-        data: { sessionId: session.id, tokenHash: sha256Hex(newSecret) },
-      });
-      await tx.authSession.update({
-        where: { id: session.id },
-        data: { lastUsedAt: new Date(nowMs), csrfHash: input.csrfHash },
-      });
+      await Promise.all([
+        tx.refreshToken.update({
+          where: { id: row.id },
+          data: { consumed: true, consumedAt: new Date(nowMs) },
+        }),
+        tx.refreshToken.create({
+          data: { sessionId: session.id, tokenHash: sha256Hex(newSecret) },
+        }),
+        tx.authSession.update({
+          where: { id: session.id },
+          data: { lastUsedAt: new Date(nowMs), csrfHash: input.csrfHash },
+        }),
+      ]);
       return {
         status: 'rotated',
         user: session.user,
@@ -270,28 +275,33 @@ export async function revokeAllUserSessions(
   });
   const ids = sessions.map((s) => s.id);
   if (ids.length === 0) return ids;
-  await prisma.authSession.updateMany({
-    where: { id: { in: ids } },
-    data: { revokedAt: new Date(nowMs), revokeReason: reason },
-  });
-  await prisma.refreshToken.updateMany({
-    where: { sessionId: { in: ids }, consumed: false },
-    data: { consumed: true, consumedAt: new Date(nowMs) },
-  });
+  const ops: Array<Promise<unknown>> = [
+    prisma.authSession.updateMany({
+      where: { id: { in: ids } },
+      data: { revokedAt: new Date(nowMs), revokeReason: reason },
+    }),
+    prisma.refreshToken.updateMany({
+      where: { sessionId: { in: ids }, consumed: false },
+      data: { consumed: true, consumedAt: new Date(nowMs) },
+    }),
+  ];
   // Free any active NO_DRM playback slot from revoked sessions so a newly
   // logged-in device is never blocked by the 1-stream cap from the kicked device.
   if (prisma.playbackReference?.updateMany) {
-    await prisma.playbackReference.updateMany({
-      where: { studentId: userId, provider: 'NO_DRM', status: 'ACTIVE' },
-      data: {
-        status: 'TERMINATED',
-        terminationStatus: 'COMPLETED',
-        pendingEndReason: null,
-        nextTerminationAt: null,
-        endedAt: new Date(nowMs),
-      },
-    });
+    ops.push(
+      prisma.playbackReference.updateMany({
+        where: { studentId: userId, provider: 'NO_DRM', status: 'ACTIVE' },
+        data: {
+          status: 'TERMINATED',
+          terminationStatus: 'COMPLETED',
+          pendingEndReason: null,
+          nextTerminationAt: null,
+          endedAt: new Date(nowMs),
+        },
+      }),
+    );
   }
+  await Promise.all(ops);
   return ids;
 }
 
