@@ -3,11 +3,14 @@ import { useMemo } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { FormActions } from '../../../components/ui/FormActions';
-import { IconAlert, IconBook, IconClock, IconCourses, IconPlay } from '../../../components/ui/Icons';
+import { IconAlert, IconBook, IconCheck, IconClock, IconCourses, IconLock, IconPlay } from '../../../components/ui/Icons';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
+import { formatDuration } from '../materials/duration';
 import { useDashboard } from '../hooks/useLearning';
 import {
   ErrorBlock,
+  formatDailyPace,
+  formatResumeClock,
   LoadingBlock,
   SectionHeading,
   SignInRequired,
@@ -17,12 +20,18 @@ import { useLang, useTranslate } from '../../../i18n';
 import type { LearningLabels } from '../components/Learning';
 
 export interface DashboardPageProps {
-  onContinue: (courseSlug: string) => void;
+  onContinue: (courseSlug: string, lessonId?: string) => void;
+  onOpenAssessment?: (assessmentId: string) => void;
   onRenew: (courseSlug: string) => void;
   onBrowse: () => void;
 }
 
-export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPageProps): JSX.Element {
+export function DashboardPage({
+  onContinue,
+  onOpenAssessment,
+  onRenew,
+  onBrowse,
+}: DashboardPageProps): JSX.Element {
   const { data, loading, errorCode, reload } = useDashboard();
   const t = useTranslate();
   const { lang } = useLang();
@@ -157,19 +166,90 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
               );
             })()}
 
+            {data.studySummary && (data.active.length > 0 || data.expired.length > 0) ? (
+              <section
+                data-testid="dashboard-study-summary"
+                aria-label={lang === 'ar' ? 'ملخص مذاكرتك هذا الأسبوع' : 'Your weekly study summary'}
+                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+              >
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'سلسلة المذاكرة' : 'Study streak'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {lang === 'ar'
+                      ? `${data.studySummary.streakDays} ${data.studySummary.streakDays === 1 ? 'يوم' : 'أيام'}`
+                      : `${data.studySummary.streakDays} day${data.studySummary.streakDays === 1 ? '' : 's'}`}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'وقت المشاهدة (7 أيام)' : 'Watch time (7d)'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {data.studySummary.watchSecondsLast7Days > 0
+                      ? (formatDuration(data.studySummary.watchSecondsLast7Days) ?? (lang === 'ar' ? '0 د' : '0m'))
+                      : lang === 'ar'
+                        ? '0 د'
+                        : '0m'}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'دروس مكتملة (7 أيام)' : 'Lessons done (7d)'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {data.studySummary.lessonsCompletedLast7Days}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'اختبارات ناجحة (7 أيام)' : 'Assessments passed (7d)'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {data.studySummary.assessmentsPassedLast7Days}
+                  </p>
+                </div>
+              </section>
+            ) : null}
+
             {(() => {
               if (data.active.length === 0) return null;
               const featured =
                 data.active.find(
                   (c) =>
+                    c.availableForLearning !== false &&
+                    c.nextAction !== null &&
+                    c.nextAction !== undefined &&
+                    c.nextAction.kind !== 'COMPLETED',
+                ) ??
+                data.active.find(
+                  (c) =>
                     c.totalLessons > 0 &&
                     c.completedLessons < c.totalLessons &&
                     (c.completedLessons > 0 || c.lastLessonId !== null),
-                ) ?? data.active[0];
+                ) ??
+                data.active[0];
               const pct =
                 featured.totalLessons > 0
                   ? Math.min(100, Math.round((featured.completedLessons / featured.totalLessons) * 100))
                   : 0;
+              const next = featured.nextAction ?? null;
+              const paceHint = formatDailyPace(featured.remainingDurationSeconds, featured.expiresAt, lang);
+              const nextSubtitle =
+                next?.kind === 'RESUME_LESSON'
+                  ? lang === 'ar'
+                    ? `الدرس التالي: ${next.lessonTitleAr} (${formatResumeClock(next.positionSeconds)})`
+                    : `Next up: ${next.lessonTitleEn} (${formatResumeClock(next.positionSeconds)})`
+                  : next?.kind === 'COMPLETE_ASSESSMENT'
+                    ? lang === 'ar'
+                      ? `مطلوب اختبار بعد «${next.lessonTitleAr}» لفتح الدرس التالي`
+                      : `Required assessment after "${next.lessonTitleEn}" to unlock the next lesson`
+                    : next?.kind === 'START_LESSON'
+                      ? lang === 'ar'
+                        ? `الدرس التالي: ${next.lessonTitleAr}`
+                        : `Next up: ${next.lessonTitleEn}`
+                      : null;
               return (
                 <section
                   data-testid="dashboard-continue-watching"
@@ -184,12 +264,22 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
                       <h2 className="mt-1 break-words text-lg font-extrabold text-ink sm:truncate sm:text-xl">
                         {lang === 'ar' ? featured.titleAr : featured.titleEn}
                       </h2>
+                      {nextSubtitle ? (
+                        <p className="mt-1 text-xs font-semibold text-muted sm:text-sm">
+                          {nextSubtitle}
+                        </p>
+                      ) : null}
                       <div className="mt-3 max-w-md">
-                        <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold tabular-nums text-muted">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums text-muted">
                           <span>
                             {lang === 'ar'
                               ? `خلصت ${featured.completedLessons} من ${featured.totalLessons} دروس`
                               : `${featured.completedLessons} of ${featured.totalLessons} lessons completed`}
+                            {(featured.requiredAssessmentsTotal ?? 0) > 0
+                              ? lang === 'ar'
+                                ? ` · اختبارات ${featured.requiredAssessmentsPassed ?? 0}/${featured.requiredAssessmentsTotal}`
+                                : ` · ${featured.requiredAssessmentsPassed ?? 0}/${featured.requiredAssessmentsTotal} assessments`
+                              : ''}
                           </span>
                           <span className="shrink-0 font-extrabold text-primary-strong">{pct}%</span>
                         </div>
@@ -199,17 +289,51 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
                             style={{ width: `${pct}%` }}
                           />
                         </div>
+                        {paceHint ? (
+                          <p className="mt-1.5 text-xs font-semibold text-primary-strong">
+                            {paceHint}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
-                    <Button
-                      variant="primary"
-                      className="w-full sm:w-auto"
-                      data-testid="dashboard-continue-cta"
-                      onClick={() => onContinue(featured.slug)}
-                    >
-                      <IconPlay size={16} />
-                      <span>{lang === 'ar' ? 'كمّل مذاكرة' : labels.continueLearning}</span>
-                    </Button>
+                    {next?.kind === 'COMPLETE_ASSESSMENT' && onOpenAssessment ? (
+                      <Button
+                        variant="primary"
+                        className="w-full sm:w-auto"
+                        data-testid="dashboard-continue-cta"
+                        onClick={() => onOpenAssessment(next.assessmentId)}
+                      >
+                        <IconLock size={15} />
+                        <span>
+                          {lang === 'ar' ? 'حل الاختبار المطلوب' : 'Complete assessment'}
+                        </span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        className="w-full sm:w-auto"
+                        data-testid="dashboard-continue-cta"
+                        onClick={() =>
+                          onContinue(
+                            featured.slug,
+                            next && (next.kind === 'RESUME_LESSON' || next.kind === 'START_LESSON')
+                              ? next.lessonId
+                              : undefined,
+                          )
+                        }
+                      >
+                        {next?.kind === 'COMPLETED' ? <IconCheck size={16} /> : <IconPlay size={16} />}
+                        <span>
+                          {next?.kind === 'COMPLETED'
+                            ? lang === 'ar'
+                              ? 'مراجعة الكورس'
+                              : 'Review course'
+                            : lang === 'ar'
+                              ? 'كمّل مذاكرة'
+                              : labels.continueLearning}
+                        </span>
+                      </Button>
+                    )}
                   </div>
                 </section>
               );
@@ -238,6 +362,7 @@ export function DashboardPage({ onContinue, onRenew, onBrowse }: DashboardPagePr
                       labels={labels}
                       lang={lang}
                       onContinue={onContinue}
+                      onOpenAssessment={onOpenAssessment}
                     />
                   ))}
                 </PaginatedCollection>

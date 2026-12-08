@@ -195,7 +195,14 @@ function Shell(): JSX.Element {
       {route === 'dashboard' ? (
         <AccountWorkspace route={route}>
           <DashboardPage
-            onContinue={(slug) => go(`#/learn/${encodeURIComponent(slug)}`)}
+            onContinue={(slug, lessonId) =>
+              go(
+                lessonId
+                  ? `#/learn/${encodeURIComponent(slug)}?lesson=${encodeURIComponent(lessonId)}`
+                  : `#/learn/${encodeURIComponent(slug)}`,
+              )
+            }
+            onOpenAssessment={(assessmentId) => go(`#/assessment/${encodeURIComponent(assessmentId)}`)}
             onRenew={(slug) => go(`#/courses/${encodeURIComponent(slug)}`)}
             onBrowse={() => go('#/courses')}
           />
