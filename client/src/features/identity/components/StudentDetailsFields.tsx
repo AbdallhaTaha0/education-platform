@@ -72,6 +72,18 @@ export function studentDataError(code: string | undefined, ar: boolean): string 
     return ar
       ? 'عشان تعدّل الرقم القومي، تواصل مع فريق الدعم.'
       : 'Contact support to update your national ID.';
+  if (code === 'PARENT_PHONE_ADMIN_ONLY')
+    return ar
+      ? 'عشان تعدّل رقم موبايل ولي الأمر، تواصل مع فريق الدعم.'
+      : 'Contact support to update your parent/guardian phone number.';
+  if (code === 'DISPLAY_NAME_ADMIN_ONLY')
+    return ar
+      ? 'عشان تعدّل الاسم، تواصل مع فريق الدعم.'
+      : 'Contact support to update your name.';
+  if (code === 'INVALID_SCHOOL_NAME')
+    return ar
+      ? 'اسم المدرسة لازم يكون فيه حروف، مش أرقام بس.'
+      : 'School name must contain letters, not just numbers.';
   if (code === 'STUDENT_DATA_UNCONFIGURED')
     return ar
       ? 'التسجيل متوقف مؤقتًا دلوقتي. جرّب تاني بعد شوية.'
@@ -86,6 +98,7 @@ export function StudentDetailsFields({
   onChange,
   prefix,
   maskedId,
+  lockedParentPhone,
   errorField,
   errorCode,
   admin = false,
@@ -95,6 +108,7 @@ export function StudentDetailsFields({
   onChange: (value: StudentDetails) => void;
   prefix: string;
   maskedId?: string | null;
+  lockedParentPhone?: string | null;
   errorField?: string;
   errorCode?: string;
   admin?: boolean;
@@ -137,6 +151,28 @@ export function StudentDetailsFields({
           </div>
         </div>
       ) : null}
+      {!admin && lockedParentPhone ? (
+        <div
+          className="mb-4 flex items-start gap-2.5 rounded-control border border-border bg-field px-3.5 py-3 text-sm"
+          data-testid="student-parent-phone-locked"
+        >
+          <IconShield size={16} className="mt-0.5 shrink-0 text-primary-strong" />
+          <div className="min-w-0">
+            <p className="text-ink">
+              {label('رقم موبايل ولي الأمر المسجّل', 'Registered parent/guardian phone')}:{' '}
+              <bdi dir="ltr" className="font-mono font-bold tabular-nums">
+                {lockedParentPhone}
+              </bdi>
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {label(
+                'لو محتاج تعدّل رقم ولي الأمر، تواصل مع فريق الدعم.',
+                'Contact support to update your parent/guardian phone number.',
+              )}
+            </p>
+          </div>
+        </div>
+      ) : null}
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {!maskedId || admin ? (
           <Field
@@ -171,28 +207,30 @@ export function StudentDetailsFields({
           </Field>
         ) : null}
 
-        <Field
-          id={`${prefix}-parent-phone`}
-          label={label('رقم موبايل ولي الأمر', 'Parent/guardian phone')}
-          error={error('parentPhone')}
-        >
-          <input
+        {admin || !lockedParentPhone ? (
+          <Field
             id={`${prefix}-parent-phone`}
-            name="parentPhone"
-            type="tel"
-            dir="ltr"
-            placeholder="+201012345678"
-            autoComplete="off"
-            inputMode="tel"
-            required={!admin}
-            maxLength={25}
-            value={value.parentPhone}
-            onChange={(e) => set('parentPhone', e.target.value)}
-            aria-invalid={errorField === 'parentPhone'}
-            aria-describedby={errorField === 'parentPhone' ? `${prefix}-parent-phone-error` : undefined}
-            className={textInputClassName(errorField === 'parentPhone')}
-          />
-        </Field>
+            label={label('رقم موبايل ولي الأمر', 'Parent/guardian phone')}
+            error={error('parentPhone')}
+          >
+            <input
+              id={`${prefix}-parent-phone`}
+              name="parentPhone"
+              type="tel"
+              dir="ltr"
+              placeholder="+201012345678"
+              autoComplete="off"
+              inputMode="tel"
+              required={!admin}
+              maxLength={25}
+              value={value.parentPhone}
+              onChange={(e) => set('parentPhone', e.target.value)}
+              aria-invalid={errorField === 'parentPhone'}
+              aria-describedby={errorField === 'parentPhone' ? `${prefix}-parent-phone-error` : undefined}
+              className={textInputClassName(errorField === 'parentPhone')}
+            />
+          </Field>
+        ) : null}
 
         {(['schoolYear', 'governorate'] as const).map((field) => (
           <Field
@@ -232,7 +270,9 @@ export function StudentDetailsFields({
           <input
             id={`${prefix}-school-name`}
             name="schoolName"
+            autoComplete="off"
             maxLength={150}
+            placeholder={label('مثال: مدرسة المتفوقين الثانوية', 'e.g. Cairo Secondary School')}
             value={value.schoolName}
             onChange={(e) => set('schoolName', e.target.value)}
             aria-invalid={errorField === 'schoolName'}

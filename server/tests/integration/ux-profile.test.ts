@@ -13,12 +13,15 @@ describe('owner-approved profile edits and student directory',()=>{
     expect((await request(w.app).patch('/auth/profile').set('Origin',TEST_ORIGIN).set('Cookie',s.jar.header()).send({displayName:'Other'})).status).toBe(403);
     expect((await request(w.app).patch('/auth/profile').set('Origin','https://unapproved.test').set('Cookie',s.jar.header()).set('X-Csrf-Token',s.jar.csrf()).send({displayName:'Other'})).status).toBe(403);
   });
-  it('updates only the authenticated name and rejects privilege/identifier edits',async()=>{
+  it('rejects student display-name edits and privilege/identifier edits, while allowing ADMIN self-rename',async()=>{
     const s=await registerStudent(w.app);const other=await registerStudent(w.app);
     expect((await patch(s.jar,{role:'ADMIN',displayName:'Changed'})).status).toBe(400);
     expect((await patch(s.jar,{email:'new@example.test'})).status).toBe(400);
     expect((await patch(s.jar,{displayName:'x'})).status).toBe(400);
-    const result=await patch(s.jar,{displayName:'اسم جديد'});expect(result.status).toBe(200);expect(result.body.data.user).toMatchObject({id:s.user.id,displayName:'اسم جديد',email:s.user.email,role:'STUDENT'});expect(JSON.stringify(result.body)).not.toContain('passwordHash');
+    const blocked=await patch(s.jar,{displayName:'اسم جديد'});expect(blocked.status).toBe(403);expect(blocked.body.error.code).toBe('DISPLAY_NAME_ADMIN_ONLY');
+    expect((await w.prisma.user.findUniqueOrThrow({where:{id:s.user.id}})).displayName).toBe(s.user.displayName);
+    const admin=await createTestAdmin(w,'Original Admin',TEST_PASSWORD);const adminLogin=await loginWith(w.app,admin.email);
+    const result=await patch(adminLogin.jar,{displayName:'اسم جديد'});expect(result.status).toBe(200);expect(result.body.data.user).toMatchObject({id:admin.id,displayName:'اسم جديد',email:admin.email,role:'ADMIN'});expect(JSON.stringify(result.body)).not.toContain('passwordHash');
     expect((await w.prisma.user.findUniqueOrThrow({where:{id:other.user.id}})).displayName).toBe(other.user.displayName);
   });
   it('rejects wrong current passwords without changing credentials or sessions',async()=>{

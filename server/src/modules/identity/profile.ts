@@ -15,6 +15,9 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
   if (displayName === undefined && password === undefined) throw new ApiError(400, 'VALIDATION_ERROR', 'No changes supplied.');
   const user = await ctx.prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new ApiError(401, 'SESSION_EXPIRED', 'Session expired.');
+  if (user.role === 'STUDENT' && displayName !== undefined) {
+    throw new ApiError(403, 'DISPLAY_NAME_ADMIN_ONLY', 'Ask ADMIN to update your display name.', { field: 'displayName' });
+  }
   if (user.mustChangePassword && password === undefined) {
     throw new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'You must change your temporary password before continuing.');
   }
