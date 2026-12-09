@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -44,15 +44,14 @@ describe('submission review optimistic concurrency and soft claims', () => {
     const dbPath = join(tmpDir, 'test.sqlite');
     const dbUrl = `file:${dbPath.replace(/\\/g, '/')}`;
     const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
-    for (const file of [
-      '0001_init.sql',
-      '0002_coupons_preview_announcements.sql',
-      '0003_perf_indexes.sql',
-      '0004_submission_review_concurrency.sql',
-    ]) {
+    const migrationsDir = resolve(process.cwd(), 'migrations');
+    const migrationFiles = readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+    for (const file of migrationFiles) {
       execFileSync(
         process.execPath,
-        [prismaCli, 'db', 'execute', '--file', resolve(process.cwd(), 'migrations', file), '--url', dbUrl],
+        [prismaCli, 'db', 'execute', '--file', resolve(migrationsDir, file), '--url', dbUrl],
         { cwd: process.cwd(), stdio: 'pipe' },
       );
     }
