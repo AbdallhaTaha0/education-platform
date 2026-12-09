@@ -333,3 +333,23 @@ describe('acknowledging inbox entry', () => {
     store.stop();
   });
 });
+
+describe('admin recharge notification deep links', () => {
+  it('links directly to the specific recharge request when requestId is present', () => {
+    const id = '11111111-1111-1111-1111-111111111111';
+    expect(
+      notificationHref({
+        ...item('1'),
+        type: 'RECHARGE_SUBMITTED',
+        target: { kind: 'ADMIN_RECHARGE', requestId: id },
+      }),
+    ).toBe(`#/admin/recharge?request=${id}`);
+    expect(
+      notificationHref({
+        ...item('2'),
+        type: 'RECHARGE_SUBMITTED',
+        target: { kind: 'ADMIN_RECHARGE' },
+      }),
+    ).toBe('#/admin/recharge');
+  });
+});

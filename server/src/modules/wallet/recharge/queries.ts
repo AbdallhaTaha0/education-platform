@@ -46,6 +46,35 @@ export async function listOwnRequests(prisma: PrismaClient, studentId: string, l
   return rows.map((r) => toStudentView(r as unknown as Record<string, unknown>));
 }
 
+export async function getRequestForReview(prisma: PrismaClient, requestId: string) {
+  const row = await prisma.rechargeRequest.findUnique({
+    where: { id: requestId },
+    select: {
+      id: true,
+      studentId: true,
+      amountPiastres: true,
+      channel: true,
+      status: true,
+      createdAt: true,
+      reviewedAt: true,
+      rejectReason: true,
+      proofFilename: true,
+      proofSize: true,
+      referenceNorm: true,
+      senderName: true,
+      senderPhone: true,
+      transferDate: true,
+    },
+  });
+  if (!row) throw new ApiError(404, 'NOT_FOUND', 'Recharge request not found.');
+  return {
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+    transferDate: row.transferDate.toISOString(),
+  };
+}
+
 export async function listRequestsForReview(
   prisma: PrismaClient,
   filter: ReviewFilter,

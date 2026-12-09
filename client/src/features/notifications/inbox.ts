@@ -55,7 +55,11 @@ const UUID_RE = /^[0-9a-f-]{36}$/i;
 
 export function notificationHref(item: NotificationItem): string | null {
   if (item.target?.kind === 'WALLET') return '#/wallet';
-  if (item.target?.kind === 'ADMIN_RECHARGE') return '#/admin/recharge';
+  if (item.target?.kind === 'ADMIN_RECHARGE') {
+    return item.target.requestId && UUID_RE.test(item.target.requestId)
+      ? `#/admin/recharge?request=${encodeURIComponent(item.target.requestId)}`
+      : '#/admin/recharge';
+  }
   if (
     item.target?.kind === 'STUDENT_ASSESSMENT' &&
     UUID_RE.test(item.target.assessmentId)

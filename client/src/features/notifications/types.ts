@@ -25,7 +25,7 @@ export interface NotificationItem {
   readAt: string | null;
   target:
     | { kind: 'WALLET' }
-    | { kind: 'ADMIN_RECHARGE' }
+    | { kind: 'ADMIN_RECHARGE'; requestId?: string }
     | { kind: 'COURSE_OFFER'; slug: string }
     | { kind: 'COURSE_LEARN'; slug: string; lessonId?: string }
     | { kind: 'STUDENT_ASSESSMENT'; assessmentId: string }

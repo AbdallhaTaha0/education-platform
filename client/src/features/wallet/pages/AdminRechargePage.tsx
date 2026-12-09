@@ -17,7 +17,8 @@ import {
   IconWallet,
 } from '../../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
-import { fetchReviewPage, proofUrl, reviewRequest } from '../api/client';
+import { fetchAdminRechargeById, fetchReviewPage, proofUrl, reviewRequest } from '../api/client';
+import { adminRechargeRequestIdFromHash } from '../../../routes';
 import { Pagination, type PageInfo } from '../../../components/ui/Pagination';
 import { Money } from '../components/Money';
 import { RequestStatus } from '../components/RequestStatus';
@@ -164,7 +165,20 @@ export function AdminRechargePage(): JSX.Element {
     void reloadRef.current(true);
   }, [realtimeTick, paymentTab]);
 
-  function open(row: AdminRechargeRow): void {
+  const [deepLinkRequestId, setDeepLinkRequestId] = useState<string | null>(() =>
+    adminRechargeRequestIdFromHash(),
+  );
+  const openedDeepLinkRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const syncDeepLink = () => {
+      setDeepLinkRequestId(adminRechargeRequestIdFromHash());
+    };
+    window.addEventListener('hashchange', syncDeepLink);
+    return () => window.removeEventListener('hashchange', syncDeepLink);
+  }, []);
+
+  const open = useCallback((row: AdminRechargeRow): void => {
     setSelected(row);
     setDecision('APPROVE');
     setVerified(false);
@@ -172,7 +186,34 @@ export function AdminRechargePage(): JSX.Element {
     setReasonMissing(false);
     setDialogError(null);
     setDialogDone(null);
-  }
+  }, []);
+
+  const closeDialog = useCallback((): void => {
+    setSelected(null);
+    if (adminRechargeRequestIdFromHash()) {
+      window.history.replaceState(null, '', '#/admin/recharge');
+      setDeepLinkRequestId(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!deepLinkRequestId || openedDeepLinkRef.current === deepLinkRequestId) return;
+    let active = true;
+    openedDeepLinkRef.current = deepLinkRequestId;
+    setPaymentTab('review');
+    void fetchAdminRechargeById(deepLinkRequestId)
+      .then((row) => {
+        if (!active) return;
+        open(row);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      });
+    return () => {
+      active = false;
+    };
+  }, [deepLinkRequestId, open]);
 
   async function submitReview(): Promise<void> {
     if (selected === null || selected.status !== 'PENDING' || busy || dialogDone !== null) return;
@@ -473,7 +514,7 @@ export function AdminRechargePage(): JSX.Element {
               }}
             />
 
-            <Dialog open={selected !== null} title={t.reviewTitle} onClose={() => setSelected(null)}>
+            <Dialog open={selected !== null} title={t.reviewTitle} onClose={closeDialog}>
               {selected !== null ? (
                 <div className="text-start">
                   <div className={`grid gap-4 ${isPreviewableImage ? 'sm:grid-cols-2' : ''}`}>
@@ -661,7 +702,7 @@ export function AdminRechargePage(): JSX.Element {
                         <span>{t.confirmReview}</span>
                       </Button>
                     ) : null}
-                    <Button variant="secondary" onClick={() => setSelected(null)}>
+                    <Button variant="secondary" onClick={closeDialog}>
                       {t.close}
                     </Button>
                   </FormActions>

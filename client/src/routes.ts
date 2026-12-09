@@ -71,7 +71,7 @@ export function routeFromHash(): Route {
   if (hash === '#/dashboard') return 'dashboard';
   if (hash === '#/notifications') return 'notifications';
   if (hash.startsWith('#/learn/')) return 'learn';
-  if (hash === '#/admin/recharge') return 'admin-recharge';
+  if (hash === '#/admin/recharge' || hash.startsWith('#/admin/recharge?')) return 'admin-recharge';
   if (hash.startsWith('#/courses/')) return 'course-detail';
   if (hash === '#/courses') return 'courses';
   if (hash.startsWith('#/admin/courses/')) return 'admin-course';
@@ -141,4 +141,11 @@ export function learnLessonFromHash(): string | null {
 
 export function learnResumeFromHash(): boolean {
   return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('resume') === '1';
+}
+
+export function adminRechargeRequestIdFromHash(): string | null {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#/admin/recharge?')) return null;
+  const id = new URLSearchParams(hash.split('?')[1] ?? '').get('request');
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
 }

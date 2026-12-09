@@ -321,6 +321,10 @@ const routes = [
   ],
   [
     "get",
+    "/admin/recharge-requests/11111111-1111-1111-1111-111111111111"
+  ],
+  [
+    "get",
     "/admin/recharge-requests/11111111-1111-1111-1111-111111111111/proof"
   ],
   [
@@ -858,6 +862,10 @@ const adminRoutes = [
   [
     "get",
     "/admin/recharge-requests"
+  ],
+  [
+    "get",
+    "/admin/recharge-requests/11111111-1111-1111-1111-111111111111"
   ],
   [
     "get",
