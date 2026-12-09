@@ -63,6 +63,16 @@ export async function fetchAdminQueue(
   return body.data.requests;
 }
 
+export async function fetchAdminRechargeById(
+  id: string,
+): Promise<import('../types/models').AdminRechargeRow> {
+  const body = await apiFetch<{ data: { request: import('../types/models').AdminRechargeRow } }>(
+    `/admin/recharge-requests/${encodeURIComponent(id)}`,
+    { retryOnAuth: true },
+  );
+  return body.data.request;
+}
+
 export async function reviewRequest(
   id: string,
   input: { decision: 'APPROVE' | 'REJECT'; reason?: string; receiptVerified: boolean },

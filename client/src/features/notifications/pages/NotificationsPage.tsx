@@ -24,19 +24,37 @@ export function NotificationsPage(): JSX.Element {
   const { store, state, connection } = useNotifications();
   const heading = useRef<HTMLHeadingElement>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
-  const [category, setCategory] = useState<'all' | 'essays' | 'wallet'>('all');
+  const [category, setCategory] = useState<'all' | 'recharges' | 'essays' | 'wallet' | 'other'>('all');
   const isAdmin = user?.role === 'ADMIN';
+  const adminCategoryOf = (type: string): 'recharges' | 'essays' | 'other' =>
+    type === 'RECHARGE_SUBMITTED'
+      ? 'recharges'
+      : type === 'ASSESSMENT_SUBMITTED' || type === 'ASSESSMENT_RESUBMITTED'
+        ? 'essays'
+        : 'other';
+  const rechargeCount = isAdmin
+    ? state.items.filter((item) => adminCategoryOf(item.type) === 'recharges').length
+    : 0;
   const essayCount = state.items.filter(
     (item) =>
       item.type === 'ASSESSMENT_SUBMITTED' ||
       item.type === 'ASSESSMENT_RESUBMITTED' ||
       (!isAdmin && (item.type === 'ASSESSMENT_APPROVED' || item.type === 'ASSESSMENT_REJECTED')),
   ).length;
+  const otherAdminCount = isAdmin
+    ? state.items.filter((item) => adminCategoryOf(item.type) === 'other').length
+    : 0;
   const visibleItems = state.items.filter((item) => {
+    if (category === 'recharges') {
+      return adminCategoryOf(item.type) === 'recharges';
+    }
     if (category === 'essays') {
       return isAdmin
-        ? item.type === 'ASSESSMENT_SUBMITTED' || item.type === 'ASSESSMENT_RESUBMITTED'
+        ? adminCategoryOf(item.type) === 'essays'
         : item.type === 'ASSESSMENT_APPROVED' || item.type === 'ASSESSMENT_REJECTED';
+    }
+    if (category === 'other') {
+      return adminCategoryOf(item.type) === 'other';
     }
     if (category === 'wallet') {
       return (
@@ -204,6 +222,28 @@ export function NotificationsPage(): JSX.Element {
                     {state.unreadOnly && category === 'all' ? <IconCheck size={15} /> : null}
                     <span>{lang === 'ar' ? 'غير مقروء' : t.notificationsUnread}</span>
                   </Button>
+                  {isAdmin ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="notification-filter-recharges"
+                      aria-pressed={category === 'recharges'}
+                      disabled={busy}
+                      onClick={() => {
+                        setCategory((prev) => (prev === 'recharges' ? 'all' : 'recharges'));
+                        if (state.unreadOnly) store.setFilter(false);
+                      }}
+                      className={category === 'recharges' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
+                    >
+                      {category === 'recharges' ? <IconCheck size={15} /> : null}
+                      <span>{lang === 'ar' ? 'طلبات الشحن' : 'Recharge requests'}</span>
+                      {rechargeCount > 0 ? (
+                        <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums text-primary-strong">
+                          {number.format(rechargeCount)}
+                        </span>
+                      ) : null}
+                    </Button>
+                  ) : null}
                   <Button
                     variant="secondary"
                     size="sm"
@@ -221,7 +261,7 @@ export function NotificationsPage(): JSX.Element {
                       {isAdmin
                         ? lang === 'ar'
                           ? 'واجبات للتصحيح'
-                          : 'Essay reviews'
+                          : 'Assignments to assess'
                         : lang === 'ar'
                           ? 'الواجبات'
                           : 'Assignments'}
@@ -232,6 +272,26 @@ export function NotificationsPage(): JSX.Element {
                       </span>
                     ) : null}
                   </Button>
+                  {isAdmin && otherAdminCount > 0 ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="notification-filter-other"
+                      aria-pressed={category === 'other'}
+                      disabled={busy}
+                      onClick={() => {
+                        setCategory((prev) => (prev === 'other' ? 'all' : 'other'));
+                        if (state.unreadOnly) store.setFilter(false);
+                      }}
+                      className={category === 'other' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
+                    >
+                      {category === 'other' ? <IconCheck size={15} /> : null}
+                      <span>{lang === 'ar' ? 'تنبيهات أخرى' : 'Other updates'}</span>
+                      <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums text-primary-strong">
+                        {number.format(otherAdminCount)}
+                      </span>
+                    </Button>
+                  ) : null}
                   {!isAdmin ? (
                     <Button
                       variant="secondary"
@@ -355,7 +415,27 @@ export function NotificationsPage(): JSX.Element {
                           />
                           <div className="min-w-0 flex-1 text-start">
                             <div className="flex flex-wrap items-start justify-between gap-2">
-                              <h2 className="text-lg font-extrabold text-ink">{title}</h2>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="text-lg font-extrabold text-ink">{title}</h2>
+                                {isAdmin ? (
+                                  <span
+                                    data-testid={`notification-category-${adminCategoryOf(item.type)}`}
+                                    className="inline-flex items-center rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin"
+                                  >
+                                    {adminCategoryOf(item.type) === 'recharges'
+                                      ? lang === 'ar'
+                                        ? 'طلب شحن'
+                                        : 'Recharge request'
+                                      : adminCategoryOf(item.type) === 'essays'
+                                        ? lang === 'ar'
+                                          ? 'تقييم واجب'
+                                          : 'Assignment review'
+                                        : lang === 'ar'
+                                          ? 'تنبيه عام'
+                                          : 'General'}
+                                  </span>
+                                ) : null}
+                              </div>
                               <span
                                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
                                   read
@@ -398,9 +478,13 @@ export function NotificationsPage(): JSX.Element {
                                     {item.target?.kind === 'WALLET'
                                       ? t.notificationsOpenWallet
                                       : item.target?.kind === 'ADMIN_RECHARGE'
-                                        ? lang === 'ar'
-                                          ? 'مراجعة طلبات الشحن'
-                                          : 'Review recharges'
+                                        ? item.target.requestId
+                                          ? lang === 'ar'
+                                            ? 'فتح طلب الشحن'
+                                            : 'Open recharge request'
+                                          : lang === 'ar'
+                                            ? 'مراجعة طلبات الشحن'
+                                            : 'Review recharges'
                                         : item.target?.kind === 'ADMIN_ASSESSMENTS'
                                           ? lang === 'ar'
                                             ? 'مراجعة الحلول'

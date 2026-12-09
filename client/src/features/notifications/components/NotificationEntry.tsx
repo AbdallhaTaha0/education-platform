@@ -35,7 +35,13 @@ function relativeTimeLabel(iso: string, lang: 'ar' | 'en'): string {
 function itemActionLabel(item: NotificationItem, lang: 'ar' | 'en'): string {
   if (item.target?.kind === 'WALLET') return lang === 'ar' ? 'عرض المحفظة' : 'View wallet';
   if (item.target?.kind === 'ADMIN_RECHARGE') {
-    return lang === 'ar' ? 'مراجعة طلبات الشحن' : 'Review recharges';
+    return item.target.requestId
+      ? lang === 'ar'
+        ? 'فتح طلب الشحن'
+        : 'Open recharge request'
+      : lang === 'ar'
+        ? 'مراجعة طلبات الشحن'
+        : 'Review recharges';
   }
   if (item.target?.kind === 'ADMIN_ASSESSMENTS') {
     return lang === 'ar' ? 'افتح الحل للمراجعة' : 'Review submission';

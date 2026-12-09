@@ -94,10 +94,17 @@ export interface PresentationRow {
 }
 
 const SUBMISSION_EVENT_KEY = /^assessment:submission:([0-9a-f-]{36}):(?:submitted|reviewed:\d+)$/i;
+const RECHARGE_EVENT_KEY = /^recharge:([0-9a-f-]{36}):submitted$/i;
 
 export function submissionIdFromEventKey(eventKey: string | undefined): string | null {
   if (!eventKey) return null;
   const match = SUBMISSION_EVENT_KEY.exec(eventKey);
+  return match ? match[1]! : null;
+}
+
+export function rechargeIdFromEventKey(eventKey: string | undefined): string | null {
+  if (!eventKey) return null;
+  const match = RECHARGE_EVENT_KEY.exec(eventKey);
   return match ? match[1]! : null;
 }
 
@@ -118,10 +125,14 @@ export function presentNotification(
   const event = row.audience.event;
   const slug = event.courseId === null ? undefined : publicCourses.get(event.courseId);
   const submissionId = submissionIdFromEventKey(event.eventKey);
+  const rechargeRequestId = rechargeIdFromEventKey(event.eventKey);
   const reviewTarget = submissionId ? submissionTargets?.get(submissionId) : undefined;
   const target =
     event.type === 'RECHARGE_SUBMITTED'
-      ? { kind: 'ADMIN_RECHARGE' as const }
+      ? {
+          kind: 'ADMIN_RECHARGE' as const,
+          ...(rechargeRequestId ? { requestId: rechargeRequestId } : {}),
+        }
       : event.type === 'RECHARGE_APPROVED' || event.type === 'RECHARGE_REJECTED'
         ? { kind: 'WALLET' as const }
         : event.type === 'ASSESSMENT_SUBMITTED' || event.type === 'ASSESSMENT_RESUBMITTED'

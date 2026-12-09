@@ -9,7 +9,7 @@ import {
   requireSessionCsrf,
 } from '../../identity/middleware.js';
 import { cleanupExpiredProofs } from '../cleanup/service.js';
-import { getProofBytes, listRequestsForReview, reviewRequestPage } from '../recharge/queries.js';
+import { getProofBytes, getRequestForReview, listRequestsForReview, reviewRequestPage } from '../recharge/queries.js';
 import { parseListPage } from '../../../list-pagination.js';
 import { reviewRecharge } from '../recharge/service.js';
 import type { RechargeReviewInput } from '../types.js';
@@ -80,6 +80,15 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
           }),
         }),
       );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/recharge-requests/:id', ...readGuard, async (req, res, next) => {
+    try {
+      const request = await getRequestForReview(deps.prisma, req.params['id'] as string);
+      res.set('Cache-Control', 'no-store').json(ok({ request }));
     } catch (err) {
       next(err);
     }

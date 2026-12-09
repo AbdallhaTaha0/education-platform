@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminCourseIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, routeFromHash, type Route } from './routes';
+import { adminCourseIdFromHash, adminRechargeRequestIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, routeFromHash, type Route } from './routes';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,6 +19,7 @@ describe('student and admin journey route mapping', () => {
     ['#/admin', 'admin'], ['#/admin/summary', 'admin-summary'],
     ['#/admin/catalog', 'admin-catalog'], ['#/admin/courses/course', 'admin-course'],
     ['#/admin/packages', 'admin-packages'], ['#/admin/recharge', 'admin-recharge'],
+    ['#/admin/recharge?request=11111111-1111-1111-1111-111111111111', 'admin-recharge'],
     ['#/admin/students', 'admin-students'], ['#/admin/support', 'admin-support'],
     ['#/admin/policies', 'admin-policies'], ['#/support', 'support'],
     ['#/terms', 'terms'], ['#/privacy', 'privacy'], ['#/refunds', 'refunds'],
@@ -51,6 +52,15 @@ describe('student and admin journey route mapping', () => {
   it('extracts the correct admin course identity', () => {
     location('#/admin/courses/course%20id');
     expect(adminCourseIdFromHash()).toBe('course id');
+  });
+  it('extracts the recharge request id from admin recharge deep links', () => {
+    const id = '11111111-1111-1111-1111-111111111111';
+    location(`#/admin/recharge?request=${id}`);
+    expect(adminRechargeRequestIdFromHash()).toBe(id);
+    location('#/admin/recharge?request=not-a-uuid');
+    expect(adminRechargeRequestIdFromHash()).toBeNull();
+    location('#/admin/recharge');
+    expect(adminRechargeRequestIdFromHash()).toBeNull();
   });
   it('maps unknown destinations to the not-found screen', () => {
     location('#/does-not-exist');
