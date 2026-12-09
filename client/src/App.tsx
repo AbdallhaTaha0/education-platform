@@ -32,6 +32,9 @@ const AdminOpsSectionPage = lazy(() => import('./features/academic/AdminOpsPanel
 const AdminScreen = lazy(() => import('./screens').then(module => ({ default: module.AdminScreen })));
 const LoginScreen = lazy(() => import('./screens').then(module => ({ default: module.LoginScreen })));
 const RegisterScreen = lazy(() => import('./screens').then(module => ({ default: module.RegisterScreen })));
+const ForgotPasswordPage = lazy(() => import('./screens').then(module => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('./screens').then(module => ({ default: module.ResetPasswordPage })));
+const ForceChangePasswordPage = lazy(() => import('./screens').then(module => ({ default: module.ForceChangePasswordPage })));
 const AccountWorkspace = lazy(() => import('./features/identity/pages/AccountWorkspace').then(module => ({ default: module.AccountWorkspace })));
 const AccountOverview = lazy(() => import('./features/identity/pages/AccountOverview').then(module => ({ default: module.AccountOverview })));
 const AccountProfile = lazy(() => import('./features/identity/pages/AccountProfile').then(module => ({ default: module.AccountProfile })));
@@ -125,6 +128,10 @@ function Shell(): JSX.Element {
         if (confirmNavigation()) window.location.reload();
       }}>
       <Suspense fallback={<main id="main"><Container><Loading text={t.loading} /></Container></main>}>
+      {user?.mustChangePassword ? (
+        <ForceChangePasswordPage go={go} />
+      ) : (
+      <>
       {route==='admin-students'?<AccountWorkspace route={route}><StudentDirectoryPage/></AccountWorkspace>:null}
       {route==='support'?<SupportPage/>:null}
       {route==='admin-support'?<AccountWorkspace route={route}><SupportSettings/></AccountWorkspace>:null}
@@ -162,6 +169,20 @@ function Shell(): JSX.Element {
         <main id="main">
           <section className="py-8 md:max-lg:pb-12">
             <LoginScreen onDone={() => go(purchaseAfterLogin(window.location.hash))} />
+          </section>
+        </main>
+      ) : null}
+      {route === 'forgot-password' ? (
+        <main id="main">
+          <section className="py-8 md:max-lg:pb-12">
+            <ForgotPasswordPage go={go} />
+          </section>
+        </main>
+      ) : null}
+      {route === 'reset-password' ? (
+        <main id="main">
+          <section className="py-8 md:max-lg:pb-12">
+            <ResetPasswordPage key={hash} go={go} />
           </section>
         </main>
       ) : null}
@@ -226,6 +247,8 @@ function Shell(): JSX.Element {
           <CourseLearningPage key={`${user?.id ?? 'anonymous'}:${learnSlugFromHash()}`} courseSlug={learnSlugFromHash()} initialLessonId={learnLessonFromHash()} autoResume={learnResumeFromHash()} onRenew={(slug) => go(`#/courses/${encodeURIComponent(slug)}`)} />
         </Suspense>
       ) : null}
+      </>
+      )}
       </Suspense>
       </PageErrorBoundary>
       <Footer />

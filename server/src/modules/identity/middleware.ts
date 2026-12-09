@@ -119,6 +119,18 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     if (check.user.role !== 'STUDENT' && check.user.role !== 'ADMIN') {
       throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
     }
+    const fullPath = `${req.baseUrl}${req.path}`;
+    const allowedDuringForcedChange =
+      (req.method === 'GET' && fullPath === '/auth/me') ||
+      (req.method === 'PATCH' && fullPath === '/auth/profile') ||
+      (req.method === 'POST' && (fullPath === '/auth/logout' || fullPath === '/auth/logout-all'));
+    if (check.user.mustChangePassword && !allowedDuringForcedChange) {
+      throw new ApiError(
+        403,
+        'PASSWORD_CHANGE_REQUIRED',
+        'You must change your temporary password before continuing.',
+      );
+    }
     req.auth = {
       userId: check.user.id,
       role: check.user.role,
@@ -131,6 +143,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
         displayName: check.user.displayName,
         role: check.user.role,
         createdAt: check.user.createdAt,
+        mustChangePassword: Boolean(check.user.mustChangePassword),
       },
     };
     next();

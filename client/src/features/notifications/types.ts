@@ -9,7 +9,8 @@ export type NotificationType =
   | 'ASSESSMENT_RESUBMITTED'
   | 'ASSESSMENT_APPROVED'
   | 'ASSESSMENT_REJECTED'
-  | 'ADMIN_ANNOUNCEMENT';
+  | 'ADMIN_ANNOUNCEMENT'
+  | 'PASSWORD_CHANGED';
 export interface NotificationItem {
   id: string;
   type: NotificationType;

@@ -30,6 +30,7 @@ import {
 import { setLiveSignalResolver } from './modules/notifications/live-signal.js';
 import { setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
 import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
+import { cleanupExpiredPasswordResetTokens } from './modules/identity/password-recovery.js';
 // @ts-expect-error Prebuilt Vite SSR bundle emitted by `npm --prefix client run build:cloudflare`
 import { renderPublicPage } from '../../client/dist-ssr/entry-server.mjs';
 // @ts-expect-error Raw index.html template emitted by `npm --prefix client run build:cloudflare`
@@ -491,6 +492,7 @@ export default {
           await withEntityLocks(['cron:daily-cleanup'], async () => {
             await cleanupExpiredProofs(prisma, 100, 'system', storage);
             await cleanupNotifications(prisma);
+            await cleanupExpiredPasswordResetTokens(prisma);
           });
           return;
         }

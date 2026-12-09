@@ -333,6 +333,10 @@ const routes = [
   ],
   [
     "post",
+    "/admin/students/11111111-1111-1111-1111-111111111111/password-reset"
+  ],
+  [
+    "post",
     "/admin/users"
   ],
   [
@@ -862,6 +866,10 @@ const adminRoutes = [
   [
     "patch",
     "/admin/students/11111111-1111-1111-1111-111111111111/profile"
+  ],
+  [
+    "post",
+    "/admin/students/11111111-1111-1111-1111-111111111111/password-reset"
   ],
   [
     "post",

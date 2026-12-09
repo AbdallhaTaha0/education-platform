@@ -6,6 +6,7 @@
  * or frontend bundles. Browser-safe settings live in client/.env* (VITE_*).
  */
 
+import type { EmailConfig } from './infra/email.js';
 import { parseCodingIdeEnabled } from './modules/assessments/availability.js';
 import { parseStudentDataKeys, type StudentDataKeys } from './modules/identity/student-data.js';
 import type { Argon2Params } from './modules/identity/password.js';
@@ -97,6 +98,8 @@ export interface ServerConfig {
   argon2: Argon2Params;
   /** Optional Google OAuth client for verifying student Gmail accounts on registration. */
   googleOAuth?: { clientId: string; clientSecret: string };
+  /** Transactional email settings (Cloudflare Email Sending or console outbox). */
+  email?: EmailConfig;
   /** M4 manual-funding channels. Empty array = explicitly unconfigured. */
   paymentChannels: PaymentChannelConfig[];
   /** M5 playback-assertion issuer; must equal the configured DRM expectation. */
@@ -394,6 +397,38 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     googleClientId && googleClientSecret
       ? { clientId: googleClientId, clientSecret: googleClientSecret }
       : undefined;
+  const allowedOrigins = parseOrigins(
+    requiredEnv(env, 'ALLOWED_ORIGINS', 'exact approved origins for identity requests'),
+  );
+  const emailDriverRaw = (env['EMAIL_DRIVER']?.trim() || 'console').toLowerCase();
+  if (emailDriverRaw !== 'console' && emailDriverRaw !== 'cloudflare') {
+    throw new Error(`Invalid EMAIL_DRIVER (expected "console" or "cloudflare"): ${JSON.stringify(env['EMAIL_DRIVER'])}`);
+  }
+  const emailFrom = env['EMAIL_FROM']?.trim() || 'no-reply@fayqedu.com';
+  const emailFromName = env['EMAIL_FROM_NAME']?.trim() || 'FAYQ';
+  const appPublicUrlRaw = (env['APP_PUBLIC_URL']?.trim() || env['PUBLIC_BASE_URL']?.trim() || allowedOrigins[0] || 'https://fayqedu.com').replace(/\/+$/, '');
+  let parsedPublicUrl: URL;
+  try {
+    parsedPublicUrl = new URL(appPublicUrlRaw);
+  } catch {
+    throw new Error('Invalid APP_PUBLIC_URL (must be a valid HTTP/HTTPS URL).');
+  }
+  if (parsedPublicUrl.protocol !== 'http:' && parsedPublicUrl.protocol !== 'https:') {
+    throw new Error('Invalid APP_PUBLIC_URL (must be an HTTP/HTTPS URL).');
+  }
+  const cfAccountId = env['CF_ACCOUNT_ID']?.trim() || undefined;
+  const cfEmailApiToken = env['CF_EMAIL_API_TOKEN']?.trim() || undefined;
+  if (emailDriverRaw === 'cloudflare' && (!cfAccountId || !cfEmailApiToken)) {
+    throw new Error('EMAIL_DRIVER=cloudflare requires CF_ACCOUNT_ID and CF_EMAIL_API_TOKEN.');
+  }
+  const email: EmailConfig = {
+    driver: emailDriverRaw,
+    fromAddress: emailFrom,
+    fromName: emailFromName,
+    appPublicUrl: `${parsedPublicUrl.origin}${parsedPublicUrl.pathname === '/' ? '' : parsedPublicUrl.pathname.replace(/\/+$/, '')}`,
+    ...(cfAccountId ? { cfAccountId } : {}),
+    ...(cfEmailApiToken ? { cfEmailApiToken } : {}),
+  };
   return {
     ...(studentDataKeys ? { studentDataKeys } : {}),
     nodeEnv,
@@ -420,12 +455,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     jwtSecret,
     authIssuer: parseIdentifierValue(env['AUTH_ISSUER'], 'AUTH_ISSUER'),
     authAudience: parseIdentifierValue(env['AUTH_AUDIENCE'], 'AUTH_AUDIENCE'),
-    allowedOrigins: parseOrigins(
-      requiredEnv(env, 'ALLOWED_ORIGINS', 'exact approved origins for identity requests'),
-    ),
+    allowedOrigins,
     cookieSecure: cookieSecureRaw === 'true',
     argon2,
     ...(googleOAuth !== undefined ? { googleOAuth } : {}),
+    email,
     paymentChannels: parsePaymentChannels(env),
     ...(drmAssertionIssuer !== undefined ? { drmAssertionIssuer } : {}),
     ...(drmAssertionAudience !== undefined ? { drmAssertionAudience } : {}),

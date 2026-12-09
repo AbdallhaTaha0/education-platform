@@ -17,6 +17,7 @@ import {
   IconUsers,
 } from '../../../components/ui/Icons';
 import { AdminStudentDevices } from '../../learning/devices/AdminStudentDevices';
+import { AdminPasswordResetDialog } from '../components/AdminPasswordResetDialog';
 import { StudentProfileForm } from '../components/StudentProfileForm';
 import { useCodingIde } from '../../../features';
 
@@ -46,6 +47,7 @@ export function StudentDirectoryPage(): JSX.Element {
   const [grantNotice, setGrantNotice] = useState<Record<string, string>>({});
   const [parentStatus, setParentStatus] = useState<Record<string, string>>({});
   const [parentBusy, setParentBusy] = useState<string | null>(null);
+  const [resetStudent, setResetStudent] = useState<{ id: string; displayName: string; email: string } | null>(null);
   const [confirmSwitchStudentId, setConfirmSwitchStudentId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -326,6 +328,15 @@ export function StudentDirectoryPage(): JSX.Element {
                                   type="button"
                                   size="sm"
                                   variant="secondary"
+                                  data-testid={`student-reset-password-${s.id}`}
+                                  onClick={() => setResetStudent(s)}
+                                >
+                                  <span>{ar ? 'إعادة تعيين كلمة المرور' : 'Reset password'}</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
                                   data-testid={`student-parent-wa-${s.id}`}
                                   disabled={parentBusy === s.id}
                                   onClick={() => void openParentWhatsApp(s)}
@@ -450,6 +461,7 @@ export function StudentDirectoryPage(): JSX.Element {
           )}
         </Container>
       </section>
+      <AdminPasswordResetDialog student={resetStudent} onClose={() => setResetStudent(null)} />
       <ConfirmDialog
         open={confirmSwitchStudentId !== null}
         title={ar ? 'تعديلات غير محفوظة' : 'Unsaved changes'}

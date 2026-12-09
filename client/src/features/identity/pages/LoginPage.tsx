@@ -123,10 +123,10 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
             </a>
           </p>
           <a
-            href="#/support"
+            href="#/forgot-password"
             className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-primary-strong"
           >
-            {ar ? 'نسيت كلمة المرور؟ تواصل مع فريق الدعم' : 'Forgot password? Contact support'}
+            {t.forgotTitle}
           </a>
         </div>
       </Card>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminCourseIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, routeFromHash, type Route } from './routes';
+import { adminCourseIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, resetTokenFromHash, routeFromHash, type Route } from './routes';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -9,7 +9,8 @@ function location(hash: string, pathname = '/ar/courses'): void {
 
 describe('student and admin journey route mapping', () => {
   const destinations: Array<[string, Route]> = [
-    ['#/register', 'register'], ['#/login', 'login'], ['#/account', 'account'],
+    ['#/register', 'register'], ['#/login', 'login'], ['#/forgot-password', 'forgot-password'],
+    ['#/reset-password?token=abc123', 'reset-password'], ['#/account', 'account'],
     ['#/account/profile', 'account-profile'], ['#/dashboard', 'dashboard'],
     ['#/wallet', 'wallet'], ['#/wallet/recharge', 'wallet-recharge'],
     ['#/purchases', 'purchases'], ['#/purchase/plan', 'purchase'],
@@ -51,6 +52,12 @@ describe('student and admin journey route mapping', () => {
   it('extracts the correct admin course identity', () => {
     location('#/admin/courses/course%20id');
     expect(adminCourseIdFromHash()).toBe('course id');
+  });
+  it('extracts reset token from reset-password fragment', () => {
+    location('#/reset-password?token=abc_123-XYZ');
+    expect(resetTokenFromHash()).toBe('abc_123-XYZ');
+    location('#/reset-password');
+    expect(resetTokenFromHash()).toBe('');
   });
   it('maps unknown destinations to the not-found screen', () => {
     location('#/does-not-exist');

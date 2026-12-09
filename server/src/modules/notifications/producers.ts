@@ -270,6 +270,33 @@ export async function recordAssessmentReviewed(
   await pushAndMarkDelivered(prisma, studentId);
 }
 
+export async function recordPasswordChanged(
+  prisma: PrismaClient,
+  userId: string,
+  method: 'ADMIN' | 'EMAIL',
+  now: Date = new Date(),
+): Promise<void> {
+  const eventKey = `auth:password-changed:${userId}:${method}:${now.getTime()}`;
+  const event = await prisma.notificationEvent.create({
+    data: {
+      eventKey,
+      type: 'PASSWORD_CHANGED',
+      recordedAt: now,
+      occurredAt: now,
+      expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+      nextAttemptAt: now,
+      audience: { create: { recipientId: userId } },
+    },
+    select: { id: true },
+  });
+  await materializeNotification(prisma, event.id, userId, () => now.getTime());
+  await prisma.notificationEvent.update({
+    where: { id: event.id },
+    data: { deliveryStatus: 'COMPLETED' },
+  });
+  await pushAndMarkDelivered(prisma, userId);
+}
+
 /** Discovery is advisory; entitlement is reread after course/wallet locks. */
 export async function recordExpiry(
   prisma: PrismaClient,

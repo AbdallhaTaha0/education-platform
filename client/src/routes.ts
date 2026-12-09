@@ -4,6 +4,8 @@ export type Route =
   | 'home'
   | 'register'
   | 'login'
+  | 'forgot-password'
+  | 'reset-password'
   | 'account'
   | 'account-profile'
   | 'admin'
@@ -58,6 +60,8 @@ export function routeFromHash(): Route {
   if (hash.startsWith('#/assessment/')) return 'assessment';
   if (hash === '#/register' || hash.startsWith('#/register?')) return 'register';
   if (hash === '#/login' || hash.startsWith('#/login?')) return 'login';
+  if (hash === '#/forgot-password' || hash.startsWith('#/forgot-password?')) return 'forgot-password';
+  if (hash === '#/reset-password' || hash.startsWith('#/reset-password?')) return 'reset-password';
   if (hash === '#/account/profile') return 'account-profile';
   if (hash === '#/account') return 'account';
   if (hash === '#/admin') return 'admin';
@@ -141,4 +145,10 @@ export function learnLessonFromHash(): string | null {
 
 export function learnResumeFromHash(): boolean {
   return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('resume') === '1';
+}
+
+export function resetTokenFromHash(): string {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#/reset-password?')) return '';
+  return new URLSearchParams(hash.split('?')[1] ?? '').get('token')?.trim() ?? '';
 }
