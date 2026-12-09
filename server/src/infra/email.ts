@@ -195,8 +195,8 @@ function escapeHtml(value: string): string {
 
 /**
  * Bilingual (Arabic primary RTL + English) password reset email.
- * Email clients cannot read CSS variables; only the brand Obsidian (#070a0d)
- * header and Cyan (#00c8dc) button hex colors are used per plan §6.
+ * Email clients cannot read CSS variables; uses a clean single-column table
+ * layout with the FAYQ Obsidian (#070a0d) header and Cyan (#00c8dc) CTA.
  */
 export function buildPasswordResetEmail(input: {
   displayName: string;
@@ -208,34 +208,91 @@ export function buildPasswordResetEmail(input: {
 
   const html = `<!doctype html>
 <html lang="ar" dir="rtl">
-<body style="margin:0;padding:24px;background-color:#f7fafb;font-family:Arial,Helvetica,sans-serif;color:#070a0d;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #d7e2e7;">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+</head>
+<body style="margin:0;padding:0;background-color:#f2f6f8;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#070a0d;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+    لينك تغيير كلمة المرور لحسابك على منصة FAYQ — شغال لمدة 30 دقيقة ولمرة واحدة فقط.
+  </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f2f6f8;padding:32px 16px;">
     <tr>
-      <td style="background-color:#070a0d;padding:20px 24px;text-align:center;">
-        <span style="font-size:24px;font-weight:800;letter-spacing:2px;color:#ffffff;">FAY<span style="color:#00c8dc;">Q</span></span>
-      </td>
-    </tr>
-    <tr>
-      <td dir="rtl" style="padding:28px 24px;text-align:right;line-height:1.75;font-size:16px;color:#070a0d;">
-        <p style="margin:0 0 12px 0;font-weight:700;">أهلاً ${safeName} 👋</p>
-        <p style="margin:0 0 20px 0;">حد طلب تغيير كلمة المرور لحسابك على FAYQ.</p>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 20px auto;">
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d9e4e8;box-shadow:0 8px 24px rgba(7,10,13,0.06);">
+          <!-- Header -->
           <tr>
-            <td style="border-radius:8px;background-color:#00c8dc;text-align:center;">
-              <a href="${safeUrl}" style="display:inline-block;padding:12px 24px;font-size:16px;font-weight:700;color:#070a0d;text-decoration:none;border-radius:8px;">اعمل كلمة مرور جديدة</a>
+            <td style="background-color:#070a0d;padding:28px 32px;text-align:center;border-bottom:3px solid #00c8dc;">
+              <div style="font-size:28px;font-weight:900;letter-spacing:3px;color:#ffffff;line-height:1;">FAY<span style="color:#00c8dc;">Q</span></div>
+              <div style="margin-top:8px;font-size:12px;font-weight:600;color:#9fb0bc;letter-spacing:0.5px;">منصة فايق التعليمية · FAYQ Education</div>
+            </td>
+          </tr>
+
+          <!-- Arabic Primary Body (RTL) -->
+          <tr>
+            <td dir="rtl" style="padding:32px 32px 24px 32px;text-align:right;line-height:1.8;font-size:16px;color:#070a0d;">
+              <div style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:#e6f9fb;color:#006b7a;font-size:12px;font-weight:700;margin-bottom:14px;">
+                استعادة كلمة المرور
+              </div>
+              <h1 style="margin:0 0 12px 0;font-size:22px;font-weight:800;color:#070a0d;line-height:1.4;">
+                أهلاً ${safeName} 👋
+              </h1>
+              <p style="margin:0 0 24px 0;color:#2c3a42;font-size:15px;">
+                وصلنا طلب لتغيير كلمة المرور الخاصة بحسابك على منصة <strong>FAYQ</strong>. اضغط على الزر بالأسفل لاختيار كلمة مرور جديدة:
+              </p>
+
+              <!-- Primary CTA -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px 0;">
+                <tr>
+                  <td align="center">
+                    <a href="${safeUrl}" style="display:inline-block;padding:14px 32px;border-radius:10px;background-color:#00c8dc;color:#070a0d;font-size:16px;font-weight:800;text-decoration:none;letter-spacing:0.2px;">
+                      اعمل كلمة مرور جديدة
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Security Callout -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px 0;background-color:#f7fafb;border-radius:10px;border:1px solid #e1ecef;">
+                <tr>
+                  <td dir="rtl" style="padding:14px 18px;font-size:13px;line-height:1.7;color:#3b4b54;">
+                    <div style="margin-bottom:4px;">⏱️ <strong style="color:#070a0d;">اللينك شغال لمدة 30 دقيقة ولمرة واحدة بس.</strong></div>
+                    <div>🛡️ لو مش إنت اللي طلبت التغيير، تجاهل الرسالة دي وهيفضل حسابك في أمان.</div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Fallback URL -->
+              <p style="margin:0;font-size:12px;color:#627580;line-height:1.6;">
+                لو الزر مش شغال، انسخ اللينك ده وافتحه في المتصفح:<br />
+                <a href="${safeUrl}" dir="ltr" style="display:inline-block;margin-top:4px;color:#006b7a;word-break:break-all;font-size:12px;">${safeUrl}</a>
+              </p>
+            </td>
+          </tr>
+
+          <!-- English Secondary Body (LTR) -->
+          <tr>
+            <td dir="ltr" style="padding:22px 32px 28px 32px;background-color:#fafcfd;border-top:1px solid #e5eef2;text-align:left;line-height:1.65;font-size:13px;color:#4a5c66;">
+              <p style="margin:0 0 6px 0;font-weight:800;font-size:14px;color:#070a0d;">Hi ${safeName},</p>
+              <p style="margin:0 0 12px 0;">
+                Someone requested a password reset for your <strong>FAYQ</strong> account. This link is valid for <strong>30 minutes</strong> and can only be used once.
+              </p>
+              <p style="margin:0 0 10px 0;">
+                <a href="${safeUrl}" style="color:#006b7a;font-weight:700;text-decoration:underline;">Set a new password &rarr;</a>
+              </p>
+              <p style="margin:0;font-size:12px;color:#627580;">
+                If you didn't request this, you can safely ignore this email — your account remains secure.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#070a0d;padding:16px 24px;text-align:center;font-size:12px;color:#8fa1ad;">
+              FAYQ Education Platform · <a href="https://fayqedu.com" style="color:#00c8dc;text-decoration:none;font-weight:700;">fayqedu.com</a>
             </td>
           </tr>
         </table>
-        <p style="margin:0 0 10px 0;font-size:14px;color:#3b4b54;">اللينك شغال لمدة 30 دقيقة ولمرة واحدة بس.</p>
-        <p style="margin:0;font-size:14px;color:#3b4b54;">لو مش إنت اللي طلبت، تجاهل الرسالة دي، وحسابك في أمان.</p>
-      </td>
-    </tr>
-    <tr>
-      <td dir="ltr" style="padding:20px 24px;border-top:1px solid #e5eef2;text-align:left;line-height:1.6;font-size:14px;color:#3b4b54;">
-        <p style="margin:0 0 8px 0;font-weight:700;color:#070a0d;">Hi ${safeName},</p>
-        <p style="margin:0 0 12px 0;">Someone requested a password reset for your FAYQ account. This link expires in 30 minutes and can only be used once.</p>
-        <p style="margin:0 0 12px 0;"><a href="${safeUrl}" style="color:#006b7a;font-weight:700;">Set a new password</a></p>
-        <p style="margin:0;">If you didn't request this, you can safely ignore this email.</p>
       </td>
     </tr>
   </table>
@@ -269,23 +326,58 @@ export function buildPasswordChangedEmail(input: {
 
   const html = `<!doctype html>
 <html lang="ar" dir="rtl">
-<body style="margin:0;padding:24px;background-color:#f7fafb;font-family:Arial,Helvetica,sans-serif;color:#070a0d;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #d7e2e7;">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+</head>
+<body style="margin:0;padding:0;background-color:#f2f6f8;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#070a0d;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+    تم تغيير كلمة المرور الخاصة بحسابك على منصة FAYQ بنجاح.
+  </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f2f6f8;padding:32px 16px;">
     <tr>
-      <td style="background-color:#070a0d;padding:20px 24px;text-align:center;">
-        <span style="font-size:24px;font-weight:800;letter-spacing:2px;color:#ffffff;">FAY<span style="color:#00c8dc;">Q</span></span>
-      </td>
-    </tr>
-    <tr>
-      <td dir="rtl" style="padding:28px 24px;text-align:right;line-height:1.75;font-size:16px;color:#070a0d;">
-        <p style="margin:0 0 12px 0;font-weight:700;">أهلاً ${safeName} 👋</p>
-        <p style="margin:0;">اتغيّرت كلمة المرور بتاعة حسابك. لو مش إنت اللي غيّرتها، كلّم الدعم فورًا.</p>
-      </td>
-    </tr>
-    <tr>
-      <td dir="ltr" style="padding:20px 24px;border-top:1px solid #e5eef2;text-align:left;line-height:1.6;font-size:14px;color:#3b4b54;">
-        <p style="margin:0 0 8px 0;font-weight:700;color:#070a0d;">Hi ${safeName},</p>
-        <p style="margin:0;">Your FAYQ account password was changed. If you did not make this change, contact support immediately.</p>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d9e4e8;box-shadow:0 8px 24px rgba(7,10,13,0.06);">
+          <tr>
+            <td style="background-color:#070a0d;padding:28px 32px;text-align:center;border-bottom:3px solid #00c8dc;">
+              <div style="font-size:28px;font-weight:900;letter-spacing:3px;color:#ffffff;line-height:1;">FAY<span style="color:#00c8dc;">Q</span></div>
+              <div style="margin-top:8px;font-size:12px;font-weight:600;color:#9fb0bc;letter-spacing:0.5px;">منصة فايق التعليمية · FAYQ Education</div>
+            </td>
+          </tr>
+          <tr>
+            <td dir="rtl" style="padding:32px 32px 24px 32px;text-align:right;line-height:1.8;font-size:16px;color:#070a0d;">
+              <div style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:#e6f9fb;color:#006b7a;font-size:12px;font-weight:700;margin-bottom:14px;">
+                تنبيه أمان الحساب
+              </div>
+              <h1 style="margin:0 0 12px 0;font-size:22px;font-weight:800;color:#070a0d;line-height:1.4;">
+                أهلاً ${safeName} 👋
+              </h1>
+              <p style="margin:0 0 20px 0;color:#2c3a42;font-size:15px;">
+                اتغيّرت كلمة المرور بتاعة حسابك على منصة <strong>FAYQ</strong> وتم تسجيل الخروج من كل الأجهزة الأخرى لحماية حسابك.
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f7fafb;border-radius:10px;border:1px solid #e1ecef;">
+                <tr>
+                  <td dir="rtl" style="padding:14px 18px;font-size:13px;line-height:1.7;color:#3b4b54;">
+                    ⚠️ <strong style="color:#070a0d;">لو مش إنت اللي غيّرتها، كلّم فريق الدعم فورًا.</strong>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td dir="ltr" style="padding:22px 32px 28px 32px;background-color:#fafcfd;border-top:1px solid #e5eef2;text-align:left;line-height:1.65;font-size:13px;color:#4a5c66;">
+              <p style="margin:0 0 6px 0;font-weight:800;font-size:14px;color:#070a0d;">Hi ${safeName},</p>
+              <p style="margin:0;">
+                Your <strong>FAYQ</strong> account password was changed and all other active sessions were signed out. If you did not make this change, contact support immediately.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#070a0d;padding:16px 24px;text-align:center;font-size:12px;color:#8fa1ad;">
+              FAYQ Education Platform · <a href="https://fayqedu.com" style="color:#00c8dc;text-decoration:none;font-weight:700;">fayqedu.com</a>
+            </td>
+          </tr>
+        </table>
       </td>
     </tr>
   </table>

@@ -119,20 +119,20 @@ export function ForgotPasswordPage({ go }: { go: (route: string) => void }): JSX
           </form>
         )}
 
-        <div className="mt-6 border-t border-border/70 pt-5 text-start text-sm text-muted">
-          <div className="flex items-start gap-2">
+        <div className="mt-6 border-t border-border/70 pt-5 text-center text-sm text-muted">
+          <div className="flex items-start justify-center gap-2 text-start">
             <span aria-hidden="true" className="mt-0.5 shrink-0 text-primary-strong">
               <IconInfo size={16} />
             </span>
-            <div>
-              <p className="leading-relaxed">{t.forgotNoEmail}</p>
-              <a
-                href="#/support"
-                className="mt-1 inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
-              >
-                {ar ? 'افتح صفحة الدعم والتواصل' : 'Open support & contact page'}
-              </a>
-            </div>
+            <p className="leading-relaxed">{t.forgotNoEmail}</p>
+          </div>
+          <div className="mt-2 flex justify-center">
+            <a
+              href="#/support"
+              className="inline-flex min-h-[44px] items-center justify-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+            >
+              {ar ? 'افتح صفحة الدعم والتواصل' : 'Open support & contact page'}
+            </a>
           </div>
         </div>
       </Card>
