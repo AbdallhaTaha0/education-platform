@@ -20,6 +20,7 @@ export interface SafeUser {
   displayName: string;
   role: 'STUDENT' | 'ADMIN';
   createdAt: string;
+  mustChangePassword?: boolean;
 }
 
 export interface ApiFailure {

@@ -9,7 +9,10 @@ import {
   type Clock,
 } from './tokens.js';
 
-export type SafeUser = Pick<User, 'id' | 'email' | 'phone' | 'displayName' | 'role' | 'createdAt'>;
+export type SafeUser = Pick<
+  User,
+  'id' | 'email' | 'phone' | 'displayName' | 'role' | 'createdAt' | 'mustChangePassword'
+>;
 
 export function toSafeUser(user: User): SafeUser {
   return {
@@ -19,6 +22,7 @@ export function toSafeUser(user: User): SafeUser {
     displayName: user.displayName,
     role: user.role,
     createdAt: user.createdAt,
+    mustChangePassword: Boolean(user.mustChangePassword),
   };
 }
 

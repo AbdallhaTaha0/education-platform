@@ -15,6 +15,8 @@ const KEYS: Record<Route, string | null> = {
   'course-detail': 'navCourses',
   register: 'registerTitle',
   login: 'loginTitle',
+  'forgot-password': 'forgotTitle',
+  'reset-password': 'resetTitle',
   account: 'navAccount',
   'account-profile': 'navAccount',
   admin: 'navAdmin',
