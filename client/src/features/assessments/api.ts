@@ -10,6 +10,8 @@ export function errorLabel(error: unknown, ar: boolean): string {
     SUBSCRIPTION_EXPIRED: ['انتهى اشتراكك في هذا الكورس. افتح تعلّمي لتجديد الوصول قبل متابعة الاختبار.', 'Your course subscription has expired. Open My learning to renew access before continuing this quiz.'],
     PRACTICE_LIMIT_REACHED: ['انتهى رصيد التشغيل. انتظر موعد التجديد أو تواصل مع الإدارة.', 'Run allowance exhausted. Wait for reset or contact ADMIN.'],
     DRAFT_CONFLICT: ['توجد نسخة أحدث من عملك. أعد تحميل الصفحة قبل الحفظ.', 'A newer draft exists. Reload before saving.'],
+    REVIEW_CONFLICT: ['تم تقييم هذا الحل بالفعل بواسطة مسؤول آخر أثناء مراجعتك.', 'This submission was already reviewed by another admin while you were working.'],
+    REVIEW_CLAIMED: ['هذا الحل قيد المراجعة حاليًا بواسطة مسؤول آخر.', 'This submission is currently being reviewed by another admin.'],
     ASSESSMENT_CHANGED: ['تم تعديل التمرين. احفظ عملك ثم أعد تحميله.', 'The assessment changed. Keep your work and reload.'],
     ASSESSMENTS_REQUIRED: ['اجتز التقييمات المطلوبة للمتابعة.', 'Pass the required assessments to continue.'],
     CHECKING_IN_PROGRESS: ['انتظر نتيجة الإرسال الحالي قبل المحاولة التالية.', 'Wait for the current check before trying again.'],

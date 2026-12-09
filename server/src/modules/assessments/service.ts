@@ -190,16 +190,122 @@ export async function uploadEssayImage(
   return { storageKey, filename: img.filename, mime: img.mime, size: img.size };
 }
 
+export const REVIEW_CLAIM_TTL_MS = 10 * 60 * 1000;
+
+export interface ReviewClaimInfo {
+  adminId: string;
+  adminName: string;
+  expiresAt: string;
+}
+
+export function formatReviewClaim(
+  row: {
+    reviewClaimedById: string | null;
+    reviewClaimExpiresAt: Date | null;
+    reviewClaimedBy?: { id: string; displayName: string } | null;
+  },
+  nowMs: number,
+): ReviewClaimInfo | null {
+  if (!row.reviewClaimedById || !row.reviewClaimExpiresAt) return null;
+  if (row.reviewClaimExpiresAt.getTime() <= nowMs) return null;
+  return {
+    adminId: row.reviewClaimedById,
+    adminName: row.reviewClaimedBy?.displayName ?? 'Admin',
+    expiresAt: row.reviewClaimExpiresAt.toISOString(),
+  };
+}
+
+export async function claimSubmissionReview(
+  db: PrismaClient,
+  actorId: string,
+  assessmentId: string,
+  submissionId: string,
+  body: Record<string, unknown>,
+  nowMs: number = Date.now(),
+) {
+  const takeover = body.takeover === true;
+  if (body.takeover !== undefined && typeof body.takeover !== 'boolean') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'takeover must be a boolean.');
+  }
+  return withEntityLocks([`submission:${submissionId}`], () =>
+    db.$transaction(async (tx) => {
+      const sub = await tx.assessmentSubmission.findFirst({
+        where: { id: submissionId, assessmentId },
+        select: {
+          id: true,
+          state: true,
+          reviewVersion: true,
+          reviewClaimedById: true,
+          reviewClaimExpiresAt: true,
+          reviewClaimedBy: { select: { id: true, displayName: true } },
+        },
+      });
+      if (!sub) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+      const activeClaim = formatReviewClaim(sub, nowMs);
+      if (activeClaim && activeClaim.adminId !== actorId && !takeover) {
+        throw new ApiError(
+          409,
+          'REVIEW_CLAIMED',
+          'Another administrator is currently reviewing this submission.',
+          { reviewVersion: sub.reviewVersion, reviewClaim: activeClaim },
+        );
+      }
+      const expiresAt = new Date(nowMs + REVIEW_CLAIM_TTL_MS);
+      const updated = await tx.assessmentSubmission.update({
+        where: { id: submissionId },
+        data: { reviewClaimedById: actorId, reviewClaimExpiresAt: expiresAt },
+        select: {
+          id: true,
+          reviewVersion: true,
+          reviewClaimedById: true,
+          reviewClaimExpiresAt: true,
+          reviewClaimedBy: { select: { id: true, displayName: true } },
+        },
+      });
+      return {
+        submissionId: updated.id,
+        reviewVersion: updated.reviewVersion,
+        reviewClaim: formatReviewClaim(updated, nowMs),
+      };
+    }),
+  );
+}
+
+export async function releaseSubmissionReviewClaim(
+  db: PrismaClient,
+  actorId: string,
+  assessmentId: string,
+  submissionId: string,
+) {
+  return withEntityLocks([`submission:${submissionId}`], async () => {
+    const exists = await db.assessmentSubmission.findFirst({
+      where: { id: submissionId, assessmentId },
+      select: { id: true },
+    });
+    if (!exists) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+    const released = await db.assessmentSubmission.updateMany({
+      where: { id: submissionId, reviewClaimedById: actorId },
+      data: { reviewClaimedById: null, reviewClaimExpiresAt: null },
+    });
+    return { released: released.count > 0 };
+  });
+}
+
 export async function reviewEssaySubmission(
   db: PrismaClient,
   actorId: string,
   assessmentId: string,
   submissionId: string,
   body: Record<string, unknown>,
+  nowMs: number = Date.now(),
 ) {
   const decision = body.decision;
   if (decision !== 'CORRECT' && decision !== 'INCORRECT') {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Decision must be CORRECT or INCORRECT.');
+  }
+  const expectedVersion = body.expectedVersion;
+  if (typeof expectedVersion !== 'number' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'expectedVersion must be a non-negative integer.');
   }
   const feedback =
     body.feedback === undefined || body.feedback === null
@@ -210,33 +316,83 @@ export async function reviewEssaySubmission(
 
   return withEntityLocks([`submission:${submissionId}`], () =>
     db.$transaction(async (tx) => {
-      const sub = await tx.assessmentSubmission.findFirst({
-        where: { id: submissionId, assessmentId },
-        include: {
-          version: true,
-          student: { select: { displayName: true, email: true } },
-          assessment: { select: { lesson: { select: { section: { select: { courseId: true } } } } } },
-        },
-      });
+      const [sub, actor] = await Promise.all([
+        tx.assessmentSubmission.findFirst({
+          where: { id: submissionId, assessmentId },
+          include: {
+            version: true,
+            student: { select: { displayName: true, email: true } },
+            reviewClaimedBy: { select: { id: true, displayName: true } },
+            assessment: { select: { lesson: { select: { section: { select: { courseId: true } } } } } },
+          },
+        }),
+        tx.user.findUnique({ where: { id: actorId }, select: { displayName: true } }),
+      ]);
       if (!sub) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+      const activeClaim = formatReviewClaim(sub, nowMs);
+      if (activeClaim && activeClaim.adminId !== actorId) {
+        throw new ApiError(
+          409,
+          'REVIEW_CLAIMED',
+          'Another administrator is currently reviewing this submission.',
+          { reviewVersion: sub.reviewVersion, reviewClaim: activeClaim },
+        );
+      }
+      if (sub.reviewVersion !== expectedVersion) {
+        throw new ApiError(
+          409,
+          'REVIEW_CONFLICT',
+          'This submission was already updated by another administrator. Reload before saving.',
+          {
+            reviewVersion: sub.reviewVersion,
+            state: sub.state,
+            result: sub.result,
+            reviewClaim: activeClaim,
+          },
+        );
+      }
       const existingResult = (sub.result && typeof sub.result === 'object' && !Array.isArray(sub.result)
         ? sub.result
         : {}) as Record<string, unknown>;
+      const { feedback: _previousFeedback, ...restResult } = existingResult;
       const nextResult = {
-        ...existingResult,
+        ...restResult,
         correct: decision === 'CORRECT',
         pendingReview: false,
         ...(feedback ? { feedback } : {}),
         reviewedBy: actorId,
-        reviewedAt: new Date().toISOString(),
+        ...(actor?.displayName ? { reviewedByName: actor.displayName } : {}),
+        reviewedAt: new Date(nowMs).toISOString(),
       };
-      const updated = await tx.assessmentSubmission.update({
+      const changed = await tx.assessmentSubmission.updateMany({
+        where: { id: submissionId, reviewVersion: expectedVersion },
+        data: {
+          state: decision,
+          result: json(nextResult),
+          reviewVersion: { increment: 1 },
+          reviewClaimedById: null,
+          reviewClaimExpiresAt: null,
+          leasedUntil: null,
+          leaseToken: null,
+        },
+      });
+      if (changed.count !== 1) {
+        throw new ApiError(
+          409,
+          'REVIEW_CONFLICT',
+          'This submission was already updated by another administrator. Reload before saving.',
+        );
+      }
+      const updated = await tx.assessmentSubmission.findUniqueOrThrow({
         where: { id: submissionId },
-        data: { state: decision, result: json(nextResult), leasedUntil: null, leaseToken: null },
         select: {
           id: true,
           studentId: true,
           state: true,
+          reviewVersion: true,
+          reviewClaimedById: true,
+          reviewClaimExpiresAt: true,
+          reviewClaimedBy: { select: { id: true, displayName: true } },
           answers: true,
           result: true,
           createdAt: true,
@@ -261,13 +417,27 @@ export async function reviewEssaySubmission(
           action: 'ASSESSMENT_SUBMISSION_REVIEWED',
           entityType: 'AssessmentSubmission',
           entityId: submissionId,
-          metadata: { assessmentId, decision },
+          metadata: { assessmentId, decision, reviewVersion: updated.reviewVersion },
         },
       });
-      return { updated, courseId: sub.assessment.lesson.section.courseId };
+      return {
+        updated: {
+          id: updated.id,
+          studentId: updated.studentId,
+          state: updated.state,
+          reviewVersion: updated.reviewVersion,
+          reviewClaim: formatReviewClaim(updated, nowMs),
+          answers: updated.answers,
+          result: updated.result,
+          createdAt: updated.createdAt,
+          student: updated.student,
+          version: updated.version,
+        },
+        courseId: sub.assessment.lesson.section.courseId,
+      };
     }),
   ).then(async ({ updated, courseId }) => {
-    await recordAssessmentReviewed(db, submissionId, updated.studentId, courseId, decision, new Date()).catch(() => undefined);
+    await recordAssessmentReviewed(db, submissionId, updated.studentId, courseId, decision, new Date(nowMs)).catch(() => undefined);
     return updated;
   });
 }
