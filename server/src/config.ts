@@ -401,8 +401,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     requiredEnv(env, 'ALLOWED_ORIGINS', 'exact approved origins for identity requests'),
   );
   const emailDriverRaw = (env['EMAIL_DRIVER']?.trim() || 'console').toLowerCase();
-  if (emailDriverRaw !== 'console' && emailDriverRaw !== 'cloudflare') {
-    throw new Error(`Invalid EMAIL_DRIVER (expected "console" or "cloudflare"): ${JSON.stringify(env['EMAIL_DRIVER'])}`);
+  if (emailDriverRaw !== 'console' && emailDriverRaw !== 'cloudflare' && emailDriverRaw !== 'binding') {
+    throw new Error(`Invalid EMAIL_DRIVER (expected "console", "binding", or "cloudflare"): ${JSON.stringify(env['EMAIL_DRIVER'])}`);
   }
   const emailFrom = env['EMAIL_FROM']?.trim() || 'no-reply@fayqedu.com';
   const emailFromName = env['EMAIL_FROM_NAME']?.trim() || 'FAYQ';

@@ -25,6 +25,10 @@ AUTH_ISSUER = "fayq-education-platform"
 AUTH_AUDIENCE = "fayq-education-platform"
 CODING_IDE_ENABLED = "false"
 SEO_INDEXING_ENABLED = "true"
+EMAIL_DRIVER = "binding"
+EMAIL_FROM = "no-reply@fayqedu.com"
+EMAIL_FROM_NAME = "FAYQ"
+APP_PUBLIC_URL = "https://fayqedu.com"
 
 [assets]
 directory = "client/dist"
@@ -45,6 +49,9 @@ bucket_name = "fayq-lesson-files-prod"
 [[kv_namespaces]]
 binding = "SESSION_KV"
 id = "b21c5d5a050447d1850685744bf0d3f4"
+
+[[send_email]]
+name = "EMAIL"
 
 [durable_objects]
 bindings = [

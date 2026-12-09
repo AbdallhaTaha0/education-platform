@@ -31,6 +31,7 @@ import { setLiveSignalResolver } from './modules/notifications/live-signal.js';
 import { setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
 import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
 import { cleanupExpiredPasswordResetTokens } from './modules/identity/password-recovery.js';
+import { setWorkerEmailBinding, type WorkerEmailBinding } from './infra/email.js';
 // @ts-expect-error Prebuilt Vite SSR bundle emitted by `npm --prefix client run build:cloudflare`
 import { renderPublicPage } from '../../client/dist-ssr/entry-server.mjs';
 // @ts-expect-error Raw index.html template emitted by `npm --prefix client run build:cloudflare`
@@ -80,6 +81,7 @@ export interface WorkerEnv {
   USER_REALTIME_DO: DurableObjectNamespaceLike;
   ASSETS?: { fetch(request: Request): Promise<Response> };
   MEDIA_BUCKET?: unknown;
+  EMAIL?: WorkerEmailBinding;
   [key: string]: unknown;
 }
 
@@ -198,6 +200,14 @@ function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
     scopedBindingProxy((e) => e.MUTEX_DO as unknown as object) as unknown as DurableObjectNamespaceLike,
   );
   setLockProvider(lockProvider);
+  setWorkerEmailBinding({
+    send: async (message) => {
+      const store = requestStorage.getStore();
+      const binding = store?.env.EMAIL ?? env.EMAIL;
+      if (!binding) throw new Error('Cloudflare send_email binding (EMAIL) is not configured.');
+      return binding.send(message);
+    },
+  });
   const cache = new CloudflareCache(
     scopedBindingProxy((e) => e.SESSION_KV as unknown as object) as unknown as KVNamespaceLike,
     lockProvider,
