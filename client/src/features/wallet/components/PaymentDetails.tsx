@@ -36,9 +36,11 @@ async function copyTextSafe(text: string): Promise<boolean> {
 export function PaymentDetails({
   receiving,
   stacked = false,
+  compact = false,
 }: {
   receiving: PaymentInstruction;
   stacked?: boolean;
+  compact?: boolean;
 }): JSX.Element {
   const { lang, t } = useLang();
   const ar = lang === 'ar';
@@ -72,6 +74,98 @@ export function PaymentDetails({
     } else {
       setCopyError(true);
     }
+  }
+
+  if (compact) {
+    return (
+      <div
+        className="min-w-0 space-y-3 rounded-xl border border-border bg-elevated p-4"
+        data-testid="payment-details"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold text-muted">
+            {label('الرقم أو العنوان اللي هتحوّل عليه', 'Receiving number or address')}
+          </p>
+          <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-bold text-muted">
+            {label('تحويل يدوي', 'Manual transfer')}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border-strong bg-surface px-3.5 py-3">
+          <p
+            dir="ltr"
+            className="min-w-0 flex-1 select-all break-all text-start font-mono text-base font-extrabold tabular-nums text-ink sm:text-lg"
+            data-testid="receiving-number"
+          >
+            {displayed}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void copy()}
+            data-testid="copy-receiving"
+          >
+            {copied === number ? (
+              <>
+                <IconCheck size={15} />
+                <span>{label('تم النسخ', 'Copied')}</span>
+              </>
+            ) : (
+              label('نسخ بيانات التحويل', 'Copy receiving details')
+            )}
+          </Button>
+        </div>
+
+        <p role="status" className="text-xs leading-relaxed text-muted">
+          {copyError
+            ? label(
+                'ما قدرناش ننسخ تلقائي. تقدر تحدّد الرقم وتنسخه يدوي.',
+                'Could not copy automatically. Select and copy the number.',
+              )
+            : copied === number
+              ? label(
+                  'تم النسخ! اتأكد من اسم المستلم قبل ما تحوّل.',
+                  'Details copied; check the recipient name before transferring.',
+                )
+              : label(
+                  'اتأكد من بيانات المستلم جوه التطبيق قبل ما تأكّد التحويل.',
+                  'Check the recipient details in your payment app before transferring.',
+                )}
+        </p>
+
+        {receiving.channel === 'INSTAPAY' &&
+        receiving.qrUrl?.startsWith('/api/wallet/payment-settings/instapay/qr?') ? (
+          <figure className="rounded-control border border-border bg-surface p-3.5">
+            <img
+              src={receiving.qrUrl}
+              alt={label(
+                'رمز QR لحساب إنستاباي؛ اتأكد من اسم المستلم جوه التطبيق',
+                'InstaPay account QR; verify the recipient in the payment app',
+              )}
+              className="mx-auto h-auto max-h-52 max-w-full rounded-control bg-white object-contain p-2"
+              data-testid="instapay-qr"
+            />
+            <figcaption className="mt-2.5 text-center text-xs leading-relaxed text-muted">
+              {label(
+                'امسح الكود جوه إنستاباي واتأكد من اسم المستلم والمبلغ قبل التحويل.',
+                'Scan in InstaPay and verify the recipient and amount before transferring.',
+              )}
+            </figcaption>
+          </figure>
+        ) : null}
+
+        {instructions.length > 0 ? (
+          <div className="space-y-1.5 border-t border-border pt-3 text-xs leading-relaxed sm:text-sm">
+            {instructions.map((text, index) => (
+              <p key={index} className={index === 0 ? 'font-semibold text-ink' : 'text-muted'}>
+                {text}
+              </p>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
   }
 
   return (
