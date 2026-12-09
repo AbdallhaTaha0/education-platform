@@ -46,6 +46,9 @@ export function validateStudentDetails(body: Record<string, unknown>, required: 
       if (body[field] !== null && typeof body[field] !== 'string') throw new ApiError(400, 'VALIDATION_ERROR', 'School name is invalid.', { field });
       const value = typeof body[field] === 'string' ? body[field].trim() : '';
       if (value.length > 150) throw new ApiError(400, 'VALIDATION_ERROR', 'School name is too long.', { field });
+      if (value && (value.match(/\p{L}/gu) ?? []).length < 2) {
+        throw new ApiError(400, 'INVALID_SCHOOL_NAME', 'School name must contain letters, not just numbers.', { field });
+      }
       data.schoolName = value || null;
     } else {
       const allowed: readonly string[] = field === 'schoolYear' ? SCHOOL_YEARS : GOVERNORATES;
