@@ -1,13 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import { getLogger } from '../logger.js';
 
+export interface WorkerEmailBinding {
+  send(message: {
+    to: string | string[];
+    from: string | { email: string; name?: string };
+    subject: string;
+    html?: string;
+    text?: string;
+  }): Promise<{ messageId?: string } | void>;
+}
+
 export interface EmailConfig {
-  driver: 'cloudflare' | 'console';
+  driver: 'cloudflare' | 'binding' | 'console';
   fromAddress: string;
   fromName: string;
   appPublicUrl: string;
   cfAccountId?: string;
   cfEmailApiToken?: string;
+}
+
+let workerEmailBinding: WorkerEmailBinding | null = null;
+
+export function setWorkerEmailBinding(binding: WorkerEmailBinding | null): void {
+  workerEmailBinding = binding;
 }
 
 export interface EmailMessage {
@@ -82,6 +98,25 @@ export async function sendEmail(
     }
     logger.info({ messageId, status: 'console' }, 'email dispatched');
     return { messageId, status: 'console' };
+  }
+
+  if (config.driver === 'binding') {
+    if (!workerEmailBinding) {
+      throw new Error('Cloudflare send_email binding (EMAIL) is not configured.');
+    }
+    const result = await workerEmailBinding.send({
+      to: message.to,
+      from: { email: config.fromAddress, name: config.fromName },
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+    });
+    const messageId =
+      result && typeof result === 'object' && typeof result.messageId === 'string'
+        ? result.messageId
+        : randomUUID();
+    logger.info({ messageId, status: 'sent' }, 'email dispatched');
+    return { messageId, status: 'sent' };
   }
 
   if (!config.cfAccountId || !config.cfEmailApiToken) {
