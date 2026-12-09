@@ -10,7 +10,7 @@ import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import { FormActions } from '../../../components/ui/FormActions';
-import { IconEye, IconEyeOff, IconLock, IconSettings } from '../../../components/ui/Icons';
+import { IconEye, IconEyeOff, IconLock, IconSettings, IconShield } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
 
@@ -33,8 +33,10 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
   const newPasswordRef = useRef<HTMLInputElement>(null);
   const confirmPasswordRef = useRef<HTMLInputElement>(null);
 
+  const isStudent = user?.role === 'STUDENT';
+
   useUnsavedChanges(
-    name !== baseline || !!(current || password || confirm),
+    (!isStudent && name !== baseline) || !!(current || password || confirm),
     label(
       'في تعديلات لسه ما اتحفظتش في حسابك. متأكد إنك عايز تخرج من غير ما تحفظها؟',
       'You have unsaved account changes. Leave without saving?',
@@ -117,24 +119,45 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
       {error ? <Notice kind="error">{error}</Notice> : null}
       {success ? <Notice kind="success">{success}</Notice> : null}
 
-      <form onSubmit={(e) => void save(e, false)} className="space-y-3">
-        <Field id="acc-display-name" label={label('اسمك بالكامل', 'Display name')} className="!mb-0">
-          <input
-            id="acc-display-name"
-            required
-            minLength={2}
-            maxLength={100}
-            className={textInputClassName(false)}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-        <FormActions>
-          <Button type="submit" disabled={busy}>
-            {label('حفظ الاسم', 'Save name')}
-          </Button>
-        </FormActions>
-      </form>
+      {isStudent ? (
+        <div
+          className="flex items-start gap-2.5 rounded-control border border-border bg-field px-3.5 py-3 text-sm"
+          data-testid="student-display-name-locked"
+        >
+          <IconShield size={16} className="mt-0.5 shrink-0 text-primary-strong" />
+          <div className="min-w-0">
+            <p className="text-ink">
+              {label('الاسم المسجّل', 'Registered name')}:{' '}
+              <strong className="font-bold">{displayName}</strong>
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {label(
+                'لو محتاج تعدّل الاسم، تواصل مع فريق الدعم.',
+                'Contact support to update your name.',
+              )}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={(e) => void save(e, false)} className="space-y-3">
+          <Field id="acc-display-name" label={label('اسمك بالكامل', 'Display name')} className="!mb-0">
+            <input
+              id="acc-display-name"
+              required
+              minLength={2}
+              maxLength={100}
+              className={textInputClassName(false)}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <FormActions>
+            <Button type="submit" disabled={busy}>
+              {label('حفظ الاسم', 'Save name')}
+            </Button>
+          </FormActions>
+        </form>
+      )}
 
       <details className="rounded-control border border-border bg-field/60 p-4">
         <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-ink">
