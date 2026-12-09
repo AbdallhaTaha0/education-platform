@@ -64,6 +64,7 @@ model User {
   notificationExpiries NotificationExpiryMarker[]
   assessmentDrafts AssessmentDraft[]
   assessmentSubmissions AssessmentSubmission[]
+  claimedSubmissionReviews AssessmentSubmission[] @relation("SubmissionReviewClaims")
   assessmentPasses AssessmentPass[]
   preservedUnlocks PreservedLessonUnlock[]
   practiceQuota PracticeQuota?
@@ -301,6 +302,10 @@ model AssessmentSubmission {
   result Json?
   leaseToken String?
   leasedUntil DateTime?
+  reviewVersion Int @default(0)
+  reviewClaimedById String?
+  reviewClaimedBy User? @relation("SubmissionReviewClaims", fields: [reviewClaimedById], references: [id], onDelete: SetNull)
+  reviewClaimExpiresAt DateTime?
   attempts Int @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -309,6 +314,7 @@ model AssessmentSubmission {
   @@index([studentId, assessmentId, createdAt])
   @@index([studentId, state])
   @@index([assessmentId, createdAt, id])
+  @@index([reviewClaimedById, reviewClaimExpiresAt])
   @@index([createdAt])
 }
 

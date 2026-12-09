@@ -19,6 +19,9 @@ import {
   completePendingChoice,
   uploadEssayImage,
   reviewEssaySubmission,
+  claimSubmissionReview,
+  releaseSubmissionReviewClaim,
+  formatReviewClaim,
   findAnswerImage,
 } from './service.js';
 import { practiceEligible, readQuota, reserveRun, adjustQuota } from './quota.js';
@@ -177,6 +180,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
   admin.get('/:id/preparation', asyncRoute(async (req, res) => { res.json(ok(await preparationStatus(db, uuid(req.params.id)))); }));
   admin.post('/:id/archive', ...writes, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE'))); }));
   admin.get('/pending-reviews', asyncRoute(async (_req, res) => {
+    const nowMs = now();
     const rows = await db.assessmentSubmission.findMany({
       where: { state: 'PENDING_REVIEW' },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -184,6 +188,10 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
       select: {
         id: true,
         createdAt: true,
+        reviewVersion: true,
+        reviewClaimedById: true,
+        reviewClaimExpiresAt: true,
+        reviewClaimedBy: { select: { id: true, displayName: true } },
         student: { select: { displayName: true, email: true } },
         assessment: {
           select: {
@@ -211,6 +219,8 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
       return {
         submissionId: row.id,
         createdAt: row.createdAt.toISOString(),
+        reviewVersion: row.reviewVersion,
+        reviewClaim: formatReviewClaim(row, nowMs),
         studentName: row.student.displayName,
         studentEmail: row.student.email,
         assessmentId: row.assessment.id,
@@ -228,6 +238,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.json(ok({ reviews }));
   }));
   admin.get('/:id/submissions', asyncRoute(async (req, res) => {
+    const nowMs = now();
     const assessmentId = uuid(req.params.id);
     if (!await db.assessment.findUnique({ where: { id: assessmentId }, select: { id: true } })) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
     const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
@@ -237,15 +248,63 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const rows = await db.assessmentSubmission.findMany({
       where: { assessmentId, ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] } : {}) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1,
-      select: { id: true, studentId: true, state: true, createdAt: true, student: { select: { displayName: true, email: true } }, version: { select: { version: true } } },
+      select: {
+        id: true,
+        studentId: true,
+        state: true,
+        reviewVersion: true,
+        reviewClaimedById: true,
+        reviewClaimExpiresAt: true,
+        reviewClaimedBy: { select: { id: true, displayName: true } },
+        createdAt: true,
+        student: { select: { displayName: true, email: true } },
+        version: { select: { version: true } },
+      },
     });
-    const submissions = rows.slice(0, limit);
+    const submissions = rows.slice(0, limit).map((row) => ({
+      id: row.id,
+      studentId: row.studentId,
+      state: row.state,
+      reviewVersion: row.reviewVersion,
+      reviewClaim: formatReviewClaim(row, nowMs),
+      createdAt: row.createdAt,
+      student: row.student,
+      version: row.version,
+    }));
     res.json(ok({ submissions, nextCursor: rows.length > limit ? submissions.at(-1)!.id : null }));
   }));
   admin.get('/:id/submissions/:submissionId', asyncRoute(async (req, res) => {
-    const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.submissionId), assessmentId: uuid(req.params.id) }, select: { id: true, studentId: true, state: true, answers: true, result: true, createdAt: true, student: { select: { displayName: true, email: true } }, version: { select: { version: true } } } });
+    const nowMs = now();
+    const found = await db.assessmentSubmission.findFirst({
+      where: { id: uuid(req.params.submissionId), assessmentId: uuid(req.params.id) },
+      select: {
+        id: true,
+        studentId: true,
+        state: true,
+        reviewVersion: true,
+        reviewClaimedById: true,
+        reviewClaimExpiresAt: true,
+        reviewClaimedBy: { select: { id: true, displayName: true } },
+        answers: true,
+        result: true,
+        createdAt: true,
+        student: { select: { displayName: true, email: true } },
+        version: { select: { version: true } },
+      },
+    });
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
-    res.json(ok(found));
+    res.json(ok({
+      id: found.id,
+      studentId: found.studentId,
+      state: found.state,
+      reviewVersion: found.reviewVersion,
+      reviewClaim: formatReviewClaim(found, nowMs),
+      answers: found.answers,
+      result: found.result,
+      createdAt: found.createdAt,
+      student: found.student,
+      version: found.version,
+    }));
   }));
   admin.get('/:id/submissions/:submissionId/images/:questionId', asyncRoute(async (req, res) => {
     if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
@@ -260,8 +319,15 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));
   }));
+  admin.post('/:id/submissions/:submissionId/claim', ...writes, asyncRoute(async (req, res) => {
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
+    res.json(ok(await claimSubmissionReview(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), body, now())));
+  }));
+  admin.delete('/:id/submissions/:submissionId/claim', ...writes, asyncRoute(async (req, res) => {
+    res.json(ok(await releaseSubmissionReviewClaim(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId))));
+  }));
   admin.post('/:id/submissions/:submissionId/review', ...writes, asyncRoute(async (req, res) => {
-    res.json(ok(await reviewEssaySubmission(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), object(req.body))));
+    res.json(ok(await reviewEssaySubmission(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), object(req.body), now())));
   }));
   return { studentRouter: r, adminRouter: admin };
 }

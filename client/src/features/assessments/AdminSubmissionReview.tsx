@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react';
+import { ApiError, useAuth } from '../../auth';
 import { useFocusedWorkspace } from '../../components/ui/useFocusedWorkspace';
 import { useRealtimeTick } from '../notifications/context';
 import { useLang } from '../../i18n';
@@ -15,9 +16,23 @@ import {
 import { Loading, Notice } from '../../components/ui/Notice';
 import { assessmentApi, errorLabel } from './api';
 
+interface ReviewClaim {
+  adminId: string;
+  adminName: string;
+  expiresAt: string;
+}
+interface ReviewConflictState {
+  pendingDecision: 'CORRECT' | 'INCORRECT';
+  reviewVersion: number;
+  state: string;
+  reviewedByName?: string;
+  feedback?: string;
+}
 interface Summary {
   id: string;
   state: string;
+  reviewVersion: number;
+  reviewClaim: ReviewClaim | null;
   createdAt: string;
   student: { displayName: string; email: string | null };
   version: { version: number };
@@ -101,6 +116,7 @@ export function AdminSubmissionReview({
   initialSubmissionId?: string;
   onClose: () => void;
 }): JSX.Element {
+  const { user } = useAuth();
   const { lang } = useLang();
   const ar = lang === 'ar';
   const label = (a: string, e: string): string => (ar ? a : e);
@@ -114,6 +130,9 @@ export function AdminSubmissionReview({
   const [reviewDecision, setReviewDecision] = useState<'CORRECT' | 'INCORRECT' | null>(null);
   const [feedback, setFeedback] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [conflict, setConflict] = useState<ReviewConflictState | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [search, setSearch] = useState('');
   const [result, setResult] = useState('');
   const [newIds, setNewIds] = useState<Set<string>>(() => new Set());
@@ -222,22 +241,69 @@ export function AdminSubmissionReview({
 
   useEffect(() => {
     let active = true;
+    let claimedId: string | null = null;
     setDetail(null);
     setReviewNotice('');
     setReviewDecision(null);
+    setConflict(null);
     setFeedback('');
     if (selected) {
       setError('');
       void assessmentApi<Detail>(`/admin/assessments/${assessmentId}/submissions/${selected}`)
-        .then((data) => {
-          if (active) {
-            setDetail(data);
-            const existingFeedback =
-              data.result && typeof data.result === 'object' && 'feedback' in data.result
-                ? String((data.result as { feedback?: unknown }).feedback ?? '')
-                : '';
-            setFeedback(existingFeedback);
+        .then(async (data) => {
+          if (!active) return;
+          let resolved = data;
+          // Auto-claim pending submissions that are unclaimed or already held by this admin.
+          const canAutoClaim =
+            data.state === 'PENDING_REVIEW' &&
+            (!data.reviewClaim || data.reviewClaim.adminId === user?.id);
+          if (canAutoClaim) {
+            try {
+              const claimRes = await assessmentApi<{
+                submissionId: string;
+                reviewVersion: number;
+                reviewClaim: ReviewClaim | null;
+              }>(`/admin/assessments/${assessmentId}/submissions/${selected}/claim`, 'POST', {});
+              if (!active) return;
+              claimedId = selected;
+              resolved = {
+                ...data,
+                reviewVersion: claimRes.reviewVersion,
+                reviewClaim: claimRes.reviewClaim,
+              };
+            } catch (claimErr: unknown) {
+              if (
+                active &&
+                claimErr instanceof ApiError &&
+                claimErr.code === 'REVIEW_CLAIMED' &&
+                claimErr.details?.reviewClaim
+              ) {
+                resolved = {
+                  ...data,
+                  reviewClaim: claimErr.details.reviewClaim as ReviewClaim,
+                };
+              }
+            }
           }
+          if (!active) return;
+          setDetail(resolved);
+          setPage((old) =>
+            old
+              ? {
+                  ...old,
+                  submissions: old.submissions.map((s) =>
+                    s.id === resolved.id
+                      ? { ...s, state: resolved.state, reviewVersion: resolved.reviewVersion, reviewClaim: resolved.reviewClaim }
+                      : s,
+                  ),
+                }
+              : old,
+          );
+          const existingFeedback =
+            resolved.result && typeof resolved.result === 'object' && 'feedback' in resolved.result
+              ? String((resolved.result as { feedback?: unknown }).feedback ?? '')
+              : '';
+          setFeedback(existingFeedback);
         })
         .catch((e: unknown) => {
           if (active) setError(errorLabel(e, ar));
@@ -245,19 +311,65 @@ export function AdminSubmissionReview({
     }
     return () => {
       active = false;
+      if (claimedId) {
+        void assessmentApi(`/admin/assessments/${assessmentId}/submissions/${claimedId}/claim`, 'DELETE').catch(
+          () => undefined,
+        );
+      }
     };
-  }, [assessmentId, selected, ar]);
+  }, [assessmentId, selected, reloadTick, ar, user?.id]);
 
-  async function submitReview(decision: 'CORRECT' | 'INCORRECT'): Promise<void> {
+  // Renew soft claim while this admin holds it so long reviews don't lose their lease.
+  useEffect(() => {
+    if (!detail || detail.reviewClaim?.adminId !== user?.id) return;
+    const submissionId = detail.id;
+    const timer = window.setInterval(() => {
+      void assessmentApi<{ reviewVersion: number; reviewClaim: ReviewClaim | null }>(
+        `/admin/assessments/${assessmentId}/submissions/${submissionId}/claim`,
+        'POST',
+        {},
+      )
+        .then((res) => {
+          setDetail((prev) =>
+            prev && prev.id === submissionId ? { ...prev, reviewClaim: res.reviewClaim } : prev,
+          );
+        })
+        .catch(() => undefined);
+    }, 4 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [assessmentId, detail?.id, detail?.reviewClaim?.adminId, user?.id]);
+
+  async function takeoverClaim(): Promise<void> {
+    if (!detail || claimBusy) return;
+    setClaimBusy(true);
+    setError('');
+    setConflict(null);
+    try {
+      await assessmentApi(
+        `/admin/assessments/${assessmentId}/submissions/${detail.id}/claim`,
+        'POST',
+        { takeover: true },
+      );
+      setReloadTick((n) => n + 1);
+    } catch (e: unknown) {
+      setError(errorLabel(e, ar));
+    } finally {
+      setClaimBusy(false);
+    }
+  }
+
+  async function submitReview(decision: 'CORRECT' | 'INCORRECT', overrideVersion?: number): Promise<void> {
     if (!detail || reviewBusy) return;
     setReviewBusy(true);
     setError('');
     setReviewNotice('');
+    setConflict(null);
+    const expectedVersion = overrideVersion ?? detail.reviewVersion;
     try {
       const updated = await assessmentApi<Detail>(
         `/admin/assessments/${assessmentId}/submissions/${detail.id}/review`,
         'POST',
-        { decision, feedback },
+        { decision, feedback, expectedVersion },
       );
       setDetail(updated);
       setPage((old) =>
@@ -265,7 +377,9 @@ export function AdminSubmissionReview({
           ? {
               ...old,
               submissions: old.submissions.map((s) =>
-                s.id === updated.id ? { ...s, state: updated.state } : s,
+                s.id === updated.id
+                  ? { ...s, state: updated.state, reviewVersion: updated.reviewVersion, reviewClaim: updated.reviewClaim }
+                  : s,
               ),
             }
           : old,
@@ -280,7 +394,31 @@ export function AdminSubmissionReview({
         detailPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     } catch (e: unknown) {
-      setError(errorLabel(e, ar));
+      if (e instanceof ApiError && e.code === 'REVIEW_CONFLICT' && e.details) {
+        const latestResult =
+          e.details.result && typeof e.details.result === 'object'
+            ? (e.details.result as Record<string, unknown>)
+            : null;
+        const latestVersion =
+          typeof e.details.reviewVersion === 'number' ? e.details.reviewVersion : detail.reviewVersion + 1;
+        setConflict({
+          pendingDecision: decision,
+          reviewVersion: latestVersion,
+          state: typeof e.details.state === 'string' ? e.details.state : '',
+          reviewedByName:
+            latestResult && typeof latestResult.reviewedByName === 'string'
+              ? latestResult.reviewedByName
+              : undefined,
+          feedback:
+            latestResult && typeof latestResult.feedback === 'string' ? latestResult.feedback : undefined,
+        });
+      } else if (e instanceof ApiError && e.code === 'REVIEW_CLAIMED' && e.details?.reviewClaim) {
+        const claim = e.details.reviewClaim as ReviewClaim;
+        setDetail((prev) => (prev ? { ...prev, reviewClaim: claim } : prev));
+        setError(errorLabel(e, ar));
+      } else {
+        setError(errorLabel(e, ar));
+      }
     } finally {
       setReviewBusy(false);
     }
@@ -461,7 +599,16 @@ export function AdminSubmissionReview({
                         {new Date(s.createdAt).toLocaleString(ar ? 'ar-EG' : 'en')}
                       </td>
                       <td className="p-3">
-                        <StatusBadge tone={stateTone(s.state)} text={stateLabel(s.state)} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge tone={stateTone(s.state)} text={stateLabel(s.state)} />
+                          {s.reviewClaim ? (
+                            <span className="inline-flex rounded-full border border-admin-border bg-admin-selected px-2 py-0.5 text-[11px] font-bold text-admin">
+                              {s.reviewClaim.adminId === user?.id
+                                ? label('قيد مراجعتك', 'Claimed by you')
+                                : label(`بواسطة ${s.reviewClaim.adminName}`, `By ${s.reviewClaim.adminName}`)}
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="p-3 font-bold tabular-nums text-ink">{s.version.version}</td>
                       <td className="p-3">
@@ -543,6 +690,82 @@ export function AdminSubmissionReview({
                 </Button>
               </div>
               <div className="space-y-4">
+                {detail.reviewClaim && detail.reviewClaim.adminId !== user?.id ? (
+                  <div
+                    role="alert"
+                    data-testid="submission-claimed-banner"
+                    className="space-y-2.5 rounded-xl border border-pending-fg/50 bg-pending-bg/70 p-4 text-pending-fg"
+                  >
+                    <p className="text-sm font-extrabold">
+                      {label(
+                        `هذا الحل قيد المراجعة حاليًا بواسطة ${detail.reviewClaim.adminName}.`,
+                        `This submission is currently being reviewed by ${detail.reviewClaim.adminName}.`,
+                      )}
+                    </p>
+                    <p className="text-xs text-ink">
+                      {label(
+                        'لتجنب الكتابة فوق تقييم زميلك، أزرار التقييم معطلة حتى تتولى المراجعة صراحةً أو ينتهي زميلك.',
+                        'To avoid overwriting their work, grading actions are disabled unless you explicitly take over this review.',
+                      )}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={claimBusy}
+                      data-testid="submission-takeover-claim"
+                      onClick={() => void takeoverClaim()}
+                    >
+                      {claimBusy
+                        ? label('جاري تولي المراجعة…', 'Taking over…')
+                        : label('تولي المراجعة بدلًا منه', 'Take over review')}
+                    </Button>
+                  </div>
+                ) : null}
+                {conflict ? (
+                  <div
+                    role="alert"
+                    data-testid="submission-review-conflict"
+                    className="space-y-3 rounded-xl border border-danger-fg/50 bg-danger-bg/60 p-4 text-danger-fg"
+                  >
+                    <p className="text-sm font-extrabold">
+                      {label(
+                        'تعارض في التقييم: قام مسؤول آخر بتقييم هذا الحل أثناء مراجعتك.',
+                        'Review conflict: another admin already saved a review while you were working.',
+                      )}
+                    </p>
+                    <p className="text-xs text-ink">
+                      {label('الحالة الحالية:', 'Current decision:')}{' '}
+                      <strong>{stateLabel(conflict.state)}</strong>
+                      {conflict.reviewedByName ? ` — ${conflict.reviewedByName}` : ''}
+                      {conflict.feedback ? ` (${conflict.feedback})` : ''}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        data-testid="submission-conflict-reload"
+                        onClick={() => {
+                          setConflict(null);
+                          setReloadTick((n) => n + 1);
+                        }}
+                      >
+                        {label('تحديث وعرض التقييم الحالي', 'Reload latest review')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="admin"
+                        size="sm"
+                        disabled={reviewBusy}
+                        data-testid="submission-conflict-override"
+                        onClick={() => void submitReview(conflict.pendingDecision, conflict.reviewVersion)}
+                      >
+                        {label('اعتماد تقييمي بدلًا منه', 'Override with my review')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
                 {reviewNotice ? (
                   <div
                     role="status"
@@ -712,7 +935,7 @@ export function AdminSubmissionReview({
                           type="button"
                           variant="admin"
                           size="sm"
-                          disabled={reviewBusy}
+                          disabled={reviewBusy || Boolean(detail.reviewClaim && detail.reviewClaim.adminId !== user?.id)}
                           onClick={() => void submitReview('CORRECT')}
                         >
                           {reviewBusy
@@ -723,7 +946,7 @@ export function AdminSubmissionReview({
                           type="button"
                           variant="secondary"
                           size="sm"
-                          disabled={reviewBusy}
+                          disabled={reviewBusy || Boolean(detail.reviewClaim && detail.reviewClaim.adminId !== user?.id)}
                           onClick={() => void submitReview('INCORRECT')}
                         >
                           {reviewBusy

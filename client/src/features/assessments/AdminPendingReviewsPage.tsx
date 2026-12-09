@@ -9,9 +9,17 @@ import { EmptyState, Loading, Notice } from '../../components/ui/Notice';
 import { useRealtimeTick } from '../notifications/context';
 import { assessmentApi, errorLabel } from './api';
 
+interface ReviewClaim {
+  adminId: string;
+  adminName: string;
+  expiresAt: string;
+}
+
 interface PendingReviewItem {
   submissionId: string;
   createdAt: string;
+  reviewVersion: number;
+  reviewClaim: ReviewClaim | null;
   studentName: string;
   studentEmail: string | null;
   assessmentId: string;
@@ -147,6 +155,20 @@ export function AdminPendingReviewsPage(): JSX.Element {
                             tone="pending"
                             text={ar ? 'بانتظار المراجعة' : 'Pending review'}
                           />
+                          {item.reviewClaim ? (
+                            <span
+                              data-testid={`pending-claim-${item.submissionId}`}
+                              className="inline-flex items-center rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin"
+                            >
+                              {item.reviewClaim.adminId === user?.id
+                                ? ar
+                                  ? 'قيد مراجعتك'
+                                  : 'Claimed by you'
+                                : ar
+                                  ? `قيد المراجعة بواسطة ${item.reviewClaim.adminName}`
+                                  : `Being reviewed by ${item.reviewClaim.adminName}`}
+                            </span>
+                          ) : null}
                           <strong className="text-base font-extrabold text-ink">
                             {item.studentName}
                           </strong>

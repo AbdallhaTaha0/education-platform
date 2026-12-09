@@ -65,6 +65,14 @@ const routes = [
   ],
   [
     "post",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/claim"
+  ],
+  [
+    "delete",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/claim"
+  ],
+  [
+    "post",
     "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/review"
   ],
   [
@@ -594,6 +602,14 @@ const adminRoutes = [
   [
     "get",
     "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/images/q1"
+  ],
+  [
+    "post",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/claim"
+  ],
+  [
+    "delete",
+    "/admin/assessments/11111111-1111-1111-1111-111111111111/submissions/11111111-1111-1111-1111-111111111111/claim"
   ],
   [
     "post",
