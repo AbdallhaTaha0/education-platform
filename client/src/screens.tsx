@@ -13,6 +13,9 @@ import { localize, useTitleFocus } from './features/identity/components/Identity
 export { RegisterScreen } from './features/identity/pages/RegisterPage';
 export { LoginScreen } from './features/identity/pages/LoginPage';
 export { AccountScreen } from './features/identity/pages/AccountPage';
+export { ForgotPasswordPage } from './features/identity/pages/ForgotPasswordPage';
+export { ResetPasswordPage } from './features/identity/pages/ResetPasswordPage';
+export { ForceChangePasswordPage } from './features/identity/pages/ForceChangePasswordPage';
 
 export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Element {
   const { t, lang } = useLang();

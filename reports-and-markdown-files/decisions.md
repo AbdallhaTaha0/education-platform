@@ -1,5 +1,11 @@
 # Decision register
 
+## Password recovery (Phase A + Phase B) — 2026-12-09 (CONFIRMED)
+
+The owner explicitly approved implementing **both** Phase A (admin-assisted password reset for STUDENT accounts only, with step-up admin password verification, mandatory support identity checklist, forced password change on next login, full session revocation, audit trail, and in-app notification) and Phase B (self-service email password recovery for both STUDENT and ADMIN accounts via Cloudflare Email Sending from `no-reply@fayqedu.com` with sender name `FAYQ`, 30-minute single-use SHA-256 hashed tokens, non-enumerating responses, rate limits, full session revocation, and post-change confirmation email/notification).
+
+This decision **supersedes** the password-recovery exclusion in **D09** and the 2026-10-02 note ("no admin password-reset process is inferred"). No SMS provider or new email verification is added because registration already requires a Google OAuth-verified email (`email_verified === true`) for every account. Admins recover via Phase B only and may never reset another ADMIN through Phase A. See [password-recovery-implementation-plan.md](security/password-recovery-implementation-plan.md).
+
 ## Guided production preparation — 2026-10-11
 
 The owner authorized preparation, merging delivered changes into `deployment`,

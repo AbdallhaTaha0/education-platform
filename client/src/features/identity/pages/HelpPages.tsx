@@ -110,15 +110,60 @@ export function SupportPage(): JSX.Element {
             </span>
             <span>{ar ? 'تسجيل الدخول وكلمة المرور' : 'Sign-in and password help'}</span>
           </h2>
-          <p className="mt-2.5 max-w-[68ch] text-sm leading-relaxed text-muted sm:text-base">
-            {contact
-              ? ar
-                ? 'لو نسيت كلمة المرور، تواصل مع فريق الدعم بالبيانات اللي تحت وهنساعدك تسترجع حسابك. طبعًا ما تشاركش كلمة المرور بتاعتك مع أي حد.'
-                : 'Password recovery currently requires admin assistance. Contact us using the details below; never share passwords or session tokens.'
-              : ar
-                ? 'لو نسيت كلمة المرور، استعادة الحساب حاليًا بتكون عن طريق فريق الدعم. وطبعًا ما تشاركش كلمة المرور بتاعتك مع أي حد.'
-                : 'Password recovery currently requires admin assistance. Never share passwords or session tokens with anyone.'}
-          </p>
+          <div className="mt-3 max-w-[68ch] space-y-3 text-sm leading-relaxed text-muted sm:text-base">
+            <p className="font-bold text-ink">
+              {ar ? 'نسيت كلمة المرور؟ اعمل كده:' : 'Forgot your password? Follow these steps:'}
+            </p>
+            <ol className="list-decimal space-y-1.5 ps-5">
+              <li>
+                {ar ? (
+                  <>
+                    اضغط{' '}
+                    <a href="#/forgot-password" className="font-bold text-primary-strong underline underline-offset-4">
+                      «نسيت كلمة المرور؟»
+                    </a>{' '}
+                    في صفحة تسجيل الدخول.
+                  </>
+                ) : (
+                  <>
+                    Tap{' '}
+                    <a href="#/forgot-password" className="font-bold text-primary-strong underline underline-offset-4">
+                      “Forgot your password?”
+                    </a>{' '}
+                    on the sign-in page.
+                  </>
+                )}
+              </li>
+              <li>
+                {ar
+                  ? 'اكتب الـ Gmail أو رقم الموبايل اللي سجّلت بيه.'
+                  : 'Enter the Gmail or mobile number you signed up with.'}
+              </li>
+              <li>
+                {ar
+                  ? 'افتح الـ Gmail بتاعك، هتلاقي رسالة من FAYQ. اضغط على اللينك (اللينك شغال 30 دقيقة بس).'
+                  : 'Open your Gmail inbox for an email from FAYQ and tap the link (valid for 30 minutes only).'}
+              </li>
+              <li>
+                {ar
+                  ? 'اكتب كلمة مرور جديدة واحفظها، وبعدين سجّل دخول.'
+                  : 'Choose a new password, save it, and sign in with the new one.'}
+              </li>
+            </ol>
+            <p>
+              <strong className="text-ink">
+                {ar ? 'مش قادر تفتح الـ Gmail بتاعك؟ ' : "Can't open your Gmail? "}
+              </strong>
+              {ar
+                ? 'كلّم الدعم من رقم موبايلك المسجّل. هيسألوك كام سؤال علشان يتأكدوا إنك صاحب الحساب، ويدّوك كلمة مرور مؤقتة، وأول ما تدخل هنطلب منك تغيّرها.'
+                : 'Contact support from your registered mobile number. They will ask a few quick questions to verify your identity and give you a temporary password that you will change on sign-in.'}
+            </p>
+            <p className="rounded-control border border-pending-fg/40 bg-pending-bg/50 px-3.5 py-2.5 text-xs font-semibold text-pending-fg sm:text-sm">
+              {ar
+                ? 'مهم: محدش من الدعم هيطلب منك كلمة المرور بتاعتك أبدًا. متبعتهاش لأي حد.'
+                : 'Important: support will never ask for your password. Never share it with anyone.'}
+            </p>
+          </div>
           <div className="mt-5">
             {loading ? (
               <Loading text={ar ? 'جاري تحميل بيانات التواصل…' : 'Loading contact details…'} />

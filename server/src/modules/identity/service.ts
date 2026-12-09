@@ -5,6 +5,7 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import { getLogger } from '../../logger.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { ApiError, ok } from './errors.js';
+import type { EmailConfig } from '../../infra/email.js';
 import type { GoogleOAuthConfig } from './google-oauth.js';
 import { protectNationalId, validateStudentDetails, type StudentDataKeys } from './student-data.js';
 import {
@@ -52,6 +53,7 @@ import {
 export interface AuthConfig extends TokenConfig {
   studentDataKeys?: StudentDataKeys;
   googleOAuth?: GoogleOAuthConfig;
+  email?: EmailConfig;
   allowedOrigins: string[];
   cookieSecure: boolean;
   argon2: Argon2Params;
