@@ -70,6 +70,12 @@ const COPY: Record<
     bodyAr: 'لديك رسالة جديدة من إدارة المنصة.',
     bodyEn: 'You have a new message from the platform team.',
   },
+  PASSWORD_CHANGED: {
+    titleAr: 'تم تغيير كلمة المرور',
+    titleEn: 'Password changed',
+    bodyAr: 'اتغيّرت كلمة المرور بتاعة حسابك. لو مش إنت اللي غيّرتها، كلّم الدعم فورًا.',
+    bodyEn: 'Your account password was changed. If you did not make this change, contact support immediately.',
+  },
 };
 
 export interface PresentationRow {

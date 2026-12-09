@@ -12,6 +12,10 @@ export const REGISTER_LIMIT: RateLimit = { windowSec: 300, max: 20 };
 export const REFRESH_LIMIT: RateLimit = { windowSec: 60, max: 30 };
 export const ADMIN_CREATE_LIMIT: RateLimit = { windowSec: 300, max: 20 };
 export const GOOGLE_OAUTH_LIMIT: RateLimit = { windowSec: 300, max: 30 };
+export const ADMIN_PASSWORD_RESET_LIMIT: RateLimit = { windowSec: 3600, max: 10 };
+export const PASSWORD_RESET_REQUEST_LIMIT: RateLimit = { windowSec: 3600, max: 5 };
+export const PASSWORD_RESET_ID_LIMIT: RateLimit = { windowSec: 3600, max: 3 };
+export const PASSWORD_RESET_CONFIRM_LIMIT: RateLimit = { windowSec: 3600, max: 10 };
 
 export function rateLimitKey(scope: string, ip: string): string {
   return `rl:${scope}:${ip}`;

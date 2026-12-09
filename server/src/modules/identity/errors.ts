@@ -17,6 +17,8 @@ export const IDENTITY_ERROR_CODES = [
   'RATE_LIMITED',
   'ADMIN_EXISTS',
   'NOT_FOUND',
+  'PASSWORD_CHANGE_REQUIRED',
+  'RESET_TOKEN_INVALID',
 ] as const;
 
 export type IdentityErrorCode = (typeof IDENTITY_ERROR_CODES)[number];

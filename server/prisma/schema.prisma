@@ -46,11 +46,14 @@ model User {
   email        String   @unique
   phone        String   @unique
   displayName  String
-  passwordHash String
-  role         Role     @default(STUDENT)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  sessions     AuthSession[]
+  passwordHash       String
+  mustChangePassword Boolean   @default(false)
+  passwordChangedAt  DateTime?
+  role               Role      @default(STUDENT)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  sessions           AuthSession[]
+  passwordResetTokens PasswordResetToken[]
   wallet       Wallet?
   rechargeRequests RechargeRequest[]
   purchases    Purchase[]
@@ -111,6 +114,23 @@ model RefreshToken {
   createdAt  DateTime  @default(now())
 
   @@index([sessionId])
+}
+
+/// Phase B self-service password reset token. Only the SHA-256 hex digest of
+/// the 32-byte raw token is stored; raw tokens never touch the database or logs.
+model PasswordResetToken {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  requestedIp String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([createdAt])
 }
 
 /// M3 catalog lifecycle. Only PUBLISHED with no pending deletion is public.
@@ -911,6 +931,7 @@ enum NotificationType {
   ASSESSMENT_APPROVED
   ASSESSMENT_REJECTED
   ADMIN_ANNOUNCEMENT
+  PASSWORD_CHANGED
 }
 
 enum NotificationDeliveryStatus {

@@ -34,9 +34,17 @@ import { verifyAccessToken } from './tokens.js';
 import { updateProfile, studentDirectory } from './profile.js';
 import { readStudentProfile, editStudentProfile } from './student-profile.js';
 import {
+  adminResetStudentPassword,
+  confirmPasswordReset,
+  requestPasswordReset,
+} from './password-recovery.js';
+import {
   ADMIN_CREATE_LIMIT,
+  ADMIN_PASSWORD_RESET_LIMIT,
   GOOGLE_OAUTH_LIMIT,
   LOGIN_LIMIT,
+  PASSWORD_RESET_CONFIRM_LIMIT,
+  PASSWORD_RESET_REQUEST_LIMIT,
   REFRESH_LIMIT,
   REGISTER_LIMIT,
 } from './rateLimit.js';
@@ -231,6 +239,32 @@ export function createAuthRouter(ctx: IdentityContext): Router {
   );
 
   router.post(
+    '/password-reset/request',
+    limit('password-reset-request', PASSWORD_RESET_REQUEST_LIMIT),
+    requireOrigin,
+    requireAnonymousCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      const result = await requestPasswordReset(ctx, req.body, req.ip);
+      res.status(200).json(ok(result));
+    }),
+  );
+
+  router.post(
+    '/password-reset/confirm',
+    limit('password-reset-confirm', PASSWORD_RESET_CONFIRM_LIMIT),
+    requireOrigin,
+    requireAnonymousCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      const result = await confirmPasswordReset(ctx, req.body, req.ip);
+      res.status(200).json(ok(result));
+    }),
+  );
+
+  router.post(
     '/logout',
     requireOrigin,
     asyncRoute(async (req, res) => {
@@ -294,6 +328,26 @@ export function createAdminRouter(ctx: IdentityContext): Router {
   router.patch('/students/:studentId/profile',limit('admin-student-profile-edit',LOGIN_LIMIT),requireOrigin,requireAuth,requireAdmin,requireSessionCsrf,asyncRoute(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');res.json(ok(await editStudentProfile(ctx,String(req.params.studentId),req.auth!.userId,req.auth!.sessionId,req.body,true)));
   }));
+
+  router.post(
+    '/students/:studentId/password-reset',
+    limit('admin-password-reset', ADMIN_PASSWORD_RESET_LIMIT),
+    requireOrigin,
+    requireAuth,
+    requireAdmin,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const result = await adminResetStudentPassword(
+        ctx,
+        req.auth!.userId,
+        String(req.params.studentId),
+        req.body,
+        req.ip,
+      );
+      res.status(200).json(ok(result));
+    }),
+  );
 
   router.post(
     '/users',

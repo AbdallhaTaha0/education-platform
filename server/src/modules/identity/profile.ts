@@ -15,6 +15,9 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
   if (displayName === undefined && password === undefined) throw new ApiError(400, 'VALIDATION_ERROR', 'No changes supplied.');
   const user = await ctx.prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new ApiError(401, 'SESSION_EXPIRED', 'Session expired.');
+  if (user.mustChangePassword && password === undefined) {
+    throw new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'You must change your temporary password before continuing.');
+  }
   if (password !== undefined && (typeof body.currentPassword !== 'string' || body.currentPassword.length > 256 || !await verifyPassword(user.passwordHash, body.currentPassword))) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
   const passwordHash = password === undefined ? undefined : await hashPassword(password, ctx.auth.argon2);
   const now = new Date(ctx.clock ? ctx.clock() : Date.now());
@@ -24,7 +27,13 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
       const session = await tx.authSession.findUnique({ where: { id: sessionId } });
       if (!session || session.userId !== userId || session.revokedAt || session.absoluteExpiresAt <= now) throw new ApiError(401, 'SESSION_EXPIRED', 'Session expired.');
       if (passwordHash !== undefined && current?.passwordHash !== user.passwordHash) throw new ApiError(409, 'OFFER_CHANGED', 'Account changed. Retry with the current password.');
-      const updated = await tx.user.update({ where: { id: userId }, data: { ...(displayName === undefined ? {} : { displayName }), ...(passwordHash === undefined ? {} : { passwordHash }) } });
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(displayName === undefined ? {} : { displayName }),
+          ...(passwordHash === undefined ? {} : { passwordHash, mustChangePassword: false, passwordChangedAt: now }),
+        },
+      });
       const revoked = passwordHash === undefined ? { count: 0 } : await tx.authSession.updateMany({ where: { userId, id: { not: sessionId }, revokedAt: null }, data: { revokedAt: now, revokeReason: 'password-change' } });
       return { user: toSafeUser(updated), revoked: revoked.count };
     }),
