@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ApiError, useAuth } from '../../../auth';
+import instaPayLogo from '../../../assets/payments/instapay.png';
+import vodafoneLogo from '../../../assets/payments/vodafone.svg';
+import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import { Field, textInputClassName } from '../../../components/ui/Field';
-import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { FayqDatePicker } from '../../../components/ui/FayqDatePicker';
-import { IconArrowEnd, IconCheck, IconUpload } from '../../../components/ui/Icons';
+import { IconArrowStart, IconCheck, IconUpload, IconWallet } from '../../../components/ui/Icons';
 import { Notice, Loading } from '../../../components/ui/Notice';
 import { submitRecharge } from '../api/client';
 import { newIdempotencyKey } from '../../../utils';
@@ -62,7 +63,6 @@ function initialAmountFromHash(): string {
 export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
-  const { user } = useAuth();
   const { instructions, instructionsError, reload } = usePaymentInstructions();
   const [amount, setAmount] = useState(() => initialAmountFromHash());
   const [channel, setChannel] = useState<RechargeChannel | ''>('');
@@ -78,15 +78,6 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const [doneId, setDoneId] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const prefilledUser = useRef(false);
-
-  useEffect(() => {
-    if (prefilledUser.current || !user) return;
-    prefilledUser.current = true;
-    const defaultName = user.displayName?.trim();
-    if (defaultName) setSenderName((prev) => prev || defaultName);
-    if (user.phone?.trim()) setSenderPhone((prev) => prev || user.phone.trim());
-  }, [user]);
 
   useEffect(() => {
     if (channel === '' && instructions && instructions.length > 0) {
@@ -111,6 +102,14 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const receiving =
     instructions?.find((c) => c.channel === channel) ??
     (instructions?.length === 1 ? instructions[0] : undefined);
+
+  function channelLabel(c: RechargeChannel): string {
+    return c === 'INSTAPAY'
+      ? t.channelInstapay
+      : c === 'BANK_TRANSFER'
+        ? t.channelBank
+        : t.channelMobile;
+  }
 
   async function onSubmit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -209,32 +208,42 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
     );
   }
 
-  const stepSummary = [
-    [ar ? '١' : '1', ar ? 'المبلغ وطريقة التحويل' : 'Amount & method', piastres !== null && channel !== ''],
-    [
-      ar ? '٢' : '2',
-      ar ? 'بيانات التحويل' : 'Transfer details',
-      Boolean(transferDate && senderName.trim() && senderPhone.trim()),
-    ],
-    [ar ? '٣' : '3', ar ? 'ارفع صورة الإيصال' : 'Receipt proof', file !== null && !fileError],
-  ] as const;
+  const channelGridClass =
+    channelOptions.length >= 3
+      ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-3'
+      : channelOptions.length === 2
+        ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2'
+        : 'grid grid-cols-1 gap-2.5';
 
   return (
     <main id="main">
-      <section className="py-6 text-start md:py-8">
+      <section className="py-5 text-start md:py-7">
         <Container>
-          <div className="mx-auto max-w-4xl">
-            <div className="mb-5">
-              <h1 className="page-title text-ink">{t.rechargeTitle}</h1>
-              <div className="mt-3">
-                <Notice kind="info" inline>
-                  {t.rechargeNoAutoCredit}
-                </Notice>
+          <div className="mx-auto max-w-3xl space-y-5">
+            {/* Compact Header + Back Link + Info Strip */}
+            <div className="space-y-3">
+              <div>
+                <a
+                  href="#/wallet"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    go('#/wallet');
+                  }}
+                  className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-primary-strong no-underline hover:underline"
+                >
+                  <IconArrowStart size={15} />
+                  <span>{t.backToWallet}</span>
+                </a>
+                <h1 className="page-title text-ink">{t.rechargeTitle}</h1>
               </div>
+
+              <Notice kind="info" inline>
+                {t.rechargeNoAutoCredit}
+              </Notice>
             </div>
 
             {instructions === null ? (
-              <div className="mb-4">
+              <div className="space-y-2">
                 <Notice kind={instructionsError ? 'error' : 'info'}>
                   {instructionsError
                     ? ar
@@ -258,311 +267,336 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
 
             {errorCode !== null ? <Notice kind="error">{localizeCode(t, errorCode)}</Notice> : null}
 
-            <div
-              className={
-                receiving
-                  ? 'grid items-start gap-6 lg:grid-cols-[0.9fr_1.15fr]'
-                  : 'mx-auto max-w-2xl'
-              }
-            >
-              {receiving ? (
-                <aside className="min-w-0 lg:sticky lg:top-24" data-testid="recharge-receiving">
-                  <PaymentDetails receiving={receiving} stacked />
-                </aside>
-              ) : null}
+            {/* Unified Single-Column Flow Card */}
+            <Card elevated className="form-card min-w-0 rounded-2xl !p-5 sm:!p-6">
+              <form onSubmit={(e) => void onSubmit(e)} noValidate>
+                <fieldset disabled={busy || !channelOptions.length} className="space-y-6">
+                  {/* Step 1: Choose Method & Transfer Funds */}
+                  <section className="space-y-4">
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
+                        {ar ? '١' : '1'}
+                      </span>
+                      <div>
+                        <h2 className="text-base font-extrabold text-ink">
+                          {ar ? 'اختار طريقة التحويل وحوّل المبلغ' : 'Choose transfer method & send funds'}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-muted">
+                          {ar
+                            ? 'اختار الطريقة اللي هتحوّل منها، وانسخ الرقم أو العنوان الظاهر تحتها.'
+                            : 'Pick how you will transfer and copy the receiving details below.'}
+                        </p>
+                      </div>
+                    </div>
 
-              <Card elevated className="form-card min-w-0 rounded-2xl !p-5 sm:!p-6">
-                {/* Visual 3-step connector header */}
-                <ol
-                  aria-label={ar ? 'خطوات طلب الشحن' : 'Recharge steps'}
-                  className="mb-6 flex flex-wrap items-center gap-2 rounded-control border border-border bg-field px-3.5 py-2.5 text-xs font-bold"
-                >
-                  {stepSummary.map(([num, label, done], idx) => (
-                    <li key={num} className="inline-flex items-center gap-2">
-                      <span
-                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${
-                          done
-                            ? 'bg-primary text-primary-ink'
-                            : 'border border-border-strong bg-elevated text-ink'
+                    {channelOptions.length > 0 ? (
+                      <div
+                        className={channelGridClass}
+                        role="radiogroup"
+                        aria-label={t.fieldChannel}
+                        id="rch-channel"
+                      >
+                        {channelOptions.map((c) => {
+                          const selected = channel === c;
+                          return (
+                            <button
+                              key={c}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              data-testid={`recharge-channel-${c.toLowerCase()}`}
+                              onClick={() => setChannel(c)}
+                              className={`flex min-h-[54px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                                selected
+                                  ? 'border-primary-strong bg-selected text-ink'
+                                  : 'border-border bg-surface text-ink hover:border-border-strong'
+                              }`}
+                            >
+                              {c === 'INSTAPAY' ? (
+                                <span className="flex h-8 w-24 shrink-0 items-center rounded-control bg-[#4b1673] px-2.5">
+                                  <img
+                                    src={instaPayLogo}
+                                    alt=""
+                                    width="1024"
+                                    height="125"
+                                    className="h-auto w-full"
+                                    data-testid="payment-logo"
+                                  />
+                                </span>
+                              ) : c === 'MOBILE_WALLET' ? (
+                                <img
+                                  src={vodafoneLogo}
+                                  alt=""
+                                  width="32"
+                                  height="32"
+                                  className="h-8 w-8 shrink-0"
+                                  data-testid="payment-logo"
+                                />
+                              ) : (
+                                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-elevated text-primary-strong">
+                                  <IconWallet size={17} />
+                                </span>
+                              )}
+                              <span className="min-w-0 flex-1 text-sm font-bold">{channelLabel(c)}</span>
+                              {selected ? (
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-ink">
+                                  <IconCheck size={12} />
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+
+                    {receiving ? (
+                      <div data-testid="recharge-receiving">
+                        <PaymentDetails receiving={receiving} compact />
+                      </div>
+                    ) : null}
+                  </section>
+
+                  {/* Step 2: Amount & Transfer Details */}
+                  <section className="space-y-4 border-t border-border pt-6">
+                    <h2 className="flex items-center gap-2.5 text-base font-extrabold text-ink">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
+                        {ar ? '٢' : '2'}
+                      </span>
+                      <span>{ar ? 'المبلغ وبيانات التحويل' : 'Amount & transfer details'}</span>
+                    </h2>
+
+                    {/* Full-width Amount + Single-Row Quick Amounts */}
+                    <Field id="rch-amount" label={t.fieldAmount} className="!mb-0">
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+                        <input
+                          id="rch-amount"
+                          name="amount"
+                          inputMode="decimal"
+                          required
+                          value={amount}
+                          onChange={(e) => setAmount(e.target.value)}
+                          placeholder="600"
+                          dir="ltr"
+                          className={textInputClassName(false, 'font-bold tabular-nums sm:w-44 sm:shrink-0')}
+                        />
+                        <div
+                          className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4"
+                          role="group"
+                          aria-label={ar ? 'مبالغ سريعة بالجنيه' : 'Quick EGP amounts'}
+                        >
+                          {QUICK_AMOUNTS_EGP.map((preset) => {
+                            const active = amount.trim() === String(preset);
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                data-testid={`recharge-quick-amount-${preset}`}
+                                aria-pressed={active}
+                                onClick={() => setAmount(String(preset))}
+                                className={`min-h-[44px] cursor-pointer rounded-control border px-2.5 py-2 text-xs font-bold tabular-nums transition-colors ${
+                                  active
+                                    ? 'border-primary-strong bg-selected text-primary-strong'
+                                    : 'border-border bg-surface text-muted hover:border-border-strong hover:text-ink'
+                                }`}
+                              >
+                                {preset} {ar ? 'ج.م' : 'EGP'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      {piastres !== null ? (
+                        <p className="mt-1.5 text-xs font-bold text-primary-strong">
+                          <Money piastres={piastres} />
+                        </p>
+                      ) : null}
+                    </Field>
+
+                    {/* Date & Optional Reference */}
+                    <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                      <Field id="rch-date" label={t.fieldTransferDate}>
+                        <FayqDatePicker
+                          id="rch-date"
+                          name="transferDate"
+                          required
+                          value={transferDate}
+                          onChange={setTransferDate}
+                        />
+                      </Field>
+
+                      <Field
+                        id="rch-reference"
+                        label={
+                          ar
+                            ? 'رقم العملية / المرجع (اختياري)'
+                            : 'Transfer reference (optional)'
+                        }
+                        hint={
+                          ar
+                            ? 'لو مش واضح في الإيصال سيبه فاضي — صورة الإيصال كفاية.'
+                            : 'Leave blank if not easy to type — your receipt photo is enough.'
+                        }
+                      >
+                        <input
+                          id="rch-reference"
+                          name="reference"
+                          dir="ltr"
+                          placeholder={ar ? 'اختياري' : 'Optional'}
+                          value={reference}
+                          onChange={(e) => setReference(e.target.value)}
+                          className={textInputClassName(false, 'font-mono')}
+                        />
+                      </Field>
+
+                      <Field id="rch-sender" label={t.fieldSenderName}>
+                        <input
+                          id="rch-sender"
+                          name="senderName"
+                          required
+                          placeholder={
+                            ar ? 'اسم صاحب الحساب المحوّل منه' : 'Name on the sending account'
+                          }
+                          value={senderName}
+                          onChange={(e) => setSenderName(e.target.value)}
+                          className={textInputClassName(false)}
+                        />
+                      </Field>
+
+                      <Field id="rch-phone" label={t.fieldSenderPhone}>
+                        <input
+                          id="rch-phone"
+                          name="senderPhone"
+                          type="tel"
+                          required
+                          dir="ltr"
+                          placeholder="+2010…"
+                          value={senderPhone}
+                          onChange={(e) => setSenderPhone(e.target.value)}
+                          className={textInputClassName(false, 'tabular-nums')}
+                        />
+                      </Field>
+                    </div>
+                  </section>
+
+                  {/* Step 3: Receipt Proof Upload */}
+                  <section className="space-y-3 border-t border-border pt-6">
+                    <h2 className="flex items-center gap-2.5 text-base font-extrabold text-ink">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
+                        {ar ? '٣' : '3'}
+                      </span>
+                      <span>{ar ? 'ارفع صورة الإيصال' : 'Attach receipt proof'}</span>
+                    </h2>
+
+                    <Field
+                      id="rch-proof"
+                      label={t.fieldProof}
+                      error={fileError ?? undefined}
+                      className="!mb-0"
+                    >
+                      <div
+                        className={`rounded-xl border border-dashed p-4 transition-colors focus-within:ring-2 ${
+                          fileError
+                            ? 'border-error-fg bg-error-bg/20 focus-within:ring-error-fg/25'
+                            : 'border-border-strong bg-field hover:border-primary/70 focus-within:border-primary-strong focus-within:ring-primary/25'
                         }`}
                       >
-                        {done ? <IconCheck size={13} /> : num}
-                      </span>
-                      <span className={done ? 'text-primary-strong' : 'text-muted'}>{label}</span>
-                      {idx < stepSummary.length - 1 ? (
-                        <IconArrowEnd size={14} className="text-muted" />
-                      ) : null}
-                    </li>
-                  ))}
-                </ol>
-
-                <form onSubmit={(e) => void onSubmit(e)} noValidate>
-                  <fieldset disabled={busy || !channelOptions.length} className="space-y-5">
-                    {/* Step 1: Amount & Channel */}
-                    <section className="pt-1">
-                      <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
-                          {ar ? '١' : '1'}
-                        </span>
-                        <span>{ar ? 'المبلغ وطريقة التحويل' : 'Amount & transfer method'}</span>
-                      </h2>
-                      <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-                        <Field id="rch-amount" label={t.fieldAmount}>
-                          <input
-                            id="rch-amount"
-                            name="amount"
-                            inputMode="decimal"
-                            required
-                            value={amount}
-                            onChange={(e) => setAmount(e.target.value)}
-                            placeholder="600"
-                            dir="ltr"
-                            className={textInputClassName(false, 'tabular-nums')}
-                          />
-                          <div
-                            className="mt-2 flex flex-wrap gap-1.5"
-                            role="group"
-                            aria-label={ar ? 'مبالغ سريعة بالجنيه' : 'Quick EGP amounts'}
-                          >
-                            {QUICK_AMOUNTS_EGP.map((preset) => {
-                              const active = amount.trim() === String(preset);
-                              return (
-                                <button
-                                  key={preset}
-                                  type="button"
-                                  data-testid={`recharge-quick-amount-${preset}`}
-                                  aria-pressed={active}
-                                  onClick={() => setAmount(String(preset))}
-                                  className={`min-h-[44px] cursor-pointer rounded-control border px-3 py-1.5 text-xs font-bold tabular-nums transition-colors ${
-                                    active
-                                      ? 'border-primary-strong bg-selected text-primary-strong'
-                                      : 'border-border bg-surface text-muted hover:border-border-strong hover:text-ink'
-                                  }`}
-                                >
-                                  {preset} {ar ? 'ج.م' : 'EGP'}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          {piastres !== null ? (
-                            <p className="mt-1.5 text-xs font-bold text-primary-strong">
-                              <Money piastres={piastres} />
-                            </p>
-                          ) : null}
-                        </Field>
-
-                        <Field id="rch-channel" label={t.fieldChannel}>
-                          <FayqSelect
-                            id="rch-channel"
-                            name="channel"
-                            required
-                            value={channel}
-                            onChange={(val) => setChannel(val as RechargeChannel | '')}
-                            options={[
-                              { value: '', label: t.selectChannel },
-                              ...channelOptions.map((c) => ({
-                                value: c,
-                                label:
-                                  c === 'INSTAPAY'
-                                    ? t.channelInstapay
-                                    : c === 'BANK_TRANSFER'
-                                      ? t.channelBank
-                                      : t.channelMobile,
-                              })),
-                            ]}
-                          />
-                        </Field>
-                      </div>
-                    </section>
-
-                    {/* Step 2: Transfer Details */}
-                    <section className="border-t border-border pt-5">
-                      <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
-                          {ar ? '٢' : '2'}
-                        </span>
-                        <span>{ar ? 'بيانات التحويل' : 'Transfer details'}</span>
-                      </h2>
-                      <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-                        <Field
-                          id="rch-reference"
-                          label={
-                            ar
-                              ? 'رقم العملية / المرجع (اختياري)'
-                              : 'Transfer reference (optional)'
-                          }
-                          hint={
-                            ar
-                              ? 'لو مش واضح في الإيصال سيبه فاضي — صورة الإيصال كفاية.'
-                              : 'Leave blank if not easy to type — your receipt photo is enough.'
-                          }
-                        >
-                          <input
-                            id="rch-reference"
-                            name="reference"
-                            dir="ltr"
-                            placeholder={ar ? 'اختياري' : 'Optional'}
-                            value={reference}
-                            onChange={(e) => setReference(e.target.value)}
-                            className={textInputClassName(false, 'font-mono')}
-                          />
-                        </Field>
-
-                        <Field id="rch-date" label={t.fieldTransferDate}>
-                          <FayqDatePicker
-                            id="rch-date"
-                            name="transferDate"
-                            required
-                            value={transferDate}
-                            onChange={setTransferDate}
-                          />
-                        </Field>
-
-                        <Field id="rch-sender" label={t.fieldSenderName}>
-                          <input
-                            id="rch-sender"
-                            name="senderName"
-                            required
-                            value={senderName}
-                            onChange={(e) => setSenderName(e.target.value)}
-                            className={textInputClassName(false)}
-                          />
-                        </Field>
-
-                        <Field id="rch-phone" label={t.fieldSenderPhone}>
-                          <input
-                            id="rch-phone"
-                            name="senderPhone"
-                            type="tel"
-                            required
-                            dir="ltr"
-                            placeholder="+2010…"
-                            value={senderPhone}
-                            onChange={(e) => setSenderPhone(e.target.value)}
-                            className={textInputClassName(false)}
-                          />
-                        </Field>
-                      </div>
-                    </section>
-
-                    {/* Step 3: Receipt Proof Upload */}
-                    <section className="rounded-control border border-border bg-field/60 p-4 sm:p-5">
-                      <h2 className="mb-3.5 flex items-center gap-2.5 text-base font-extrabold text-ink">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
-                          {ar ? '٣' : '3'}
-                        </span>
-                        <span>{ar ? 'ارفع صورة الإيصال' : 'Attach receipt proof'}</span>
-                      </h2>
-                      <Field
-                        id="rch-proof"
-                        label={t.fieldProof}
-                        error={fileError ?? undefined}
-                        className="!mb-0"
-                      >
-                        <div
-                          className={`rounded-xl border border-dashed p-4 transition-colors focus-within:ring-2 ${
-                            fileError
-                              ? 'border-error-fg bg-error-bg/20 focus-within:ring-error-fg/25'
-                              : 'border-border-strong bg-surface/80 hover:border-primary/70 focus-within:border-primary-strong focus-within:ring-primary/25'
-                          }`}
-                        >
-                          <div className="mb-3 flex items-center gap-2.5 text-xs font-semibold text-muted sm:text-sm">
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-elevated text-primary-strong">
-                              <IconUpload size={17} />
-                            </span>
-                            <span>
-                              {ar
-                                ? 'اختار صورة أو ملف PDF واضح يظهر فيه المبلغ ورقم العملية (بحد أقصى 5 م.ب)'
-                                : 'Choose a clear image or PDF showing the amount and reference (up to 5 MB)'}
-                            </span>
-                          </div>
-                          <input
-                            ref={fileInputRef}
-                            id="rch-proof"
-                            aria-describedby={fileError ? 'rch-proof-error' : undefined}
-                            aria-invalid={fileError ? true : undefined}
-                            name="proof"
-                            type="file"
-                            required
-                            accept=".jpg,.jpeg,.png,.pdf"
-                            onChange={(e) => {
-                              const picked = e.target.files?.[0] ?? null;
-                              setFileError(null);
-                              if (!picked) {
-                                setFile(null);
-                                return;
-                              }
-                              void compressPhotoIfNeeded(picked).then((ready) => setFile(ready));
-                            }}
-                            className="w-full cursor-pointer rounded-control border border-border bg-field px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
-                          />
+                        <div className="mb-3 flex items-center gap-2.5 text-xs font-semibold text-muted sm:text-sm">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-primary-strong">
+                            <IconUpload size={17} />
+                          </span>
+                          <span>
+                            {ar
+                              ? 'اختار صورة أو ملف PDF واضح يظهر فيه المبلغ ورقم العملية (بحد أقصى 5 م.ب)'
+                              : 'Choose a clear image or PDF showing the amount and reference (up to 5 MB)'}
+                          </span>
                         </div>
-                      </Field>
-                      {file ? (
-                        <div
-                          role="status"
-                          className="mt-3 space-y-3 rounded-control border border-success-fg/40 bg-success-bg/70 p-3.5 text-xs font-semibold text-success-fg sm:text-sm"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <p className="flex min-w-0 flex-1 items-start gap-2">
-                              <IconCheck size={16} className="mt-0.5 shrink-0" />
-                              <span className="min-w-0 break-words">
-                                {ar ? 'صورة الإيصال' : 'Selected proof'}: {file.name} ·{' '}
-                                <span className="tabular-nums">{Math.ceil(file.size / 1024)} KB</span>.{' '}
-                                {ar
-                                  ? 'هتترفع مع إرسال الطلب، والرصيد بينزل في محفظتك بعد مراجعة الإدارة للتحويل بس.'
-                                  : 'Attached when you submit; credit follows admin verification only.'}
-                              </span>
-                            </p>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              data-testid="recharge-remove-proof"
-                              onClick={() => {
-                                setFile(null);
-                                setFileError(null);
-                                if (fileInputRef.current) fileInputRef.current.value = '';
-                              }}
-                            >
-                              {ar ? 'إزالة الملف' : 'Remove file'}
-                            </Button>
-                          </div>
-                          {previewUrl ? (
-                            <img
-                              src={previewUrl}
-                              alt={ar ? 'معاينة صورة الإيصال' : 'Selected receipt preview'}
-                              data-testid="recharge-proof-preview"
-                              className="max-h-60 w-auto rounded-control border border-border bg-surface object-contain"
-                            />
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </section>
-                  </fieldset>
-
-                  <FormActions>
-                    <Button
-                      type="submit"
-                      disabled={busy || !channelOptions.length}
-                      disabledReason={
-                        busy
-                          ? undefined
-                          : {
-                              ar: 'مفيش طريقة تحويل متاحة دلوقتي. تواصل مع فريق الدعم قبل ما تبعت طلب شحن.',
-                              en: 'No transfer method is available. Contact support before sending a recharge request.',
+                        <input
+                          ref={fileInputRef}
+                          id="rch-proof"
+                          aria-describedby={fileError ? 'rch-proof-error' : undefined}
+                          aria-invalid={fileError ? true : undefined}
+                          name="proof"
+                          type="file"
+                          required
+                          accept=".jpg,.jpeg,.png,.pdf"
+                          onChange={(e) => {
+                            const picked = e.target.files?.[0] ?? null;
+                            setFileError(null);
+                            if (!picked) {
+                              setFile(null);
+                              return;
                             }
-                      }
-                    >
-                      {busy ? <Loading text={t.submitting} /> : t.submitRecharge}
-                    </Button>
-                    <Button variant="secondary" disabled={busy} onClick={() => go('#/wallet')}>
-                      {t.cancel}
-                    </Button>
-                  </FormActions>
-                </form>
-              </Card>
-            </div>
+                            void compressPhotoIfNeeded(picked).then((ready) => setFile(ready));
+                          }}
+                          className="w-full cursor-pointer rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
+                        />
+                      </div>
+                    </Field>
+
+                    {file ? (
+                      <div
+                        role="status"
+                        className="space-y-3 rounded-control border border-success-fg/40 bg-success-bg/70 p-3.5 text-xs font-semibold text-success-fg sm:text-sm"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <p className="flex min-w-0 flex-1 items-start gap-2">
+                            <IconCheck size={16} className="mt-0.5 shrink-0" />
+                            <span className="min-w-0 break-words">
+                              {ar ? 'صورة الإيصال' : 'Selected proof'}: {file.name} ·{' '}
+                              <span className="tabular-nums">{Math.ceil(file.size / 1024)} KB</span>.{' '}
+                              {ar
+                                ? 'هتترفع مع إرسال الطلب، والرصيد بينزل في محفظتك بعد مراجعة الإدارة للتحويل بس.'
+                                : 'Attached when you submit; credit follows admin verification only.'}
+                            </span>
+                          </p>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            data-testid="recharge-remove-proof"
+                            onClick={() => {
+                              setFile(null);
+                              setFileError(null);
+                              if (fileInputRef.current) fileInputRef.current.value = '';
+                            }}
+                          >
+                            {ar ? 'إزالة الملف' : 'Remove file'}
+                          </Button>
+                        </div>
+                        {previewUrl ? (
+                          <img
+                            src={previewUrl}
+                            alt={ar ? 'معاينة صورة الإيصال' : 'Selected receipt preview'}
+                            data-testid="recharge-proof-preview"
+                            className="max-h-60 w-auto rounded-control border border-border bg-surface object-contain"
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </section>
+                </fieldset>
+
+                <FormActions>
+                  <Button
+                    type="submit"
+                    disabled={busy || !channelOptions.length}
+                    disabledReason={
+                      busy
+                        ? undefined
+                        : {
+                            ar: 'مفيش طريقة تحويل متاحة دلوقتي. تواصل مع فريق الدعم قبل ما تبعت طلب شحن.',
+                            en: 'No transfer method is available. Contact support before sending a recharge request.',
+                          }
+                    }
+                  >
+                    {busy ? <Loading text={t.submitting} /> : t.submitRecharge}
+                  </Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => go('#/wallet')}>
+                    {t.cancel}
+                  </Button>
+                </FormActions>
+              </form>
+            </Card>
           </div>
         </Container>
       </section>
