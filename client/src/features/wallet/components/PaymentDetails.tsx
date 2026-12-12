@@ -4,7 +4,8 @@ import vodafoneLogo from '../../../assets/payments/vodafone.svg';
 import { useLang } from '../../../i18n';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
-import { IconCheck, IconWallet } from '../../../components/ui/Icons';
+import { AnimatedCheck } from '../../../components/ui/ErrorFeedback';
+import { IconWallet } from '../../../components/ui/Icons';
 import type { PaymentInstruction } from '../types/models';
 
 async function copyTextSafe(text: string): Promise<boolean> {
@@ -106,14 +107,16 @@ export function PaymentDetails({
             onClick={() => void copy()}
             data-testid="copy-receiving"
           >
-            {copied === number ? (
-              <>
-                <IconCheck size={15} />
-                <span>{label('تم النسخ', 'Copied')}</span>
-              </>
-            ) : (
-              label('نسخ بيانات التحويل', 'Copy receiving details')
-            )}
+            <span key={copied === number ? 'copied' : 'copy'} className="fayq-label-swap inline-flex items-center gap-2">
+              {copied === number ? (
+                <>
+                  <AnimatedCheck size={15} />
+                  <span>{label('تم النسخ', 'Copied')}</span>
+                </>
+              ) : (
+                label('نسخ بيانات التحويل', 'Copy receiving details')
+              )}
+            </span>
           </Button>
         </div>
 
@@ -222,14 +225,16 @@ export function PaymentDetails({
             {displayed}
           </p>
           <Button variant="secondary" onClick={() => void copy()} data-testid="copy-receiving">
-            {copied === number ? (
-              <>
-                <IconCheck size={16} />
-                <span>{label('تم النسخ', 'Copied')}</span>
-              </>
-            ) : (
-              label('نسخ بيانات التحويل', 'Copy receiving details')
-            )}
+            <span key={copied === number ? 'copied' : 'copy'} className="fayq-label-swap inline-flex items-center gap-2">
+              {copied === number ? (
+                <>
+                  <AnimatedCheck size={16} />
+                  <span>{label('تم النسخ', 'Copied')}</span>
+                </>
+              ) : (
+                label('نسخ بيانات التحويل', 'Copy receiving details')
+              )}
+            </span>
           </Button>
           <p role="status" className="mt-2.5 text-sm text-muted">
             {copyError

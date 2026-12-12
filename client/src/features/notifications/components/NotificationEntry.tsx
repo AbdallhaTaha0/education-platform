@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../auth';
-import { IconAlert, IconArrowEnd, IconBell } from '../../../components/ui/Icons';
+import { IconAlert, IconArrowEnd, IconBell, IconClose } from '../../../components/ui/Icons';
 import { useLang } from '../../../i18n';
 import { useNotifications } from '../context';
 import { notificationHref } from '../inbox';
@@ -57,6 +58,24 @@ export function BellIcon({ className = 'h-5 w-5' }: { className?: string }): JSX
   return <IconBell className={className} />;
 }
 
+function useMobileSheet(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 767px)').matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(max-width: 767px)');
+    const onChange = (event: MediaQueryListEvent): void => setIsMobile(event.matches);
+    setIsMobile(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+}
+
 export function NotificationEntry({
   current,
   compact = false,
@@ -76,51 +95,72 @@ export function NotificationEntry({
       ? t.notificationsLoadingCount
       : unreadCountLabel(count, t.notificationsUnreadCount, lang, number.format(count));
 
+  const isMobile = useMobileSheet();
   const [open, setOpen] = useState(false);
   const [previewItems, setPreviewItems] = useState<NotificationItem[] | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const loadedRevisionRef = useRef<string | null>(null);
-  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const canHoverPreview =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(hover: hover)').matches;
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLAnchorElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const storeUnread = useMemo(
     () =>
-      state.loaded ? state.items.filter((item) => item.readAt === null).slice(0, 3) : null,
+      state.loaded ? state.items.filter((item) => item.readAt === null).slice(0, 5) : null,
     [state.loaded, state.items],
   );
   const visiblePreview =
     storeUnread && storeUnread.length > 0 ? storeUnread : (previewItems ?? []);
 
-  useEffect(() => {
-    if (!hasUnread) setOpen(false);
-  }, [hasUnread]);
+  const isEmpty =
+    !previewLoading &&
+    visiblePreview.length === 0 &&
+    (count === 0 || (previewItems !== null && previewItems.length === 0));
+
+  function close(refocus = false): void {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus();
+  }
 
   useEffect(() => {
+    if (!open) return;
+    function onKey(event: globalThis.KeyboardEvent): void {
+      if (event.key === 'Escape') close(true);
+    }
+    function onPointerDown(event: globalThis.MouseEvent | globalThis.TouchEvent): void {
+      if (isMobile) return;
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
     return () => {
-      if (openTimerRef.current) clearTimeout(openTimerRef.current);
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
     };
-  }, []);
+    // close() reads current refs only; re-subscribe when viewport band changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isMobile]);
 
   useEffect(() => {
-    if (!open || !hasUnread) return;
+    if (open && isMobile) closeButtonRef.current?.focus();
+  }, [open, isMobile]);
+
+  useEffect(() => {
+    if (!open || count === 0) return;
     if (storeUnread && storeUnread.length > 0) return;
     if (loadedRevisionRef.current === state.revision) return;
     let active = true;
     loadedRevisionRef.current = state.revision;
     setPreviewLoading(true);
-    void apiFetch<{ data: InboxPage }>('/notifications?limit=3&unreadOnly=true')
+    void apiFetch<{ data: InboxPage }>('/notifications?limit=5&unreadOnly=true')
       .then((res) => {
         if (!active) return;
-        setPreviewItems(res.data.items.slice(0, 3));
+        setPreviewItems(res.data.items.slice(0, 5));
       })
       .catch(() => {
-        /* best-effort hover preview */
+        if (active) setPreviewItems([]);
       })
       .finally(() => {
         if (active) setPreviewLoading(false);
@@ -128,61 +168,123 @@ export function NotificationEntry({
     return () => {
       active = false;
     };
-  }, [open, hasUnread, state.revision, storeUnread]);
+  }, [open, count, state.revision, storeUnread]);
 
-  function scheduleOpen(): void {
-    if (!hasUnread || current || !canHoverPreview) return;
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-    if (open) return;
-    openTimerRef.current = setTimeout(() => {
-      openTimerRef.current = null;
-      setOpen(true);
-    }, 160);
-  }
-
-  function scheduleClose(): void {
-    if (openTimerRef.current) {
-      clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null;
+  function onTriggerClick(event: MouseEvent<HTMLAnchorElement>): void {
+    if (current) {
       setOpen(false);
-    }, 180);
+      return;
+    }
+    event.preventDefault();
+    setOpen((value) => !value);
   }
+
+  const panelContent: ReactNode = (
+    <>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="text-sm font-extrabold text-ink sm:text-xs">
+            {ar ? 'إشعارات جديدة' : 'Unread notifications'}
+          </span>
+          {hasUnread ? (
+            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold tabular-nums text-primary-strong">
+              {number.format(count)}
+            </span>
+          ) : null}
+        </div>
+        {hasUnread ? (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setPreviewItems([]);
+              void store.readAll();
+            }}
+            className="min-h-[44px] shrink-0 px-2 text-sm font-semibold text-muted transition-colors hover:text-ink active:scale-[0.97] sm:text-xs"
+          >
+            {t.notificationsMarkAll}
+          </button>
+        ) : null}
+      </div>
+
+      {previewLoading && visiblePreview.length === 0 ? (
+        <div aria-busy="true" className="space-y-3 px-3.5 py-4">
+          <span className="sr-only">{t.loading}</span>
+          <span aria-hidden="true" className="fayq-skeleton block h-3.5 w-3/4 rounded-full" />
+          <span aria-hidden="true" className="fayq-skeleton block h-3 w-1/2 rounded-full" />
+          <span aria-hidden="true" className="fayq-skeleton block h-3.5 w-2/3 rounded-full" />
+        </div>
+      ) : visiblePreview.length > 0 ? (
+        <ul className="fayq-fade-in max-h-[50dvh] divide-y divide-border overflow-y-auto">
+          {visiblePreview.map((item) => {
+            const href = notificationHref(item) ?? '#/notifications';
+            const title = ar ? item.titleAr : item.titleEn;
+            const body = ar ? item.bodyAr : item.bodyEn;
+            return (
+              <li key={item.id}>
+                <a
+                  href={href}
+                  onClick={() => {
+                    setOpen(false);
+                    if (item.readAt === null) void store.setRead(item.id, true);
+                  }}
+                  className="block px-3.5 py-3 no-underline transition-colors hover:bg-interactive"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 shrink-0 rounded-full bg-primary-strong"
+                      />
+                      <span className="truncate text-base font-extrabold text-ink sm:text-sm">{title}</span>
+                    </div>
+                    <span className="shrink-0 text-sm tabular-nums text-muted sm:text-xs">
+                      {relativeTimeLabel(item.occurredAt, lang)}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-base text-muted sm:text-xs">{body}</p>
+                  <span className="mt-1.5 inline-flex items-center gap-1 text-sm font-bold text-primary-strong sm:text-xs">
+                    <span>{itemActionLabel(item, lang)}</span>
+                    <IconArrowEnd size={12} />
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      ) : isEmpty ? (
+        <div className="fayq-fade-in px-4 py-6 text-center">
+          <p className="text-base font-semibold text-ink sm:text-sm">
+            {ar ? 'مفيش إشعارات جديدة دلوقتي' : 'No new notifications right now'}
+          </p>
+        </div>
+      ) : null}
+
+      <a
+        href="#/notifications"
+        onClick={() => setOpen(false)}
+        className="flex min-h-[48px] items-center justify-between border-t border-border bg-elevated/60 px-3.5 py-2.5 text-sm font-bold text-primary-strong no-underline transition-colors hover:bg-interactive sm:text-xs"
+      >
+        <span>{ar ? 'عرض كل الإشعارات' : 'View all notifications'}</span>
+        <IconArrowEnd size={14} />
+      </a>
+    </>
+  );
+
+  const closeLabel = ar ? 'إغلاق الإشعارات' : 'Close notifications';
 
   return (
-    <div
-      className="relative inline-flex shrink-0"
-      onMouseEnter={scheduleOpen}
-      onMouseLeave={scheduleClose}
-      onFocus={() => {
-        if (hasUnread && !current && canHoverPreview) {
-          if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-          setOpen(true);
-        }
-      }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setOpen(false);
-        }
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) setOpen(false);
-      }}
-    >
+    <div ref={wrapRef} className="relative inline-flex shrink-0">
       <a
+        ref={triggerRef}
         href="#/notifications"
         aria-current={current ? 'page' : undefined}
         aria-label={`${t.navNotifications} — ${description}`}
-        aria-haspopup={hasUnread && !current ? 'true' : undefined}
-        aria-expanded={open ? 'true' : undefined}
+        aria-haspopup={current ? undefined : 'true'}
+        aria-expanded={current ? undefined : open}
         data-testid="notification-entry"
-        onClick={() => setOpen(false)}
-        className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control px-3 py-2 text-sm font-bold text-muted no-underline transition-colors hover:bg-interactive hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-primary-strong"
+        onClick={onTriggerClick}
+        className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control px-3 py-2 text-sm font-bold text-muted no-underline transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-interactive hover:text-ink active:scale-[0.97] aria-[current=page]:bg-selected aria-[current=page]:text-primary-strong"
       >
         <IconBell className="h-5 w-5" />
         <span className={compact ? 'sr-only' : undefined}>{t.navNotifications}</span>
@@ -200,85 +302,50 @@ export function NotificationEntry({
         ) : null}
       </a>
 
-      {open && hasUnread && !current ? (
+      {open && !current && isMobile && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={ar ? 'معاينة الإشعارات الجديدة' : 'Unread notifications preview'}
+              className="fixed inset-0 z-[70]"
+            >
+              <button
+                type="button"
+                aria-label={closeLabel}
+                onClick={() => close(true)}
+                className="fayq-fade-in absolute inset-0 h-full w-full cursor-default bg-scrim"
+              />
+              <div
+                data-testid="notification-hover-preview"
+                className="fayq-sheet-in absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto rounded-t-2xl border border-border bg-surface text-start shadow-lift"
+              >
+                <div aria-hidden="true" className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-border-strong" />
+                <button
+                  ref={closeButtonRef}
+                  type="button"
+                  aria-label={closeLabel}
+                  onClick={() => close(true)}
+                  className="absolute end-2 top-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-[background-color,transform] duration-150 hover:bg-interactive hover:text-ink active:scale-[0.97]"
+                >
+                  <IconClose size={18} />
+                </button>
+                {panelContent}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {open && !current && !isMobile ? (
         <div
           role="region"
           aria-label={ar ? 'معاينة الإشعارات الجديدة' : 'Unread notifications preview'}
           data-testid="notification-hover-preview"
-          className="absolute end-0 top-full z-50 mt-2 w-[320px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-border-strong bg-surface text-start shadow-lift"
+          style={{ transformOrigin: ar ? 'left top' : 'right top' }}
+          className="fayq-pop-in absolute end-0 top-full z-50 mt-2 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-border-strong bg-surface text-start shadow-lift"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="text-xs font-extrabold text-ink">
-                {ar ? 'إشعارات جديدة' : 'Unread notifications'}
-              </span>
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold tabular-nums text-primary-strong">
-                {number.format(count)}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                setPreviewItems([]);
-                void store.readAll();
-              }}
-              className="text-xs font-semibold text-muted transition-colors hover:text-ink"
-            >
-              {t.notificationsMarkAll}
-            </button>
-          </div>
-
-          {previewLoading && visiblePreview.length === 0 ? (
-            <p className="px-3.5 py-4 text-xs text-muted">{t.loading}</p>
-          ) : visiblePreview.length > 0 ? (
-            <ul className="divide-y divide-border">
-              {visiblePreview.map((item) => {
-                const href = notificationHref(item) ?? '#/notifications';
-                const title = ar ? item.titleAr : item.titleEn;
-                const body = ar ? item.bodyAr : item.bodyEn;
-                return (
-                  <li key={item.id}>
-                    <a
-                      href={href}
-                      onClick={() => {
-                        setOpen(false);
-                        if (item.readAt === null) void store.setRead(item.id, true);
-                      }}
-                      className="block px-3.5 py-2.5 no-underline transition-colors hover:bg-interactive"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 shrink-0 rounded-full bg-primary-strong"
-                          />
-                          <span className="truncate text-xs font-extrabold text-ink">{title}</span>
-                        </div>
-                        <span className="shrink-0 text-xs tabular-nums text-muted">
-                          {relativeTimeLabel(item.occurredAt, lang)}
-                        </span>
-                      </div>
-                      <p className="mt-1 truncate text-xs text-muted">{body}</p>
-                      <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-primary-strong">
-                        <span>{itemActionLabel(item, lang)}</span>
-                        <IconArrowEnd size={12} />
-                      </span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-
-          <a
-            href="#/notifications"
-            onClick={() => setOpen(false)}
-            className="flex items-center justify-between border-t border-border bg-elevated/60 px-3.5 py-2.5 text-xs font-bold text-primary-strong no-underline transition-colors hover:bg-interactive"
-          >
-            <span>{ar ? 'عرض كل الإشعارات' : 'View all notifications'}</span>
-            <IconArrowEnd size={14} />
-          </a>
+          {panelContent}
         </div>
       ) : null}
     </div>

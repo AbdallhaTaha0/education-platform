@@ -181,7 +181,7 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
                 onClick={() => setShowCurrent((v) => !v)}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
               >
-                {showCurrent ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+                <span key={showCurrent ? 'hide' : 'show'} className="fayq-icon-swap" aria-hidden="true">{showCurrent ? <IconEyeOff size={18} /> : <IconEye size={18} />}</span>
               </button>
             }
           >

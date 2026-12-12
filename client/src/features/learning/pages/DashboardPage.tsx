@@ -1,5 +1,5 @@
 /** Student learning dashboard (M5). Active and expired subscriptions. */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { FormActions } from '../../../components/ui/FormActions';
@@ -35,6 +35,7 @@ export function DashboardPage({
   const { data, loading, errorCode, reload } = useDashboard();
   const t = useTranslate();
   const { lang } = useLang();
+  const [dashTab, setDashTab] = useState<'active' | 'expired'>('active');
 
   const labels = useMemo<LearningLabels>(
     () => ({
@@ -120,7 +121,7 @@ export function DashboardPage({
         ) : null}
 
         {!loading && errorCode === null && data !== null ? (
-          <div className="space-y-8">
+          <div className="fayq-fade-in space-y-8">
             {(() => {
               const expiringSoon = data.active
                 .map((item) => {
@@ -339,7 +340,42 @@ export function DashboardPage({
               );
             })()}
 
-            <section aria-labelledby="active-heading">
+            {data.expired.length > 0 ? (
+              <div
+                role="tablist"
+                aria-label={lang === 'ar' ? 'أقسام الكورسات' : 'Course sections'}
+                className="flex gap-1 rounded-xl border border-border bg-field p-1 md:hidden"
+              >
+                {(
+                  [
+                    ['active', lang === 'ar' ? 'الكورسات الحالية' : 'Current courses', data.active.length],
+                    ['expired', lang === 'ar' ? 'المنتهية' : 'Expired', data.expired.length],
+                  ] as const
+                ).map(([id, label, tabCount]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={`dashboard-tab-${id}`}
+                    aria-selected={dashTab === id}
+                    aria-controls={id === 'active' ? 'dashboard-panel-active' : 'dashboard-panel-expired'}
+                    onClick={() => setDashTab(id)}
+                    className={`min-h-[44px] flex-1 rounded-lg px-3 py-2 text-sm font-bold tabular-nums transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
+                      dashTab === id ? 'bg-primary text-primary-ink' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {label} ({tabCount})
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <section
+              aria-labelledby="active-heading"
+              id="dashboard-panel-active"
+              role="tabpanel"
+              className={data.expired.length > 0 && dashTab !== 'active' ? 'max-md:hidden' : undefined}
+            >
               <SectionHeading count={data.active.length}>
                 <span id="active-heading">{t('learningActiveHeading')}</span>
               </SectionHeading>
@@ -370,7 +406,12 @@ export function DashboardPage({
             </section>
 
             {data.expired.length > 0 ? (
-              <section aria-labelledby="expired-heading">
+              <section
+                aria-labelledby="expired-heading"
+                id="dashboard-panel-expired"
+                role="tabpanel"
+                className={dashTab !== 'expired' ? 'max-md:hidden' : undefined}
+              >
                 <SectionHeading count={data.expired.length}>
                   <span id="expired-heading">{t('learningExpiredHeading')}</span>
                 </SectionHeading>

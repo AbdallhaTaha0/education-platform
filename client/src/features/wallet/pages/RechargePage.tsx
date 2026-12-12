@@ -496,7 +496,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                       <div
                         className={`rounded-xl border border-dashed p-4 transition-colors focus-within:ring-2 ${
                           fileError
-                            ? 'border-error-fg bg-error-bg/20 focus-within:ring-error-fg/25'
+                            ? 'fayq-shake border-error-fg bg-error-bg/20 focus-within:ring-error-fg/25'
                             : 'border-border-strong bg-field hover:border-primary/70 focus-within:border-primary-strong focus-within:ring-primary/25'
                         }`}
                       >
@@ -589,7 +589,9 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           }
                     }
                   >
-                    {busy ? <Loading text={t.submitting} /> : t.submitRecharge}
+                    <span key={busy ? 'busy' : 'idle'} className="fayq-label-swap inline-flex items-center">
+                      {busy ? <Loading text={t.submitting} /> : t.submitRecharge}
+                    </span>
                   </Button>
                   <Button variant="secondary" disabled={busy} onClick={() => go('#/wallet')}>
                     {t.cancel}
