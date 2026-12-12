@@ -8,7 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaD1 } from '@prisma/adapter-d1';
 import { createApp } from './app.js';
 import { loadConfig, type ServerConfig } from './config.js';
-import { CloudflareCache, type KVNamespaceLike } from './infra/cache.js';
+import { CloudflareCache, type KVNamespaceLike, type RateLimiterLike } from './infra/cache.js';
 import {
   DurableObjectLockProvider,
   MutexDurableObject as BaseMutexDurableObject,
@@ -31,7 +31,11 @@ import { setLiveSignalResolver } from './modules/notifications/live-signal.js';
 import { setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
 import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
 import { cleanupExpiredPasswordResetTokens } from './modules/identity/password-recovery.js';
-import { setWorkerEmailBinding, type WorkerEmailBinding } from './infra/email.js';
+import {
+  setEmailBackgroundRunner,
+  setWorkerEmailBinding,
+  type WorkerEmailBinding,
+} from './infra/email.js';
 // @ts-expect-error Prebuilt Vite SSR bundle emitted by `npm --prefix client run build:cloudflare`
 import { renderPublicPage } from '../../client/dist-ssr/entry-server.mjs';
 // @ts-expect-error Raw index.html template emitted by `npm --prefix client run build:cloudflare`
@@ -82,6 +86,8 @@ export interface WorkerEnv {
   ASSETS?: { fetch(request: Request): Promise<Response> };
   MEDIA_BUCKET?: unknown;
   EMAIL?: WorkerEmailBinding;
+  RL_LOGIN?: RateLimiterLike;
+  RL_REFRESH?: RateLimiterLike;
   [key: string]: unknown;
 }
 
@@ -125,10 +131,15 @@ export interface RequestBindings {
 
 interface RequestContextStore {
   env: WorkerEnv;
+  ctx?: ExecutionContextLike;
   prisma?: PrismaClient;
 }
 
 const requestStorage = new AsyncLocalStorage<RequestContextStore>();
+
+export function runInBackground(promise: Promise<unknown>): void {
+  requestStorage.getStore()?.ctx?.waitUntil(promise);
+}
 
 setLiveSignalResolver(() => {
   const ns = requestStorage.getStore()?.env.USER_REALTIME_DO;
@@ -171,13 +182,6 @@ function createRequestPrisma(db: WorkerEnv['DB']): PrismaClient {
     if (typeof arg === 'function') {
       return (arg as (tx: PrismaClient) => Promise<unknown>)(prisma);
     }
-    if (Array.isArray(arg)) {
-      const results: unknown[] = [];
-      for (const op of arg) {
-        results.push(await op);
-      }
-      return results;
-    }
     return origTransaction(arg as never);
   }) as typeof prisma.$transaction;
   return prisma;
@@ -200,10 +204,10 @@ function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
     scopedBindingProxy((e) => e.MUTEX_DO as unknown as object) as unknown as DurableObjectNamespaceLike,
   );
   setLockProvider(lockProvider);
+  setEmailBackgroundRunner((promise) => runInBackground(promise));
   setWorkerEmailBinding({
     send: async (message) => {
-      const store = requestStorage.getStore();
-      const binding = store?.env.EMAIL ?? env.EMAIL;
+      const binding = requestStorage.getStore()?.env.EMAIL ?? env.EMAIL;
       if (!binding) throw new Error('Cloudflare send_email binding (EMAIL) is not configured.');
       return binding.send(message);
     },
@@ -211,6 +215,12 @@ function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
   const cache = new CloudflareCache(
     scopedBindingProxy((e) => e.SESSION_KV as unknown as object) as unknown as KVNamespaceLike,
     lockProvider,
+    (scope) => {
+      const activeEnv = currentEnv();
+      if (scope === 'login') return activeEnv?.RL_LOGIN;
+      if (scope === 'refresh') return activeEnv?.RL_REFRESH;
+      return undefined;
+    },
   );
   const prisma = new Proxy({} as PrismaClient, {
     get(_target, prop) {
@@ -241,6 +251,58 @@ function getIsolateRuntime(env: WorkerEnv, requestOrigin?: string): IsolateRunti
   return cachedRuntime;
 }
 
+const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
+const UPLOAD_MAX_BODY_BYTES = 8 * 1024 * 1024;
+
+function maxBodyBytesForPath(pathAndQuery: string): number {
+  const pathname = pathAndQuery.split('?')[0] ?? '';
+  if (
+    pathname === '/wallet/recharge-requests' ||
+    pathname.startsWith('/wallet/recharge-requests/') ||
+    pathname.includes('/essay-image') ||
+    /^\/assessments\/.+\/essay/i.test(pathname)
+  ) {
+    return UPLOAD_MAX_BODY_BYTES;
+  }
+  return DEFAULT_MAX_BODY_BYTES;
+}
+
+async function readBoundedBody(request: Request, maxBytes: number): Promise<Buffer | null> {
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    return Buffer.alloc(0);
+  }
+  const contentLengthHeader = request.headers.get('content-length');
+  if (contentLengthHeader !== null) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return null;
+    }
+  }
+  if (!request.body) {
+    const ab = await request.arrayBuffer();
+    return ab.byteLength > maxBytes ? null : Buffer.from(ab);
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength)));
+}
+
 /**
  * Bridge a Fetch API Request into the single modular Express application
  * and collect its HTTP status, headers, and body into a Fetch API Response.
@@ -251,10 +313,17 @@ async function dispatchExpress(
   pathAndQuery: string,
   clientIp: string,
 ): Promise<Response> {
-  const bodyBuf =
-    request.method === 'GET' || request.method === 'HEAD'
-      ? Buffer.alloc(0)
-      : Buffer.from(await request.arrayBuffer());
+  const maxBytes = maxBodyBytesForPath(pathAndQuery);
+  const bodyBuf = await readBoundedBody(request, maxBytes);
+  if (bodyBuf === null) {
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds allowed size.' },
+      }),
+      { status: 413, headers: { 'content-type': 'application/json' } },
+    );
+  }
 
   return new Promise<Response>((resolve, reject) => {
     const socket = new Socket();
@@ -348,14 +417,14 @@ function isSsrPath(pathname: string): boolean {
 }
 
 export default {
-  async fetch(request: Request, env: WorkerEnv, _ctx: ExecutionContextLike): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContextLike): Promise<Response> {
     const url = new URL(request.url);
     // Canonicalize www -> apex so Google indexes a single host and avoids duplicate content.
     if (url.hostname === 'www.fayqedu.com') {
       return Response.redirect(`https://fayqedu.com${url.pathname}${url.search}`, 301);
     }
 
-    return requestStorage.run({ env }, async () => {
+    return requestStorage.run({ env, ctx }, async () => {
       const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
 
       // 1. Native WebSocket upgrade for per-user realtime notifications
@@ -415,7 +484,7 @@ export default {
         headers.set('X-Robots-Tag', 'noindex');
         const finalRes = new Response(response.body, { status: response.status, headers });
         if (edgeCache && cacheKey && response.status === 200) {
-          _ctx.waitUntil(edgeCache.put(cacheKey, finalRes.clone()).catch(() => undefined));
+          ctx.waitUntil(edgeCache.put(cacheKey, finalRes.clone()).catch(() => undefined));
         }
         return finalRes;
       }
@@ -455,7 +524,7 @@ export default {
         if (edgeCache && cacheKey && response.status === 200) {
           const edgeHeaders = new Headers(headers);
           edgeHeaders.set('Cache-Control', 'public, max-age=60');
-          _ctx.waitUntil(
+          ctx.waitUntil(
             edgeCache
               .put(cacheKey, new Response(finalRes.clone().body, { status: finalRes.status, headers: edgeHeaders }))
               .catch(() => undefined),
@@ -492,7 +561,7 @@ export default {
     env: WorkerEnv,
     ctx: ExecutionContextLike,
   ): Promise<void> {
-    return requestStorage.run({ env }, async () => {
+    return requestStorage.run({ env, ctx }, async () => {
       const { config, cache, prisma } = getIsolateRuntime(env);
       const storage = createStorageClient(config);
       const publisher = createDurableObjectPublisher(env.USER_REALTIME_DO);
@@ -552,7 +621,7 @@ export default {
         }
       };
 
-      ctx.waitUntil(requestStorage.run({ env }, run));
+      ctx.waitUntil(requestStorage.run({ env, ctx }, run));
     });
   },
 };

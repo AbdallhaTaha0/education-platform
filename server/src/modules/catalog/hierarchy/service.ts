@@ -23,7 +23,10 @@ async function shiftSectionsForInsert(
   position: number,
 ): Promise<void> {
   await tx.$executeRaw(
-    Prisma.sql`UPDATE "CourseSection" SET position = position + 1 WHERE "courseId" = ${courseId} AND position >= ${position}`,
+    Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${courseId} AND position >= ${position}`,
+  );
+  await tx.$executeRaw(
+    Prisma.sql`UPDATE "CourseSection" SET position = position - 99999 WHERE "courseId" = ${courseId} AND position >= ${position + 100000}`,
   );
 }
 
@@ -33,7 +36,10 @@ async function shiftLessonsForInsert(
   position: number,
 ): Promise<void> {
   await tx.$executeRaw(
-    Prisma.sql`UPDATE "Lesson" SET position = position + 1 WHERE "sectionId" = ${sectionId} AND position >= ${position}`,
+    Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${sectionId} AND position >= ${position}`,
+  );
+  await tx.$executeRaw(
+    Prisma.sql`UPDATE "Lesson" SET position = position - 99999 WHERE "sectionId" = ${sectionId} AND position >= ${position + 100000}`,
   );
 }
 
@@ -120,10 +126,27 @@ export async function deleteSection(prisma: PrismaClient, actorId: string, secti
     if (section.lessons.some((l) => l.media !== null)) {
       throw new ApiError(409, 'MEDIA_EXISTS', 'Section has media; use permanent deletion.');
     }
+    const lessonIds = section.lessons.map((l) => l.id);
+    if (lessonIds.length > 0) {
+      const resources = await tx.lessonResource.findMany({
+        where: { lessonId: { in: lessonIds } },
+        select: { storageKey: true },
+      });
+      const storageKeys = resources.map((r) => r.storageKey);
+      if (storageKeys.length > 0) {
+        await tx.materialObject.updateMany({
+          where: { storageKey: { in: storageKeys } },
+          data: { state: 'DELETE' },
+        });
+      }
+    }
     await tx.lesson.deleteMany({ where: { sectionId } });
     await tx.courseSection.delete({ where: { id: sectionId } });
     await tx.$executeRaw(
-      Prisma.sql`UPDATE "CourseSection" SET position = position - 1 WHERE "courseId" = ${section.courseId} AND position > ${section.position}`,
+      Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${section.courseId} AND position > ${section.position}`,
+    );
+    await tx.$executeRaw(
+      Prisma.sql`UPDATE "CourseSection" SET position = position - 100001 WHERE "courseId" = ${section.courseId} AND position > ${section.position + 100000}`,
     );
     await audit(tx, {
       actorUserId: actorId,
@@ -283,9 +306,23 @@ export async function deleteLesson(prisma: PrismaClient, actorId: string, lesson
     ensureStructuralAllowed(lesson.section.course);
     if (lesson.media !== null)
       throw new ApiError(409, 'MEDIA_EXISTS', 'Lesson has media; use permanent deletion.');
+    const resources = await tx.lessonResource.findMany({
+      where: { lessonId },
+      select: { storageKey: true },
+    });
+    const storageKeys = resources.map((r) => r.storageKey);
+    if (storageKeys.length > 0) {
+      await tx.materialObject.updateMany({
+        where: { storageKey: { in: storageKeys } },
+        data: { state: 'DELETE' },
+      });
+    }
     await tx.lesson.delete({ where: { id: lessonId } });
     await tx.$executeRaw(
-      Prisma.sql`UPDATE "Lesson" SET position = position - 1 WHERE "sectionId" = ${lesson.sectionId} AND position > ${lesson.position}`,
+      Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${lesson.sectionId} AND position > ${lesson.position}`,
+    );
+    await tx.$executeRaw(
+      Prisma.sql`UPDATE "Lesson" SET position = position - 100001 WHERE "sectionId" = ${lesson.sectionId} AND position > ${lesson.position + 100000}`,
     );
     await audit(tx, {
       actorUserId: actorId,

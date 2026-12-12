@@ -74,10 +74,16 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
+  const pickGenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    keyRef.current = null;
+  }, [amount, channel, reference, senderName, senderPhone, transferDate, file]);
 
   useEffect(() => {
     if (channel === '' && instructions && instructions.length > 0) {
@@ -113,7 +119,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
 
   async function onSubmit(event: FormEvent): Promise<void> {
     event.preventDefault();
-    if (busy || !channelOptions.length) return;
+    if (busy || compressing || !channelOptions.length) return;
     setErrorCode(null);
     if (file === null) {
       setFileError(t.proofRequired);
@@ -521,12 +527,22 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           accept=".jpg,.jpeg,.png,.pdf"
                           onChange={(e) => {
                             const picked = e.target.files?.[0] ?? null;
+                            const gen = ++pickGenRef.current;
                             setFileError(null);
                             if (!picked) {
+                              setCompressing(false);
                               setFile(null);
                               return;
                             }
-                            void compressPhotoIfNeeded(picked).then((ready) => setFile(ready));
+                            setCompressing(true);
+                            void compressPhotoIfNeeded(picked)
+                              .then((ready) => {
+                                if (pickGenRef.current !== gen) return;
+                                setFile(ready);
+                              })
+                              .finally(() => {
+                                if (pickGenRef.current === gen) setCompressing(false);
+                              });
                           }}
                           className="w-full cursor-pointer rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
                         />
@@ -555,6 +571,8 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             size="sm"
                             data-testid="recharge-remove-proof"
                             onClick={() => {
+                              pickGenRef.current += 1;
+                              setCompressing(false);
                               setFile(null);
                               setFileError(null);
                               if (fileInputRef.current) fileInputRef.current.value = '';
@@ -579,9 +597,9 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 <FormActions>
                   <Button
                     type="submit"
-                    disabled={busy || !channelOptions.length}
+                    disabled={busy || compressing || !channelOptions.length}
                     disabledReason={
-                      busy
+                      busy || compressing
                         ? undefined
                         : {
                             ar: 'مفيش طريقة تحويل متاحة دلوقتي. تواصل مع فريق الدعم قبل ما تبعت طلب شحن.',

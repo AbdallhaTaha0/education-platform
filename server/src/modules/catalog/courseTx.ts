@@ -49,10 +49,12 @@ export async function withCourseReadLock<T>(
   fn: (tx: TxClient) => Promise<T>,
 ): Promise<T> {
   assertUuid(courseId, 'courseId');
-  return prisma.$transaction(async (tx) => {
-    await lockCourseRowShared(tx, courseId);
-    return fn(tx);
-  });
+  return withEntityLocks([`course:${courseId}`], () =>
+    prisma.$transaction(async (tx) => {
+      await lockCourseRowShared(tx, courseId);
+      return fn(tx);
+    }),
+  );
 }
 
 export async function courseIdForSection(prisma: PrismaClient, sectionId: string): Promise<string> {

@@ -94,11 +94,12 @@ export async function renderSite(data: SiteData): Promise<string> {
     '<html lang="' + data.lang + '" dir="' + (data.lang === 'ar' ? 'rtl' : 'ltr') + '">',
   );
   return html
-    .replace('</head>', rendered.head + '</head>')
-    .replace('<div id="root"></div>', '<div id="root">' + rendered.body + '</div>')
+    .replace('</head>', () => rendered.head + '</head>')
+    .replace('<div id="root"></div>', () => '<div id="root">' + rendered.body + '</div>')
     .replace(
       '</body>',
-      '<script id="public-page-data" type="application/json">' +
+      () =>
+        '<script id="public-page-data" type="application/json">' +
         safeJson(data) +
         '</script></body>',
     );
@@ -208,10 +209,11 @@ export function createSeoRouter(
   router.get('*', async (req, res) => {
     const pathname = req.path;
     const normalized = pathname
+      .replace(/^\/{2,}/, '/')
       .replace(/\/+$/, '')
       .replace(/^\/(AR|EN)(?=\/|$)/i, (match) => match.toLowerCase())
       .replace(/^\/(ar|en)\/package\/([0-9a-f-]{36})$/i, (match) => match.toLowerCase());
-    if (normalized !== pathname && normalized) {
+    if (normalized !== pathname && normalized && !/^\/[\/\\]/.test(normalized)) {
       res.redirect(
         308,
         normalized + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useLang } from '../../i18n';
 import { Button } from './Button';
 import { FormActions } from './FormActions';
 import { IconAlert, IconCheck, IconClock, IconClose, IconInfo } from './Icons';
@@ -33,9 +34,7 @@ function useModalKeyboard(open: boolean, onClose: () => void, container: RefObje
         .filter(element => element.getClientRects().length > 0);
       if (!controls.length) { event.preventDefault(); container.current.focus(); return; }
       const first = controls[0], last = controls[controls.length - 1];
-      const initial = container.current.querySelector<HTMLElement>('[data-dialog-initial]');
       if (!container.current.contains(document.activeElement)) { event.preventDefault(); first?.focus(); }
-      else if (event.shiftKey && document.activeElement === initial) { event.preventDefault(); last?.focus(); }
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
@@ -98,6 +97,7 @@ interface DialogProps {
 
 /** Generic accessible dialog shell with initial focus and Escape-to-close. */
 export function Dialog({ open, title, onClose, children }: DialogProps): JSX.Element | null {
+  const { t } = useLang();
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalKeyboard(open, onClose, dialogRef);
   if (!open) return null;
@@ -121,7 +121,7 @@ export function Dialog({ open, title, onClose, children }: DialogProps): JSX.Ele
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t.close}
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-transparent text-muted transition-colors hover:border-border hover:bg-surface hover:text-ink"
           >
             <IconClose size={18} />

@@ -123,22 +123,23 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const [checking, setChecking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploadingQuestion, setUploadingQuestion] = useState<string | null>(null);
-  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (redirectTimer.current !== null) clearTimeout(redirectTimer.current);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
+  const localPreviewsRef = useRef<Record<string, string>>({});
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const clearLocalPreviews = (): void => {
-    setLocalPreviews((old) => {
-      for (const url of Object.values(old)) URL.revokeObjectURL(url);
-      return {};
-    });
+    for (const url of Object.values(localPreviewsRef.current)) URL.revokeObjectURL(url);
+    localPreviewsRef.current = {};
+    setLocalPreviews({});
   };
   useEffect(() => () => {
-    setLocalPreviews((old) => {
-      for (const url of Object.values(old)) URL.revokeObjectURL(url);
-      return {};
-    });
+    for (const url of Object.values(localPreviewsRef.current)) URL.revokeObjectURL(url);
+    localPreviewsRef.current = {};
   }, []);
   const [result, setResult] = useState<Result | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -317,16 +318,16 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         'POST',
         { questionId, filename: file.name, mime: file.type, base64 },
       );
+      if (!mountedRef.current) return;
       const previewUrl = URL.createObjectURL(file);
-      setLocalPreviews((old) => {
-        if (old[questionId]) URL.revokeObjectURL(old[questionId]);
-        return { ...old, [questionId]: previewUrl };
-      });
+      if (localPreviewsRef.current[questionId]) URL.revokeObjectURL(localPreviewsRef.current[questionId]);
+      localPreviewsRef.current = { ...localPreviewsRef.current, [questionId]: previewUrl };
+      setLocalPreviews(localPreviewsRef.current);
       change(questionId, { image: uploaded });
     } catch (e) {
-      setError(errorLabel(e, ar));
+      if (mountedRef.current) setError(errorLabel(e, ar));
     } finally {
-      setUploadingQuestion(null);
+      if (mountedRef.current) setUploadingQuestion(null);
     }
   }
   async function submit(): Promise<void> {
@@ -726,12 +727,11 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                                 variant="secondary"
                                 size="sm"
                                 onClick={() => {
-                                  setLocalPreviews((old) => {
-                                    if (old[q.id]) URL.revokeObjectURL(old[q.id]);
-                                    const next = { ...old };
-                                    delete next[q.id];
-                                    return next;
-                                  });
+                                  if (localPreviewsRef.current[q.id]) URL.revokeObjectURL(localPreviewsRef.current[q.id]);
+                                  const next = { ...localPreviewsRef.current };
+                                  delete next[q.id];
+                                  localPreviewsRef.current = next;
+                                  setLocalPreviews(next);
                                   change(q.id, { image: undefined });
                                 }}
                               >

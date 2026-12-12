@@ -96,7 +96,8 @@ export function PurchasePage({
   const [couponBusy, setCouponBusy] = useState(false);
   const realtimeTick = useRealtimeTick();
   const lastTickRef = useRef(realtimeTick);
-  const key = useMemo(() => newIdempotencyKey(), []);
+  const key = useMemo(() => newIdempotencyKey(), [planId, appliedCoupon?.code]);
+  const effectivePrice = price === null ? null : (appliedCoupon ? appliedCoupon.finalPricePiastres : price);
 
   useEffect(() => {
     if (realtimeTick === lastTickRef.current) return;
@@ -111,7 +112,7 @@ export function PurchasePage({
         if (!live) return;
         setBalance(wallet.balancePiastres);
         setPendingRecharges(myRecharges.filter((r) => r.status === 'PENDING'));
-        if (price !== null && wallet.balancePiastres >= price) {
+        if (effectivePrice !== null && wallet.balancePiastres >= effectivePrice) {
           setErrorCode((prev) => (prev === 'INSUFFICIENT_FUNDS' ? null : prev));
         }
       })
@@ -121,7 +122,7 @@ export function PurchasePage({
     return () => {
       live = false;
     };
-  }, [realtimeTick, status, phase, price]);
+  }, [realtimeTick, status, phase, effectivePrice]);
 
   useEffect(() => {
     if (status === 'loading') return;
@@ -403,10 +404,10 @@ export function PurchasePage({
     );
   }
 
-  const effectivePrice = appliedCoupon ? appliedCoupon.finalPricePiastres : price;
-  const short = balance !== null && balance < effectivePrice;
+  const finalPrice = effectivePrice ?? price;
+  const short = balance !== null && balance < finalPrice;
   const needsRecharge = short || errorCode === 'INSUFFICIENT_FUNDS';
-  const shortfall = short && balance !== null ? effectivePrice - balance : null;
+  const shortfall = short && balance !== null ? finalPrice - balance : null;
 
   return (
     <main id="main">
@@ -496,7 +497,7 @@ export function PurchasePage({
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
                   <dt className="shrink-0 text-sm text-muted">{t.balanceAfter}</dt>
                   <dd className="font-extrabold text-primary-strong">
-                    <Money piastres={balance - effectivePrice} />
+                    <Money piastres={balance - finalPrice} />
                   </dd>
                 </div>
               ) : null}

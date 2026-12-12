@@ -203,7 +203,13 @@ export class CloudflareCache implements PlatformCache {
   ) {}
 
   async setTombstone(sessionId: string, ttlSec: number): Promise<void> {
-    this.localTombstones.set(tombstoneKey(sessionId), Date.now() + ttlSec * 1000);
+    const now = Date.now();
+    this.localTombstones.set(tombstoneKey(sessionId), now + ttlSec * 1000);
+    if (this.localTombstones.size > 2000) {
+      for (const [k, exp] of this.localTombstones.entries()) {
+        if (exp <= now) this.localTombstones.delete(k);
+      }
+    }
     // D1 `AuthSession.revokedAt` is already checked on every request; swallow KV
     // quota errors (e.g. Free-tier 1k writes/day) so logout never fails.
     await this.kv
@@ -254,8 +260,16 @@ export class CloudflareCache implements PlatformCache {
   }
 
   async renewLease(key: string, token: string, ttlMs: number): Promise<boolean> {
-    const entry = this.leases.get(`${key}:${token}`);
+    const mapKey = `${key}:${token}`;
+    const entry = this.leases.get(mapKey);
     if (!entry) return false;
+    if (this.lockProvider.renew) {
+      const renewed = await this.lockProvider.renew(`lease:${key}`, entry.token, ttlMs);
+      if (!renewed) {
+        this.leases.delete(mapKey);
+        return false;
+      }
+    }
     entry.expiresAt = Date.now() + ttlMs;
     return true;
   }

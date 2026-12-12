@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import {
   buildPasswordChangedEmail,
   buildPasswordResetEmail,
+  runEmailInBackground,
   sendEmail,
   type EmailConfig,
 } from '../../infra/email.js';
@@ -327,6 +328,8 @@ export async function requestPasswordReset(
   });
   if (emailCfg.driver === 'console') {
     await dispatch;
+  } else {
+    runEmailInBackground(dispatch);
   }
 
   return { ok: true };
@@ -420,6 +423,8 @@ export async function confirmPasswordReset(
   });
   if (emailCfg.driver === 'console') {
     await dispatch;
+  } else {
+    runEmailInBackground(dispatch);
   }
 
   await recordPasswordChanged(ctx.prisma, tokenRow.userId, 'EMAIL', now).catch(() => undefined);

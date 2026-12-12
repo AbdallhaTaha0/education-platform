@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminCourseIdFromHash, adminRechargeRequestIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, resetTokenFromHash, routeFromHash, type Route } from './routes';
+import { adminCourseIdFromHash, adminRechargeRequestIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, packageIdFromHash, planIdFromHash, resetTokenFromHash, routeFromHash, safeDecode, slugFromHash, type Route } from './routes';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -72,5 +72,24 @@ describe('student and admin journey route mapping', () => {
   it('maps unknown destinations to the not-found screen', () => {
     location('#/does-not-exist');
     expect(routeFromHash()).toBe('not-found');
+  });
+  it('handles malformed percent-encoding safely without throwing URIError', () => {
+    expect(safeDecode('%E0%A4%A')).toBe('%E0%A4%A');
+    expect(safeDecode('valid%20slug')).toBe('valid slug');
+
+    location('#/learn/%E0%A4%A?lesson=1');
+    expect(learnSlugFromHash()).toBe('%E0%A4%A');
+
+    location('#/courses/%ZZ');
+    expect(slugFromHash()).toBe('%ZZ');
+
+    location('#/purchase/%E0%A4');
+    expect(planIdFromHash()).toBe('%E0%A4');
+
+    location('#/package/%ZZ');
+    expect(packageIdFromHash()).toBe('%ZZ');
+
+    location('#/admin/courses/%E0%A4?tab=lessons');
+    expect(adminCourseIdFromHash()).toBe('%E0%A4');
   });
 });

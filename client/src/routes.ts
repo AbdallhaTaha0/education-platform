@@ -83,29 +83,37 @@ export function routeFromHash(): Route {
   return !hash || hash==='#/' || hash==='#' ? 'home' : 'not-found';
 }
 
+export function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function planIdFromHash(): string {
   const hash = window.location.hash;
-  if (hash.startsWith('#/purchase/')) return decodeURIComponent(hash.slice('#/purchase/'.length));
+  if (hash.startsWith('#/purchase/')) return safeDecode(hash.slice('#/purchase/'.length));
   return '';
 }
 
 export function packageIdFromHash(): string {
   const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || '';
   return hash.startsWith('#/package/')
-    ? decodeURIComponent(hash.slice('#/package/'.length))
+    ? safeDecode(hash.slice('#/package/'.length))
     : '';
 }
 
 export function slugFromHash(): string {
   const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || '';
-  if (hash.startsWith('#/courses/')) return decodeURIComponent(hash.slice('#/courses/'.length));
+  if (hash.startsWith('#/courses/')) return safeDecode(hash.slice('#/courses/'.length));
   return '';
 }
 
 export function adminCourseIdFromHash(): string {
   const hash = window.location.hash;
   if (hash.startsWith('#/admin/courses/'))
-    return decodeURIComponent(hash.slice('#/admin/courses/'.length).split('?')[0] ?? '');
+    return safeDecode(hash.slice('#/admin/courses/'.length).split('?')[0] ?? '');
   return '';
 }
 
@@ -135,7 +143,7 @@ export function adminCourseDeepLinkFromHash(): AdminCourseDeepLink {
 /** Course slug for the protected learning route (#/learn/:slug). */
 export function learnSlugFromHash(): string {
   const hash = window.location.hash;
-  if (hash.startsWith('#/learn/')) return decodeURIComponent(hash.slice('#/learn/'.length).split('?')[0] ?? '');
+  if (hash.startsWith('#/learn/')) return safeDecode(hash.slice('#/learn/'.length).split('?')[0] ?? '');
   return '';
 }
 

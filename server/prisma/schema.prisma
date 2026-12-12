@@ -1156,6 +1156,7 @@ model M10VideoViewSession {
   @@index([countedAt])
   @@index([startedAt])
   @@index([studentId, countedAt])
+  @@index([studentId, startedAt])
   @@map("M10VideoViewSession")
 }
 

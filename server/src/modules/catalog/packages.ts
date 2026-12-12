@@ -104,7 +104,9 @@ export async function savePackage(
   rejectUnknownFields(raw, fields);
   const body = raw as Record<string, unknown>;
   if (id) assertUuid(id);
-  return prisma.$transaction(async (tx) => {
+  const lockKey = id ? `package:${id}` : 'packages:create';
+  return withEntityLocks([lockKey], () =>
+    prisma.$transaction(async (tx) => {
     const prior = id ? await lockPackage(tx, id) : null;
     if (prior && body.expectedVersion !== prior.version)
       throw new ApiError(409, 'OFFER_CHANGED', 'Review the latest package version.');
@@ -136,12 +138,19 @@ export async function savePackage(
       endsAt,
       status: String(status),
     };
-    const saved = prior
-      ? await tx.coursePackage.update({
-          where: { id: prior.id },
-          data: { ...data, version: { increment: 1 } },
-        })
-      : await tx.coursePackage.create({ data });
+    let saved: { id: string; version: number; status: string };
+    if (prior) {
+      const updated = await tx.coursePackage.updateMany({
+        where: { id: prior.id, version: prior.version },
+        data: { ...data, version: { increment: 1 }, updatedAt: new Date() },
+      });
+      if (updated.count === 0) {
+        throw new ApiError(409, 'OFFER_CHANGED', 'Review the latest package version.');
+      }
+      saved = { id: prior.id, version: prior.version + 1, status: data.status };
+    } else {
+      saved = await tx.coursePackage.create({ data });
+    }
     if (!prior || body.courseIds !== undefined) {
       if (prior) await tx.packageMember.deleteMany({ where: { packageId: prior.id } });
       await tx.packageMember.createMany({
@@ -156,7 +165,8 @@ export async function savePackage(
       metadata: { version: saved.version, courseIds: ids, status: saved.status },
     });
     return tx.coursePackage.findUniqueOrThrow({ where: { id: saved.id }, include: memberInclude });
-  });
+    }),
+  );
 }
 
 export function publicPackage(row: Awaited<ReturnType<typeof lockPackage>>) {

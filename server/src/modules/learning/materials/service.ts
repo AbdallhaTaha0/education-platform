@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type { StorageClient } from '../../../infra/storage.js';
+import { withEntityLocks } from '../../../infra/locks-do.js';
 import { LearningError } from '../errors.js';
 import { evaluateEntitlement } from '../access/entitlement.js';
 import { assertLessonUnlocked } from '../../assessments/progression.js';
@@ -32,11 +33,24 @@ async function mutableLesson(tx: Prisma.TransactionClient, lessonId: string) {
   ensureMutable(lesson.section.course, 'Materials change');
   return lesson;
 }
-async function reserve(deps: MaterialsDeps, lessonId: string, keys: string[]) {
-  await deps.prisma.$transaction(async tx => {
-    await mutableLesson(tx, lessonId);
-    await tx.materialObject.createMany({ data: keys.map(storageKey => ({ storageKey })) });
+async function courseLockKeysForLesson(prisma: PrismaClient, lessonId: string): Promise<string[]> {
+  const lesson = await prisma.lesson.findUnique({
+    where: { id: lessonId },
+    select: { section: { select: { courseId: true, course: { select: { revisionOwnerId: true } } } } },
   });
+  if (!lesson) throw new LearningError('LESSON_NOT_FOUND');
+  return [
+    `course:${lesson.section.courseId}`,
+    ...(lesson.section.course.revisionOwnerId ? [`course:${lesson.section.course.revisionOwnerId}`] : []),
+  ];
+}
+async function reserve(deps: MaterialsDeps, lessonId: string, keys: string[], lockKeys: string[]) {
+  await withEntityLocks(lockKeys, () =>
+    deps.prisma.$transaction(async tx => {
+      await mutableLesson(tx, lessonId);
+      await tx.materialObject.createMany({ data: keys.map(storageKey => ({ storageKey })) });
+    }),
+  );
 }
 async function abandon(deps: MaterialsDeps, keys: string[]) {
   // If the database itself is unavailable, committed PENDING intents remain
@@ -44,7 +58,6 @@ async function abandon(deps: MaterialsDeps, keys: string[]) {
   await deps.prisma.materialObject.updateMany({ where: { storageKey: { in: keys }, state: 'PENDING' }, data: { state: 'DELETE' } }).catch(() => undefined);
 }
 export async function reconcileMaterialObjects(deps: MaterialsDeps, limit = 25): Promise<number> {
-  const { withEntityLocks } = await import('../../../infra/locks-do.js');
   return withEntityLocks(['cron:materials'], async () => {
     const cutoff = new Date(deps.now() - 60 * 60 * 1000);
     const rows = await deps.prisma.materialObject.findMany({ where: { OR: [{ state: 'DELETE' }, { state: 'PENDING', updatedAt: { lt: cutoff } }] }, orderBy: [{ updatedAt: 'asc' }, { storageKey: 'asc' }], take: limit });
@@ -74,27 +87,42 @@ export async function uploadResource(deps: MaterialsDeps, lessonId: string, inpu
   if (!validateResourceBytes(input.fileName, input.mimeType, input.content)) throw new LearningError('MATERIAL_INVALID');
   const id = randomUUID(), storageKey = `resources/${lessonId}/${id}`;
   const dto = { id, labelAr, labelEn, fileName: sanitizeFilename(input.fileName), mimeType: input.mimeType, byteSize: input.content.length };
-  await reserve(deps, lessonId, [storageKey]);
+  const lockKeys = await courseLockKeysForLesson(deps.prisma, lessonId);
+  await reserve(deps, lessonId, [storageKey], lockKeys);
   try {
     try { await deps.storage.putObject(storageKey, input.content, input.mimeType); } catch { throw new LearningError('MATERIAL_STORAGE_UNAVAILABLE'); }
-    await deps.prisma.$transaction(async tx => {
-      await mutableLesson(tx, lessonId);
-      await tx.lessonResource.create({ data: { ...dto, lessonId, storageKey } });
-      const live = await tx.materialObject.updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'LIVE' } });
-      if (!live.count) throw new LearningError('MATERIAL_STORAGE_UNAVAILABLE');
-      await tx.auditEvent.create({ data: { actorUserId: actorId, action: 'RESOURCE_UPLOADED', entityType: 'Lesson', entityId: lessonId, metadata: { resourceId: id } } });
-    });
+    await withEntityLocks(lockKeys, () =>
+      deps.prisma.$transaction(async tx => {
+        await mutableLesson(tx, lessonId);
+        await tx.lessonResource.create({ data: { ...dto, lessonId, storageKey } });
+        const live = await tx.materialObject.updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'LIVE' } });
+        if (!live.count) throw new LearningError('MATERIAL_STORAGE_UNAVAILABLE');
+        await tx.auditEvent.create({ data: { actorUserId: actorId, action: 'RESOURCE_UPLOADED', entityType: 'Lesson', entityId: lessonId, metadata: { resourceId: id } } });
+      }),
+    );
   } catch (err) { await abandon(deps, [storageKey]); throw err; }
   return dto;
 }
 export async function deleteResource(deps: MaterialsDeps, resourceId: string, actorId: string): Promise<void> {
-  const before = await deps.prisma.lessonResource.findUnique({ where: { id: resourceId } });
-  if (!before) return;
-  await deps.prisma.$transaction(async tx => {
-    await mutableLesson(tx, before.lessonId);
-    const result = await tx.lessonResource.deleteMany({ where: { id: resourceId } });
-    if (result.count) await tx.auditEvent.create({ data: { actorUserId: actorId, action: 'RESOURCE_DELETED', entityType: 'LessonResource', entityId: resourceId, metadata: { lessonId: before.lessonId } } });
+  const before = await deps.prisma.lessonResource.findUnique({
+    where: { id: resourceId },
+    include: { lesson: { select: { section: { select: { courseId: true, course: { select: { revisionOwnerId: true } } } } } } },
   });
+  if (!before) return;
+  const lockKeys = [
+    `course:${before.lesson.section.courseId}`,
+    ...(before.lesson.section.course.revisionOwnerId ? [`course:${before.lesson.section.course.revisionOwnerId}`] : []),
+  ];
+  await withEntityLocks(lockKeys, () =>
+    deps.prisma.$transaction(async tx => {
+      await mutableLesson(tx, before.lessonId);
+      const result = await tx.lessonResource.deleteMany({ where: { id: resourceId } });
+      if (result.count) {
+        await tx.materialObject.updateMany({ where: { storageKey: before.storageKey }, data: { state: 'DELETE' } });
+        await tx.auditEvent.create({ data: { actorUserId: actorId, action: 'RESOURCE_DELETED', entityType: 'LessonResource', entityId: resourceId, metadata: { lessonId: before.lessonId } } });
+      }
+    }),
+  );
 }
 export async function getStudentMaterials(
   deps: MaterialsReadDeps,

@@ -307,11 +307,6 @@ export async function recordExpiry(
   return withEntityLocks([`course:${courseId}`, `wallet:${studentId}`], () =>
     prisma.$transaction(async (tx) => {
       await lockCourseRowShared(tx, courseId);
-      const wallet = await tx.wallet.findUnique({
-        where: { userId: studentId },
-        select: { id: true },
-      });
-      if (!wallet) return false;
       const now = new Date(clock());
       const user = await tx.user.findUnique({ where: { id: studentId }, select: { role: true } });
       if (user?.role !== 'STUDENT') return false;

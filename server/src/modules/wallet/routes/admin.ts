@@ -126,6 +126,7 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
       res.setHeader('Content-Length', String(proof.size));
       res.setHeader('Content-Disposition', `inline; filename="proof-${safe}"`);
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('Cache-Control', 'private, no-store');
       res.send(proof.bytes);
     } catch (err) {

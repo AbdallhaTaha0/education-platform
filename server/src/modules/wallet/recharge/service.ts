@@ -209,9 +209,20 @@ export async function submitRecharge(
     if (storage && storageKey) {
       await storage.deleteObject(storageKey).catch(() => undefined);
     }
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      const target = (err.meta?.target as string[] | undefined) ?? [];
-      if (target.includes('channel') || target.includes('referenceNorm')) {
+    const record = err as { code?: unknown; meta?: { target?: unknown }; message?: unknown } | null;
+    const rawMessage = typeof record?.message === 'string' ? record.message : '';
+    const isUnique =
+      (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') ||
+      record?.code === 'P2002' ||
+      rawMessage.includes('UNIQUE constraint failed');
+    if (isUnique) {
+      const rawTarget = record?.meta?.target;
+      const targetText = Array.isArray(rawTarget)
+        ? rawTarget.map(String).join(' ')
+        : typeof rawTarget === 'string'
+          ? rawTarget
+          : rawMessage;
+      if (targetText.includes('channel') || targetText.includes('referenceNorm')) {
         throw new ApiError(
           409,
           'DUPLICATE_REFERENCE',
@@ -275,6 +286,32 @@ export async function reviewRecharge(
   });
   const lockKeys = preCheck ? [`recharge:${requestId}`, `wallet:${preCheck.studentId}`] : [`recharge:${requestId}`];
   const outcome = await withEntityLocks(lockKeys, () => prisma.$transaction(async (tx) => {
+    const current = await tx.rechargeRequest.findUnique({ where: { id: requestId } });
+    if (!current) throw new ApiError(404, 'NOT_FOUND', 'Recharge request not found.');
+    if (current.status !== 'PENDING') {
+      throw new ApiError(409, 'ALREADY_REVIEWED', `Request was already ${current.status}.`, {
+        status: current.status,
+      });
+    }
+    if (input.decision === 'APPROVE') {
+      const wallet = await lockWallet(tx, current.studentId);
+      // Credit before flipping status so a failed postEntry on D1 never leaves the request APPROVED without credit.
+      // Check existing ledger ref first so a retry after an interrupted status flip never double-credits.
+      const existingEntry = await tx.walletLedgerEntry.findUnique({
+        where: { refType_refId: { refType: 'RECHARGE', refId: current.id } },
+        select: { id: true },
+      });
+      if (!existingEntry) {
+        await postEntry(
+          tx,
+          wallet.id,
+          current.amountPiastres,
+          'CREDIT_RECHARGE',
+          'RECHARGE',
+          current.id,
+        );
+      }
+    }
     // Atomic compare-and-set: exactly one PENDING row flips, losers see 0.
     const flipped = await tx.rechargeRequest.updateMany({
       where: { id: requestId, status: 'PENDING' },
@@ -289,24 +326,13 @@ export async function reviewRecharge(
             },
     });
     if (flipped.count === 0) {
-      const current = await tx.rechargeRequest.findUnique({ where: { id: requestId } });
-      if (!current) throw new ApiError(404, 'NOT_FOUND', 'Recharge request not found.');
-      throw new ApiError(409, 'ALREADY_REVIEWED', `Request was already ${current.status}.`, {
-        status: current.status,
+      const latest = await tx.rechargeRequest.findUnique({ where: { id: requestId } });
+      if (!latest) throw new ApiError(404, 'NOT_FOUND', 'Recharge request not found.');
+      throw new ApiError(409, 'ALREADY_REVIEWED', `Request was already ${latest.status}.`, {
+        status: latest.status,
       });
     }
     const request = await tx.rechargeRequest.findUniqueOrThrow({ where: { id: requestId } });
-    if (input.decision === 'APPROVE') {
-      const wallet = await lockWallet(tx, request.studentId);
-      await postEntry(
-        tx,
-        wallet.id,
-        request.amountPiastres,
-        'CREDIT_RECHARGE',
-        'RECHARGE',
-        request.id,
-      );
-    }
     await audit(tx, {
       actorUserId: reviewerId,
       action: input.decision === 'APPROVE' ? 'RECHARGE_APPROVED' : 'RECHARGE_REJECTED',

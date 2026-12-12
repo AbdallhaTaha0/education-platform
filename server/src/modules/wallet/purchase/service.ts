@@ -3,7 +3,8 @@ import { Prisma } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
 import { ApiError } from '../../identity/errors.js';
 import { audit } from '../../catalog/audit.js';
-import { courseIdForPlan, withCourseReadLock } from '../../catalog/courseTx.js';
+import { courseIdForPlan } from '../../catalog/courseTx.js';
+import { lockCourseRowShared } from '../../catalog/locks.js';
 import { rejectUnknownFields } from '../../catalog/validation.js';
 import { lockWallet, postEntry } from '../ledger.js';
 import { assertIdempotencyKey, assertNonEmptyString } from '../money.js';
@@ -106,8 +107,12 @@ export async function purchaseCourse(
     // Join the canonical M3 course lock so archive, plan mutation and
     // permanent deletion cannot interleave with a purchase decision.
     const courseId = await courseIdForPlan(prisma, planId);
-    const result = await withEntityLocks([`wallet:${studentId}`, `course:${courseId}`], () =>
-      withCourseReadLock(prisma, courseId, async (tx) => {
+    const lockKeys = couponCode
+      ? [`wallet:${studentId}`, `course:${courseId}`, `coupon:${couponCode}`]
+      : [`wallet:${studentId}`, `course:${courseId}`];
+    const result = await withEntityLocks(lockKeys, () =>
+      prisma.$transaction(async (tx) => {
+        await lockCourseRowShared(tx, courseId);
       const replay = await tx.purchase.findUnique({
         where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
       });
@@ -257,6 +262,12 @@ export async function purchaseCourse(
         },
       });
       if (appliedCoupon) {
+        const updatedCoupon = await tx.$executeRaw(
+          Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${appliedCoupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+        );
+        if (updatedCoupon !== 1) {
+          throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+        }
         await tx.couponRedemption.create({
           data: {
             couponId: appliedCoupon.id,
@@ -264,10 +275,6 @@ export async function purchaseCourse(
             purchaseId: purchase.id,
             discountPiastres: appliedCoupon.discountPiastres,
           },
-        });
-        await tx.coupon.update({
-          where: { id: appliedCoupon.id },
-          data: { redeemedCount: { increment: 1 } },
         });
       }
       if (effectivePrice > 0) await postEntry(
@@ -299,7 +306,11 @@ export async function purchaseCourse(
         entityId: purchase.id,
         metadata: {
           courseId: plan.course.id,
-          pricePiastres: plan.currentPricePiastres,
+          pricePiastres: effectivePrice,
+          originalPricePiastres: plan.currentPricePiastres,
+          ...(appliedCoupon
+            ? { couponCode: appliedCoupon.code, discountPiastres: appliedCoupon.discountPiastres }
+            : {}),
           durationDays: plan.durationDays,
         },
       });

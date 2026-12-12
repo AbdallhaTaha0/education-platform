@@ -123,6 +123,7 @@ export function LessonNotes({
           type="text"
           value={draft}
           maxLength={280}
+          aria-label={ar ? 'اكتب ملاحظة على الدرس' : 'Write a lesson note'}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={
             ar
@@ -170,7 +171,7 @@ export function LessonNotes({
                 type="button"
                 aria-label={ar ? 'حذف الملاحظة' : 'Delete note'}
                 onClick={() => removeNote(note.id)}
-                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted transition-colors hover:bg-interactive hover:text-error-fg"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted transition-colors hover:bg-interactive hover:text-error-fg"
               >
                 <IconClose size={14} />
               </button>

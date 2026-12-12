@@ -56,17 +56,10 @@ export class LearningApiError extends Error {
   }
 }
 
-function csrfHeader(): string {
-  // The CSRF cookie is readable by design (double-submit); it is not a secret.
-  const match = document.cookie.match(/(?:^|;\s*)edu_csrf=([^;]+)/);
-  return match?.[1] ? decodeURIComponent(match[1]) : '';
-}
-
 function mutationInit(body: unknown): RequestInit {
   return {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: { 'X-Csrf-Token': csrfHeader() },
   };
 }
 
@@ -94,10 +87,15 @@ export const learningApi = {
       `/learning/courses/${encodeURIComponent(courseRef)}/lessons/${encodeURIComponent(lessonId)}/progress`,
     );
   },
-  startPlayback(courseRef: string, lessonId: string, deviceId: string): Promise<PlaybackGrant> {
+  startPlayback(
+    courseRef: string,
+    lessonId: string,
+    deviceId: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<PlaybackGrant> {
     return request<{ playback: PlaybackGrant }>(
       `/learning/courses/${encodeURIComponent(courseRef)}/lessons/${encodeURIComponent(lessonId)}/playback`,
-      mutationInit({ deviceId }),
+      { ...mutationInit({ deviceId }), ...options },
     ).then((body) => body.playback);
   },
   recordProgress(input: {
