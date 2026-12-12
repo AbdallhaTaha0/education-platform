@@ -251,7 +251,7 @@ export function Header({
                 {status === 'anonymous' ? <a href="#/login" data-testid="header-login"
                   className="inline-flex min-h-[44px] items-center justify-center rounded-control bg-primary px-4 py-2 font-bold text-primary-ink shadow-rest transition-[background-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.98] whitespace-nowrap">
                   <span className="hidden lg:inline">{t.navLogin}</span><span className="lg:hidden">{label('دخول', t.navLogin)}</span>
-                </a> : signedIn ? <Button variant="secondary" className="min-h-[44px] rounded-xl border-border/80 bg-transparent px-3.5 text-sm text-muted hover:border-border-strong hover:bg-elevated hover:text-ink whitespace-nowrap"
+                </a> : signedIn ? <Button variant="secondary" className="max-md:hidden min-h-[44px] rounded-xl border-border/80 bg-transparent px-3.5 text-sm text-muted hover:border-border-strong hover:bg-elevated hover:text-ink whitespace-nowrap"
                   data-testid="header-logout" disabled={signingOut} onClick={() => void signOut()}>
                   <span className="hidden lg:inline">{signingOut ? t.loading : t.logout}</span><span className="lg:hidden">{label('خروج', t.logout)}</span>
                 </Button> : null}
@@ -264,7 +264,7 @@ export function Header({
                 aria-label={t.themeToggle}
                 title={t.themeToggle}
               >
-                {theme === 'dark' ? <IconMoon size={19} /> : <IconSun size={19} />}
+                <span key={theme} className="fayq-icon-swap" aria-hidden="true">{theme === 'dark' ? <IconMoon size={19} /> : <IconSun size={19} />}</span>
               </button>
               {alternateHref ? <a className="header-tool language-tool" href={alternateHref} hrefLang={lang === "ar" ? "en" : "ar"}
                 lang={lang === "ar" ? "en" : "ar"} aria-label={lang === "ar" ? "EN — Switch to English" : "ع — التبديل إلى العربية"}>{lang === "ar" ? "EN" : "ع"}</a> : <button

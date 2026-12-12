@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AdminSummaryPage } from '../../academic/AdminSummaryPage';
 import { useAuth } from '../../../auth';
 import { useCodingIde } from '../../../features';
@@ -88,7 +89,21 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
   const codingEnabled = useCodingIde();
   const { t, lang } = useLang();
   const ar = lang === 'ar';
+  const { logout } = useAuth();
   const { data, loading, errorCode, reload } = useDashboard();
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
+
+  async function signOut(): Promise<void> {
+    if (signingOut) return;
+    setSigningOut(true);
+    setLogoutFailed(false);
+    try {
+      setLogoutFailed((await logout()) !== null);
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   const activeCount = data?.active.length ?? 0;
   const expiredCount = data?.expired.length ?? 0;
@@ -199,7 +214,7 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                 </Card>
               )}
 
-              <dl className="grid gap-4 sm:grid-cols-3 tabular-nums">
+              <dl className="grid grid-cols-2 gap-3 tabular-nums md:grid-cols-3 md:gap-4">
                 <div className="rounded-2xl border border-border bg-surface p-5">
                   <dt className="flex items-center gap-2 text-xs font-bold text-muted">
                     <IconBook size={15} className="text-primary-strong" />
@@ -209,7 +224,7 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                     {activeCount.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-border bg-surface p-5">
+                <div className="rounded-2xl border border-border bg-surface p-5 max-md:hidden">
                   <dt className="flex items-center gap-2 text-xs font-bold text-muted">
                     <IconClock size={15} className="text-muted" />
                     <span>{ar ? 'اشتراكات منتهية' : 'Expired'}</span>
@@ -260,6 +275,23 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                   <span>{ar ? 'الملف والأمان' : 'Profile & security'}</span>
                 </a>
               </nav>
+
+              <div className="md:hidden">
+                {logoutFailed ? (
+                  <Notice kind="error">
+                    {ar ? 'ما قدرناش نسجّل خروجك دلوقتي. جرّب تاني.' : 'Could not log out. Please retry.'}
+                  </Notice>
+                ) : null}
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  data-testid="account-logout-mobile"
+                  disabled={signingOut}
+                  onClick={() => void signOut()}
+                >
+                  {signingOut ? t.loading : t.logout}
+                </Button>
+              </div>
             </>
           ) : null}
         </div>

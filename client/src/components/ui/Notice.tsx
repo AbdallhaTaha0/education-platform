@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrandMark } from './BrandMark';
-import { ErrorFeedback, SuccessFeedback } from './ErrorFeedback';
-import { IconCheck, IconClock, IconInfo } from './Icons';
+import { AnimatedCheck, ErrorFeedback, SuccessFeedback } from './ErrorFeedback';
+import { IconClock, IconInfo } from './Icons';
 
 type Kind = 'error' | 'success' | 'info' | 'pending';
 
@@ -34,7 +34,7 @@ export function Notice({
         className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 bg-canvas/30"
       >
         {kind === 'success' ? (
-          <IconCheck size={14} />
+          <AnimatedCheck size={14} />
         ) : kind === 'pending' ? (
           <IconClock size={14} />
         ) : (
@@ -52,7 +52,7 @@ export function Loading({ text }: { text: string }): JSX.Element {
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="flex flex-col gap-3 rounded-card border border-border bg-surface/70 p-5 [button_&]:flex-row [button_&]:items-center [button_&]:gap-2 [button_&]:border-0 [button_&]:bg-transparent [button_&]:p-0"
+      className="fayq-fade-in flex flex-col gap-3 rounded-card border border-border bg-surface/70 p-5 [button_&]:flex-row [button_&]:items-center [button_&]:gap-2 [button_&]:border-0 [button_&]:bg-transparent [button_&]:p-0"
     >
       <span className="inline-flex items-center [button_&]:hidden">
         <BrandMark size="sm" withSlogan={false} />

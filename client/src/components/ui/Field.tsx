@@ -4,6 +4,7 @@ interface FieldProps {
   id: string;
   label: string;
   error?: string;
+  shake?: boolean;
   dir?: 'ltr' | 'rtl';
   hint?: string;
   hintDir?: 'ltr' | 'rtl';
@@ -18,6 +19,7 @@ export function Field({
   id,
   label,
   error,
+  shake = false,
   dir,
   hint,
   hintDir,
@@ -29,7 +31,7 @@ export function Field({
 }: FieldProps): JSX.Element {
   const hasAdornment = startAdornment !== undefined || endAdornment !== undefined;
   return (
-    <div className={`mb-4 min-w-0 text-start ${className}`} dir={dir}>
+    <div className={`mb-4 min-w-0 text-start ${shake ? 'fayq-shake ' : ''}${className}`} dir={dir}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <label htmlFor={id} className="block text-sm font-semibold text-ink">
           {label}
@@ -76,7 +78,7 @@ export function Field({
 export function textInputClassName(invalid: boolean, extra = ''): string {
   return `min-h-[48px] w-full rounded-control border bg-field px-4 py-2.5 text-start text-base text-ink transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] placeholder:text-muted focus:ring-2 ${
     invalid
-      ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
+      ? 'fayq-shake border-error-fg focus:border-error-fg focus:ring-error-fg/25'
       : 'border-border-strong hover:border-ink/40 focus:border-primary-strong focus:ring-primary/25'
   } ${extra}`.trim();
 }

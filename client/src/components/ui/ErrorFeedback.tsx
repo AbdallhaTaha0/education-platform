@@ -1,12 +1,86 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useLang } from '../../i18n';
-import { IconAlert, IconCheck, IconClose } from './Icons';
+import { IconAlert, IconClose } from './Icons';
 
 type FeedbackKind = 'error' | 'success';
 interface Feedback { id: string; content: ReactNode; kind: FeedbackKind }
 interface FeedbackActions { show: (id: string, content: ReactNode, kind: FeedbackKind) => void; remove: (id: string) => void }
 const Context = createContext<FeedbackActions | null>(null);
+
+export function AnimatedCheck({ size = 18 }: { size?: number }): JSX.Element {
+  return (
+    <svg
+      aria-hidden="true"
+      className="fayq-check-draw shrink-0"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4.5 12.5L9.5 17.5L19.5 6.5" pathLength={1} />
+    </svg>
+  );
+}
+
+function ToastMessage({
+  message,
+  dismissLabel,
+  onRemove,
+}: {
+  message: Feedback;
+  dismissLabel: string;
+  onRemove: (id: string) => void;
+}): JSX.Element {
+  const [offset, setOffset] = useState(0);
+  const dragRef = useRef<{ id: number; startX: number; dx: number; moved: boolean } | null>(null);
+
+  function onPointerDown(event: PointerEvent<HTMLDivElement>): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('button')) return;
+    dragRef.current = { id: event.pointerId, startX: event.clientX, dx: 0, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>): void {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    drag.dx = event.clientX - drag.startX;
+    if (Math.abs(drag.dx) > 4) drag.moved = true;
+    if (drag.moved) setOffset(drag.dx);
+  }
+
+  function onPointerEnd(event: PointerEvent<HTMLDivElement>): void {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag || drag.id !== event.pointerId) return;
+    if (Math.abs(drag.dx) > 90) onRemove(message.id);
+    else setOffset(0);
+  }
+
+  return (
+    <div
+      role={message.kind === 'error' ? 'alert' : 'status'}
+      data-testid={`${message.kind}-feedback-message`}
+      className={`fayq-toast-in pointer-events-auto flex items-start gap-3 rounded-card border p-3.5 text-sm font-semibold shadow-lift ${message.kind === 'success' ? 'border-success-fg/80 bg-success-bg text-success-fg' : 'border-error-fg/80 bg-error-bg text-error-fg'}`}
+      style={{ transform: offset ? `translateX(${offset}px)` : undefined, touchAction: 'pan-y' }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+    >
+      <span aria-hidden="true" className="mt-0.5 shrink-0">
+        {message.kind === 'success' ? <AnimatedCheck size={18} /> : <IconAlert size={18} />}
+      </span>
+      <div className="min-w-0 flex-1 break-words">{message.content}</div>
+      <button type="button" className="inline-flex min-h-[44px] min-w-[44px] flex-none cursor-pointer items-center justify-center rounded-control transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-canvas/20 active:scale-[0.97]" aria-label={dismissLabel} onClick={() => onRemove(message.id)}><IconClose size={18} /></button>
+    </div>
+  );
+}
 
 /** In-memory action feedback; never stores errors or credentials in browser storage. */
 export function FeedbackProvider({ children }: { children: ReactNode }): JSX.Element {
@@ -19,11 +93,14 @@ export function FeedbackProvider({ children }: { children: ReactNode }): JSX.Ele
   const actions = useMemo(() => ({ show, remove }), [show, remove]);
   return <Context.Provider value={actions}>{children}{messages.length ? createPortal(
     <div className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] end-4 z-[60] flex max-h-[min(45vh,24rem)] w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto max-lg:bottom-[calc(7rem+env(safe-area-inset-bottom,0px))]" data-testid="error-feedback-stack" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      {messages.map((message) => <div key={message.id} role={message.kind === 'error' ? 'alert' : 'status'} data-testid={`${message.kind}-feedback-message`} className={`pointer-events-auto flex items-start gap-3 rounded-card border p-3.5 text-sm font-semibold shadow-lift ${message.kind === 'success' ? 'border-success-fg/80 bg-success-bg text-success-fg' : 'border-error-fg/80 bg-error-bg text-error-fg'}`}>
-        <span aria-hidden="true" className="mt-0.5 shrink-0">{message.kind === 'success' ? <IconCheck size={18} /> : <IconAlert size={18} />}</span>
-        <div className="min-w-0 flex-1 break-words">{message.content}</div>
-        <button type="button" className="inline-flex min-h-[44px] min-w-[44px] flex-none cursor-pointer items-center justify-center rounded-control transition-colors hover:bg-canvas/20" aria-label={message.kind === 'success' ? (lang === 'ar' ? 'إغلاق رسالة النجاح' : 'Dismiss success message') : (lang === 'ar' ? 'إغلاق رسالة الخطأ' : 'Dismiss error message')} onClick={() => remove(message.id)}><IconClose size={18} /></button>
-      </div>)}
+      {messages.map((message) => (
+        <ToastMessage
+          key={message.id}
+          message={message}
+          dismissLabel={message.kind === 'success' ? (lang === 'ar' ? 'إغلاق رسالة النجاح' : 'Dismiss success message') : (lang === 'ar' ? 'إغلاق رسالة الخطأ' : 'Dismiss error message')}
+          onRemove={remove}
+        />
+      ))}
     </div>, document.body) : null}</Context.Provider>;
 }
 
@@ -35,7 +112,12 @@ function ActionFeedback({ children, kind }: { children: ReactNode; kind: Feedbac
     return () => actions.remove(id);
   }, [actions, id, children, kind]);
   // Keep isolated component renderers usable without the application provider.
-  return actions ? null : <div role={kind === 'error' ? 'alert' : 'status'} className={`mb-4 flex items-start gap-2.5 rounded-card border px-4 py-3 text-sm font-semibold ${kind === 'error' ? 'border-error-fg/80 bg-error-bg text-error-fg' : 'border-success-fg/80 bg-success-bg text-success-fg'}`}><span aria-hidden="true" className="mt-0.5 shrink-0">{kind === 'error' ? <IconAlert size={18} /> : <IconCheck size={18} />}</span><span className="min-w-0 flex-1">{children}</span></div>;
+  return actions ? null : (
+    <div role={kind === 'error' ? 'alert' : 'status'} className={`fayq-toast-in mb-4 flex items-start gap-2.5 rounded-card border px-4 py-3 text-sm font-semibold ${kind === 'error' ? 'border-error-fg/80 bg-error-bg text-error-fg' : 'border-success-fg/80 bg-success-bg text-success-fg'}`}>
+      <span aria-hidden="true" className="mt-0.5 shrink-0">{kind === 'error' ? <IconAlert size={18} /> : <AnimatedCheck size={18} />}</span>
+      <span className="min-w-0 flex-1">{children}</span>
+    </div>
+  );
 }
 
 export const ErrorFeedbackProvider = FeedbackProvider;
