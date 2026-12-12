@@ -147,7 +147,7 @@ export function PasswordFields({
               onClick={() => setShowPassword((v) => !v)}
               className={toggleClass}
             >
-              {showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+              <span key={showPassword ? 'hide' : 'show'} className="fayq-icon-swap" aria-hidden="true">{showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}</span>
             </button>
           }
         >
@@ -192,7 +192,7 @@ export function PasswordFields({
               onClick={() => setShowConfirm((v) => !v)}
               className={toggleClass}
             >
-              {showConfirm ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+              <span key={showConfirm ? 'hide' : 'show'} className="fayq-icon-swap" aria-hidden="true">{showConfirm ? <IconEyeOff size={18} /> : <IconEye size={18} />}</span>
             </button>
           }
         >

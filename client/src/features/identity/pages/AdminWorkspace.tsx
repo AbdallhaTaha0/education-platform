@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
+import { Button } from '../../../components/ui/Button';
 import type { Route } from '../../../routes';
 import { useCodingIde } from '../../../features';
 import { FayqSelect } from '../../../components/ui/FayqSelect';
@@ -111,10 +113,22 @@ export function AdminWorkspace({
   route: Route;
   children: ReactNode;
 }): JSX.Element {
-  const { lang } = useLang();
+  const { lang, t } = useLang();
   const ar = lang === 'ar';
+  const { logout } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
   const codingEnabled = useCodingIde();
   const confirmLeave = useConfirmNavigation();
+
+  async function signOut(): Promise<void> {
+    if (signingOut || !confirmLeave()) return;
+    setSigningOut(true);
+    try {
+      await logout();
+    } finally {
+      setSigningOut(false);
+    }
+  }
   const visibleGroups = groups.map((group) => ({
     ...group,
     ...(group.id === 'students' && !codingEnabled
@@ -147,6 +161,16 @@ export function AdminWorkspace({
               {ar ? 'لوحة الإدارة' : 'Admin dashboard'}
             </p>
           </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="md:hidden"
+            data-testid="admin-logout-mobile"
+            disabled={signingOut}
+            onClick={() => void signOut()}
+          >
+            {signingOut ? t.loading : t.logout}
+          </Button>
           {!compact ? (
             <p className="hidden truncate text-xs text-muted md:block sm:text-sm">
               {ar ? current.descriptionAr : current.descriptionEn}

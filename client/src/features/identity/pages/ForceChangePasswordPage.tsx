@@ -93,7 +93,7 @@ export function ForceChangePasswordPage({ go }: { go: (route: string) => void })
                   onClick={() => setShowTemp((v) => !v)}
                   className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
                 >
-                  {showTemp ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+                  <span key={showTemp ? 'hide' : 'show'} className="fayq-icon-swap" aria-hidden="true">{showTemp ? <IconEyeOff size={18} /> : <IconEye size={18} />}</span>
                 </button>
               }
             >

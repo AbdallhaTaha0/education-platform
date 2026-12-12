@@ -51,7 +51,7 @@ function HeroSection({
   const workspaceHref = userRole === 'ADMIN' ? '#/admin/summary' : '#/dashboard';
 
   return (
-    <section className="select-none py-7 md:py-10 lg:py-12" aria-labelledby="hero-title">
+    <section className="select-none py-4 md:py-10 lg:py-12" aria-labelledby="hero-title">
       <Container>
         <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_0.95fr] lg:gap-12">
           <div className="min-w-0 text-start">
@@ -248,11 +248,11 @@ function StepsSection({ lang, steps }: { lang: Lang; steps: readonly TextPair[] 
             {c('من اختيار الكورس لحد أول درس', 'From choosing a course to your first lesson')}
           </p>
         </div>
-        <ol className="mt-8 grid grid-cols-1 gap-7 md:grid-cols-3 md:gap-8">
+        <ol className="mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:gap-8 md:overflow-visible md:pb-0">
           {steps.map(([title, body], index) => (
             <li
               key={title}
-              className="border-t border-border pt-5 text-start"
+              className="shrink-0 basis-[85%] snap-start border-t border-border pt-5 text-start sm:basis-[46%] md:basis-auto md:shrink"
             >
               <div className="flex items-center gap-3">
                 <span
@@ -374,11 +374,11 @@ function FoundersSection({
             )}
           </p>
         </div>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:pb-0">
           {founderStories.map((story) => (
             <article
               key={story.key}
-              className="overflow-hidden rounded-2xl border border-border bg-elevated"
+              className="shrink-0 basis-[88%] snap-start overflow-hidden rounded-2xl border border-border bg-elevated sm:basis-[46%] md:basis-auto md:shrink"
             >
               <img
                 src={story.image}
