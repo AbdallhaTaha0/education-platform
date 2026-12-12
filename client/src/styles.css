@@ -80,7 +80,8 @@
 
   --duration-fast: 140ms;
   --duration-base: 220ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --font-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Arial, sans-serif;
   --font-arabic: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
@@ -450,7 +451,164 @@ button {
     var(--color-elevated) 100%
   );
   background-size: 200% 100%;
-  animation: fayq-shimmer 1.6s var(--ease-out) infinite;
+  animation: fayq-skeleton-pulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes fayq-skeleton-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Owner-approved micro-transitions (GPU-only: transform/opacity). */
+@keyframes fayq-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fayq-pop-in {
+  transform-origin: top center;
+  animation: fayq-pop-in 180ms var(--ease-out);
+}
+
+@keyframes fayq-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.fayq-sheet-in {
+  animation: fayq-sheet-in 260ms var(--ease-drawer);
+}
+
+@keyframes fayq-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fayq-fade-in {
+  animation: fayq-fade-in 180ms var(--ease-out);
+}
+
+@keyframes fayq-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.fayq-toast-in {
+  animation: fayq-toast-in 200ms var(--ease-out);
+}
+
+@keyframes fayq-label-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fayq-label-swap {
+  animation: fayq-label-swap 150ms var(--ease-out);
+}
+
+@keyframes fayq-icon-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fayq-icon-swap {
+  display: inline-flex;
+  animation: fayq-icon-swap 150ms var(--ease-out);
+}
+
+@keyframes fayq-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-4px);
+  }
+}
+
+.fayq-shake {
+  animation: fayq-shake 280ms var(--ease-out);
+}
+
+.fayq-check-draw path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fayq-check-draw 240ms var(--ease-out) forwards;
+}
+
+@keyframes fayq-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+input[type='checkbox'] {
+  accent-color: var(--color-primary-strong);
+  transition: transform 150ms var(--ease-out);
+}
+
+input[type='checkbox']:active {
+  transform: scale(0.92);
+}
+
+/* Mobile-only collapsible <details>: body hidden until opened below 768px. */
+@media (max-width: 767px) {
+  details.wallet-collapsible:not([open]) .wallet-collapsible__body {
+    display: none;
+  }
+}
+
+.header-tool {
+  transition: transform 150ms var(--ease-out), border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.header-tool:active {
+  transform: scale(0.95);
 }
 
 /* Keyboard focus ring on interactive controls only; suppress programmatic

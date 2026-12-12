@@ -157,7 +157,7 @@ export function FayqSelect({
         aria-invalid={invalid || undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex w-full items-center justify-between gap-2.5 rounded-control border bg-field text-start font-medium text-ink transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${sizeClass} ${
+        className={`flex w-full items-center justify-between gap-2.5 rounded-control border bg-field text-start font-medium text-ink transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-none focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${sizeClass} ${
           invalid
             ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
             : open
@@ -189,7 +189,7 @@ export function FayqSelect({
           id={listboxId}
           role="listbox"
           aria-labelledby={triggerId}
-          className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-64 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5 shadow-lift"
+          className="fayq-pop-in absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-64 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5 shadow-lift"
         >
           {options.map((opt, idx) => {
             const isSelected = opt.value === value;

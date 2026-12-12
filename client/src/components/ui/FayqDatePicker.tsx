@@ -160,7 +160,7 @@ export function FayqDatePicker({
         aria-expanded={open}
         aria-invalid={invalid || undefined}
         onClick={() => !disabled && setOpen((v) => !v)}
-        className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-control border bg-field px-4 py-2.5 text-start text-base font-medium tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${
+        className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-control border bg-field px-4 py-2.5 text-start text-base font-medium tabular-nums transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-none focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${
           invalid
             ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
             : open
@@ -192,7 +192,8 @@ export function FayqDatePicker({
         <div
           role="dialog"
           aria-label={ar ? 'اختيار التاريخ' : 'Choose date'}
-          className="absolute start-0 top-[calc(100%+6px)] z-50 w-[300px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-3.5 shadow-lift"
+          style={{ transformOrigin: ar ? 'top right' : 'top left' }}
+          className="fayq-pop-in absolute start-0 top-[calc(100%+6px)] z-50 w-[300px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-3.5 shadow-lift"
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <button

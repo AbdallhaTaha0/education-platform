@@ -5,6 +5,7 @@ import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { FormActions } from '../../components/ui/FormActions';
 import { Notice, Loading } from '../../components/ui/Notice';
+import { AnimatedCheck } from '../../components/ui/ErrorFeedback';
 import {
   IconAlert,
   IconArrowEnd,
@@ -802,7 +803,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                             />
                             <span className="min-w-0 flex-1">{ar ? c.textAr : c.textEn}</span>
                             {selected ? (
-                              <IconCheck size={16} className="shrink-0 text-primary-strong" />
+                              <span className="fayq-icon-swap shrink-0 text-primary-strong" aria-hidden="true">
+                                <IconCheck size={16} />
+                              </span>
                             ) : null}
                           </label>
                         );
@@ -871,7 +874,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-current/35 bg-canvas/25"
                   >
                     {persistedPass || result?.state === 'CORRECT' ? (
-                      <IconCheck size={18} />
+                      <AnimatedCheck size={18} />
                     ) : (
                       <IconAlert size={18} />
                     )}

@@ -33,15 +33,24 @@ export function CourseCard({
         <div className="relative overflow-hidden rounded-xl">
           <CourseCover path={course.coverUrl} title={title} />
           {course.academic?.grade ? (
-            <span className="pointer-events-none absolute start-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md">
+            <span className="pointer-events-none absolute start-2.5 top-2.5 hidden items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md sm:inline-flex">
               {gradeLabel(course.academic.grade, lang)}
               {course.academic.term ? ` · ${lang === 'ar' ? 'ترم' : 'Term'} ${course.academic.term}` : ''}
             </span>
           ) : null}
         </div>
         <div className="flex flex-1 flex-col gap-2.5 px-1 pt-0.5">
+          {[course.academic?.grade ? gradeLabel(course.academic.grade, lang) : null, teacherName, kindOrMonth ?? subjectName]
+            .filter(Boolean)
+            .length > 0 ? (
+            <p className="truncate text-xs font-semibold text-muted tabular-nums sm:hidden">
+              {[course.academic?.grade ? gradeLabel(course.academic.grade, lang) : null, teacherName, kindOrMonth ?? subjectName]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          ) : null}
           {subjectName || teacherName || kindOrMonth ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
               {subjectName ? (
                 <span className="inline-flex items-center rounded-full border border-primary-strong/30 bg-selected px-2.5 py-0.5 text-xs font-bold text-primary-strong">
                   {subjectName}
@@ -60,9 +69,9 @@ export function CourseCard({
               ) : null}
             </div>
           ) : null}
-          <h3 className="m-0 text-balance text-lg font-extrabold leading-snug text-ink">{title}</h3>
-          <p className="line-clamp-2 text-pretty text-sm leading-relaxed text-muted">{description}</p>
-          <div className="mt-auto flex flex-col gap-3 border-t border-border pt-3 tabular-nums">
+          <h3 className="m-0 text-balance text-base font-extrabold leading-snug text-ink sm:text-lg">{title}</h3>
+          <p className="hidden line-clamp-2 text-pretty text-sm leading-relaxed text-muted sm:block">{description}</p>
+          <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3 tabular-nums sm:flex-col sm:items-stretch">
             {course.plans[0] !== undefined ? (
               <PriceDisplay
                 current={course.plans[0].currentPricePiastres}
@@ -75,7 +84,7 @@ export function CourseCard({
             <a
               href={publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang)}
               aria-label={(lang === 'ar' ? 'تفاصيل الكورس: ' : 'View offer: ') + title}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors duration-150 hover:bg-primary-hover active:bg-primary-pressed"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline transition-[background-color,transform] duration-150 hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.97] sm:w-full sm:px-5"
             >
               <span>
                 {compact

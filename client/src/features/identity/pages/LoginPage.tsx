@@ -76,6 +76,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
           <Field
             id="login-password"
             label={t.fieldPassword}
+            shake={errorCode !== null}
             endAdornment={
               <button
                 type="button"
@@ -92,7 +93,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
                 onClick={() => setShowPassword((v) => !v)}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
               >
-                {showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+                <span key={showPassword ? 'hide' : 'show'} className="fayq-icon-swap" aria-hidden="true">{showPassword ? <IconEyeOff size={18} /> : <IconEye size={18} />}</span>
               </button>
             }
           >
@@ -111,7 +112,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
 
           <FormActions className="mt-6">
             <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
-              {busy ? t.loading : t.submitLogin}
+              <span key={busy ? 'busy' : 'idle'} className="fayq-label-swap">{busy ? t.loading : t.submitLogin}</span>
             </Button>
           </FormActions>
         </form>

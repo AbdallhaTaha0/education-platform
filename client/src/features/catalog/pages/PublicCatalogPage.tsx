@@ -313,7 +313,7 @@ export function PublicCatalogSections({
           <PaginatedCollection
             id="public-courses"
             resetKey={JSON.stringify([query, grade, subjectId, teacherId, term, year, kind, compactGrade])}
-            className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6"
+            className="fayq-fade-in mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6"
           >
             {filtered.slice(0, compact ? 3 : filtered.length).map((c) => (
               <CourseCard key={c.id} course={c} lang={lang} compact={compact} />

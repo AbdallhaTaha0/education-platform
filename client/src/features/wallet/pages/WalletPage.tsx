@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { apiFetch, ApiError, useAuth } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
@@ -8,12 +8,14 @@ import { Card, Container } from '../../../components/ui/Card';
 import {
   IconArrowEnd,
   IconBook,
+  IconChevronDown,
   IconClock,
   IconPlus,
   IconReceipt,
   IconShield,
   IconWallet,
 } from '../../../components/ui/Icons';
+import { fetchMyPurchases } from '../../purchase/api/client';
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
 import { useWallet } from '../hooks/useWallet';
 import { Money } from '../components/Money';
@@ -51,6 +53,28 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
   const [voucherMsg, setVoucherMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(
     null,
   );
+  const [walletTab, setWalletTab] = useState<'requests' | 'transactions'>('requests');
+  const [txRows, setTxRows] = useState<Awaited<ReturnType<typeof fetchMyPurchases>> | null>(null);
+  const [txLoading, setTxLoading] = useState(false);
+
+  useEffect(() => {
+    if (walletTab !== 'transactions' || txRows !== null) return;
+    let active = true;
+    setTxLoading(true);
+    void fetchMyPurchases()
+      .then((rows) => {
+        if (active) setTxRows(rows);
+      })
+      .catch(() => {
+        if (active) setTxRows([]);
+      })
+      .finally(() => {
+        if (active) setTxLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [walletTab, txRows]);
 
   async function redeemVoucher(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -175,7 +199,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             <Card
               tone="elevated"
               elevated
-              className="mt-5 rounded-2xl border-primary/45 !p-6"
+              className="fayq-fade-in mt-5 rounded-2xl border-primary/45 !p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -196,6 +220,20 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   </span>
                 </span>
               </div>
+              <dl className="mt-4 grid grid-cols-2 gap-3 tabular-nums md:hidden">
+                <div className="rounded-control border border-border bg-field/60 px-3 py-2.5">
+                  <dt className="text-xs font-bold text-muted">{t.rechargeHistory}</dt>
+                  <dd className="mt-0.5 text-base font-extrabold text-ink">
+                    {pagination.total.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
+                  </dd>
+                </div>
+                <div className="rounded-control border border-border bg-field/60 px-3 py-2.5">
+                  <dt className="text-xs font-bold text-muted">{ar ? 'آخر تحديث' : 'Last update'}</dt>
+                  <dd className="mt-0.5 text-base font-extrabold text-ink">
+                    {displayDeadline(wallet.updatedAt, lang)}
+                  </dd>
+                </div>
+              </dl>
               <FormActions className="mt-6">
                 <Button
                   disabled={!instructions?.length}
@@ -264,13 +302,15 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                       data-testid="wallet-voucher-submit"
                       disabled={voucherBusy || !voucherCode.trim()}
                     >
-                      {voucherBusy
-                        ? ar
-                          ? 'جاري الشحن…'
-                          : 'Redeeming…'
-                        : ar
-                          ? 'شحن بالكود'
-                          : 'Redeem voucher'}
+                      <span key={voucherBusy ? 'busy' : 'idle'} className="fayq-label-swap">
+                        {voucherBusy
+                          ? ar
+                            ? 'جاري الشحن…'
+                            : 'Redeeming…'
+                          : ar
+                            ? 'شحن بالكود'
+                            : 'Redeem voucher'}
+                      </span>
                     </Button>
                   </div>
                   {voucherMsg ? (
@@ -324,7 +364,13 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             ))}
           </ol>
 
-          <h2 className="mt-8 section-title text-ink">{t.instructionsTitle}</h2>
+          <details className="wallet-collapsible group mt-8" data-testid="wallet-payment-methods">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 text-base font-extrabold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus md:hidden [&::-webkit-details-marker]:hidden">
+              <span>{ar ? 'طرق التحويل المتاحة' : 'Available transfer methods'}</span>
+              <IconChevronDown size={18} className="shrink-0 text-muted transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-180" />
+            </summary>
+            <div className="wallet-collapsible__body">
+          <h2 className="section-title text-ink max-md:hidden">{t.instructionsTitle}</h2>
           {instructions?.length === 0 ? (
             <div className="mt-3">
               <Notice kind="info">
@@ -346,8 +392,44 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
               ))}
             </div>
           ) : null}
+            </div>
+          </details>
 
-          <h2 className="mt-8 section-title text-ink">{t.rechargeHistory}</h2>
+          <div
+            role="tablist"
+            aria-label={ar ? 'أقسام المحفظة' : 'Wallet sections'}
+            className="mt-8 flex gap-1 rounded-xl border border-border bg-field p-1 md:hidden"
+          >
+            {(
+              [
+                ['requests', ar ? 'طلبات الشحن' : 'Recharge requests'],
+                ['transactions', ar ? 'سجل المعاملات' : 'Transactions'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`wallet-tab-${id}`}
+                aria-selected={walletTab === id}
+                aria-controls={`wallet-panel-${id}`}
+                onClick={() => setWalletTab(id)}
+                className={`min-h-[44px] flex-1 rounded-lg px-3 py-2 text-sm font-bold transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
+                  walletTab === id ? 'bg-primary text-primary-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            role="tabpanel"
+            id="wallet-panel-requests"
+            aria-labelledby="wallet-tab-requests"
+            className={walletTab === 'requests' ? undefined : 'max-md:hidden'}
+          >
+          <h2 className="mt-8 section-title text-ink max-md:hidden">{t.rechargeHistory}</h2>
           {requests.length === 0 && !loading ? (
             <div className="mt-3">
               <EmptyState text={t.rechargeEmpty} />
@@ -411,6 +493,47 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             onSize={setPageSize}
             disabled={loading}
           />
+          </div>
+
+          <div
+            role="tabpanel"
+            id="wallet-panel-transactions"
+            aria-labelledby="wallet-tab-transactions"
+            className={`md:hidden ${walletTab === 'transactions' ? '' : 'hidden'}`}
+          >
+            {txLoading ? (
+              <div className="mt-4">
+                <Loading text={t.loading} />
+              </div>
+            ) : txRows !== null && txRows.length > 0 ? (
+              <ul className="fayq-fade-in mt-4 space-y-3">
+                {txRows.map((row) => (
+                  <li key={row.id}>
+                    <Card className="flex items-center justify-between gap-3 rounded-2xl !p-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-base font-extrabold text-ink">
+                          {(ar ? row.subjectNameAr : row.subjectNameEn) ||
+                            (ar ? row.teacherNameAr : row.teacherNameEn) ||
+                            t.purchaseHistory}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted tabular-nums">
+                          <IconClock size={13} />
+                          <span>{displayDeadline(row.createdAt, lang)}</span>
+                        </p>
+                      </div>
+                      <p className="shrink-0 text-base font-extrabold text-ink tabular-nums">
+                        <Money piastres={row.pricePiastres} />
+                      </p>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            ) : txRows !== null ? (
+              <div className="mt-4">
+                <EmptyState text={ar ? 'لسه مفيش معاملات مشتريات.' : 'No purchase transactions yet.'} />
+              </div>
+            ) : null}
+          </div>
         </Container>
       </section>
     </main>
