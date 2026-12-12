@@ -144,7 +144,12 @@ export function ForceChangePasswordPage({ go }: { go: (route: string) => void })
                 type="button"
                 variant="secondary"
                 disabled={busy}
-                onClick={() => void logout().then(() => go('#/login'))}
+                onClick={() =>
+                  void logout().then((err) => {
+                    if (err) setErrorCode(err);
+                    else go('#/login');
+                  })
+                }
               >
                 {t.logout}
               </Button>

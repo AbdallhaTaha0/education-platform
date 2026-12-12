@@ -1,4 +1,5 @@
-import type { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
 import { ApiError } from '../../identity/errors.js';
 import { assertUuid, rejectUnknownFields } from '../../catalog/validation.js';
@@ -69,7 +70,10 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
       throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Key used for another package.');
     return replay;
   }
-  return withEntityLocks([`package:${packageId}`, `wallet:${studentId}`], () =>
+  const lockKeys = couponCode
+    ? [`package:${packageId}`, `wallet:${studentId}`, `coupon:${couponCode}`]
+    : [`package:${packageId}`, `wallet:${studentId}`];
+  return withEntityLocks(lockKeys, () =>
     prisma.$transaction(async (tx) => {
     const pkg = await lockPackage(tx, packageId);
     const afterLock = await tx.packagePurchase.findUnique({
@@ -147,8 +151,28 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
     }
     if (wallet.balancePiastres < effectivePrice)
       throw new ApiError(402, 'INSUFFICIENT_FUNDS', 'Wallet balance is insufficient.');
+    const purchaseId = randomUUID();
+    if (appliedCoupon) {
+      const updatedCoupon = await tx.$executeRaw(
+        Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${appliedCoupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+      );
+      if (updatedCoupon !== 1) {
+        throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+      }
+    }
+    if (effectivePrice > 0) {
+      await postEntry(
+        tx,
+        wallet.id,
+        -effectivePrice,
+        'DEBIT_PURCHASE',
+        'PACKAGE_PURCHASE',
+        purchaseId,
+      );
+    }
     const purchase = await tx.packagePurchase.create({
       data: {
+        id: purchaseId,
         studentId,
         packageId: pkg.id,
         version: pkg.version,
@@ -191,20 +215,6 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
           discountPiastres: appliedCoupon.discountPiastres,
         },
       });
-      await tx.coupon.update({
-        where: { id: appliedCoupon.id },
-        data: { redeemedCount: { increment: 1 } },
-      });
-    }
-    if (effectivePrice > 0) {
-      await postEntry(
-        tx,
-        wallet.id,
-        -effectivePrice,
-        'DEBIT_PURCHASE',
-        'PACKAGE_PURCHASE',
-        purchase.id,
-      );
     }
     await audit(tx, {
       actorUserId: studentId,

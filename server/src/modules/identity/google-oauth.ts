@@ -15,9 +15,27 @@ export const GOOGLE_VERIFIED_COOKIE = 'edu_google_verified_email';
 
 const STATE_TTL_SEC = 600; // 10 minutes
 const VERIFIED_TTL_SEC = 900; // 15 minutes
+const GOOGLE_FETCH_TIMEOUT_MS = 5_000;
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
+
+async function fetchWithTimeout(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs = GOOGLE_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, { ...init, signal: controller.signal });
+  } catch {
+    throw new ApiError(502, 'GOOGLE_AUTH_FAILED', 'Could not reach Google verification service.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function formatLaxCookie(
   name: string,
@@ -185,7 +203,7 @@ export async function completeGoogleCallback(
     throw new ApiError(400, 'GOOGLE_AUTH_INVALID', 'Google verification state mismatch.');
   }
 
-  const tokenRes = await fetchFn(GOOGLE_TOKEN_URL, {
+  const tokenRes = await fetchWithTimeout(fetchFn, GOOGLE_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -204,7 +222,7 @@ export async function completeGoogleCallback(
     throw new ApiError(502, 'GOOGLE_AUTH_FAILED', 'Google did not return an access token.');
   }
 
-  const userRes = await fetchFn(GOOGLE_USERINFO_URL, {
+  const userRes = await fetchWithTimeout(fetchFn, GOOGLE_USERINFO_URL, {
     headers: { Authorization: `Bearer ${tokenData.access_token}` },
   });
   if (!userRes.ok) {

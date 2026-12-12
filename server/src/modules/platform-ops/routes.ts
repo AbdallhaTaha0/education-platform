@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import type { StorageClient } from '../../infra/storage.js';
 import { ApiError, ok } from '../identity/errors.js';
 import {
+  rateLimit,
   requireAdmin,
   requireAuth,
   requireOrigin,
@@ -11,6 +12,7 @@ import {
 } from '../identity/middleware.js';
 import { audit } from '../catalog/audit.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
+import { MAX_RECHARGE_PIASTRES } from '../wallet/errors.js';
 import { lockWallet, postEntry } from '../wallet/ledger.js';
 import { computeCouponDiscount } from '../wallet/purchase/service.js';
 import { requireStudent } from '../wallet/purchase/packages.js';
@@ -21,6 +23,18 @@ import { recordSubscriptionGranted } from '../notifications/producers.js';
 const adminRead = [requireAuth, requireAdmin];
 const adminWrite = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
 const studentWrite = [requireOrigin, requireAuth, requireSessionCsrf];
+
+const ALLOWED_DISCOUNT_TYPES = new Set(['PERCENT', 'FIXED_PIASTRES', 'WALLET_CREDIT_PIASTRES']);
+const ANNOUNCEMENT_SCHOOL_YEAR: Record<string, string> = {
+  FIRST_SECONDARY: 'SECONDARY_1',
+  SECOND_SECONDARY: 'SECONDARY_2',
+  SECONDARY_1: 'SECONDARY_1',
+  SECONDARY_2: 'SECONDARY_2',
+};
+
+export function mapAnnouncementSchoolYear(audience: string): string | null {
+  return ANNOUNCEMENT_SCHOOL_YEAR[audience] ?? null;
+}
 
 function actorId(req: Express.Request): string {
   const auth = (req as unknown as { auth?: { userId?: string } }).auth;
@@ -230,12 +244,15 @@ export function createPlatformOpsRouter(deps: {
         });
       }
       const rawType = body['discountType'];
-      const discountType =
-        rawType === 'PERCENT'
-          ? 'PERCENT'
-          : rawType === 'WALLET_CREDIT_PIASTRES'
-            ? 'WALLET_CREDIT_PIASTRES'
-            : 'FIXED_PIASTRES';
+      if (typeof rawType !== 'string' || !ALLOWED_DISCOUNT_TYPES.has(rawType)) {
+        throw new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          'Invalid discountType. Must be PERCENT, FIXED_PIASTRES, or WALLET_CREDIT_PIASTRES.',
+          { field: 'discountType' },
+        );
+      }
+      const discountType = rawType as 'PERCENT' | 'FIXED_PIASTRES' | 'WALLET_CREDIT_PIASTRES';
       const discountValue = Number(body['discountValue']);
       if (!Number.isInteger(discountValue) || discountValue <= 0) {
         throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid discount value.', {
@@ -246,6 +263,14 @@ export function createPlatformOpsRouter(deps: {
         throw new ApiError(400, 'VALIDATION_ERROR', 'Percent discount cannot exceed 100.', {
           field: 'discountValue',
         });
+      }
+      if (discountType !== 'PERCENT' && discountValue > MAX_RECHARGE_PIASTRES) {
+        throw new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          `Discount value cannot exceed ${MAX_RECHARGE_PIASTRES} piastres.`,
+          { field: 'discountValue' },
+        );
       }
       const maxRedemptions =
         body['maxRedemptions'] === null || body['maxRedemptions'] === undefined || body['maxRedemptions'] === ''
@@ -343,7 +368,11 @@ export function createPlatformOpsRouter(deps: {
   });
 
   /** Student coupon preview before course or package purchase. */
-  router.get('/coupons/preview', requireAuth, async (req, res, next) => {
+  router.get(
+    '/coupons/preview',
+    requireAuth,
+    rateLimit('coupon-preview', { windowSec: 60, max: 15 }),
+    async (req, res, next) => {
     try {
       const studentId = actorId(req);
       const code =
@@ -419,7 +448,11 @@ export function createPlatformOpsRouter(deps: {
   });
 
   /** Student wallet voucher redemption (credits wallet balance immediately). */
-  router.post('/coupons/redeem-wallet', ...studentWrite, async (req, res, next) => {
+  router.post(
+    '/coupons/redeem-wallet',
+    ...studentWrite,
+    rateLimit('coupon-redeem-wallet', { windowSec: 600, max: 5 }),
+    async (req, res, next) => {
     try {
       const studentId = actorId(req);
       await requireStudent(prisma, studentId);
@@ -452,26 +485,31 @@ export function createPlatformOpsRouter(deps: {
             throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already redeemed this voucher.');
           }
           const wallet = await lockWallet(tx, studentId);
-          const redemption = await tx.couponRedemption.create({
-            data: {
-              couponId: coupon.id,
-              studentId,
-              purchaseId: null,
-              discountPiastres: coupon.discountValue,
-            },
-          });
-          await tx.coupon.update({
-            where: { id: coupon.id },
-            data: { redeemedCount: { increment: 1 } },
-          });
+          const redemptionId = randomUUID();
+          // Credit wallet BEFORE burning the voucher so a failed credit on D1 never burns the code.
           await postEntry(
             tx,
             wallet.id,
             coupon.discountValue,
             'CREDIT_RECHARGE',
             'COUPON_VOUCHER',
-            redemption.id,
+            redemptionId,
           );
+          const updatedCoupon = await tx.$executeRaw(
+            Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${coupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+          );
+          if (updatedCoupon !== 1) {
+            throw new ApiError(409, 'COUPON_EXHAUSTED', 'This voucher has reached its usage limit.');
+          }
+          await tx.couponRedemption.create({
+            data: {
+              id: redemptionId,
+              couponId: coupon.id,
+              studentId,
+              purchaseId: null,
+              discountPiastres: coupon.discountValue,
+            },
+          });
           await audit(tx, {
             actorUserId: studentId,
             action: 'WALLET_VOUCHER_REDEEMED',
@@ -592,6 +630,7 @@ export function createPlatformOpsRouter(deps: {
 
       const now = new Date();
       let recipientIds: string[] = [];
+      const targetSchoolYear = mapAnnouncementSchoolYear(audience);
       if (audience === 'COURSE' && courseId) {
         const subs = await prisma.subscription.findMany({
           where: {
@@ -603,9 +642,9 @@ export function createPlatformOpsRouter(deps: {
           distinct: ['studentId'],
         });
         recipientIds = subs.map((s) => s.studentId);
-      } else if (audience === 'FIRST_SECONDARY' || audience === 'SECOND_SECONDARY') {
+      } else if (targetSchoolYear) {
         const profiles = await prisma.studentProfile.findMany({
-          where: { schoolYear: audience },
+          where: { schoolYear: targetSchoolYear },
           select: { userId: true },
         });
         recipientIds = profiles.map((p) => p.userId);

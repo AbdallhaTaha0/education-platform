@@ -241,7 +241,6 @@ export function DashLessonPlayer({
     const video = videoRef.current;
     if (video === null) return;
     setCanPlay(false); setQualities([]); setQuality('auto'); setQualityFailed(false);
-    video.playbackRate = 1;
     noDrmFallbackRetriedRef.current = false;
     if (grant.drmProvider === 'NONE') {
       playerRef.current = null;

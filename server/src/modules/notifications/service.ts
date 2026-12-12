@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { withEntityLocks } from '../../infra/locks-do.js';
 import { ApiError } from '../identity/errors.js';
 import type { Clock } from '../identity/tokens.js';
 import {
@@ -123,51 +124,55 @@ export async function setReadState(
   id: string,
   read: boolean,
 ) {
-  return ctx.prisma.$transaction(async (tx) => {
-    await lockInbox(tx, userId, new Date((ctx.clock ?? Date.now)()));
-    const now = new Date((ctx.clock ?? Date.now)());
-    const prior = await tx.notification.findFirst({
-      where: { id, recipientId: userId, expiresAt: { gt: now } },
-      include: rowInclude,
-    });
-    if (!prior) throw new ApiError(404, 'NOT_FOUND', 'Notification not found.');
-    const changed = (prior.readAt !== null) !== read;
-    const row = changed
-      ? await tx.notification.update({
-          where: { id: prior.id },
-          data: { readAt: read ? now : null },
-          include: rowInclude,
-        })
-      : prior;
-    if (changed)
-      await tx.notificationInboxState.update({
-        where: { userId },
-        data: { revision: { increment: 1n } },
+  return withEntityLocks([`inbox:${userId}`], () =>
+    ctx.prisma.$transaction(async (tx) => {
+      await lockInbox(tx, userId, new Date((ctx.clock ?? Date.now)()));
+      const now = new Date((ctx.clock ?? Date.now)());
+      const prior = await tx.notification.findFirst({
+        where: { id, recipientId: userId, expiresAt: { gt: now } },
+        include: rowInclude,
       });
-    return { item: (await presentRows(tx, [row]))[0], ...(await metadata(tx, userId, now)) };
-  });
+      if (!prior) throw new ApiError(404, 'NOT_FOUND', 'Notification not found.');
+      const changed = (prior.readAt !== null) !== read;
+      const row = changed
+        ? await tx.notification.update({
+            where: { id: prior.id },
+            data: { readAt: read ? now : null },
+            include: rowInclude,
+          })
+        : prior;
+      if (changed)
+        await tx.notificationInboxState.update({
+          where: { userId },
+          data: { revision: { increment: 1n } },
+        });
+      return { item: (await presentRows(tx, [row]))[0], ...(await metadata(tx, userId, now)) };
+    }),
+  );
 }
 
 export async function readAll(ctx: NotificationContext, userId: string, through: bigint) {
-  return ctx.prisma.$transaction(async (tx) => {
-    const state = await lockInbox(tx, userId, new Date((ctx.clock ?? Date.now)()));
-    const now = new Date((ctx.clock ?? Date.now)());
-    if (through > state.lastSequence)
-      throw new ApiError(400, 'VALIDATION_ERROR', 'Notification fence is beyond this inbox.');
-    const changed = await tx.notification.updateMany({
-      where: {
-        recipientId: userId,
-        recipientSequence: { lte: through },
-        readAt: null,
-        expiresAt: { gt: now },
-      },
-      data: { readAt: now },
-    });
-    if (changed.count > 0)
-      await tx.notificationInboxState.update({
-        where: { userId },
-        data: { revision: { increment: 1n } },
+  return withEntityLocks([`inbox:${userId}`], () =>
+    ctx.prisma.$transaction(async (tx) => {
+      const state = await lockInbox(tx, userId, new Date((ctx.clock ?? Date.now)()));
+      const now = new Date((ctx.clock ?? Date.now)());
+      if (through > state.lastSequence)
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Notification fence is beyond this inbox.');
+      const changed = await tx.notification.updateMany({
+        where: {
+          recipientId: userId,
+          recipientSequence: { lte: through },
+          readAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { readAt: now },
       });
-    return { changedCount: changed.count, ...(await metadata(tx, userId, now)) };
-  });
+      if (changed.count > 0)
+        await tx.notificationInboxState.update({
+          where: { userId },
+          data: { revision: { increment: 1n } },
+        });
+      return { changedCount: changed.count, ...(await metadata(tx, userId, now)) };
+    }),
+  );
 }

@@ -41,6 +41,23 @@ const asyncRoute = (f: (req: Request, res: Response) => Promise<void>) => (req: 
   });
 };
 const student = (req: Request): string => { if (req.auth?.role !== 'STUDENT') throw new ApiError(403, 'FORBIDDEN', 'Student access required.'); return req.auth.userId; };
+async function fetchEssayImage(storage: StorageClient, storageKey: string) {
+  try {
+    return await storage.getObject(storageKey);
+  } catch (err) {
+    const e = err as { code?: string; status?: number; name?: string };
+    if (
+      e?.code === 'STORAGE_NOT_FOUND' ||
+      e?.code === 'NoSuchKey' ||
+      e?.code === 'NOT_FOUND' ||
+      e?.name === 'NoSuchKey' ||
+      e?.status === 404
+    ) {
+      throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
+    }
+    throw err;
+  }
+}
 export function assessmentRouters(db: PrismaClient, now: () => number = Date.now, storage?: StorageClient | null) {
   const r = Router(); const admin = Router();
   r.use(requireAuth); admin.use(requireAuth, requireAdmin);
@@ -100,7 +117,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
     const img = findAnswerImage(found.answers, key(req.params.questionId));
     if (!img) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
-    const obj = await storage.getObject(img.storageKey);
+    const obj = await fetchEssayImage(storage, img.storageKey);
     res.setHeader('Content-Type', img.mime);
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -116,7 +133,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     if (!isValidEssayStorageKey(storageKey) || !storageKey.startsWith(essayStoragePrefix(studentId, assessmentId))) {
       throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
     }
-    const obj = await storage.getObject(storageKey);
+    const obj = await fetchEssayImage(storage, storageKey);
     res.setHeader('Content-Type', obj.contentType || 'application/octet-stream');
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -312,7 +329,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
     const img = findAnswerImage(found.answers, key(req.params.questionId));
     if (!img) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
-    const obj = await storage.getObject(img.storageKey);
+    const obj = await fetchEssayImage(storage, img.storageKey);
     res.setHeader('Content-Type', img.mime);
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');

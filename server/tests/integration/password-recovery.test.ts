@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Writable } from 'node:stream';
@@ -83,17 +83,17 @@ describe('password recovery (Phase A admin-assisted + Phase B email self-service
     tmpDir = mkdtempSync(join(tmpdir(), 'password-recovery-'));
     const dbPath = join(tmpDir, 'test.sqlite');
     const dbUrl = `file:${dbPath.replace(/\\/g, '/')}`;
-    const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
-    for (const file of [
-      '0001_init.sql',
-      '0002_coupons_preview_announcements.sql',
-      '0003_perf_indexes.sql',
-      '0005_password_recovery.sql',
-    ]) {
+    const serverRoot = resolve(__dirname, '..', '..');
+    const prismaCli = resolve(serverRoot, 'node_modules', 'prisma', 'build', 'index.js');
+    const migrationsDir = resolve(serverRoot, 'migrations');
+    const migrationFiles = readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+    for (const file of migrationFiles) {
       execFileSync(
         process.execPath,
-        [prismaCli, 'db', 'execute', '--file', resolve(process.cwd(), 'migrations', file), '--url', dbUrl],
-        { cwd: process.cwd(), stdio: 'pipe' },
+        [prismaCli, 'db', 'execute', '--file', resolve(migrationsDir, file), '--url', dbUrl],
+        { cwd: serverRoot, stdio: 'pipe' },
       );
     }
     prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
@@ -165,7 +165,7 @@ describe('password recovery (Phase A admin-assisted + Phase B email self-service
     adminId = a1.id;
     admin2Id = a2.id;
     studentId = s1.id;
-  });
+  }, 60_000);
 
   beforeEach(() => {
     clearEmailOutbox();

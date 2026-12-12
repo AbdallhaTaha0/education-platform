@@ -69,6 +69,7 @@ export function FayqDatePicker({
   const autoId = useId();
   const triggerId = id ?? `fayq-date-${autoId}`;
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
 
   const parsed = parseIsoDate(value);
@@ -95,7 +96,10 @@ export function FayqDatePicker({
       }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('touchstart', onPointerDown);
@@ -123,6 +127,7 @@ export function FayqDatePicker({
     if (isOutOfRange(iso)) return;
     onChange(iso);
     setOpen(false);
+    triggerRef.current?.focus();
   }
 
   const monthLabel = new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', {
@@ -152,6 +157,7 @@ export function FayqDatePicker({
     <div ref={wrapRef} className={`relative min-w-0 ${className}`}>
       {name ? <input type="hidden" name={name} value={value} required={required} readOnly /> : null}
       <button
+        ref={triggerRef}
         id={triggerId}
         type="button"
         disabled={disabled}
@@ -244,6 +250,7 @@ export function FayqDatePicker({
                 onClick={() => {
                   onChange('');
                   setOpen(false);
+                  triggerRef.current?.focus();
                 }}
                 className="ms-auto min-h-[32px] rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:text-ink"
               >

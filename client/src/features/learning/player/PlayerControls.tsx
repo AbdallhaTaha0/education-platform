@@ -234,7 +234,7 @@ export function PlayerControls({
           </button>
         </> : <>
           <button type="button" className="learning-player-settings__back rounded-control font-bold transition-colors hover:bg-player-elevated" data-testid="player-settings-back" onClick={() => setSettingsPage('main')}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6" /></svg>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="rtl:rotate-180"><path d="m14 6-6 6 6 6" /></svg>
             <span>{settingsPage === 'speed' ? (lang === 'ar' ? 'السرعة' : 'Speed') : settingsPage === 'quality' ? (lang === 'ar' ? 'الجودة' : 'Quality') : (lang === 'ar' ? 'مستوى الصوت' : 'Volume')}</span>
           </button>
           <div className={`learning-player-settings__options learning-player-settings__options--${settingsPage}`}>

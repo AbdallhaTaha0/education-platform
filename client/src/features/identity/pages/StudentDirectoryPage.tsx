@@ -93,7 +93,10 @@ export function StudentDirectoryPage(): JSX.Element {
 
   function exportCsv(): void {
     if (!data?.students.length) return;
-    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const escape = (value: string) => {
+      const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const header = ar
       ? ['الاسم', 'البريد الإلكتروني', 'تاريخ التسجيل']
       : ['Name', 'Email', 'Joined'];
@@ -111,7 +114,7 @@ export function StudentDirectoryPage(): JSX.Element {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
   async function openParentWhatsApp(student: { id: string; displayName: string }): Promise<void> {

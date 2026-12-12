@@ -121,13 +121,13 @@ async function generateSnapshot(
   });
   const memberCourses = await prisma.course.findMany({
     where: { id: { in: uniqueCourseIds }, ...canonicalCourseWhere() },
-    select: { id: true, status: true },
+    select: { id: true, status: true, titleAr: true, titleEn: true },
   });
-  const courseStatus = new Map(memberCourses.map((c) => [c.id, c.status]));
+  const courseById = new Map(memberCourses.map((c) => [c.id, c]));
   const eligible = new Set<string>();
   for (const m of rawMemberships) {
     const okWindow = m.startsAt <= cutoff && (m.expiresAt === null || m.expiresAt > cutoff);
-    if (courseStatus.get(m.courseId) === 'PUBLISHED' && okWindow) eligible.add(m.courseId);
+    if (courseById.get(m.courseId)?.status === 'PUBLISHED' && okWindow) eligible.add(m.courseId);
   }
   for (const id of uniqueCourseIds) {
     if (!eligible.has(id)) throw new ApiError(404, 'NOT_FOUND', 'Membership is not available.');
@@ -171,17 +171,30 @@ async function generateSnapshot(
   }
   const passByAssessment = new Map(passes.map((p) => [p.assessmentId, p.passedAt]));
 
+  const windowsByCourse = new Map<string, SubscriptionWindow[]>();
+  for (const m of rawMemberships) {
+    const arr = windowsByCourse.get(m.courseId) ?? [];
+    arr.push({ startsAt: m.startsAt, expiresAt: m.expiresAt });
+    windowsByCourse.set(m.courseId, arr);
+  }
+  const allLessons = await prisma.lesson.findMany({
+    where: { section: { courseId: { in: uniqueCourseIds } } },
+    orderBy: [{ section: { position: 'asc' } }, { position: 'asc' }],
+    include: { media: true, section: { select: { courseId: true } } },
+  });
+  const lessonsByCourse = new Map<string, typeof allLessons>();
+  for (const lesson of allLessons) {
+    const cid = lesson.section.courseId;
+    const arr = lessonsByCourse.get(cid) ?? [];
+    arr.push(lesson);
+    lessonsByCourse.set(cid, arr);
+  }
+
   const courses = [];
   for (const courseId of uniqueCourseIds) {
-    const [course, windows, lessons] = await Promise.all([
-      prisma.course.findUniqueOrThrow({ where: { id: courseId }, select: { titleAr: true, titleEn: true } }),
-      prisma.subscription.findMany({ where: { studentId: input.studentId, courseId }, select: { startsAt: true, expiresAt: true } }),
-      prisma.lesson.findMany({
-        where: { section: { courseId } },
-        orderBy: [{ section: { position: 'asc' } }, { position: 'asc' }],
-        include: { media: true },
-      }),
-    ]);
+    const course = courseById.get(courseId)!;
+    const windows = windowsByCourse.get(courseId) ?? [];
+    const lessons = lessonsByCourse.get(courseId) ?? [];
     const notes: string[] = [];
     const earliestStart = windows.reduce<Date | null>((acc, w) => (!acc || w.startsAt < acc ? w.startsAt : acc), null);
     const anyIndefinite = windows.some((w) => w.expiresAt === null);
@@ -249,7 +262,7 @@ async function generateSnapshot(
       const subs = subsByAssessment.get(a.id) ?? [];
       const latest = latestAtCutoff(subs, cutoff);
       const status = passByAssessment.has(a.id) ? 'passed' as const
-        : latest && ['PENDING', 'RUNNING'].includes(latest.state) ? 'checking' as const
+        : latest && ['PENDING', 'RUNNING', 'PENDING_REVIEW'].includes(latest.state) ? 'checking' as const
         : latest && SERVICE_ERROR_CODES.has(submissionErrorCode(latest.result) ?? '') ? 'serviceError' as const
         : latest ? 'notYetPassed' as const : 'notSubmitted' as const;
       return { label: assessmentLabel(a, ordinal, input.language), status,

@@ -12,6 +12,7 @@ import { runDeletionCycle } from './reconciler.js';
 import { finalizeNoMediaTarget } from './finalizer.js';
 import { getLogger } from '../../../logger.js';
 import { createStorageClient } from '../../../infra/storage.js';
+import { withEntityLocks } from '../../../infra/locks-do.js';
 
 function confirmationFor(
   targetType: DeletionTargetType,
@@ -75,7 +76,18 @@ export async function requestPermanentDeletion(
     throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Video storage is not configured.');
   }
 
-  const created = await prisma.$transaction(async (tx) => {
+  const ownerRow = await prisma.course.findUnique({
+    where: { id: preview.courseId },
+    select: { revisionOwnerId: true },
+  });
+  const lockKeys = [
+    `course:${preview.courseId}`,
+    ...(ownerRow?.revisionOwnerId ? [`course:${ownerRow.revisionOwnerId}`] : []),
+    `deletion:${targetType}:${targetId}`,
+  ];
+
+  const created = await withEntityLocks(lockKeys, () =>
+    prisma.$transaction(async (tx) => {
     await advisoryLock(tx, deletionAdvisoryKey(targetType, targetId));
     const unlocked = await collectDeletionScope(tx, targetType, targetId);
     const child = await tx.course.findUniqueOrThrow({ where: { id: unlocked.courseId } });
@@ -159,7 +171,8 @@ export async function requestPermanentDeletion(
       metadata: { operationId: op.id, assetCount: scope.affected.length },
     });
     return { op, scope, needsStorage: lockedNeedsStorage };
-  });
+    }),
+  );
 
   if (!created.needsStorage) {
     await finalizeNoMediaTarget(prisma, actorId, created.op.id);

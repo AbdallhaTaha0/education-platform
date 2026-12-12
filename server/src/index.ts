@@ -7,9 +7,11 @@ import { createPostgresPool, closePostgres } from './infra/postgres.js';
 import { createRedisClient, closeRedis } from './infra/redis.js';
 import { getPrisma, closePrisma } from './infra/prisma.js';
 import { describeDrmConnection } from './infra/drm.js';
+import { createStorageClient } from './infra/storage.js';
 import { createDrmClient } from './modules/catalog/drmClient.js';
 import { startDeletionReconciler } from './modules/catalog/deletion/reconciler.js';
 import { startProofCleanupScheduler } from './modules/wallet/cleanup/scheduler.js';
+import { setDefaultProofStorage } from './modules/wallet/cleanup/service.js';
 import { startExpiryReconciler } from './modules/learning/index.js';
 import { attachNotificationRealtime } from './modules/notifications/realtime.js';
 import { startNotificationWorker } from './modules/notifications/delivery.js';
@@ -31,6 +33,7 @@ async function main(): Promise<void> {
   // Durable deletion resume: pending operations survive restarts via PostgreSQL.
   // Cross-replica ownership uses a token-checked Redis lease per operation.
   const reconciler = startDeletionReconciler(prisma, config, createDrmClient, redisClient, 15000);
+  setDefaultProofStorage(createStorageClient(config));
   const proofCleanup = startProofCleanupScheduler(prisma);
   // M5: terminate external playback sessions whose subscription has lapsed.
   // Replica-safe via a token-checked Redis lease; no secret is persisted.

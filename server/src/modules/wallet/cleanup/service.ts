@@ -8,6 +8,12 @@ export interface CleanupSummary {
   cleared: number;
 }
 
+let defaultProofStorage: StorageClient | null = null;
+
+export function setDefaultProofStorage(storage: StorageClient | null): void {
+  defaultProofStorage = storage;
+}
+
 /**
  * Idempotent, replica-safe proof-retention cleanup (D21). Clears proof
  * BYTES and R2 objects whose request was reviewed more than PROOF_RETENTION_DAYS ago while
@@ -29,10 +35,13 @@ export async function cleanupExpiredProofs(
     select: { requestId: true, storageKey: true },
     take: Math.min(Math.max(batchLimit, 1), 1000),
   });
+  const resolvedStorage = storage !== undefined ? storage : defaultProofStorage;
   let cleared = 0;
   for (const candidate of candidates) {
-    if (candidate.storageKey && storage) {
-      await storage.deleteObject(candidate.storageKey);
+    if (candidate.storageKey) {
+      // Never clear storageKey in DB unless the backing object was actually deleted.
+      if (!resolvedStorage) continue;
+      await resolvedStorage.deleteObject(candidate.storageKey);
     }
     const didClear = await prisma.$transaction(async (tx) => {
       const done = await tx.rechargeProof.updateMany({

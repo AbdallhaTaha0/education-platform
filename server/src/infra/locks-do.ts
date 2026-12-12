@@ -7,6 +7,8 @@
  * acquired in sorted lexicographical order so deadlocks cannot occur.
  */
 
+import { ApiError } from '../modules/identity/errors.js';
+
 export interface RateLimitSpec {
   windowSec: number;
   max: number;
@@ -19,6 +21,7 @@ export interface RateLimitDecision {
 
 export interface LockProvider {
   acquire(key: string, ttlMs?: number): Promise<string>;
+  renew?(key: string, token: string, ttlMs?: number): Promise<boolean>;
   release(key: string, token: string): Promise<void>;
   withLocks<T>(keys: readonly string[], fn: () => Promise<T>, ttlMs?: number): Promise<T>;
   checkRateLimit?(scope: string, ip: string, limit: RateLimitSpec): Promise<RateLimitDecision>;
@@ -51,6 +54,14 @@ export class LocalAsyncMutex implements LockProvider {
         existing.waiters.push(resolve);
       });
     }
+  }
+
+  async renew(key: string, token: string, ttlMs = DEFAULT_LOCK_TTL_MS): Promise<boolean> {
+    const now = Date.now();
+    const existing = this.locks.get(key);
+    if (!existing || existing.token !== token || existing.expiresAt <= now) return false;
+    existing.expiresAt = now + ttlMs;
+    return true;
   }
 
   async release(key: string, token: string): Promise<void> {
@@ -119,7 +130,7 @@ export interface DurableObjectNamespaceLike {
 
 const sharedLocalFallback = new LocalAsyncMutex();
 
-/** LockProvider backed by Cloudflare MutexDurableObject instances (with automatic in-isolate fallback on Workers Free tier). */
+/** LockProvider backed by Cloudflare MutexDurableObject instances (fails closed on DO errors). */
 export class DurableObjectLockProvider implements LockProvider {
   constructor(private readonly namespace: DurableObjectNamespaceLike) {}
 
@@ -141,23 +152,40 @@ export class DurableObjectLockProvider implements LockProvider {
           return body.token;
         }
         if (res.status !== 423 || Date.now() >= deadline) {
-          throw new Error(`Failed to acquire lock ${key} (status ${res.status})`);
+          throw new ApiError(
+            503,
+            'LOCK_UNAVAILABLE',
+            'Distributed lock service is temporarily unavailable.',
+          );
         }
         await new Promise((r) => setTimeout(r, 20));
       }
     } catch (err) {
-      if (err instanceof Error && err.message.startsWith('Failed to acquire lock ')) {
-        throw err;
-      }
-      return sharedLocalFallback.acquire(key, ttlMs);
+      if (err instanceof ApiError) throw err;
+      throw new ApiError(
+        503,
+        'LOCK_UNAVAILABLE',
+        'Distributed lock service is temporarily unavailable.',
+      );
+    }
+  }
+
+  async renew(key: string, token: string, ttlMs = DEFAULT_LOCK_TTL_MS): Promise<boolean> {
+    try {
+      const res = await this.stub(key).fetch('https://mutex.internal/renew', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token, ttlMs }),
+      });
+      if (!res.ok) return false;
+      const body = (await res.json()) as { renewed?: boolean };
+      return Boolean(body.renewed);
+    } catch {
+      return false;
     }
   }
 
   async release(key: string, token: string): Promise<void> {
-    if (token.startsWith('local-')) {
-      await sharedLocalFallback.release(key, token);
-      return;
-    }
     try {
       await this.stub(key).fetch('https://mutex.internal/release', {
         method: 'POST',
@@ -165,7 +193,7 @@ export class DurableObjectLockProvider implements LockProvider {
         body: JSON.stringify({ token }),
       });
     } catch {
-      await sharedLocalFallback.release(key, token);
+      // Best-effort release: lease expires automatically on TTL.
     }
   }
 
@@ -211,23 +239,55 @@ export class DurableObjectLockProvider implements LockProvider {
   }
 }
 
+interface DurableObjectStorageLike {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  put(key: string, value: unknown): Promise<void>;
+}
+
+interface DurableObjectStateLike {
+  storage?: DurableObjectStorageLike;
+}
+
 /**
  * Cloudflare Durable Object class providing single-threaded entity locks
- * (30s lease TTL) and fixed-window rate limiting.
+ * (30s lease TTL, persisted in DO storage) and fixed-window rate limiting.
  */
 export class MutexDurableObject {
   private holderToken: string | null = null;
   private leaseExpiresAt = 0;
+  private loaded = false;
   private rlCount = 0;
   private rlResetAt = 0;
 
   constructor(private readonly _state: unknown, private readonly _env: unknown) {}
+
+  private get storage(): DurableObjectStorageLike | undefined {
+    return (this._state as DurableObjectStateLike | undefined)?.storage;
+  }
+
+  private async ensureLoaded(): Promise<void> {
+    if (this.loaded) return;
+    this.loaded = true;
+    const stored = await this.storage?.get<{ holderToken: string | null; leaseExpiresAt: number }>('lock');
+    if (stored) {
+      this.holderToken = stored.holderToken ?? null;
+      this.leaseExpiresAt = Number(stored.leaseExpiresAt ?? 0);
+    }
+  }
+
+  private async persistLock(): Promise<void> {
+    await this.storage?.put('lock', {
+      holderToken: this.holderToken,
+      leaseExpiresAt: this.leaseExpiresAt,
+    });
+  }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const now = Date.now();
 
     if (url.pathname === '/acquire' && request.method === 'POST') {
+      await this.ensureLoaded();
       const body = (await request.json().catch(() => ({}))) as { ttlMs?: number };
       const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 60_000);
       if (this.holderToken !== null && this.leaseExpiresAt > now) {
@@ -239,17 +299,38 @@ export class MutexDurableObject {
       const token = `${now}-${Math.random().toString(36).slice(2, 12)}`;
       this.holderToken = token;
       this.leaseExpiresAt = now + ttlMs;
+      await this.persistLock();
       return new Response(JSON.stringify({ token }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       });
     }
 
+    if (url.pathname === '/renew' && request.method === 'POST') {
+      await this.ensureLoaded();
+      const body = (await request.json().catch(() => ({}))) as { token?: string; ttlMs?: number };
+      const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 60_000);
+      if (this.holderToken !== null && body.token === this.holderToken && this.leaseExpiresAt > now) {
+        this.leaseExpiresAt = now + ttlMs;
+        await this.persistLock();
+        return new Response(JSON.stringify({ renewed: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ renewed: false }), {
+        status: 409,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+
     if (url.pathname === '/release' && request.method === 'POST') {
+      await this.ensureLoaded();
       const body = (await request.json().catch(() => ({}))) as { token?: string };
       if (this.holderToken !== null && body.token === this.holderToken) {
         this.holderToken = null;
         this.leaseExpiresAt = 0;
+        await this.persistLock();
       }
       return new Response(JSON.stringify({ released: true }), {
         status: 200,

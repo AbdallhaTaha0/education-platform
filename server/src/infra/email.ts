@@ -21,9 +21,20 @@ export interface EmailConfig {
 }
 
 let workerEmailBinding: WorkerEmailBinding | null = null;
+let backgroundRunner: ((promise: Promise<unknown>) => void) | null = null;
 
 export function setWorkerEmailBinding(binding: WorkerEmailBinding | null): void {
   workerEmailBinding = binding;
+}
+
+export function setEmailBackgroundRunner(runner: ((promise: Promise<unknown>) => void) | null): void {
+  backgroundRunner = runner;
+}
+
+export function runEmailInBackground(promise: Promise<unknown>): void {
+  if (backgroundRunner) {
+    backgroundRunner(promise);
+  }
 }
 
 export interface EmailMessage {

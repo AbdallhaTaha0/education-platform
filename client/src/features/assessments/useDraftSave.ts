@@ -21,9 +21,13 @@ export function useDraftSave<T>({ value, dirty, enabled, endpoint, revision, ext
         revision.current = saved.revision;
         if (JSON.stringify(latest.current.value) === sent) latest.current.clearDirty();
         setStatus(ar ? 'تم الحفظ' : 'Saved');
-        // The request may finish after its effect was replaced by a newer edit.
-        setCycle((n) => n + 1);
-      }).catch((error) => { if (mounted.current && generation.current === endpoint) setStatus(errorLabel(error, ar)); }).finally(() => { busy.current = false; });
+      }).catch((error) => { if (mounted.current && generation.current === endpoint) setStatus(errorLabel(error, ar)); }).finally(() => {
+        busy.current = false;
+        // The request may finish (or fail) after its effect was replaced by a newer edit.
+        if (mounted.current && generation.current === endpoint && JSON.stringify(latest.current.value) !== sent) {
+          setCycle((n) => n + 1);
+        }
+      });
     }, 1800 + Math.random() * 300);
     return () => { clearTimeout(timer); };
   }, [serialized, dirty, enabled, endpoint, revision, ar, cycle]);

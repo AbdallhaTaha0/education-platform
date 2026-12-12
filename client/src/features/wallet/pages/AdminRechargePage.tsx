@@ -118,7 +118,7 @@ export function AdminRechargePage(): JSX.Element {
       setError(null);
     }
     try {
-      const data = await fetchReviewPage(filter, page, pageSize, debouncedSearch, date);
+      const data = await fetchReviewPage(filter, page, pageSize, debouncedSearch, date, channelFilter);
       if (current !== request.current) return;
       if (silent && seenRowIdsRef.current.size > 0) {
         const arrived: string[] = [];
@@ -149,7 +149,7 @@ export function AdminRechargePage(): JSX.Element {
     } finally {
       if (!silent && current === request.current) setLoading(false);
     }
-  }, [filter, page, pageSize, debouncedSearch, date]);
+  }, [filter, page, pageSize, debouncedSearch, date, channelFilter]);
 
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
@@ -399,7 +399,10 @@ export function AdminRechargePage(): JSX.Element {
                           ? '!border-admin/60 !bg-admin-selected !text-admin !shadow-none hover:!bg-admin-selected'
                           : ''
                       }
-                      onClick={() => setChannelFilter(ch)}
+                      onClick={() => {
+                        setChannelFilter(ch);
+                        setPage(1);
+                      }}
                     >
                       {ch === '' ? t.filterAll : channelBadgeLabel(ch)}
                     </Button>

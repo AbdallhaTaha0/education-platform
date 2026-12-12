@@ -385,10 +385,19 @@ async function recheckEntitlement(
   courseId: string,
   nowMs: number,
 ): Promise<{ allowed: boolean }> {
-  const subscriptions = await prisma.subscription.findMany({
-    where: { studentId, courseId },
-    select: { courseId: true, startsAt: true, expiresAt: true },
-  });
+  const [course, subscriptions] = await Promise.all([
+    prisma.course.findUnique({
+      where: { id: courseId },
+      select: { status: true, deletionRequestedAt: true },
+    }),
+    prisma.subscription.findMany({
+      where: { studentId, courseId },
+      select: { courseId: true, startsAt: true, expiresAt: true },
+    }),
+  ]);
+  if (!course || course.status !== 'PUBLISHED' || course.deletionRequestedAt !== null) {
+    return { allowed: false };
+  }
   return evaluateEntitlement(subscriptions, courseId, nowMs);
 }
 

@@ -137,9 +137,12 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
           ...(result ? { result: json(result) } : {}),
         },
       });
-      const imageKeys = input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k));
-      if (imageKeys.length) {
-        await tx.materialObject.updateMany({ where: { storageKey: { in: imageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
+      const uniqueImageKeys = [...new Set(input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k)))];
+      if (uniqueImageKeys.length) {
+        const updated = await tx.materialObject.updateMany({ where: { storageKey: { in: uniqueImageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
+        if (updated.count !== uniqueImageKeys.length) {
+          throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
+        }
       }
       if (essay) {
         await tx.assessmentDraft.deleteMany({ where: { studentId, context: id } });
@@ -184,7 +187,7 @@ export async function uploadEssayImage(
   try {
     await storage.putObject(storageKey, Uint8Array.from(img.bytes), img.mime);
   } catch (err) {
-    await db.materialObject.updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE_REQUIRED' } }).catch(() => {});
+    await db.materialObject.updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE' } }).catch(() => {});
     throw err;
   }
   return { storageKey, filename: img.filename, mime: img.mime, size: img.size };
@@ -407,9 +410,14 @@ export async function reviewEssaySubmission(
           update: {},
         });
       } else {
-        await tx.assessmentPass.deleteMany({
-          where: { studentId: sub.studentId, assessmentId },
+        const remainingCorrect = await tx.assessmentSubmission.count({
+          where: { studentId: sub.studentId, assessmentId, state: 'CORRECT' },
         });
+        if (remainingCorrect === 0) {
+          await tx.assessmentPass.deleteMany({
+            where: { studentId: sub.studentId, assessmentId },
+          });
+        }
       }
       await tx.auditEvent.create({
         data: {

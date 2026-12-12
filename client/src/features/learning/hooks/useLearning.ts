@@ -240,18 +240,24 @@ export function usePlayback(courseRef: string): PlaybackController {
 
   const start = useCallback(
     async (lessonId: string) => {
-      // A lesson change must close the previous external session first.
-      if (grantRef.current !== null) await end();
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
       activeLesson.current = lessonId;
       setRequesting(true);
       setErrorCode(null);
+      // A lesson change must close the previous external session first.
+      if (grantRef.current !== null) await end();
+      if (controller.signal.aborted) {
+        if (pending.current === controller) setRequesting(false);
+        return;
+      }
       try {
-        const next = await learningApi.startPlayback(courseRef, lessonId, deviceId());
+        const next = await learningApi.startPlayback(courseRef, lessonId, deviceId(), {
+          signal: controller.signal,
+        });
         if (controller.signal.aborted) {
-          clearSession();
+          void learningApi.endPlayback(next.referenceId, { keepalive: true }).catch(() => undefined);
           return;
         }
         setGrant(next);
@@ -262,7 +268,7 @@ export function usePlayback(courseRef: string): PlaybackController {
         const code = err instanceof LearningApiError ? err.code : 'UNKNOWN';
         fail(code);
       } finally {
-        setRequesting(false);
+        if (pending.current === controller) setRequesting(false);
       }
     },
     [courseRef, end, fail, scheduleRenewal],
