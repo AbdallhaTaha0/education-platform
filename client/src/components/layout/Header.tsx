@@ -284,7 +284,7 @@ export function Header({
       <nav
         className={`mobile-dock md:hidden${admin ? ' mobile-dock--admin' : ''}`}
         style={{ gridTemplateColumns: `repeat(${mobileEntries.length}, minmax(0, 1fr))` }}
-        aria-label={label('القائمة الرئيسية', 'Main navigation')}
+        aria-label={label('التنقل السفلي', 'Mobile navigation')}
         data-testid="mobile-dock"
       >
         {mobileEntries.map((entry) => (

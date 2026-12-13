@@ -17,7 +17,8 @@ import {
   validatePassword,
   PASSWORD_MAX_LENGTH,
 } from './validation.js';
-import { hashPassword, verifyPassword, type Argon2Params } from './password.js';
+import { hashPassword, needsPasswordRehash, verifyPassword, type Argon2Params } from './password.js';
+import { LOGIN_ACCOUNT_LIMIT, checkRateLimit, rateLimited } from './rateLimit.js';
 import {
   ACCESS_TOKEN_TTL_SEC,
   generateRefreshSecret,
@@ -349,6 +350,20 @@ export async function login(
       phone = null;
     }
   }
+  const normalizedIdentifier = email ?? phone;
+  if (normalizedIdentifier && ctx.redis && typeof ctx.redis.checkRateLimit === 'function') {
+    await ensureRedis(ctx.redis);
+    const idLimit = await checkRateLimit(
+      ctx.redis,
+      'login:id',
+      sha256Hex(normalizedIdentifier),
+      LOGIN_ACCOUNT_LIMIT,
+    );
+    if (!idLimit.allowed) {
+      throw rateLimited(idLimit.retryAfterSec);
+    }
+  }
+
   const user =
     email !== null
       ? await ctx.prisma.user.findUnique({ where: { email } })
@@ -364,8 +379,21 @@ export async function login(
   if (user.role !== 'STUDENT' && user.role !== 'ADMIN') {
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email/phone or password is incorrect.');
   }
+  let effectivePasswordHash = user.passwordHash;
+  if (needsPasswordRehash(user.passwordHash, ctx.auth.argon2)) {
+    try {
+      const upgraded = await hashPassword(password, ctx.auth.argon2);
+      await ctx.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: upgraded },
+      });
+      effectivePasswordHash = upgraded;
+    } catch {
+      // Non-fatal: login still succeeds and rehash will retry on next login.
+    }
+  }
   getLogger().info({ userId: user.id }, 'login succeeded');
-  return establishSession(ctx, toSafeUser(user), user.role, csrfToken, user.passwordHash);
+  return establishSession(ctx, toSafeUser(user), user.role, csrfToken, effectivePasswordHash);
 }
 
 export interface RefreshInput {

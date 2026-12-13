@@ -765,6 +765,13 @@ export function createPlatformOpsRouter(deps: {
         });
       } else if (body.sectionId && Array.isArray(body.lessonIds) && body.lessonIds.length > 0) {
         const sectionId = body.sectionId;
+        const section = await prisma.courseSection.findFirst({
+          where: { id: sectionId, courseId },
+          select: { id: true },
+        });
+        if (!section) {
+          throw new ApiError(404, 'SECTION_NOT_FOUND', 'Section not found.');
+        }
         const ids = body.lessonIds;
         await prisma.$transaction(async (tx) => {
           for (let i = 0; i < ids.length; i += 1) {

@@ -160,7 +160,6 @@ export function StatusBadge({
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold sm:text-sm ${tones[tone]}`}
-      aria-label={text}
     >
       {icon}
       <span>{text as ReactNode}</span>

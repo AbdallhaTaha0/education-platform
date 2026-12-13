@@ -153,11 +153,12 @@ export function FayqSelect({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={listboxId}
+        aria-controls={open ? listboxId : undefined}
+        aria-activedescendant={open && activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined}
         aria-invalid={invalid || undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex w-full items-center justify-between gap-2.5 rounded-control border bg-field text-start font-medium text-ink transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-none focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${sizeClass} ${
+        className={`flex w-full items-center justify-between gap-2.5 rounded-control border bg-field text-start font-medium text-ink transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-2 focus:outline-transparent focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${sizeClass} ${
           invalid
             ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
             : open
@@ -197,8 +198,10 @@ export function FayqSelect({
             return (
               <button
                 key={`${opt.value}-${idx}`}
+                id={`${listboxId}-opt-${idx}`}
                 type="button"
                 role="option"
+                tabIndex={-1}
                 disabled={opt.disabled}
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIndex(idx)}

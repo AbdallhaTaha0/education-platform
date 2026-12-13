@@ -56,7 +56,9 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
           </h1>
         </div>
 
-        <Notice kind="error">{errorCode ? localize(t, errorCode) : null}</Notice>
+        <div id="login-error">
+          <Notice kind="error">{errorCode ? localize(t, errorCode) : null}</Notice>
+        </div>
 
         <form onSubmit={(e) => void submit(e)} noValidate>
           <Field id="login-id" label={t.fieldIdentifier}>
@@ -67,6 +69,8 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               autoComplete="username"
               placeholder="student@example.com / +2010…"
               required
+              aria-invalid={errorCode !== null || undefined}
+              aria-describedby={errorCode !== null ? 'login-error' : undefined}
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               className={textInputClassName(false)}
@@ -104,6 +108,8 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               required
+              aria-invalid={errorCode !== null || undefined}
+              aria-describedby={errorCode !== null ? 'login-error' : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={adornedInputClassName()}

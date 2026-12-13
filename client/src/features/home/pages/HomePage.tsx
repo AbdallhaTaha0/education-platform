@@ -5,6 +5,7 @@ import { useLang } from '../../../i18n';
 import { useAuth } from '../../../auth';
 import { gradeLabel } from '../../academic/model';
 import { homeHeroImage, homeHeroImageSrcSet, homeHeroImageSizes } from '../../../seo/metadata';
+import { getHomeFaqs } from '../faqData';
 import aliTahaBanner640 from '../../../assets/fayq-ali-taha-640.webp';
 import aliTahaBanner1280 from '../../../assets/fayq-ali-taha-1280.webp';
 import saifBanner640 from '../../../assets/fayq-saif-640.webp';
@@ -95,36 +96,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
     ],
   ];
 
-  const faqs: TextPair[] = [
-    [
-      c('هل الدروس مناسبة للمبتدئين؟', 'Are the lessons suitable for beginners?'),
-      c(
-        'راجع وصف الكورس قبل ما تشترك؛ لأن المستوى والمحتوى بيختلفوا من كورس للتاني حسب الصف الدراسي والترم.',
-        'Read the course description before enrolling; the level and content vary by grade and term.',
-      ),
-    ],
-    [
-      c('الدروس مباشرة ولا مسجّلة؟', 'Are lessons live or recorded?'),
-      c(
-        'كل الدروس مسجّلة — مفيش حصص مباشرة — وتقدر ترجع للشرح في أي وقت طول فترة اشتراكك في الكورس.',
-        'All lessons are recorded — there are no live classes — so you can revisit explanations anytime while your access is active.',
-      ),
-    ],
-    [
-      c('مدة الاشتراك في الكورس قد إيه؟', 'How long can I access a course?'),
-      c(
-        'كل كورس بيوضّح مدته قبل الاشتراك: يا إما عدد أيام محدد بيبدأ من وقت الشراء، أو موعد ثابت لنهاية الترم أو السنة، أو اشتراك مفتوح من غير انتهاء لحد ما الإدارة تحذف الكورس نهائيًا. أما الباقات فبيكون ليها موعد انتهاء واحد مشترك ومكتوب في صفحتها.',
-        'Each offer states its exact access terms: a duration from purchase, a fixed term or year deadline, or open access until permanent course removal. Packages state one shared deadline.',
-      ),
-    ],
-    [
-      c('إزاي أشترك في كورس مجاني أو مدفوع؟', 'How do I enroll in a free or paid course?'),
-      c(
-        'الكورس المجاني مش بيحتاج رصيد؛ ادخل على صفحته وأكّد الاشتراك على طول. أما الكورس المدفوع، فلو رصيدك مش مكفّي اشحن المحفظة الأول واستنّى مراجعة الإدارة للتحويل، وبعد ما الرصيد ينزل ادخل أكّد اشتراكك في الكورس بنفسك.',
-        'A free course needs no wallet funds; confirm enrollment from its offer. For a paid course, add funds if needed, wait for admin review, then confirm the course purchase yourself.',
-      ),
-    ],
-  ];
+  const faqs: TextPair[] = getHomeFaqs(lang);
 
   const founderStories: FounderStory[] = [
     {
@@ -207,7 +179,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               className="hl-showcase__img"
               width={1280}
               height={512}
-              decoding="async"
+              {...({ fetchpriority: 'high' } as Record<string, string>)}
             />
             <figcaption className="hl-showcase__bar">
               <span className="hl-showcase__meta">

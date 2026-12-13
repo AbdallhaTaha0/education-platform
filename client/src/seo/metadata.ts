@@ -1,6 +1,7 @@
 import type { Lang } from '../i18n';
 import type { Route } from '../routes';
 import type { PublicPageData } from './publicData';
+import { getHomeFaqs } from '../features/home/faqData';
 import { routeDocumentTitle } from '../pageTitles';
 import { ar } from '../locales/ar';
 import { en } from '../locales/en';
@@ -160,6 +161,18 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
           areaServed: { '@type': 'Country', name: 'Egypt' },
           knowsAbout: ['Programming', 'AI', 'Computer Science', 'Coding Education', 'البرمجة', 'تعلم البرمجة', 'فايق'],
         },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: getHomeFaqs(lang).map(([question, answer]) => ({
+            '@type': 'Question',
+            name: question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: answer,
+            },
+          })),
+        },
       );
     if (course)
       schema.push({
@@ -170,6 +183,11 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
         url: canonical,
         inLanguage: lang,
         provider: { '@type': 'Organization', name: 'FAYQ', url: data!.origin + '/' },
+        hasCourseInstance: {
+          '@type': 'CourseInstance',
+          courseMode: 'online',
+          inLanguage: lang,
+        },
         ...(course.subject
           ? { about: lang === 'ar' ? course.subject.nameAr : course.subject.nameEn }
           : {}),
@@ -191,6 +209,22 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
               },
             }
           : {}),
+      });
+    if (pkg)
+      schema.push({
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: lang === 'ar' ? pkg.titleAr : pkg.titleEn,
+        description,
+        url: canonical,
+        offers: {
+          '@type': 'Offer',
+          price: (pkg.pricePiastres / 100).toFixed(2),
+          priceCurrency: 'EGP',
+          availability: pkg.available
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+        },
       });
     if (course || pkg)
       schema.push({

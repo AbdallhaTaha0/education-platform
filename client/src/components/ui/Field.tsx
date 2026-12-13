@@ -84,5 +84,5 @@ export function textInputClassName(invalid: boolean, extra = ''): string {
 }
 
 export function adornedInputClassName(extra = ''): string {
-  return `min-h-[46px] w-full min-w-0 flex-1 border-0 bg-transparent px-3.5 py-2.5 text-start text-base text-ink placeholder:text-muted focus:outline-none ${extra}`.trim();
+  return `min-h-[46px] w-full min-w-0 flex-1 border-0 bg-transparent px-3.5 py-2.5 text-start text-base text-ink placeholder:text-muted focus:outline-2 focus:outline-transparent ${extra}`.trim();
 }

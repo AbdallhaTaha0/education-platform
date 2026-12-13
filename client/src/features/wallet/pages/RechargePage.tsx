@@ -312,7 +312,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                               aria-checked={selected}
                               data-testid={`recharge-channel-${c.toLowerCase()}`}
                               onClick={() => setChannel(c)}
-                              className={`flex min-h-[54px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                              className={`flex min-h-[54px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-primary/40 ${
                                 selected
                                   ? 'border-primary-strong bg-selected text-ink'
                                   : 'border-border bg-surface text-ink hover:border-border-strong'

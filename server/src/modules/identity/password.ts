@@ -89,6 +89,18 @@ export async function hashPassword(password: string, params: Argon2Params): Prom
   return `${ENVELOPE_PREFIX}i=${iterations}$${toBase64Url(salt)}$${toBase64Url(derived)}`;
 }
 
+/** Return true when a stored PBKDF2 hash uses fewer iterations than the current policy. */
+export function needsPasswordRehash(hash: string, params: Argon2Params): boolean {
+  if (!hash.startsWith(ENVELOPE_PREFIX)) return false;
+  const parts = hash.split('$');
+  if (parts.length !== 5 || parts[1] !== 'pbkdf2-sha256') return false;
+  const iterPart = parts[2];
+  if (!iterPart.startsWith('i=')) return false;
+  const iterations = Number(iterPart.slice(2));
+  if (!Number.isInteger(iterations)) return false;
+  return iterations < resolveIterations(params);
+}
+
 export async function verifyPassword(hash: string, password: string): Promise<boolean> {
   try {
     if (!hash.startsWith(ENVELOPE_PREFIX)) return false;
