@@ -206,6 +206,7 @@ export function createSeoRouter(
     }
   });
   router.get('/', (_req, res) => {
+    res.removeHeader('X-Robots-Tag');
     res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
     res.redirect(308, '/ar');
   });
@@ -227,6 +228,7 @@ export function createSeoRouter(
       !normalized.startsWith('//') &&
       !normalized.startsWith('/\\')
     ) {
+      res.removeHeader('X-Robots-Tag');
       res.redirect(
         308,
         normalized + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),
@@ -301,6 +303,7 @@ export function createSeoRouter(
         data.course = await getPublishedCourseBySlug(prisma, match[3]);
         const expected = '/' + lang + '/courses/' + encodeURIComponent(data.course.slug);
         if (pathname !== expected) {
+          res.removeHeader('X-Robots-Tag');
           res.redirect(308, expected);
           return;
         }
