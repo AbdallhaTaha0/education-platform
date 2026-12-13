@@ -40,6 +40,10 @@ function fixture(settings = { origin: 'https://seo.example.test', indexing: true
     supportContact: { findUnique: vi.fn().mockResolvedValue(null) },
   };
   const app = express();
+  app.use((_req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex');
+    next();
+  });
   app.use(createSeoRouter(prisma as unknown as PrismaClient, settings));
   return { app, prisma };
 }
@@ -114,6 +118,7 @@ describe('initial public HTML and HTTP semantics', () => {
     const res = await request(fixture().app).get(path);
     expect(res.status).toBe(308);
     expect(res.headers.location).toBe(target);
+    expect(res.headers['x-robots-tag']).toBeUndefined();
   });
   it('uses 503 rather than a soft 404 for catalog outages', async () => {
     const { app, prisma } = fixture();

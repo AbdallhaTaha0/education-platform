@@ -420,7 +420,8 @@ export default {
     const url = new URL(request.url);
     // Canonicalize www -> apex so Google indexes a single host and avoids duplicate content.
     if (url.hostname === 'www.fayqedu.com') {
-      return Response.redirect(`https://fayqedu.com${url.pathname}${url.search}`, 301);
+      const targetPath = url.pathname === '/' ? '/ar' : url.pathname;
+      return Response.redirect(`https://fayqedu.com${targetPath}${url.search}`, 301);
     }
 
     return requestStorage.run({ env, ctx }, async () => {
