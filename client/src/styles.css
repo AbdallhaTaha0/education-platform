@@ -1341,10 +1341,12 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 
 .learning-player-settings {
   position: absolute;
-  bottom: calc(100% - 8px);
-  inset-inline-end: 8px;
-  width: 240px;
-  max-width: calc(100% - 16px);
+  bottom: calc(100% + 10px);
+  right: 0;
+  left: auto;
+  z-index: 45;
+  width: 232px;
+  max-width: calc(100cqi - 16px);
   padding: 8px;
   border: 1px solid var(--color-player-border);
   border-radius: 14px;
@@ -1496,7 +1498,9 @@ html[data-virtual-keyboard='open'] .mobile-dock,
     font-size: 11px;
   }
   .learning-player-settings {
-    bottom: 8px;
+    bottom: calc(100% + 8px);
+    right: 0;
+    left: auto;
     max-height: 224px;
     overflow-y: auto;
     z-index: 45;

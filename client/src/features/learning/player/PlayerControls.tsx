@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { IconChevronDown } from '../../../components/ui/Icons';
 import { useLang } from '../../../i18n';
 import type { PlayerLabels } from './PlayerChrome';
@@ -83,8 +84,22 @@ export function PlayerControls({
   const { lang } = useLang();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<'main' | 'speed' | 'quality' | 'volume'>('main');
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false,
+  );
+  const useMobileSheet = isMobileViewport && !fullscreen;
   const settingsRef = useRef<HTMLDivElement>(null);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (event: MediaQueryListEvent) => setIsMobileViewport(event.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   useEffect(() => { if (disabled) setSettingsOpen(false); }, [disabled]);
   useEffect(() => { onSettingsOpenChange?.(settingsOpen); }, [settingsOpen, onSettingsOpenChange]);
   useEffect(() => {
@@ -168,6 +183,221 @@ export function PlayerControls({
     video.currentTime = time;
     setMedia(current => ({ ...current, time }));
   };
+
+  const qualityOptionsList = [
+    { id: 'auto', label: lang === 'ar' ? 'تلقائي' : 'Auto' },
+    ...qualities.map((option) => ({ id: `representation:${option.id}`, label: option.label })),
+  ];
+  const currentQualityLabel =
+    quality === 'auto'
+      ? lang === 'ar'
+        ? 'تلقائي'
+        : 'Auto'
+      : qualities.find((option) => `representation:${option.id}` === quality)?.label;
+  const volumePercent = Math.round((media.muted ? 0 : media.volume) * 100);
+  const subPageTitle =
+    settingsPage === 'speed'
+      ? lang === 'ar'
+        ? 'السرعة'
+        : 'Speed'
+      : settingsPage === 'quality'
+        ? lang === 'ar'
+          ? 'الجودة'
+          : 'Quality'
+        : lang === 'ar'
+          ? 'مستوى الصوت'
+          : 'Volume';
+
+  const settingsMenuContent = (
+    <>
+      {settingsPage === 'main' ? (
+        <>
+          <button
+            type="button"
+            className={
+              useMobileSheet
+                ? 'flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-elevated px-3.5 py-2.5 text-sm font-bold text-ink transition-colors hover:border-border-strong'
+                : 'learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated'
+            }
+            data-testid="player-speed"
+            onClick={() => setSettingsPage('speed')}
+          >
+            <span>{lang === 'ar' ? 'السرعة' : 'Speed'}</span>
+            <span
+              className={
+                useMobileSheet
+                  ? 'inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-muted'
+                  : 'learning-player-settings__value inline-flex items-center gap-1 tabular-nums'
+              }
+              dir="ltr"
+            >
+              <span>{media.rate}x</span>
+              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 opacity-75" />
+            </span>
+          </button>
+          <button
+            type="button"
+            className={
+              useMobileSheet
+                ? 'flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-elevated px-3.5 py-2.5 text-sm font-bold text-ink transition-colors hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50'
+                : 'learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated'
+            }
+            data-testid="player-quality"
+            disabled={qualities.length === 0}
+            onClick={() => setSettingsPage('quality')}
+          >
+            <span>{lang === 'ar' ? 'الجودة' : 'Quality'}</span>
+            <span
+              className={
+                useMobileSheet
+                  ? 'inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-muted'
+                  : 'learning-player-settings__value inline-flex items-center gap-1 tabular-nums'
+              }
+            >
+              <span className="truncate">{currentQualityLabel}</span>
+              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 opacity-75" />
+            </span>
+          </button>
+          <button
+            type="button"
+            className={
+              useMobileSheet
+                ? 'flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-elevated px-3.5 py-2.5 text-sm font-bold text-ink transition-colors hover:border-border-strong'
+                : 'learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated'
+            }
+            data-testid="player-volume-settings"
+            onClick={() => setSettingsPage('volume')}
+          >
+            <span>{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}</span>
+            <span
+              className={
+                useMobileSheet
+                  ? 'inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-muted'
+                  : 'learning-player-settings__value inline-flex items-center gap-1 tabular-nums'
+              }
+              dir="ltr"
+            >
+              <span>{volumePercent}%</span>
+              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 opacity-75" />
+            </span>
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            className={
+              useMobileSheet
+                ? 'mb-2 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control px-2 text-sm font-extrabold text-primary-strong hover:bg-interactive'
+                : 'learning-player-settings__back rounded-control font-bold transition-colors hover:bg-player-elevated'
+            }
+            data-testid="player-settings-back"
+            onClick={() => setSettingsPage('main')}
+          >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="rtl:rotate-180"><path d="m14 6-6 6 6 6" /></svg>
+            <span>{subPageTitle}</span>
+          </button>
+          <div
+            className={
+              useMobileSheet
+                ? settingsPage === 'speed'
+                  ? 'grid grid-cols-3 gap-2'
+                  : 'space-y-2'
+                : `learning-player-settings__options learning-player-settings__options--${settingsPage}`
+            }
+          >
+            {settingsPage === 'speed' ? (
+              PLAYBACK_SPEEDS.map((rate) => (
+                <button
+                  key={rate}
+                  type="button"
+                  data-testid={`player-speed-${rate}`}
+                  aria-pressed={media.rate === rate}
+                  className={
+                    useMobileSheet
+                      ? `flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm tabular-nums transition-colors ${
+                          media.rate === rate
+                            ? 'border-2 border-primary-strong bg-selected font-extrabold text-primary-strong'
+                            : 'border-border bg-elevated font-semibold text-ink hover:border-border-strong'
+                        }`
+                      : 'rounded-control tabular-nums transition-colors'
+                  }
+                  onClick={() => {
+                    const video = videoRef.current;
+                    if (video) video.playbackRate = rate;
+                    if (useMobileSheet) setSettingsOpen(false);
+                    else setSettingsPage('main');
+                  }}
+                >
+                  <span dir="ltr">{rate}x</span>
+                  {!useMobileSheet && media.rate === rate ? (
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+                  ) : null}
+                </button>
+              ))
+            ) : settingsPage === 'quality' ? (
+              qualityOptionsList.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  data-testid={`player-quality-${option.id}`}
+                  aria-pressed={quality === option.id}
+                  className={
+                    useMobileSheet
+                      ? `flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2 text-sm tabular-nums transition-colors ${
+                          quality === option.id
+                            ? 'border-2 border-primary-strong bg-selected font-extrabold text-primary-strong'
+                            : 'border-border bg-elevated font-semibold text-ink hover:border-border-strong'
+                        }`
+                      : 'rounded-control tabular-nums transition-colors'
+                  }
+                  onClick={() => {
+                    onQualityChange(option.id);
+                    if (useMobileSheet) setSettingsOpen(false);
+                    else setSettingsPage('main');
+                  }}
+                >
+                  <span>{option.label}</span>
+                </button>
+              ))
+            ) : (
+              <label
+                className={
+                  useMobileSheet
+                    ? 'block rounded-xl border border-border bg-elevated p-3.5 text-sm font-bold text-ink'
+                    : 'block px-1 py-1 text-xs font-semibold text-player-text'
+                }
+              >
+                <span className="flex items-center justify-between tabular-nums">
+                  <span>{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}</span>
+                  <span dir="ltr">{volumePercent}%</span>
+                </span>
+                <input
+                  type="range"
+                  className="mt-2 min-h-11 w-full cursor-pointer accent-[var(--fayq-cyan)]"
+                  dir="ltr"
+                  data-testid="player-settings-volume"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={media.muted ? 0 : media.volume}
+                  aria-valuetext={`${volumePercent}%`}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const video = videoRef.current;
+                    if (!video) return;
+                    video.volume = Number(event.currentTarget.value);
+                    video.muted = video.volume === 0;
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+
   return (
     <div
       className={`learning-player-controls transition-opacity duration-200 ${visible || settingsOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
@@ -228,66 +458,81 @@ export function PlayerControls({
           {clock(media.time)} / {clock(media.duration)}
         </span>
         <div className="learning-player-controls__spacer" />
-        <button type="button" ref={settingsButtonRef} data-testid="player-settings" disabled={disabled}
-          aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'} aria-expanded={settingsOpen}
-          title={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
-          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
-          onClick={() => { setSettingsPage('main'); setSettingsOpen(open => !open); }}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M4 7h5m6 0h5M4 17h9m6 0h1" /><circle cx="12" cy="7" r="3" /><circle cx="16" cy="17" r="3" />
-          </svg>
-        </button>
-        {settingsOpen && <div ref={settingsRef} className="learning-player-settings space-y-1 text-player-text" data-testid="player-settings-panel" dir={lang === 'ar' ? 'rtl' : 'ltr'} role="group" aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
-          onBlur={event => { const next = event.relatedTarget; if (next && !event.currentTarget.contains(next) && !settingsButtonRef.current?.contains(next)) setSettingsOpen(false); }}>
-        {settingsPage === 'main' ? <>
-          <button type="button" className="learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated" data-testid="player-speed" onClick={() => setSettingsPage('speed')}>
-            <span>{lang === 'ar' ? 'السرعة' : 'Speed'}</span>
-            <span className="learning-player-settings__value inline-flex items-center gap-1 tabular-nums" dir="ltr">
-              <span>{media.rate}x</span>
-              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 text-player-muted" />
-            </span>
+        <div className="relative inline-flex">
+          <button
+            type="button"
+            ref={settingsButtonRef}
+            data-testid="player-settings"
+            disabled={disabled}
+            aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
+            aria-expanded={settingsOpen}
+            title={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
+            className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
+            onClick={() => {
+              setSettingsPage('main');
+              setSettingsOpen((open) => !open);
+            }}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M4 7h5m6 0h5M4 17h9m6 0h1" /><circle cx="12" cy="7" r="3" /><circle cx="16" cy="17" r="3" />
+            </svg>
           </button>
-          <button type="button" className="learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated" data-testid="player-quality" disabled={qualities.length === 0} onClick={() => setSettingsPage('quality')}>
-            <span>{lang === 'ar' ? 'الجودة' : 'Quality'}</span>
-            <span className="learning-player-settings__value inline-flex items-center gap-1 tabular-nums">
-              <span className="truncate">{quality === 'auto' ? (lang === 'ar' ? 'تلقائي' : 'Auto') : qualities.find(option => `representation:${option.id}` === quality)?.label}</span>
-              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 text-player-muted" />
-            </span>
-          </button>
-          <button type="button" className="learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated" data-testid="player-volume-settings" onClick={() => setSettingsPage('volume')}>
-            <span>{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}</span>
-            <span className="learning-player-settings__value inline-flex items-center gap-1 tabular-nums" dir="ltr">
-              <span>{Math.round((media.muted ? 0 : media.volume) * 100)}%</span>
-              <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 text-player-muted" />
-            </span>
-          </button>
-        </> : <>
-          <button type="button" className="learning-player-settings__back rounded-control font-bold transition-colors hover:bg-player-elevated" data-testid="player-settings-back" onClick={() => setSettingsPage('main')}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="rtl:rotate-180"><path d="m14 6-6 6 6 6" /></svg>
-            <span>{settingsPage === 'speed' ? (lang === 'ar' ? 'السرعة' : 'Speed') : settingsPage === 'quality' ? (lang === 'ar' ? 'الجودة' : 'Quality') : (lang === 'ar' ? 'مستوى الصوت' : 'Volume')}</span>
-          </button>
-          <div className={`learning-player-settings__options learning-player-settings__options--${settingsPage}`}>
-            {settingsPage === 'speed' ? PLAYBACK_SPEEDS.map(rate => <button key={rate} type="button" data-testid={`player-speed-${rate}`} aria-pressed={media.rate === rate}
-              className="rounded-control tabular-nums transition-colors"
-              onClick={() => { const video = videoRef.current; if (video) video.playbackRate = rate; setSettingsPage('main'); }}>
-              <span dir="ltr">{rate}x</span>
-              {media.rate === rate ? (
-                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
-              ) : null}
-            </button>) :
-              settingsPage === 'quality' ? [{ id: 'auto', label: lang === 'ar' ? 'تلقائي' : 'Auto' }, ...qualities.map(option => ({ id: `representation:${option.id}`, label: option.label }))].map(option =>
-                <button key={option.id} type="button" data-testid={`player-quality-${option.id}`} aria-pressed={quality === option.id}
-                  className="rounded-control tabular-nums transition-colors"
-                  onClick={() => { onQualityChange(option.id); setSettingsPage('main'); }}>{option.label}</button>) :
-              <label className="block px-1 py-1 text-xs font-semibold text-player-text">
-                <span className="tabular-nums">{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}: {Math.round((media.muted ? 0 : media.volume) * 100)}%</span>
-                <input type="range" className="mt-1 min-h-11 w-full cursor-pointer accent-[var(--fayq-cyan)]" dir="ltr" data-testid="player-settings-volume" min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume}
-                  aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} disabled={disabled}
-                  onChange={event => { const video = videoRef.current; if (!video) return; video.volume = Number(event.currentTarget.value); video.muted = video.volume === 0; }} />
-              </label>}
-          </div>
-        </>}
-        </div>}
+          {settingsOpen && !useMobileSheet ? (
+            <div
+              ref={settingsRef}
+              className="learning-player-settings space-y-1 text-player-text"
+              data-testid="player-settings-panel"
+              dir={lang === 'ar' ? 'rtl' : 'ltr'}
+              role="group"
+              aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
+              onBlur={(event) => {
+                const next = event.relatedTarget;
+                if (next && !event.currentTarget.contains(next) && !settingsButtonRef.current?.contains(next)) {
+                  setSettingsOpen(false);
+                }
+              }}
+            >
+              {settingsMenuContent}
+            </div>
+          ) : null}
+        </div>
+        {settingsOpen && useMobileSheet && typeof document !== 'undefined'
+          ? createPortal(
+              <>
+                <div
+                  className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-[1px]"
+                  aria-hidden="true"
+                  onClick={() => setSettingsOpen(false)}
+                />
+                <div
+                  ref={settingsRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
+                  data-testid="player-settings-panel"
+                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                  className="fixed inset-x-0 bottom-0 z-[80] rounded-t-2xl border-t border-border bg-surface p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+                >
+                  <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-strong" aria-hidden="true" />
+                  <div className="mb-3 flex items-center justify-between gap-2 px-1">
+                    <p className="text-sm font-extrabold text-ink">
+                      {lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(false)}
+                      aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+                      className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-control text-xs font-bold text-muted hover:bg-interactive hover:text-ink"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="space-y-2">{settingsMenuContent}</div>
+                </div>
+              </>,
+              document.body,
+            )
+          : null}
         <button
           type="button"
           data-testid="player-mute"
