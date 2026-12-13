@@ -63,6 +63,7 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [mobileTaxonomyOpen, setMobileTaxonomyOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [state, setState] = useState('');
   const [grade, setGrade] = useState('');
@@ -184,9 +185,22 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
             </div>
           </div>
 
-          <div className="mt-5">
+          <div className="mt-5 space-y-3">
             <AdminCourseTabs courses={courses} />
-            <AdminTaxonomyPanels onChanged={() => void load()} />
+            <div className="md:hidden">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-expanded={mobileTaxonomyOpen}
+                onClick={() => setMobileTaxonomyOpen((v) => !v)}
+              >
+                <span>{ar ? (mobileTaxonomyOpen ? 'إخفاء المواد والمدرسين' : 'إدارة المواد والمدرسين') : mobileTaxonomyOpen ? 'Hide subjects & teachers' : 'Manage subjects & teachers'}</span>
+              </Button>
+            </div>
+            <div className={mobileTaxonomyOpen ? '' : 'max-md:hidden'}>
+              <AdminTaxonomyPanels onChanged={() => void load()} />
+            </div>
           </div>
 
           {error !== null ? (

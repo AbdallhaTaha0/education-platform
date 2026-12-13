@@ -39,6 +39,7 @@ export function AdminPendingReviewsPage(): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
   const [reviews, setReviews] = useState<PendingReviewItem[] | null>(null);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const realtimeTick = useRealtimeTick();
@@ -141,9 +142,35 @@ export function AdminPendingReviewsPage(): JSX.Element {
                 : 'All caught up! No homework submissions are waiting for review.'
             }
           />
-        ) : reviews ? (
-          <ul className="space-y-3" data-testid="admin-pending-reviews-list">
-            {reviews.map((item) => {
+        ) : reviews ? (() => {
+          const q = query.trim().toLowerCase();
+          const filtered = q
+            ? reviews.filter((item) =>
+                [
+                  item.studentName,
+                  item.studentEmail ?? '',
+                  item.courseTitleAr,
+                  item.courseTitleEn,
+                  item.assessmentTitleAr,
+                  item.assessmentTitleEn,
+                ].some((v) => v.toLowerCase().includes(q)),
+              )
+            : reviews;
+          return (
+          <div className="space-y-4">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Filter by student, course, or assessment…'}
+              aria-label={ar ? 'بحث في الواجبات المعلّقة' : 'Filter pending homework reviews'}
+              className="min-h-[44px] w-full max-w-md rounded-control border border-border-strong bg-field px-3.5 py-2 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
+            />
+            {filtered.length === 0 ? (
+              <EmptyState text={ar ? 'مفيش نتائج مطابقة للبحث.' : 'No matching pending reviews.'} />
+            ) : (
+            <ul className="space-y-3" data-testid="admin-pending-reviews-list">
+            {filtered.map((item) => {
               const deepHref = `#/admin/courses/${encodeURIComponent(item.courseId)}?tab=assessments&section=${encodeURIComponent(item.sectionId)}&lesson=${encodeURIComponent(item.lessonId)}&assessment=${encodeURIComponent(item.assessmentId)}&submission=${encodeURIComponent(item.submissionId)}`;
               return (
                 <li key={item.submissionId}>
@@ -205,7 +232,10 @@ export function AdminPendingReviewsPage(): JSX.Element {
               );
             })}
           </ul>
-        ) : null}
+            )}
+          </div>
+          );
+        })() : null}
       </Container>
     </main>
   );

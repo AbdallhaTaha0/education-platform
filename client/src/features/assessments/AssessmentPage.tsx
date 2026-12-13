@@ -105,6 +105,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [error, setError] = useState('');
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [loadAccessCode, setLoadAccessCode] = useState<string | null>(null);
   const [unanswered, setUnanswered] = useState<string[]>([]);
   const questionRefs = useRef(new Map<string, HTMLElement>());
@@ -286,16 +287,21 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   }
   async function uploadPhoto(questionId: string, rawFile: File): Promise<void> {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(rawFile.type)) {
-      setError(
-        label(
+      setUploadErrors((prev) => ({
+        ...prev,
+        [questionId]: label(
           'الصيغة غير مدعومة. ارفع صورة JPG أو PNG أو WebP فقط.',
           'Unsupported format. Please upload a JPG, PNG, or WebP image.',
         ),
-      );
+      }));
       return;
     }
     setUploadingQuestion(questionId);
-    setError('');
+    setUploadErrors((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
     try {
       const file = await compressPhotoIfNeeded(rawFile, {
         format: 'webp',
@@ -304,12 +310,13 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         quality: 0.82,
       });
       if (file.size > 5 * 1024 * 1024) {
-        setError(
-          label(
+        setUploadErrors((prev) => ({
+          ...prev,
+          [questionId]: label(
             'حجم الصورة أكبر من 5 ميجا. صغّرها أو صوّرها بدقة أقل وجرّب تاني.',
             'Image exceeds 5 MiB. Choose a smaller photo and retry.',
           ),
-        );
+        }));
         return;
       }
       const base64 = await fileToBase64(file);
@@ -325,7 +332,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       setLocalPreviews(localPreviewsRef.current);
       change(questionId, { image: uploaded });
     } catch (e) {
-      if (mountedRef.current) setError(errorLabel(e, ar));
+      if (mountedRef.current) {
+        setUploadErrors((prev) => ({ ...prev, [questionId]: errorLabel(e, ar) }));
+      }
     } finally {
       if (mountedRef.current) setUploadingQuestion(null);
     }
@@ -551,6 +560,72 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     )}
             </Notice>
 
+            {(() => {
+              const totalQ = assessment.content.questions.length;
+              const answeredCount = assessment.content.questions.filter((q) => {
+                const a = answers.find((item) => item.questionId === q.id);
+                if (q.type === 'ESSAY') return Boolean(a?.text?.trim() || a?.image);
+                if (q.type === 'PROGRAM') return Boolean(a?.source);
+                return Boolean(a?.choiceId);
+              }).length;
+              const saveFailed = saveStatus.includes('فشل') || saveStatus.toLowerCase().includes('fail') || saveStatus.toLowerCase().includes('error');
+              return (
+                <div className="sticky top-[74px] z-20 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface/95 px-4 py-2.5 shadow-rest backdrop-blur-md">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-extrabold tabular-nums text-ink sm:text-sm">
+                      {label(`أجبت ${answeredCount} من ${totalQ}`, `Answered ${answeredCount} of ${totalQ}`)}
+                    </span>
+                    {totalQ > 1 ? (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {assessment.content.questions.map((q, idx) => {
+                          const a = answers.find((item) => item.questionId === q.id);
+                          const done =
+                            q.type === 'ESSAY'
+                              ? Boolean(a?.text?.trim() || a?.image)
+                              : q.type === 'PROGRAM'
+                                ? Boolean(a?.source)
+                                : Boolean(a?.choiceId);
+                          return (
+                            <button
+                              key={q.id}
+                              type="button"
+                              aria-label={label(`الانتقال للسؤال ${idx + 1}`, `Jump to question ${idx + 1}`)}
+                              onClick={() => questionRefs.current.get(q.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                              className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-control border px-2 text-xs font-bold tabular-nums transition-colors ${
+                                done
+                                  ? 'border-primary-strong/50 bg-selected text-primary-strong'
+                                  : 'border-border bg-field text-muted hover:text-ink'
+                              }`}
+                            >
+                              {idx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold ${saveFailed ? 'text-error-fg' : 'text-muted'}`}
+                      aria-live="polite"
+                    >
+                      <IconClock size={13} className="shrink-0" />
+                      <span>{saveStatus}</span>
+                    </span>
+                    {saveFailed ? (
+                      <button
+                        type="button"
+                        onClick={() => setDirty(true)}
+                        className="min-h-[36px] rounded-control border border-error-fg/50 px-2.5 text-xs font-bold text-error-fg hover:bg-error-bg"
+                      >
+                        {label('إعادة الحفظ', 'Retry save')}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })()}
+
             {assessment.content.questions.map((q, questionIndex) => {
               const answer = answers.find((a) => a.questionId === q.id);
               const isUnanswered = unanswered.includes(q.id);
@@ -716,6 +791,16 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                           </label>
                         </div>
 
+                        {uploadErrors[q.id] ? (
+                          <p
+                            role="alert"
+                            className="mt-3 flex items-center gap-2 rounded-control border border-error-fg/50 bg-error-bg px-3 py-2 text-xs font-semibold text-error-fg sm:text-sm"
+                          >
+                            <IconAlert size={15} className="shrink-0" />
+                            <span>{uploadErrors[q.id]}</span>
+                          </p>
+                        ) : null}
+
                         {answer?.image ? (
                           <div className="mt-4 space-y-2 rounded-control border border-border bg-surface p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -823,6 +908,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               </p>
               <Button
                 data-testid="assessment-submit"
+                className="w-full sm:w-auto"
                 disabled={busy || !!uploadingQuestion || !!checking || result?.state === 'CORRECT'}
                 disabledReason={
                   busy || uploadingQuestion

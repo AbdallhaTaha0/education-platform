@@ -158,7 +158,7 @@ export function FayqSelect({
         aria-invalid={invalid || undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex w-full items-center justify-between gap-2.5 rounded-control border bg-field text-start font-medium text-ink transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-2 focus:outline-transparent focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${sizeClass} ${
+        className={`flex w-full items-center justify-between gap-2.5 rounded-control border bg-field text-start font-medium text-ink transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-2 focus:outline-transparent focus:ring-2 disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${sizeClass} ${
           invalid
             ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
             : open

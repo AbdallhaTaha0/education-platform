@@ -545,7 +545,54 @@ export function AdminSubmissionReview({
           {!page.submissions.length ? (
             <p className="text-sm text-muted">{label('مفيش حلول اتبعتت لحد دلوقتي.', 'No submissions yet.')}</p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+            <>
+              <ul className="space-y-2.5 md:hidden">
+                {shown.map((s) => {
+                  const isPending = s.state === 'PENDING_REVIEW';
+                  const isNew = newIds.has(s.id);
+                  return (
+                    <li
+                      key={s.id}
+                      className={`rounded-xl border p-3.5 text-sm ${
+                        selected === s.id
+                          ? 'border-admin-border bg-admin-selected/60'
+                          : isPending
+                            ? 'border-pending-fg/45 bg-pending-bg/25'
+                            : 'border-border bg-surface'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-bold text-ink">{s.student.displayName}</p>
+                            {isNew ? (
+                              <span className="inline-flex rounded-full bg-primary px-2 py-0.5 text-[11px] font-extrabold text-primary-ink">
+                                {label('جديد', 'New')}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p dir="ltr" className="truncate font-mono text-xs text-muted">
+                            {s.student.email}
+                          </p>
+                        </div>
+                        <StatusBadge tone={stateTone(s.state)} text={stateLabel(s.state)} />
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
+                        <span>{new Date(s.createdAt).toLocaleString(ar ? 'ar-EG' : 'en')}</span>
+                        <Button
+                          variant={selected === s.id ? 'admin' : 'secondary'}
+                          size="sm"
+                          aria-pressed={selected === s.id}
+                          onClick={() => openSubmission(s.id)}
+                        >
+                          {label('عرض الحل', 'View answer')}
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface md:block">
               <table className="w-full text-start text-sm">
                 <thead className="bg-field text-xs font-bold text-muted">
                   <tr>
@@ -627,6 +674,7 @@ export function AdminSubmissionReview({
                 </tbody>
               </table>
             </div>
+            </>
           )}
           <nav
             aria-label={label('صفحات الحلول', 'Submission pages')}
@@ -908,7 +956,7 @@ export function AdminSubmissionReview({
                             onClick={() =>
                               setFeedback((prev) => (prev.trim() ? `${prev.trim()} — ${preset}` : preset))
                             }
-                            className="min-h-[32px] cursor-pointer rounded-full border border-border bg-field px-3 py-1 text-xs font-semibold text-ink transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
+                            className="min-h-[40px] cursor-pointer rounded-full border border-border bg-field px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
                           >
                             {preset}
                           </button>
@@ -957,12 +1005,22 @@ export function AdminSubmissionReview({
                     </div>
                   </section>
                 ) : null}
-                <section aria-label={label('إجابات الطالب', 'Student answers')}>
-                  <h4 className="mb-2 font-bold text-ink">
-                    {label('كود الطالب وإجاباته', 'Student code and answers')}
-                  </h4>
-                  <SubmissionValue value={detail.answers} ar={ar} />
-                </section>
+                {!(
+                  Array.isArray(detail.answers) &&
+                  detail.answers.some(
+                    (entry) =>
+                      entry &&
+                      typeof entry === 'object' &&
+                      ('text' in entry || 'image' in entry),
+                  )
+                ) ? (
+                  <section aria-label={label('إجابات الطالب', 'Student answers')}>
+                    <h4 className="mb-2 font-bold text-ink">
+                      {label('كود الطالب وإجاباته', 'Student code and answers')}
+                    </h4>
+                    <SubmissionValue value={detail.answers} ar={ar} />
+                  </section>
+                ) : null}
                 <section aria-label={label('نتيجة التقييم', 'Grading result')}>
                   <h4 className="mb-2 font-bold text-ink">
                     {label('نتيجة التقييم', 'Grading result')}

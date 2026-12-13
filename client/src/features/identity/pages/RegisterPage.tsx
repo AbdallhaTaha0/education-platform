@@ -81,6 +81,18 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
     event.preventDefault();
     if (busy) return;
     setSubmitted(true);
+    if (!firstName.trim()) {
+      setErrorCode('VALIDATION_ERROR');
+      setErrorField('firstName');
+      focusFirstInvalid();
+      return;
+    }
+    if (!lastName.trim()) {
+      setErrorCode('VALIDATION_ERROR');
+      setErrorField('lastName');
+      focusFirstInvalid();
+      return;
+    }
     if (googleEnabled && !googleVerifiedEmail) {
       setErrorCode('GOOGLE_EMAIL_REQUIRED');
       setErrorField('email');
@@ -88,7 +100,19 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
       return;
     }
     const cleanPhone = normalizePhoneDigits(phone);
+    if (!cleanPhone || cleanPhone.length < 10) {
+      setErrorCode('VALIDATION_ERROR');
+      setErrorField('phone');
+      focusFirstInvalid();
+      return;
+    }
     const cleanParent = normalizePhoneDigits(details.parentPhone);
+    if (!cleanParent || cleanParent.length < 10) {
+      setErrorCode('VALIDATION_ERROR');
+      setErrorField('parentPhone');
+      focusFirstInvalid();
+      return;
+    }
     if (cleanPhone && cleanParent && cleanPhone === cleanParent) {
       setErrorCode('PARENT_PHONE_SAME_AS_STUDENT');
       setErrorField('parentPhone');
@@ -231,7 +255,6 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
             )}
           </div>
         ) : null}
-        <Notice kind="success">{null}</Notice>
 
         <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
           <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">

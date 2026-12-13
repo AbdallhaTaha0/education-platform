@@ -66,10 +66,12 @@ export function LessonNotes({
   const ar = lang === 'ar';
   const [notes, setNotes] = useState<LessonNoteItem[]>(() => readNotes(lessonId));
   const [draft, setDraft] = useState('');
+  const [lastDeleted, setLastDeleted] = useState<LessonNoteItem | null>(null);
 
   useEffect(() => {
     setNotes(readNotes(lessonId));
     setDraft('');
+    setLastDeleted(null);
   }, [lessonId]);
 
   function addNote(event: FormEvent): void {
@@ -92,9 +94,19 @@ export function LessonNotes({
   }
 
   function removeNote(noteId: string): void {
+    const deleted = notes.find((n) => n.id === noteId) ?? null;
     const next = notes.filter((n) => n.id !== noteId);
     setNotes(next);
     writeNotes(lessonId, next);
+    setLastDeleted(deleted);
+  }
+
+  function undoDelete(): void {
+    if (!lastDeleted) return;
+    const next = [lastDeleted, ...notes.filter((n) => n.id !== lastDeleted.id)].slice(0, MAX_NOTES);
+    setNotes(next);
+    writeNotes(lessonId, next);
+    setLastDeleted(null);
   }
 
   return (
@@ -145,8 +157,30 @@ export function LessonNotes({
         </Button>
       </form>
 
+      {lastDeleted ? (
+        <div
+          role="status"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-strong bg-elevated px-3 py-2 text-xs font-semibold text-ink"
+        >
+          <span>{ar ? 'اتحذفت الملاحظة.' : 'Note deleted.'}</span>
+          <button
+            type="button"
+            onClick={undoDelete}
+            className="min-h-[36px] cursor-pointer rounded-control px-2.5 font-extrabold text-primary-strong underline underline-offset-4 hover:bg-interactive"
+          >
+            {ar ? 'تراجع' : 'Undo'}
+          </button>
+        </div>
+      ) : null}
+
       {notes.length > 0 ? (
-        <ul className="mt-3 space-y-2">
+        <>
+          {!canSeek ? (
+            <p className="mt-2.5 text-xs text-muted">
+              {ar ? 'شغّل الفيديو علشان تقدر تنتقل لتوقيت أي ملاحظة.' : 'Start the video to jump directly to a note timestamp.'}
+            </p>
+          ) : null}
+          <ul className="mt-3 space-y-2">
           {notes.map((note) => (
             <li
               key={note.id}
@@ -160,12 +194,12 @@ export function LessonNotes({
                   onClick={() => onSeek(note.seconds)}
                   dir="ltr"
                   title={ar ? 'انتقل للنقطة دي في الفيديو' : 'Jump to this timestamp'}
-                  className="mt-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 font-mono text-xs font-extrabold tabular-nums text-primary-strong transition-colors hover:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-3 py-1 font-mono text-xs font-extrabold tabular-nums text-primary-strong transition-colors hover:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <IconClock size={11} />
+                  <IconClock size={12} />
                   <span>{formatTimestamp(note.seconds)}</span>
                 </button>
-                <p className="min-w-0 flex-1 break-words text-ink">{note.text}</p>
+                <p className="min-w-0 flex-1 break-words py-1 text-ink">{note.text}</p>
               </div>
               <button
                 type="button"
@@ -178,6 +212,7 @@ export function LessonNotes({
             </li>
           ))}
         </ul>
+        </>
       ) : null}
     </section>
   );

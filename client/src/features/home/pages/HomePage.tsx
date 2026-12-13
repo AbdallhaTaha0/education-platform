@@ -126,7 +126,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
   ];
 
   return (
-    <main id="main" className="hl-root select-none">
+    <main id="main" className="hl-root">
       {/* 1. Editorial Hero */}
       <section className="hl-hero" aria-labelledby="hero-title">
         <div className="hl-wrap">

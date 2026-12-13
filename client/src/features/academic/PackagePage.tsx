@@ -255,7 +255,11 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-3 py-1 font-bold tabular-nums text-ink">
                     <IconPackage size={13} className="text-primary-strong" />
-                    <span>{ar ? '٣ كورسات · عملية شراء واحدة' : 'Three courses · One purchase'}</span>
+                    <span>
+                      {ar
+                        ? `${pkg.courses.length} كورسات · عملية شراء واحدة`
+                        : `${pkg.courses.length} courses · One purchase`}
+                    </span>
                   </span>
                   {savingsPiastres > 0 ? (
                     <span
@@ -345,7 +349,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                 ) : null}
               </Card>
 
-              <aside className="min-w-0 lg:sticky lg:top-24">
+              <aside id="package-checkout" className="min-w-0 scroll-mt-24 lg:sticky lg:top-24">
                 <Card
                   elevated
                   className="rounded-2xl border-border-strong bg-surface !p-5 text-start tabular-nums sm:!p-6"
@@ -487,6 +491,16 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       <a
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                         href="#/login"
+                        onClick={() => {
+                          try {
+                            window.sessionStorage.setItem(
+                              'fayq_return_purchase_hash',
+                              `#/package/${encodeURIComponent(pkg.id)}`,
+                            );
+                          } catch {
+                            /* ignore */
+                          }
+                        }}
                       >
                         <span>{t.needLogin}</span>
                         <IconArrowEnd size={18} />
@@ -523,7 +537,24 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                         <IconArrowEnd size={18} />
                       </a>
                     ) : (
-                      <FormActions className="!mt-2">
+                      <div className="space-y-3">
+                        {balance !== null ? (
+                          <div className="flex items-center justify-between rounded-control border border-border bg-field px-3 py-2 text-xs font-semibold tabular-nums">
+                            <span className="text-muted">
+                              {ar ? 'رصيدك بعد الشراء' : 'Balance after purchase'}
+                            </span>
+                            <span className="font-extrabold text-ink">
+                              {formatEgp(
+                                Math.max(
+                                  0,
+                                  balance - (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres),
+                                ),
+                                lang,
+                              )}
+                            </span>
+                          </div>
+                        ) : null}
+                        <FormActions className="!mt-2">
                         <Button
                           className="w-full"
                           disabled={busy || !review}
@@ -544,10 +575,31 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                               : 'Confirm package purchase'}
                         </Button>
                       </FormActions>
+                      </div>
                     )}
                   </div>
                 </Card>
               </aside>
+            </div>
+          ) : null}
+          {!loading && pkg && !receipt ? (
+            <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-30 border-t border-border-strong bg-surface/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:bottom-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] lg:hidden">
+              <div className="mx-auto flex max-w-content items-center justify-between gap-3">
+                <div className="min-w-0 text-start tabular-nums">
+                  <p className="text-base font-extrabold text-ink">
+                    {formatEgp(appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres, lang)}
+                  </p>
+                  <p className="truncate text-xs text-muted">{ar ? pkg.titleAr : pkg.titleEn}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('package-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-extrabold text-primary-ink transition-colors hover:bg-primary-hover active:scale-[0.97]"
+                >
+                  <span>{ar ? 'تفاصيل الشراء' : 'Go to checkout'}</span>
+                  <IconArrowEnd size={16} />
+                </button>
+              </div>
             </div>
           ) : null}
         </section>

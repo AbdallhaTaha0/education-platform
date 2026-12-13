@@ -60,10 +60,27 @@ export function HomeCourseCarousel({
   const { loading, courses, error, reload } = usePublicCourses();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(true);
 
   const visibleCourses = grade
     ? courses.filter((course) => course.academic?.grade === grade)
     : courses;
+
+  const syncCarouselScroll = (): void => {
+    const track = trackRef.current;
+    if (!track || visibleCourses.length === 0) return;
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    const rawLeft = Math.abs(track.scrollLeft);
+    setCanPrev(rawLeft > 8);
+    setCanNext(rawLeft < maxScroll - 8);
+    const firstCard = track.querySelector<HTMLElement>('[data-carousel-card]');
+    const step = (firstCard?.offsetWidth ?? 340) + 18;
+    if (step > 0) {
+      const idx = Math.max(0, Math.min(visibleCourses.length - 1, Math.round(rawLeft / step)));
+      setActiveIndex(idx);
+    }
+  };
 
   function scrollByCard(direction: -1 | 1): void {
     const track = trackRef.current;
@@ -132,7 +149,8 @@ export function HomeCourseCarousel({
               <div className="hl-carousel-arrows" aria-label={c('التحكم في الكاروسيل', 'Carousel controls')}>
                 <button
                   type="button"
-                  className="hl-arrow-btn"
+                  className="hl-arrow-btn disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={!canPrev}
                   onClick={() => scrollByCard(-1)}
                   aria-label={c('الكورس السابق', 'Previous course')}
                 >
@@ -140,7 +158,8 @@ export function HomeCourseCarousel({
                 </button>
                 <button
                   type="button"
-                  className="hl-arrow-btn"
+                  className="hl-arrow-btn disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={!canNext}
                   onClick={() => scrollByCard(1)}
                   aria-label={c('الكورس التالي', 'Next course')}
                 >
@@ -175,6 +194,7 @@ export function HomeCourseCarousel({
           <>
             <div
               ref={trackRef}
+              onScroll={syncCarouselScroll}
               className="hl-carousel-track"
               role="region"
               aria-roledescription="carousel"
@@ -197,9 +217,11 @@ export function HomeCourseCarousel({
                         <span className="hl-media-pill">
                           {gradeLabel(course.academic?.grade, lang)}
                         </span>
-                        <span className="hl-media-pill hl-media-pill--price">
-                          {formatCoursePrice(course, lang)}
-                        </span>
+                        {course.subject ? (
+                          <span className="hl-media-pill">
+                            {ar ? course.subject.nameAr : course.subject.nameEn}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 

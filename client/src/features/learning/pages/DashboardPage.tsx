@@ -167,53 +167,6 @@ export function DashboardPage({
               );
             })()}
 
-            {data.studySummary && (data.active.length > 0 || data.expired.length > 0) ? (
-              <section
-                data-testid="dashboard-study-summary"
-                aria-label={lang === 'ar' ? 'ملخص مذاكرتك هذا الأسبوع' : 'Your weekly study summary'}
-                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-              >
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'سلسلة المذاكرة' : 'Study streak'}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {lang === 'ar'
-                      ? `${data.studySummary.streakDays} ${data.studySummary.streakDays === 1 ? 'يوم' : 'أيام'}`
-                      : `${data.studySummary.streakDays} day${data.studySummary.streakDays === 1 ? '' : 's'}`}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'وقت المشاهدة (7 أيام)' : 'Watch time (7d)'}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {data.studySummary.watchSecondsLast7Days > 0
-                      ? (formatDuration(data.studySummary.watchSecondsLast7Days) ?? (lang === 'ar' ? '0 د' : '0m'))
-                      : lang === 'ar'
-                        ? '0 د'
-                        : '0m'}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'دروس مكتملة (7 أيام)' : 'Lessons done (7d)'}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {data.studySummary.lessonsCompletedLast7Days}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'اختبارات ناجحة (7 أيام)' : 'Assessments passed (7d)'}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {data.studySummary.assessmentsPassedLast7Days}
-                  </p>
-                </div>
-              </section>
-            ) : null}
-
             {(() => {
               if (data.active.length === 0) return null;
               const featured =
@@ -339,6 +292,53 @@ export function DashboardPage({
                 </section>
               );
             })()}
+
+            {data.studySummary && (data.active.length > 0 || data.expired.length > 0) ? (
+              <section
+                data-testid="dashboard-study-summary"
+                aria-label={lang === 'ar' ? 'ملخص مذاكرتك هذا الأسبوع' : 'Your weekly study summary'}
+                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+              >
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'سلسلة المذاكرة' : 'Study streak'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {lang === 'ar'
+                      ? `${data.studySummary.streakDays} ${data.studySummary.streakDays === 1 ? 'يوم' : 'أيام'}`
+                      : `${data.studySummary.streakDays} day${data.studySummary.streakDays === 1 ? '' : 's'}`}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'وقت المشاهدة (7 أيام)' : 'Watch time (7d)'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {data.studySummary.watchSecondsLast7Days > 0
+                      ? (formatDuration(data.studySummary.watchSecondsLast7Days) ?? (lang === 'ar' ? '0 د' : '0m'))
+                      : lang === 'ar'
+                        ? '0 د'
+                        : '0m'}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'دروس مكتملة (7 أيام)' : 'Lessons done (7d)'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {data.studySummary.lessonsCompletedLast7Days}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
+                  <p className="text-[11px] font-bold text-muted">
+                    {lang === 'ar' ? 'اختبارات ناجحة (7 أيام)' : 'Assessments passed (7d)'}
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-ink">
+                    {data.studySummary.assessmentsPassedLast7Days}
+                  </p>
+                </div>
+              </section>
+            ) : null}
 
             {data.expired.length > 0 ? (
               <div

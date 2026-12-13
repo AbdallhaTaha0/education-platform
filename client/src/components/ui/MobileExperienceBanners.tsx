@@ -104,7 +104,7 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
   if (!offline && !reconnected && !showInstall) return null;
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] space-y-2 px-4 pt-3 sm:px-6">
+    <div className="mx-auto w-full max-w-content space-y-2 px-4 pt-3 sm:px-6">
       {offline ? (
         <div
           role="alert"
@@ -152,7 +152,7 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
               <button
                 type="button"
                 onClick={() => void triggerInstall()}
-                className="min-h-[36px] cursor-pointer rounded-control bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-ink transition-colors hover:bg-primary-hover"
+                className="min-h-[44px] cursor-pointer rounded-control bg-primary px-3.5 py-2 text-xs font-extrabold text-primary-ink transition-colors hover:bg-primary-hover"
               >
                 {ar ? 'تثبيت' : 'Install'}
               </button>
@@ -161,7 +161,7 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
               type="button"
               aria-label={ar ? 'إغلاق' : 'Dismiss'}
               onClick={dismissInstall}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-muted hover:text-ink"
+              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-muted hover:text-ink"
             >
               <IconClose size={14} />
             </button>

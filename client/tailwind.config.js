@@ -57,7 +57,7 @@ export default {
       },
       fontFamily: {
         display: ['"Plus Jakarta Sans"', 'Inter', '"Segoe UI"', 'Arial', 'sans-serif'],
-        arabic: ['"Noto Sans Arabic"', '"Segoe UI"', 'Tahoma', 'Arial', 'sans-serif'],
+        arabic: ['Cairo', '"Segoe UI"', 'Tahoma', 'Arial', 'sans-serif'],
         latin: ['Inter', '"Segoe UI"', 'Arial', 'sans-serif'],
       },
       borderRadius: { card: '12px', control: '8px' },

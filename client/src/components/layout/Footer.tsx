@@ -7,7 +7,7 @@ export function Footer(): JSX.Element {
   const { lang, t } = useLang();
   const label = (ar: string, en: string): string => lang === 'ar' ? ar : en;
   return (
-    <footer className="mt-auto border-t border-border bg-surface pb-6 pt-10 text-sm text-muted">
+    <footer className="mt-auto border-t border-border bg-surface pb-6 pt-10 text-sm text-muted max-md:pb-[calc(7.25rem+env(safe-area-inset-bottom))]">
       <Container>
         <div className="grid grid-cols-2 gap-8 md:grid-cols-[2fr_1fr_1fr]">
           <div className="col-span-full md:col-auto [&_p]:mt-2.5 [&_p]:max-w-[34ch] [&_p]:leading-relaxed">

@@ -111,7 +111,11 @@ export function PackageCards({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink">
                   <IconPackage size={13} className="text-primary-strong" />
-                  <span>{ar ? '٣ كورسات · دفع مرة واحدة' : '3 courses · One payment'}</span>
+                  <span>
+                    {ar
+                      ? `${p.courses.length} كورسات · دفع مرة واحدة`
+                      : `${p.courses.length} courses · One payment`}
+                  </span>
                 </span>
                 {p.subject ? (
                   <span className="inline-flex items-center rounded-full border border-primary-strong/30 bg-selected px-2.5 py-0.5 text-xs font-bold text-primary-strong">

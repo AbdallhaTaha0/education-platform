@@ -24,6 +24,10 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (busy) return;
+    if (!identifier.trim() || !password) {
+      setErrorCode('VALIDATION_ERROR');
+      return;
+    }
     setBusy(true);
     setErrorCode(null);
     try {
@@ -80,6 +84,14 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
           <Field
             id="login-password"
             label={t.fieldPassword}
+            labelAside={
+              <a
+                href="#/forgot-password"
+                className="text-xs font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+              >
+                {t.forgotTitle}
+              </a>
+            }
             shake={errorCode !== null}
             endAdornment={
               <button
@@ -91,8 +103,8 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
                       ? 'إخفاء كلمة المرور'
                       : 'إظهار كلمة المرور'
                     : showPassword
-                      ? 'Hide secret text'
-                      : 'Show secret text'
+                      ? 'Hide password'
+                      : 'Show password'
                 }
                 onClick={() => setShowPassword((v) => !v)}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
@@ -129,12 +141,6 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               {ar ? 'معندكش حساب لسه؟ اعمل حساب طالب' : 'New here? Create a student account'}
             </a>
           </p>
-          <a
-            href="#/forgot-password"
-            className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-primary-strong"
-          >
-            {t.forgotTitle}
-          </a>
         </div>
       </Card>
     </Container>

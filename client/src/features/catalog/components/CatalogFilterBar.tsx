@@ -56,7 +56,7 @@ export function CatalogFilterBar({
   const ar = lang === 'ar';
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const activeAdvancedCount = [grade, subjectId, teacherId, term, year, kind].filter(Boolean).length;
+  const activeAdvancedCount = [teacherId, term, year, kind].filter(Boolean).length;
 
   return (
     <section className="brand-banner py-8 md:py-10">

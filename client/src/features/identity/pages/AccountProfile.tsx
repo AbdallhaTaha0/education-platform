@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth, type SafeUser } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
+import { ConfirmDialog } from '../../../components/ui/Dialog';
 import { Notice } from '../../../components/ui/Notice';
 import { FormActions } from '../../../components/ui/FormActions';
 import { IconLock, IconShield } from '../../../components/ui/Icons';
@@ -35,6 +36,7 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
   const titleRef = useTitleFocus();
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
 
   if (status === 'loading') {
     return (
@@ -101,7 +103,7 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
   }
 
   return (
-    <main id="main">
+    <main id="main" className="py-6 md:py-8">
       <Container>
         <Card elevated className="mx-auto max-w-2xl rounded-2xl !p-5 text-start sm:!p-6">
           <div className="flex items-center gap-2.5">
@@ -163,12 +165,28 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
             <Button variant="secondary" onClick={() => void doLogout()} disabled={busy}>
               {t.logout}
             </Button>
-            <Button variant="secondary" onClick={() => void doLogoutAll()} disabled={busy}>
+            <Button variant="secondary" onClick={() => setConfirmLogoutAll(true)} disabled={busy}>
               {t.logoutAll}
             </Button>
           </FormActions>
         </Card>
       </Container>
+      <ConfirmDialog
+        open={confirmLogoutAll}
+        title={t.logoutAll}
+        body={
+          ar
+            ? 'هيتم تسجيل خروجك من كل الأجهزة التانية المفتوحة دلوقتي. متأكد؟'
+            : 'This will sign you out from all active devices. Continue?'
+        }
+        confirmLabel={t.logoutAll}
+        cancelLabel={ar ? 'إلغاء' : 'Cancel'}
+        onConfirm={() => {
+          setConfirmLogoutAll(false);
+          void doLogoutAll();
+        }}
+        onCancel={() => setConfirmLogoutAll(false)}
+      />
     </main>
   );
 }

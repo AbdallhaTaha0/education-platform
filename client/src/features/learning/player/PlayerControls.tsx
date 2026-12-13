@@ -65,6 +65,8 @@ export function PlayerControls({
   qualities,
   quality,
   onQualityChange,
+  visible = true,
+  onSettingsOpenChange,
 }: {
   videoRef: RefObject<HTMLVideoElement>;
   labels: PlayerLabels;
@@ -75,6 +77,8 @@ export function PlayerControls({
   qualities: VideoQualityOption[];
   quality: string;
   onQualityChange: (value: string) => void;
+  visible?: boolean;
+  onSettingsOpenChange?: (open: boolean) => void;
 }) {
   const { lang } = useLang();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -82,6 +86,7 @@ export function PlayerControls({
   const settingsRef = useRef<HTMLDivElement>(null);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (disabled) setSettingsOpen(false); }, [disabled]);
+  useEffect(() => { onSettingsOpenChange?.(settingsOpen); }, [settingsOpen, onSettingsOpenChange]);
   useEffect(() => {
     if (!settingsOpen) return;
     const panel = settingsRef.current;
@@ -164,7 +169,31 @@ export function PlayerControls({
     setMedia(current => ({ ...current, time }));
   };
   return (
-    <div className="learning-player-controls" dir="ltr" data-testid="player-controls">
+    <div
+      className={`learning-player-controls transition-opacity duration-200 ${visible || settingsOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      dir="ltr"
+      data-testid="player-controls"
+    >
+      <input
+        type="range"
+        data-testid="player-seek"
+        aria-label={lang === 'ar' ? 'موضع التشغيل' : 'Playback position'}
+        aria-valuetext={clock(media.time) + ' / ' + clock(media.duration)}
+        min="0"
+        max={media.duration || 0}
+        step="0.1"
+        value={Math.min(media.time, media.duration)}
+        disabled={disabled || media.duration <= 0}
+        className="mb-1 cursor-pointer accent-[var(--fayq-cyan)] disabled:cursor-not-allowed disabled:opacity-45"
+        onChange={(event) => {
+          const video = videoRef.current;
+          if (video) {
+            const time = Number(event.currentTarget.value);
+            video.currentTime = time;
+            setMedia(current => ({ ...current, time }));
+          }
+        }}
+      />
       <div className="learning-player-controls__row">
         <button
           type="button"
@@ -185,7 +214,7 @@ export function PlayerControls({
             : (lang === 'ar' ? 'تقديم 10 ثواني' : 'Forward 10 seconds');
           return <button key={seconds} type="button" data-testid={seconds < 0 ? 'player-rewind' : 'player-forward'}
             aria-label={label} title={label} disabled={disabled || media.duration <= 0}
-            className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
+            className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed [@container(max-width:560px)]:hidden"
             onClick={() => skip(seconds)}>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <g transform={seconds > 0 ? 'translate(24 0) scale(-1 1)' : undefined}>
@@ -195,7 +224,7 @@ export function PlayerControls({
             </svg>
           </button>;
         })}
-        <span className="learning-player-controls__time px-1.5 font-semibold tabular-nums text-player-text [@container(max-width:560px)]:order-1 [@container(max-width:560px)]:basis-full [@container(max-width:560px)]:text-center">
+        <span className="learning-player-controls__time px-1.5 font-semibold tabular-nums text-player-text">
           {clock(media.time)} / {clock(media.duration)}
         </span>
         <div className="learning-player-controls__spacer" />
@@ -265,7 +294,7 @@ export function PlayerControls({
           aria-label={muteLabel}
           title={muteLabel}
           disabled={disabled}
-          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
+          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed [@container(max-width:560px)]:hidden"
           onClick={() => {
             const video = videoRef.current;
             if (!video) return;
@@ -331,26 +360,6 @@ export function PlayerControls({
           </svg>
         </button>
       </div>
-      <input
-        type="range"
-        data-testid="player-seek"
-        aria-label={lang === 'ar' ? 'موضع التشغيل' : 'Playback position'}
-        aria-valuetext={clock(media.time) + ' / ' + clock(media.duration)}
-        min="0"
-        max={media.duration || 0}
-        step="0.1"
-        value={Math.min(media.time, media.duration)}
-        disabled={disabled || media.duration <= 0}
-        className="mt-1 cursor-pointer accent-[var(--fayq-cyan)] disabled:cursor-not-allowed disabled:opacity-45"
-        onChange={(event) => {
-          const video = videoRef.current;
-          if (video) {
-          const time = Number(event.currentTarget.value);
-          video.currentTime = time;
-          setMedia(current => ({ ...current, time }));
-        }
-        }}
-      />
     </div>
   );
 }

@@ -86,6 +86,8 @@
   --font-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Arial, sans-serif;
   --font-arabic: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
   --font-latin: 'Inter', 'Segoe UI', Arial, sans-serif;
+  --radius-card: 12px;
+  --radius-control: 8px;
   color-scheme: dark;
 }
 
@@ -182,7 +184,6 @@ html[data-theme='light'] body {
   background-image:
     radial-gradient(circle at 8% 4%, rgb(0 200 220 / 0.07), transparent 24rem),
     radial-gradient(circle at 92% 18%, rgb(0 107 122 / 0.04), transparent 28rem);
-  background-attachment: fixed;
 }
 
 ::selection {
@@ -289,7 +290,8 @@ input[type='radio'] {
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform 150ms var(--ease-out);
 }
 
 input[type='checkbox'] {
@@ -449,16 +451,7 @@ button {
     var(--color-elevated) 100%
   );
   background-size: 200% 100%;
-  animation: fayq-skeleton-pulse 1.6s ease-in-out infinite alternate;
-}
-
-@keyframes fayq-skeleton-pulse {
-  from {
-    opacity: 0.55;
-  }
-  to {
-    opacity: 1;
-  }
+  animation: fayq-shimmer 1.6s linear infinite;
 }
 
 /* Owner-approved micro-transitions (GPU-only: transform/opacity). */
@@ -586,7 +579,6 @@ button {
 
 input[type='checkbox'] {
   accent-color: var(--color-primary-strong);
-  transition: transform 150ms var(--ease-out);
 }
 
 input[type='checkbox']:active {
@@ -860,7 +852,7 @@ code {
   font-size: 21px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   color: var(--color-primary-strong);
   white-space: nowrap;
 }
@@ -984,9 +976,15 @@ code {
   }
   .desktop-navigation {
     gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .desktop-navigation::-webkit-scrollbar {
+    display: none;
   }
   .desktop-navigation a {
-    padding: 8px 9px;
+    padding: 8px 8px;
     font-size: 13px;
   }
 }
@@ -995,9 +993,6 @@ code {
 @media (max-width: 767px) {
   html {
     scroll-padding-bottom: 120px;
-  }
-  .site-shell {
-    padding-bottom: calc(116px + env(safe-area-inset-bottom));
   }
   .site-header__inner {
     min-height: 64px;
@@ -1088,7 +1083,7 @@ code {
     background: var(--color-admin-accent);
     color: var(--color-admin-accent-ink);
   }
-  html:has(input:focus, textarea:focus, select:focus) .mobile-dock {
+  html:has(input:not([type='checkbox']):not([type='radio']):focus, textarea:focus, select:focus) .mobile-dock {
     display: none;
   }
 }
@@ -1196,26 +1191,33 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 }
 
 .workspace-mobile-menu__strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
   gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
+  scrollbar-width: none;
+}
+
+.workspace-mobile-menu__strip::-webkit-scrollbar {
+  display: none;
 }
 
 .workspace-mobile-menu__strip li {
-  min-width: 0;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
 }
 
 .workspace-mobile-menu__strip a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
+  width: auto;
   min-width: 0;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -1540,7 +1542,7 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 
 @container (max-width: 560px) {
   .learning-player-controls {
-    padding: 8px;
+    padding: 8px 8px max(8px, env(safe-area-inset-bottom));
   }
   .learning-player-controls__row {
     flex-wrap: wrap;

@@ -22,7 +22,7 @@ export function SectionTabs({ tabs, value, onChange, prefix, label, disabled = f
         options={tabs.map(tab => ({ value: tab.id, label: ar ? tab.ar : tab.en }))}
       />
     </div> : null}
-    <div role="tablist" aria-label={label} className={`my-5 flex-wrap gap-2 ${compactMobile ? 'hidden sm:flex' : 'flex'}`} data-testid={`${prefix}-tabs`}>
+    <div role="tablist" aria-label={label} className={`my-5 flex-nowrap gap-2 overflow-x-auto pb-1 scrollbar-none lg:flex-wrap lg:overflow-visible ${compactMobile ? 'hidden sm:flex' : 'flex'}`} data-testid={`${prefix}-tabs`}>
     {tabs.map((tab, index) => <button key={tab.id} type="button" role="tab"
       id={`${prefix}-tab-${tab.id}`} aria-controls={`${prefix}-panel-${tab.id}`}
       aria-selected={value === tab.id} tabIndex={value === tab.id ? 0 : -1} disabled={disabled}

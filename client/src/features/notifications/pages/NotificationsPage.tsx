@@ -231,7 +231,6 @@ export function NotificationsPage(): JSX.Element {
                       disabled={busy}
                       onClick={() => {
                         setCategory((prev) => (prev === 'recharges' ? 'all' : 'recharges'));
-                        if (state.unreadOnly) store.setFilter(false);
                       }}
                       className={category === 'recharges' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
                     >
@@ -252,7 +251,6 @@ export function NotificationsPage(): JSX.Element {
                     disabled={busy}
                     onClick={() => {
                       setCategory((prev) => (prev === 'essays' ? 'all' : 'essays'));
-                      if (state.unreadOnly) store.setFilter(false);
                     }}
                     className={category === 'essays' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
                   >
@@ -281,7 +279,6 @@ export function NotificationsPage(): JSX.Element {
                       disabled={busy}
                       onClick={() => {
                         setCategory((prev) => (prev === 'other' ? 'all' : 'other'));
-                        if (state.unreadOnly) store.setFilter(false);
                       }}
                       className={category === 'other' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
                     >
@@ -301,7 +298,6 @@ export function NotificationsPage(): JSX.Element {
                       disabled={busy}
                       onClick={() => {
                         setCategory((prev) => (prev === 'wallet' ? 'all' : 'wallet'));
-                        if (state.unreadOnly) store.setFilter(false);
                       }}
                       className={category === 'wallet' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
                     >

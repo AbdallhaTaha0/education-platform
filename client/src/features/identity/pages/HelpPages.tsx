@@ -236,7 +236,7 @@ export function SupportPage(): JSX.Element {
                 href={topic.href}
                 className="inline-flex min-h-[44px] w-fit items-center gap-1.5 font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
               >
-                <span>{ar ? 'افتح الصفحة' : 'Open page'}</span>
+                <span>{ar ? `افتح: ${topic.title}` : `Open ${topic.title}`}</span>
                 <IconArrowEnd size={16} />
               </a>
             </Card>

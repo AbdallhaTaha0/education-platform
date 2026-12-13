@@ -1,5 +1,6 @@
 /** Protected course learning page (M5): outline + player + expiry states. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Container } from '../../../components/ui/Card';
 import {
   IconAlert,
@@ -8,6 +9,7 @@ import {
   IconBook,
   IconCheck,
   IconClock,
+  IconClose,
   IconCourses,
   IconLock,
   IconPlay,
@@ -156,12 +158,31 @@ export function CourseLearningPage({
     };
   }, []);
 
+  const [planSheetOpen, setPlanSheetOpen] = useState(false);
+  const [belowPlayerTab, setBelowPlayerTab] = useState<'assessments' | 'notes' | 'files'>('assessments');
+  const playerAnchorRef = useRef<HTMLDivElement>(null);
+  const planJumpRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!planSheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPlanSheetOpen(false);
+        planJumpRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [planSheetOpen]);
+
   const selectLesson = useCallback(
     (lessonId: string) => {
+      setPlanSheetOpen(false);
       if (playback.requesting || (selectedLessonId === lessonId && playback.grant !== null)) return;
       setSelectedLessonId(lessonId);
       // start() closes the old session and requests the selected lesson.
       void playback.start(lessonId);
+      playerAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     },
     [playback, selectedLessonId],
   );
@@ -316,7 +337,7 @@ export function CourseLearningPage({
             return (
               <div
                 data-testid="course-progress-summary"
-                className="mt-4 max-w-xl rounded-control border border-border bg-surface px-4 py-3"
+                className="mt-4 max-w-xl rounded-control border border-border bg-surface px-4 py-3 lg:hidden"
               >
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold tabular-nums">
                   <span className="text-ink">
@@ -384,7 +405,7 @@ export function CourseLearningPage({
         ) : null}
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-w-0">
+          <div ref={playerAnchorRef} className="min-w-0 scroll-mt-24">
             {selectedLesson !== null ? (
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3.5">
                 <div className="min-w-0 flex-1">
@@ -397,6 +418,15 @@ export function CourseLearningPage({
                           : `Lesson ${selectedIndex + 1} of ${lessons.length}`}
                       </span>
                     </span>
+                    {selectedLesson.completed ? (
+                      <span
+                        data-testid="lesson-completed-badge"
+                        className="inline-flex items-center gap-1 rounded-full border border-success-fg/40 bg-success-bg px-2.5 py-0.5 text-xs font-extrabold text-success-fg"
+                      >
+                        <IconCheck size={12} />
+                        <span>{lang === 'ar' ? 'مكتمل' : 'Completed'}</span>
+                      </span>
+                    ) : null}
                     {selectedDuration ? (
                       <span
                         dir="ltr"
@@ -412,16 +442,11 @@ export function CourseLearningPage({
                   </h2>
                 </div>
                 <button
+                  ref={planJumpRef}
                   type="button"
                   data-testid="course-plan-jump"
-                  onClick={() => {
-                    document
-                      .getElementById('course-plan')
-                      ?.scrollIntoView({ behavior: 'auto', block: 'start' });
-                    document
-                      .querySelector<HTMLElement>('#course-plan summary')
-                      ?.focus({ preventScroll: true });
-                  }}
+                  aria-expanded={planSheetOpen}
+                  onClick={() => setPlanSheetOpen(true)}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-3.5 text-sm font-bold text-ink transition-colors hover:border-primary-strong hover:bg-interactive lg:hidden"
                 >
                   <IconCourses size={16} />
@@ -642,33 +667,72 @@ export function CourseLearningPage({
               </div>
             ) : null}
             {selectedLesson !== null ? (
-              <LessonNotes
-                lessonId={selectedLesson.lessonId}
-                lang={lang}
-                getCurrentSeconds={() => timeGetterRef.current()}
-                canSeek={playback.grant !== null}
-                onSeek={(seconds) => setSeekRequest({ id: Date.now(), seconds })}
-              />
-            ) : null}
-            {selectedLesson !== null ? (
-              <div id="lesson-assessments-anchor" className="scroll-mt-24">
-                <LessonAssessments key={selectedLesson.lessonId} lessonId={selectedLesson.lessonId} />
+              <div className="mt-4">
+                <div
+                  role="tablist"
+                  aria-label={lang === 'ar' ? 'أقسام الدرس' : 'Lesson panels'}
+                  className="mb-3 flex gap-1 rounded-xl border border-border bg-field p-1 lg:hidden"
+                >
+                  {(
+                    [
+                      ['assessments', lang === 'ar' ? 'الاختبارات' : 'Assessments'],
+                      ['notes', lang === 'ar' ? 'ملاحظاتك' : 'Notes'],
+                      [
+                        'files',
+                        lang === 'ar'
+                          ? `الملفات (${lessonMaterials.resources.length})`
+                          : `Files (${lessonMaterials.resources.length})`,
+                      ],
+                    ] as const
+                  ).map(([tabId, tabLabel]) => (
+                    <button
+                      key={tabId}
+                      type="button"
+                      role="tab"
+                      aria-selected={belowPlayerTab === tabId}
+                      onClick={() => setBelowPlayerTab(tabId)}
+                      className={`min-h-[44px] flex-1 rounded-lg px-2.5 py-2 text-xs font-bold tabular-nums transition-colors sm:text-sm ${
+                        belowPlayerTab === tabId ? 'bg-primary text-primary-ink' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {tabLabel}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  id="lesson-assessments-anchor"
+                  className={`scroll-mt-24 ${belowPlayerTab !== 'assessments' ? 'max-lg:hidden' : ''}`}
+                >
+                  <LessonAssessments key={selectedLesson.lessonId} lessonId={selectedLesson.lessonId} />
+                </div>
+                <div className={belowPlayerTab !== 'notes' ? 'max-lg:hidden' : ''}>
+                  <LessonNotes
+                    lessonId={selectedLesson.lessonId}
+                    lang={lang}
+                    getCurrentSeconds={() => timeGetterRef.current()}
+                    canSeek={playback.grant !== null}
+                    onSeek={(seconds) => {
+                      setSeekRequest({ id: Date.now(), seconds });
+                      playerAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }}
+                  />
+                </div>
+                <div className={belowPlayerTab !== 'files' ? 'max-lg:hidden' : ''}>
+                  <ResourcesPanel
+                    key={`resources-${preselectedLessonId}`}
+                    onAccessLost={lessonMaterials.clearAccess}
+                    lang={lang}
+                    loading={lessonMaterials.loading}
+                    errorCode={lessonMaterials.errorCode}
+                    resources={lessonMaterials.resources}
+                    onRetry={lessonMaterials.retry}
+                  />
+                </div>
               </div>
-            ) : null}
-            {selectedLesson !== null ? (
-              <ResourcesPanel
-                key={`resources-${preselectedLessonId}`}
-                onAccessLost={lessonMaterials.clearAccess}
-                lang={lang}
-                loading={lessonMaterials.loading}
-                errorCode={lessonMaterials.errorCode}
-                resources={lessonMaterials.resources}
-                onRetry={lessonMaterials.retry}
-              />
             ) : null}
           </div>
 
-          <div id="course-plan" className="course-plan-sidebar min-w-0 scroll-mt-24">
+          <div id="course-plan" className="course-plan-sidebar min-w-0 scroll-mt-24 max-lg:hidden">
             <CoursePlan
               sections={sections ?? data.sections}
               selectedLessonId={selectedLessonId}
@@ -677,6 +741,53 @@ export function CourseLearningPage({
             />
           </div>
         </div>
+        {planSheetOpen && typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                className="fixed inset-0 z-50 lg:hidden"
+                role="dialog"
+                aria-modal="true"
+                aria-label={lang === 'ar' ? 'محتوى الكورس' : 'Course plan'}
+                dir={lang === 'ar' ? 'rtl' : 'ltr'}
+              >
+                <button
+                  type="button"
+                  aria-label={lang === 'ar' ? 'إغلاق محتوى الكورس' : 'Close course plan'}
+                  onClick={() => {
+                    setPlanSheetOpen(false);
+                    planJumpRef.current?.focus();
+                  }}
+                  className="fayq-fade-in absolute inset-0 h-full w-full cursor-default bg-scrim"
+                />
+                <div className="fayq-sheet-in absolute inset-x-0 bottom-0 max-h-[82dvh] overflow-y-auto rounded-t-2xl border border-border bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lift">
+                  <div aria-hidden="true" className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-border-strong" />
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h2 className="text-base font-extrabold text-ink">
+                      {lang === 'ar' ? 'محتوى الكورس' : 'Course plan'}
+                    </h2>
+                    <button
+                      type="button"
+                      aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+                      onClick={() => {
+                        setPlanSheetOpen(false);
+                        planJumpRef.current?.focus();
+                      }}
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted hover:bg-interactive hover:text-ink"
+                    >
+                      <IconClose size={18} />
+                    </button>
+                  </div>
+                  <CoursePlan
+                    sections={sections ?? data.sections}
+                    selectedLessonId={selectedLessonId}
+                    onSelect={selectLesson}
+                    disabled={playback.requesting}
+                  />
+                </div>
+              </div>,
+              document.body,
+            )
+          : null}
       </main>
     </Container>
   );

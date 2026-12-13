@@ -621,8 +621,43 @@ export function DashLessonPlayer({
     [flashSeekHint],
   );
 
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const controlsTimer = useRef<number | null>(null);
+  const lastPointerType = useRef<string>('mouse');
+
+  const clearControlsTimer = useCallback(() => {
+    if (controlsTimer.current !== null) {
+      window.clearTimeout(controlsTimer.current);
+      controlsTimer.current = null;
+    }
+  }, []);
+
+  const revealControls = useCallback(() => {
+    setControlsVisible(true);
+    clearControlsTimer();
+    const video = videoRef.current;
+    if (video && !video.paused && !video.ended && !settingsOpen) {
+      controlsTimer.current = window.setTimeout(() => {
+        setControlsVisible(false);
+      }, 3000);
+    }
+  }, [clearControlsTimer, settingsOpen]);
+
+  useEffect(() => {
+    if (state.phase === 'playing' && !settingsOpen) {
+      revealControls();
+    } else {
+      clearControlsTimer();
+      setControlsVisible(true);
+    }
+    return clearControlsTimer;
+  }, [state.phase, settingsOpen, revealControls, clearControlsTimer]);
+
   const handleVideoPointerUp = useCallback(
     (event: React.PointerEvent<HTMLVideoElement>) => {
+      lastPointerType.current = event.pointerType;
+      revealControls();
       if (event.pointerType !== 'touch' || !canPlay || entitlementLost) return;
       const video = videoRef.current;
       if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
@@ -722,7 +757,14 @@ export function DashLessonPlayer({
       <div
         ref={frameRef}
         tabIndex={0}
-        onKeyDown={handleFrameKeyDown}
+        onKeyDown={(event) => {
+          revealControls();
+          handleFrameKeyDown(event);
+        }}
+        onPointerMove={(event) => {
+          if (event.pointerType !== 'touch') revealControls();
+        }}
+        onFocus={revealControls}
         className={`relative aspect-video w-full overflow-hidden rounded-card border border-player-border/70 shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus learning-video-surface learning-video-frame ${expanded ? 'learning-video-frame--expanded' : ''}`}
         // The platform-side reference id is a non-secret row identifier, already
         // visible in the API response the browser received. The playback bearer
@@ -751,7 +793,10 @@ export function DashLessonPlayer({
           onPlaying={handlePlaying}
           onEnded={handleEnded}
           onPointerUp={handleVideoPointerUp}
-          onDoubleClick={() => void toggleFullscreen()}
+          onDoubleClick={() => {
+            if (lastPointerType.current === 'touch') return;
+            void toggleFullscreen();
+          }}
         ></video>
         {seekHint ? (
           <div
@@ -772,7 +817,7 @@ export function DashLessonPlayer({
           canPlay={canPlay}
         />
         {state.phase === 'ended' && nextAction ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-20 z-20 flex justify-center px-4">
+          <div className="pointer-events-none absolute inset-x-0 bottom-24 z-20 flex justify-center px-4 sm:bottom-20">
             <button
               type="button"
               data-testid="player-ended-next-action"
@@ -794,6 +839,8 @@ export function DashLessonPlayer({
           onQualityChange={changeQuality}
           onTogglePlayback={toggle}
           onToggleFullscreen={() => void toggleFullscreen()}
+          visible={controlsVisible}
+          onSettingsOpenChange={setSettingsOpen}
         />
         {/* Watermark last: it must stay visible over every state overlay. */}
         <WatermarkOverlay grant={grant} />
