@@ -374,17 +374,28 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                     {/* Full-width Amount + Single-Row Quick Amounts */}
                     <Field id="rch-amount" label={t.fieldAmount} className="!mb-0">
                       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
-                        <input
-                          id="rch-amount"
-                          name="amount"
-                          inputMode="decimal"
-                          required
-                          value={amount}
-                          onChange={(e) => setAmount(e.target.value)}
-                          placeholder="600"
-                          dir="ltr"
-                          className={textInputClassName(false, 'font-bold tabular-nums sm:w-44 sm:shrink-0')}
-                        />
+                        <div className="relative flex items-center sm:w-48 sm:shrink-0">
+                          <input
+                            id="rch-amount"
+                            name="amount"
+                            inputMode="decimal"
+                            required
+                            value={amount}
+                            onChange={(e) => setAmount(e.target.value)}
+                            placeholder={ar ? 'مثال: 600' : 'e.g. 600'}
+                            dir="ltr"
+                            className={textInputClassName(
+                              false,
+                              'pr-14 font-extrabold tabular-nums placeholder:font-normal placeholder:text-muted/50',
+                            )}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute right-3.5 text-xs font-bold text-muted"
+                          >
+                            {ar ? 'ج.م' : 'EGP'}
+                          </span>
+                        </div>
                         <div
                           className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4"
                           role="group"
