@@ -108,6 +108,8 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [loadAccessCode, setLoadAccessCode] = useState<string | null>(null);
   const [unanswered, setUnanswered] = useState<string[]>([]);
+  const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
+  const [viewAllQuestions, setViewAllQuestions] = useState(false);
   const questionRefs = useRef(new Map<string, HTMLElement>());
   const [dirty, setDirty] = useState(false);
   const revision = useRef(0);
@@ -201,6 +203,8 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     setChecking(null);
     setError('');
     setUnanswered([]);
+    setActiveQuestionIndex(0);
+    setViewAllQuestions(false);
     setLoadAccessCode(null);
     void assessmentApi<Assessment>(`/assessments/${id}`)
       .then((data) => {
@@ -359,9 +363,12 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               `Choose an answer for question ${index + 1} before submitting.`,
             ),
       );
-      const first = questionRefs.current.get(missing[0]);
-      first?.focus({ preventScroll: true });
-      first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (index >= 0) setActiveQuestionIndex(index);
+      requestAnimationFrame(() => {
+        const first = questionRefs.current.get(missing[0]);
+        first?.focus({ preventScroll: true });
+        first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
       return;
     }
     setBusy(true);
@@ -562,6 +569,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
 
             {(() => {
               const totalQ = assessment.content.questions.length;
+              const clampedIndex = Math.min(activeQuestionIndex, Math.max(0, totalQ - 1));
               const answeredCount = assessment.content.questions.filter((q) => {
                 const a = answers.find((item) => item.questionId === q.id);
                 if (q.type === 'ESSAY') return Boolean(a?.text?.trim() || a?.image);
@@ -576,7 +584,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       {label(`أجبت ${answeredCount} من ${totalQ}`, `Answered ${answeredCount} of ${totalQ}`)}
                     </span>
                     {totalQ > 1 ? (
-                      <div className="flex flex-wrap items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1" role="navigation" aria-label={label('التنقل بين الأسئلة', 'Question navigator')}>
                         {assessment.content.questions.map((q, idx) => {
                           const a = answers.find((item) => item.questionId === q.id);
                           const done =
@@ -585,22 +593,42 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                               : q.type === 'PROGRAM'
                                 ? Boolean(a?.source)
                                 : Boolean(a?.choiceId);
+                          const isCurrent = !viewAllQuestions && idx === clampedIndex;
+                          const isMissing = unanswered.includes(q.id);
                           return (
                             <button
                               key={q.id}
                               type="button"
+                              aria-current={isCurrent ? 'step' : undefined}
                               aria-label={label(`الانتقال للسؤال ${idx + 1}`, `Jump to question ${idx + 1}`)}
-                              onClick={() => questionRefs.current.get(q.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                              className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-control border px-2 text-xs font-bold tabular-nums transition-colors ${
-                                done
-                                  ? 'border-primary-strong/50 bg-selected text-primary-strong'
-                                  : 'border-border bg-field text-muted hover:text-ink'
+                              onClick={() => {
+                                setActiveQuestionIndex(idx);
+                                if (viewAllQuestions) {
+                                  questionRefs.current.get(q.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                }
+                              }}
+                              className={`inline-flex h-8 min-w-[32px] cursor-pointer items-center justify-center rounded-control border px-2 text-xs tabular-nums transition-colors ${
+                                isCurrent
+                                  ? 'border-2 border-primary-strong bg-selected font-extrabold text-primary-strong'
+                                  : isMissing
+                                    ? 'border-error-fg bg-error-bg font-bold text-error-fg'
+                                    : done
+                                      ? 'border-primary-strong/50 bg-selected/60 font-bold text-primary-strong'
+                                      : 'border-border bg-field font-semibold text-muted hover:border-border-strong hover:text-ink'
                               }`}
                             >
                               {idx + 1}
                             </button>
                           );
                         })}
+                        <button
+                          type="button"
+                          data-testid="assessment-view-mode-toggle"
+                          onClick={() => setViewAllQuestions((prev) => !prev)}
+                          className="ms-1 inline-flex h-8 cursor-pointer items-center rounded-control border border-border bg-elevated px-2.5 text-xs font-bold text-primary-strong transition-colors hover:border-primary-strong/50"
+                        >
+                          {viewAllQuestions ? label('سؤال بسؤال', 'One by one') : label('عرض الكل', 'View all')}
+                        </button>
                       </div>
                     ) : null}
                   </div>
@@ -626,7 +654,15 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               );
             })()}
 
-            {assessment.content.questions.map((q, questionIndex) => {
+            {(() => {
+              const totalQ = assessment.content.questions.length;
+              const clampedIndex = Math.min(activeQuestionIndex, Math.max(0, totalQ - 1));
+              const visibleQuestions =
+                viewAllQuestions || totalQ <= 1
+                  ? assessment.content.questions.map((q, questionIndex) => ({ q, questionIndex }))
+                  : [{ q: assessment.content.questions[clampedIndex], questionIndex: clampedIndex }];
+              return visibleQuestions;
+            })().map(({ q, questionIndex }) => {
               const answer = answers.find((a) => a.questionId === q.id);
               const isUnanswered = unanswered.includes(q.id);
               return (
@@ -900,6 +936,44 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                 </section>
               );
             })}
+
+            {!viewAllQuestions && assessment.content.questions.length > 1 ? (() => {
+              const totalQ = assessment.content.questions.length;
+              const clampedIndex = Math.min(activeQuestionIndex, totalQ - 1);
+              return (
+                <div
+                  data-testid="assessment-stepper"
+                  className="mb-4 flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3"
+                >
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={clampedIndex === 0}
+                    onClick={() => setActiveQuestionIndex((i) => Math.max(0, i - 1))}
+                  >
+                    <IconArrowStart size={16} />
+                    <span>{label('السؤال السابق', 'Previous')}</span>
+                  </Button>
+                  <span className="text-xs font-extrabold tabular-nums text-muted sm:text-sm">
+                    {label(`السؤال ${clampedIndex + 1} من ${totalQ}`, `Question ${clampedIndex + 1} of ${totalQ}`)}
+                  </span>
+                  {clampedIndex < totalQ - 1 ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => setActiveQuestionIndex((i) => Math.min(totalQ - 1, i + 1))}
+                    >
+                      <span>{label('السؤال التالي', 'Next')}</span>
+                      <IconArrowEnd size={16} />
+                    </Button>
+                  ) : (
+                    <span className="text-xs font-bold text-primary-strong">
+                      {label('آخر سؤال', 'Last question')}
+                    </span>
+                  )}
+                </div>
+              );
+            })() : null}
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3">
               <p className="inline-flex items-center gap-2 text-sm font-medium text-muted" aria-live="polite">
