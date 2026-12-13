@@ -266,6 +266,7 @@ export function AdminRechargePage(): JSX.Element {
           </div>
 
           <SectionTabs
+            compactMobile
             tabs={paymentTabs}
             value={paymentTab}
             prefix="admin-payments"
@@ -456,7 +457,7 @@ export function AdminRechargePage(): JSX.Element {
                             type="button"
                             data-testid={`admin-copy-phone-${row.id}`}
                             onClick={() => void copyPhone(row.id, row.senderPhone ?? '')}
-                            className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 font-mono text-xs font-semibold text-muted transition-colors hover:border-admin-border hover:text-ink"
+                            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-3 py-1 font-mono text-xs font-semibold text-muted transition-colors hover:border-admin-border hover:text-ink"
                             title={ar ? 'انسخ رقم المحوِّل' : 'Copy sender phone'}
                             dir="ltr"
                           >
@@ -517,7 +518,7 @@ export function AdminRechargePage(): JSX.Element {
               }}
             />
 
-            <Dialog open={selected !== null} title={t.reviewTitle} onClose={closeDialog}>
+            <Dialog open={selected !== null} title={t.reviewTitle} size="xl" onClose={closeDialog}>
               {selected !== null ? (
                 <div className="text-start">
                   <div className={`grid gap-4 ${isPreviewableImage ? 'sm:grid-cols-2' : ''}`}>
@@ -705,6 +706,19 @@ export function AdminRechargePage(): JSX.Element {
                         <span>{t.confirmReview}</span>
                       </Button>
                     ) : null}
+                    {dialogDone !== null ? (() => {
+                      const nextPending = rows.find(
+                        (r) => r.status === 'PENDING' && r.id !== selected.id,
+                      );
+                      return nextPending ? (
+                        <Button
+                          variant="admin"
+                          onClick={() => open(nextPending)}
+                        >
+                          <span>{ar ? 'الطلب المعلّق التالي' : 'Next pending request'}</span>
+                        </Button>
+                      ) : null;
+                    })() : null}
                     <Button variant="secondary" onClick={closeDialog}>
                       {t.close}
                     </Button>

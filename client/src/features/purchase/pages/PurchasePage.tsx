@@ -534,13 +534,19 @@ export function PurchasePage({
                         setAppliedCoupon(null);
                         setCouponError('');
                       }}
-                      className="rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-extrabold text-error-fg transition-colors hover:border-error-fg/50"
+                      className="min-h-[44px] rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-extrabold text-error-fg transition-colors hover:border-error-fg/50"
                     >
                       {ar ? 'إزالة ×' : 'Remove ×'}
                     </button>
                   </div>
                 ) : (
-                  <div className="mt-2 flex flex-wrap gap-2">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!couponBusy && couponInput.trim()) void applyCoupon();
+                    }}
+                    className="mt-2 flex flex-wrap gap-2"
+                  >
                     <input
                       id="purchase-coupon-input"
                       type="text"
@@ -552,16 +558,15 @@ export function PurchasePage({
                       className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[160px] flex-1`}
                     />
                     <Button
-                      type="button"
+                      type="submit"
                       size="sm"
                       variant="secondary"
                       data-testid="purchase-coupon-apply"
                       disabled={couponBusy || !couponInput.trim()}
-                      onClick={() => void applyCoupon()}
                     >
                       {couponBusy ? (ar ? 'جاري التحقق…' : 'Checking…') : ar ? 'تطبيق الكود' : 'Apply'}
                     </Button>
-                  </div>
+                  </form>
                 )}
                 {couponError ? (
                   <p role="alert" className="mt-2 text-xs font-bold text-error-fg">
@@ -619,14 +624,19 @@ export function PurchasePage({
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-pending-fg/50 bg-pending-bg px-4 py-3 text-sm font-bold text-pending-fg">
                     <span className="inline-flex items-center gap-2">
                       <IconWallet size={17} />
-                      <span>{ar ? 'المبلغ الناقص عشان تكمّل الاشتراك' : 'Amount needed to enroll'}</span>
+                      <span>
+                        {ar
+                          ? 'رصيدك غير كافي — المبلغ الناقص لتأكيد الاشتراك'
+                          : 'Insufficient balance — amount needed to enroll'}
+                      </span>
                     </span>
                     <Money piastres={shortfall} className="text-base font-extrabold" />
                   </div>
-                ) : null}
-                <Notice kind="info" inline>
-                  {localizeCode(t, 'INSUFFICIENT_FUNDS')}
-                </Notice>
+                ) : (
+                  <Notice kind="info" inline>
+                    {localizeCode(t, 'INSUFFICIENT_FUNDS')}
+                  </Notice>
+                )}
                 <FormActions className="mt-3">
                   <Button
                     data-testid="purchase-go-recharge"

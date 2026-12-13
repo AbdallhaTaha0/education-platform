@@ -29,13 +29,35 @@ export function PublicCatalogSections({
   const { loading, courses, error, reload } = usePublicCourses();
   const [subjects, setSubjects] = useState<PublicSubject[]>([]);
   const [teachers, setTeachers] = useState<PublicTeacher[]>([]);
-  const [grade, setGrade] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [teacherId, setTeacherId] = useState('');
-  const [term, setTerm] = useState('');
-  const [year, setYear] = useState('');
-  const [kind, setKind] = useState('');
-  const [query, setQuery] = useState('');
+  const readInitialParam = (k: string): string => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get(k) ?? '';
+  };
+  const [grade, setGrade] = useState(() => (compact ? '' : readInitialParam('grade')));
+  const [subjectId, setSubjectId] = useState(() => (compact ? '' : readInitialParam('subject')));
+  const [teacherId, setTeacherId] = useState(() => (compact ? '' : readInitialParam('teacher')));
+  const [term, setTerm] = useState(() => (compact ? '' : readInitialParam('term')));
+  const [year, setYear] = useState(() => (compact ? '' : readInitialParam('year')));
+  const [kind, setKind] = useState(() => (compact ? '' : readInitialParam('kind')));
+  const [query, setQuery] = useState(() => (compact ? '' : readInitialParam('q')));
+
+  useEffect(() => {
+    if (compact || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const setOrDel = (k: string, v: string) => (v ? params.set(k, v) : params.delete(k));
+    setOrDel('grade', grade);
+    setOrDel('subject', subjectId);
+    setOrDel('teacher', teacherId);
+    setOrDel('term', term);
+    setOrDel('year', year);
+    setOrDel('kind', kind);
+    setOrDel('q', query.trim());
+    const qs = params.toString();
+    const nextUrl = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
+    if (nextUrl !== window.location.pathname + window.location.search + window.location.hash) {
+      window.history.replaceState(window.history.state, '', nextUrl);
+    }
+  }, [compact, grade, subjectId, teacherId, term, year, kind, query]);
 
   useEffect(() => {
     let live = true;
@@ -246,17 +268,103 @@ export function PublicCatalogSections({
           ) : null}
 
           {!compact && !loading ? (
-            <div className="my-4 flex flex-wrap items-center justify-between gap-3">
-              <p role="status" className="tabular-nums text-sm font-semibold text-muted">
-                {lang === 'ar'
-                  ? `${filtered.length} من ${courses.length} كورس`
-                  : `${filtered.length} of ${courses.length} courses`}
-              </p>
+            <div className="my-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p role="status" className="tabular-nums text-sm font-semibold text-muted">
+                  {lang === 'ar'
+                    ? `${filtered.length} من ${courses.length} كورس`
+                    : `${filtered.length} of ${courses.length} courses`}
+                </p>
+                {hasActiveFilters ? (
+                  <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                    <IconClose size={15} />
+                    <span>{lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters'}</span>
+                  </Button>
+                ) : null}
+              </div>
               {hasActiveFilters ? (
-                <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                  <IconClose size={15} />
-                  <span>{lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters'}</span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {grade ? (
+                    <button
+                      type="button"
+                      onClick={() => setGrade('')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                    >
+                      <span>{gradeLabel(grade, lang)}</span>
+                      <IconClose size={12} />
+                    </button>
+                  ) : null}
+                  {subjectId ? (
+                    <button
+                      type="button"
+                      onClick={() => setSubjectId('')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                    >
+                      <span>
+                        {(() => {
+                          const s = subjects.find((item) => item.id === subjectId);
+                          return s ? (lang === 'ar' ? s.nameAr : s.nameEn) : subjectId;
+                        })()}
+                      </span>
+                      <IconClose size={12} />
+                    </button>
+                  ) : null}
+                  {teacherId ? (
+                    <button
+                      type="button"
+                      onClick={() => setTeacherId('')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                    >
+                      <span>
+                        {(() => {
+                          const te = teachers.find((item) => item.id === teacherId);
+                          return te ? (lang === 'ar' ? te.nameAr : te.nameEn) : teacherId;
+                        })()}
+                      </span>
+                      <IconClose size={12} />
+                    </button>
+                  ) : null}
+                  {term ? (
+                    <button
+                      type="button"
+                      onClick={() => setTerm('')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                    >
+                      <span>{lang === 'ar' ? `الترم ${term}` : `Term ${term}`}</span>
+                      <IconClose size={12} />
+                    </button>
+                  ) : null}
+                  {year ? (
+                    <button
+                      type="button"
+                      onClick={() => setYear('')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                    >
+                      <span>{year}</span>
+                      <IconClose size={12} />
+                    </button>
+                  ) : null}
+                  {kind ? (
+                    <button
+                      type="button"
+                      onClick={() => setKind('')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                    >
+                      <span>{kind}</span>
+                      <IconClose size={12} />
+                    </button>
+                  ) : null}
+                  {query.trim() ? (
+                    <button
+                      type="button"
+                      onClick={() => setQuery('')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                    >
+                      <span>“{query.trim()}”</span>
+                      <IconClose size={12} />
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           ) : null}

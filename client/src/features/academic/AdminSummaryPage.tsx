@@ -256,7 +256,7 @@ export function AdminSummaryPage({
                       <IconArrowEnd size={18} />
                     </a>
                   ) : null}
-                  <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 tabular-nums">
+                  <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 tabular-nums">
                     {metrics.map(([key, label]) => {
                       const metricVal = data[key] ?? 0;
                       const hasPendingAlert =

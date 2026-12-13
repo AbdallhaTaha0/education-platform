@@ -166,7 +166,7 @@ export function FayqDatePicker({
         aria-expanded={open}
         aria-invalid={invalid || undefined}
         onClick={() => !disabled && setOpen((v) => !v)}
-        className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-control border bg-field px-4 py-2.5 text-start text-base font-medium tabular-nums transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-2 focus:outline-transparent focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${
+        className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-control border bg-field px-4 py-2.5 text-start text-base font-medium tabular-nums transition-[border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-2 focus:outline-transparent focus:ring-2 disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${
           invalid
             ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
             : open
@@ -206,7 +206,7 @@ export function FayqDatePicker({
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label={ar ? 'الشهر السابق' : 'Previous month'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-field text-ink hover:border-primary-strong/60"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-field text-ink hover:border-primary-strong/60"
             >
               <svg className={`h-4 w-4 ${ar ? '' : 'rotate-180'}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M8 5l5 5-5 5" />
@@ -217,7 +217,7 @@ export function FayqDatePicker({
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label={ar ? 'الشهر التالي' : 'Next month'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-field text-ink hover:border-primary-strong/60"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-field text-ink hover:border-primary-strong/60"
             >
               <svg className={`h-4 w-4 ${ar ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M8 5l5 5-5 5" />
@@ -282,7 +282,7 @@ export function FayqDatePicker({
                   disabled={out}
                   aria-pressed={selected}
                   onClick={() => pick(iso)}
-                  className={`flex h-9 w-full items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-10 w-full items-center justify-center rounded-lg transition-colors ${
                     out
                       ? 'cursor-not-allowed text-muted opacity-35'
                       : selected

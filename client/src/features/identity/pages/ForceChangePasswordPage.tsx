@@ -76,6 +76,7 @@ export function ForceChangePasswordPage({ go }: { go: (route: string) => void })
             <Field
               id="force-temp-password"
               label={t.fieldTempPassword}
+              error={errorCode === 'INVALID_CREDENTIALS' ? localize(t, errorCode) : undefined}
               endAdornment={
                 <button
                   type="button"

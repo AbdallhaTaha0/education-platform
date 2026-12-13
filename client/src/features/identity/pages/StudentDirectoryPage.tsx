@@ -304,6 +304,8 @@ export function StudentDirectoryPage(): JSX.Element {
                                       return;
                                     }
                                     setProfileStudent((v) => (v === s.id ? null : s.id));
+                                    setSelected(null);
+                                    setGrantStudent(null);
                                   }}
                                 >
                                   <IconUser size={15} />
@@ -314,7 +316,11 @@ export function StudentDirectoryPage(): JSX.Element {
                                   size="sm"
                                   variant={devicesOpen ? 'admin' : 'secondary'}
                                   aria-expanded={devicesOpen}
-                                  onClick={() => setSelected((v) => (v === s.id ? null : s.id))}
+                                  onClick={() => {
+                                    setSelected((v) => (v === s.id ? null : s.id));
+                                    setProfileStudent(null);
+                                    setGrantStudent(null);
+                                  }}
                                 >
                                   <span>{ar ? 'الأجهزة المسجّلة' : 'Devices'}</span>
                                 </Button>
@@ -323,7 +329,14 @@ export function StudentDirectoryPage(): JSX.Element {
                                   size="sm"
                                   variant={grantStudent === s.id ? 'admin' : 'secondary'}
                                   data-testid={`student-grant-btn-${s.id}`}
-                                  onClick={() => setGrantStudent((v) => (v === s.id ? null : s.id))}
+                                  onClick={() => {
+                                    setGrantCourseId('');
+                                    setGrantDays('30');
+                                    setGrantReason('');
+                                    setProfileStudent(null);
+                                    setSelected(null);
+                                    setGrantStudent((v) => (v === s.id ? null : s.id));
+                                  }}
                                 >
                                   <span>{ar ? 'منح / تمديد اشتراك' : 'Grant / extend access'}</span>
                                 </Button>

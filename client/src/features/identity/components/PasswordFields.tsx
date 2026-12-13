@@ -60,7 +60,8 @@ export function PasswordFields({
   }, [strength, ar]);
 
   const showPasswordError = submitted || passwordTouched;
-  const showConfirmError = submitted || confirmTouched || (confirm.length > 0 && password !== confirm);
+  const showConfirmError =
+    submitted || confirmTouched || (confirm.length >= password.length && confirm.length > 0 && password !== confirm);
 
   const clientPasswordError = showPasswordError ? passwordErrorMessage(password, ar) : undefined;
   const passwordError = clientPasswordError ?? serverPasswordError;

@@ -210,6 +210,17 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <p className="mt-2 select-none text-4xl font-extrabold text-primary-strong sm:text-5xl">
                     <Money piastres={wallet.balancePiastres} />
                   </p>
+                  {(() => {
+                    const pendingTotal = requests
+                      .filter((r) => r.status === 'PENDING')
+                      .reduce((sum, r) => sum + r.amountPiastres, 0);
+                    return pendingTotal > 0 ? (
+                      <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-pending-fg/45 bg-pending-bg px-3 py-1 text-xs font-bold tabular-nums text-pending-fg">
+                        <span>{ar ? 'قيد المراجعة:' : 'Pending review:'}</span>
+                        <Money piastres={pendingTotal} />
+                      </p>
+                    ) : null;
+                  })()}
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3 py-1.5 text-xs font-bold text-muted">
                   <IconShield size={14} className="text-primary-strong" />
@@ -261,7 +272,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                 </Button>
                 {returnPurchaseHash ? (
                   <Button
-                    variant="primary"
+                    variant="secondary"
                     data-testid="wallet-return-to-purchase"
                     onClick={() => go(returnPurchaseHash)}
                   >

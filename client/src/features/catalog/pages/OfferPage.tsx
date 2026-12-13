@@ -186,13 +186,13 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                       {ar ? course.descriptionAr : course.descriptionEn}
                     </p>
                     {course.teacher && (ar ? course.teacher.bioAr : course.teacher.bioEn) ? (
-                      <div className="mt-5 border-t border-border pt-4 text-sm leading-relaxed text-muted">
-                        <strong className="mb-1 flex items-center gap-1.5 text-ink">
+                      <details open className="group mt-5 border-t border-border pt-4 text-sm leading-relaxed text-muted max-lg:[&:not([open])_p]:hidden">
+                        <summary className="mb-1 flex min-h-[36px] cursor-pointer list-none items-center gap-1.5 font-bold text-ink">
                           <IconUser size={15} className="text-primary-strong" />
                           <span>{t.teacherBio}</span>
-                        </strong>
-                        <p className="m-0">{ar ? course.teacher.bioAr : course.teacher.bioEn}</p>
-                      </div>
+                        </summary>
+                        <p className="m-0 pt-1">{ar ? course.teacher.bioAr : course.teacher.bioEn}</p>
+                      </details>
                     ) : null}
                   </div>
                 </Card>
@@ -270,6 +270,11 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                           </div>
                         );
                       })}
+                      <p className="pt-3 text-xs leading-relaxed text-muted">
+                        {ar
+                          ? 'دروس مسجّلة بالكامل · المنهج والملفات بتفتح فور تأكيد الاشتراك · الدفع بالمحفظة (فودافون كاش / إنستاباي).'
+                          : 'Recorded lessons · Full curriculum unlocks on enrollment · Pay via wallet (Vodafone Cash / InstaPay).'}
+                      </p>
                     </div>
                   )}
                 </Card>
@@ -295,6 +300,41 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                   </Card>
                 ) : null}
               </aside>
+            </div>
+          ) : null}
+          {course !== null && (owned || course.plans[0]) ? (
+            <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-30 border-t border-border-strong bg-surface/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:bottom-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] lg:hidden">
+              <div className="mx-auto flex max-w-content items-center justify-between gap-3">
+                <div className="min-w-0 text-start tabular-nums">
+                  {owned ? (
+                    <span className="text-sm font-extrabold text-success-fg">
+                      {ar ? 'اشتراكك نشط' : 'Active subscription'}
+                    </span>
+                  ) : course.plans[0] ? (
+                    <>
+                      <p className="text-base font-extrabold text-ink">
+                        {course.plans[0].currentPricePiastres === 0
+                          ? ar ? 'مجاني' : 'Free'
+                          : ar
+                            ? `${(course.plans[0].currentPricePiastres / 100).toFixed(2)} ج.م`
+                            : `${(course.plans[0].currentPricePiastres / 100).toFixed(2)} EGP`}
+                      </p>
+                      <p className="truncate text-xs text-muted">{title}</p>
+                    </>
+                  ) : null}
+                </div>
+                <a
+                  href={
+                    owned
+                      ? `#/learn/${encodeURIComponent(course.slug)}`
+                      : `#/purchase/${encodeURIComponent(course.plans[0]!.id)}`
+                  }
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:scale-[0.97]"
+                >
+                  <span>{owned ? (ar ? 'كمّل مذاكرة' : 'Continue') : t.subscribeAction}</span>
+                  <IconArrowEnd size={16} />
+                </a>
+              </div>
             </div>
           ) : null}
         </Container>

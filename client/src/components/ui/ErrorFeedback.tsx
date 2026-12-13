@@ -92,7 +92,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }): JSX.Ele
   const remove = useCallback((id: string) => setMessages((current) => current.filter((message) => message.id !== id)), []);
   const actions = useMemo(() => ({ show, remove }), [show, remove]);
   return <Context.Provider value={actions}>{children}{messages.length ? createPortal(
-    <div className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] end-4 z-[60] flex max-h-[min(45vh,24rem)] w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto max-lg:bottom-[calc(7rem+env(safe-area-inset-bottom,0px))]" data-testid="error-feedback-stack" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] end-4 z-[60] flex max-h-[min(45vh,24rem)] w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto max-md:bottom-[calc(7rem+env(safe-area-inset-bottom,0px))]" data-testid="error-feedback-stack" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       {messages.map((message) => (
         <ToastMessage
           key={message.id}

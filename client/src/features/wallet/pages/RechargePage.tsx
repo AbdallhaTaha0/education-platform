@@ -524,7 +524,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           name="proof"
                           type="file"
                           required
-                          accept=".jpg,.jpeg,.png,.pdf"
+                          accept=".jpg,.jpeg,.png,.webp"
                           onChange={(e) => {
                             const picked = e.target.files?.[0] ?? null;
                             const gen = ++pickGenRef.current;
@@ -547,6 +547,11 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           className="w-full cursor-pointer rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
                         />
                       </div>
+                      {compressing ? (
+                        <p role="status" className="mt-2 text-xs font-bold text-primary-strong">
+                          {ar ? 'جاري تجهيز وضغط صورة الإيصال…' : 'Optimizing receipt image…'}
+                        </p>
+                      ) : null}
                     </Field>
 
                     {file ? (

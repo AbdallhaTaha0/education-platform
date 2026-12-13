@@ -74,6 +74,9 @@ export function ForgotPasswordPage({ go }: { go: (route: string) => void }): JSX
               </div>
             </div>
             <FormActions className="mt-4">
+              <Button type="button" variant="secondary" onClick={() => setSent(false)}>
+                {ar ? 'جرب بريد أو رقم تاني' : 'Try another email / phone'}
+              </Button>
               <Button type="button" variant="secondary" onClick={() => go('#/login')}>
                 {t.backToLogin}
               </Button>

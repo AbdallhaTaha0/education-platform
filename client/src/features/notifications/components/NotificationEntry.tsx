@@ -181,7 +181,7 @@ export function NotificationEntry({
 
   const panelContent: ReactNode = (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5 max-sm:pe-14">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-sm font-extrabold text-ink sm:text-xs">
             {ar ? 'إشعارات جديدة' : 'Unread notifications'}
@@ -318,7 +318,7 @@ export function NotificationEntry({
               />
               <div
                 data-testid="notification-hover-preview"
-                className="fayq-sheet-in absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto rounded-t-2xl border border-border bg-surface text-start shadow-lift"
+                className="fayq-sheet-in absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto rounded-t-2xl border border-border bg-surface pb-[env(safe-area-inset-bottom)] text-start shadow-lift"
               >
                 <div aria-hidden="true" className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-border-strong" />
                 <button

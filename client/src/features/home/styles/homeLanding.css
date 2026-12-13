@@ -67,7 +67,7 @@ html[data-theme='light'] .hl-root {
 
 .hl-wrap {
   width: 100%;
-  max-width: 1180px;
+  max-width: 1200px;
   margin-inline: auto;
   padding-inline: 18px;
 }
@@ -95,6 +95,14 @@ html[data-theme='light'] .hl-root {
 .hl-btn-pill:hover {
   background: var(--hl-primary-hover);
   transform: translateY(-1px);
+}
+
+.hl-btn-pill:active,
+.hl-btn-primary:active,
+.hl-btn-secondary:active,
+.hl-btn-ghost-pill:active,
+.hl-btn-cyan-light:active {
+  transform: scale(0.97);
 }
 
 .hl-btn-ghost-pill {
@@ -267,7 +275,7 @@ html[data-theme='light'] .hl-root {
 }
 
 .hl-grade-pill {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 16px;
   border-radius: 999px;
   border: 1px solid var(--hl-border-strong);
@@ -276,7 +284,11 @@ html[data-theme='light'] .hl-root {
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.hl-grade-pill:active {
+  transform: scale(0.97);
 }
 
 .hl-grade-pill:hover {
@@ -484,6 +496,7 @@ html[data-theme='light'] .hl-root {
   color: var(--hl-subtle);
   text-decoration: line-through;
   margin-inline-start: 6px;
+  font-variant-numeric: tabular-nums;
 }
 
 .hl-access-text {
@@ -502,21 +515,32 @@ html[data-theme='light'] .hl-root {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0;
 }
 
 .hl-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hl-dot::after {
+  content: '';
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  border: 0;
-  padding: 0;
   background: var(--hl-border-strong);
-  cursor: pointer;
   transition: width 180ms ease, background-color 180ms ease;
 }
 
-.hl-dot--active {
+.hl-dot--active::after {
   width: 24px;
   background: var(--hl-primary);
 }
@@ -581,6 +605,7 @@ html[data-theme='light'] .hl-root {
   color: var(--hl-primary-ink);
   font-weight: 800;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .hl-step-card h3 {
@@ -713,6 +738,15 @@ html[data-theme='light'] .hl-root {
   display: none;
 }
 
+.hl-faq-item summary svg {
+  flex-shrink: 0;
+  transition: transform 160ms var(--ease-out);
+}
+
+.hl-faq-item[open] summary svg {
+  transform: rotate(180deg);
+}
+
 .hl-faq-item p {
   margin: 0;
   padding-bottom: 16px;
@@ -749,6 +783,17 @@ html[data-theme='light'] .hl-root {
   gap: 10px;
 }
 
+.hl-closing-box .hl-btn-secondary {
+  background: rgb(255 255 255 / 0.08);
+  border-color: rgb(255 255 255 / 0.28);
+  color: #ffffff;
+}
+
+.hl-closing-box .hl-btn-secondary:hover {
+  background: rgb(255 255 255 / 0.14);
+  border-color: rgb(255 255 255 / 0.45);
+}
+
 .hl-btn-cyan-light {
   display: inline-flex;
   align-items: center;
@@ -764,6 +809,11 @@ html[data-theme='light'] .hl-root {
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
+  transition: filter 150ms ease, transform 150ms ease;
+}
+
+.hl-btn-cyan-light:hover {
+  filter: brightness(0.95);
 }
 
 @media (min-width: 720px) {
