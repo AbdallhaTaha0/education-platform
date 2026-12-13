@@ -23,12 +23,13 @@ export const LOG_REDACT_PATHS = [
   'res.headers["set-cookie"]',
   'nationalId', 'parentPhone', 'req.body.nationalId', 'req.body.parentPhone',
   '*.nationalId', '*.parentPhone', '*.nationalIdCipher', '*.nationalIdFingerprint',
-  'req.headers["x-csrf-token"]',
+  'password', 'req.body.password', 'req.body.newPassword', 'req.body.currentPassword',
+  '*.password', '*.temporaryPassword', '*.resetUrl',
 ] as const;
 
 /** Keys that must never appear with raw values in logs or audit metadata. */
 const SENSITIVE_KEY_PATTERN =
-  /(token|secret|key|assertion|signature|credential|cookie|authorization|uploadurl|upload_url|storage|confirmation|national.?id|parent.?phone)/i;
+  /(token|secret|key|assertion|signature|credential|cookie|authorization|uploadurl|upload_url|storage|confirmation|national.?id|parent.?phone|password|reset.?url)/i;
 
 /**
  * Sanitize an arbitrary value for logs/audit: replaces sensitive keys with

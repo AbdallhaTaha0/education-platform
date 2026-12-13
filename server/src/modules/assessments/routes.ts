@@ -120,6 +120,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const obj = await fetchEssayImage(storage, img.storageKey);
     res.setHeader('Content-Type', img.mime);
     res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));
@@ -136,6 +137,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const obj = await fetchEssayImage(storage, storageKey);
     res.setHeader('Content-Type', obj.contentType || 'application/octet-stream');
     res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));
@@ -332,6 +334,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const obj = await fetchEssayImage(storage, img.storageKey);
     res.setHeader('Content-Type', img.mime);
     res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));

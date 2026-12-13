@@ -273,7 +273,7 @@ function PropertyEditor({
       <label>
         {lang === "ar" ? "اسم الخاصية" : "Property name"}
         <input
-          aria-label="Property name"
+          aria-label={lang === 'ar' ? 'اسم الخاصية' : 'Property name'}
           aria-invalid={invalid}
           dir="ltr"
           className={textInputClassName(invalid)}

@@ -105,6 +105,9 @@ export async function renderSite(data: SiteData): Promise<string> {
     );
 }
 
+export const HTML_CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' wss: https:; worker-src 'self' blob:; frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
+
 export function createSeoRouter(
   prisma: PrismaClient,
   settings: SeoSettings,
@@ -114,10 +117,10 @@ export function createSeoRouter(
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Frame-Options', 'DENY');
-    res.set(
-      'Content-Security-Policy',
-      "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
-    );
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.set('Content-Security-Policy', HTML_CSP);
     next();
   });
   router.get('/robots.txt', (_req, res) => {
@@ -208,12 +211,22 @@ export function createSeoRouter(
   });
   router.get('*', async (req, res) => {
     const pathname = req.path;
+    if (pathname.startsWith('//') || pathname.startsWith('/\\')) {
+      res.status(404).type('text/plain').send('Not found');
+      return;
+    }
     const normalized = pathname
-      .replace(/^\/{2,}/, '/')
+      .replace(/\/{2,}/g, '/')
       .replace(/\/+$/, '')
       .replace(/^\/(AR|EN)(?=\/|$)/i, (match) => match.toLowerCase())
       .replace(/^\/(ar|en)\/package\/([0-9a-f-]{36})$/i, (match) => match.toLowerCase());
-    if (normalized !== pathname && normalized && !/^\/[\/\\]/.test(normalized)) {
+    if (
+      normalized !== pathname &&
+      normalized &&
+      normalized.startsWith('/') &&
+      !normalized.startsWith('//') &&
+      !normalized.startsWith('/\\')
+    ) {
       res.redirect(
         308,
         normalized + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),

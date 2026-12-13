@@ -28,7 +28,7 @@ import {
   UserRealtimeDurableObject as BaseUserRealtimeDurableObject,
 } from './modules/notifications/realtime-do.js';
 import { setLiveSignalResolver } from './modules/notifications/live-signal.js';
-import { setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
+import { HTML_CSP, setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
 import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
 import { cleanupExpiredPasswordResetTokens } from './modules/identity/password-recovery.js';
 import {
@@ -111,16 +111,13 @@ function buildConfig(env: WorkerEnv, requestOrigin?: string): ServerConfig {
   for (const [k, v] of Object.entries(env)) {
     if (typeof v === 'string') stringEnv[k] = v;
   }
-  if (requestOrigin && /^https?:\/\//.test(requestOrigin)) {
-    const existing = stringEnv.ALLOWED_ORIGINS
-      ? stringEnv.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
-      : [];
-    if (!existing.includes(requestOrigin)) {
-      existing.push(requestOrigin);
+  const hasExplicitAllowedOrigins = Boolean(stringEnv.ALLOWED_ORIGINS?.trim());
+  if (!hasExplicitAllowedOrigins) {
+    const defaults = ['https://fayqedu.com'];
+    if (requestOrigin && /^https?:\/\//.test(requestOrigin) && !requestOrigin.includes('*') && !defaults.includes(requestOrigin)) {
+      defaults.push(requestOrigin);
     }
-    stringEnv.ALLOWED_ORIGINS = existing.join(',');
-  } else if (!stringEnv.ALLOWED_ORIGINS) {
-    stringEnv.ALLOWED_ORIGINS = 'https://fayqedu.com';
+    stringEnv.ALLOWED_ORIGINS = defaults.join(',');
   }
   return loadConfig(stringEnv);
 }
@@ -241,6 +238,7 @@ function getIsolateRuntime(env: WorkerEnv, requestOrigin?: string): IsolateRunti
   if (!cachedRuntime) {
     cachedRuntime = buildIsolateRuntime(env, requestOrigin);
   } else if (
+    !env.ALLOWED_ORIGINS &&
     requestOrigin &&
     /^https?:\/\//.test(requestOrigin) &&
     !requestOrigin.includes('*') &&
@@ -412,6 +410,7 @@ function isSsrPath(pathname: string): boolean {
     pathname.startsWith('/ar/') ||
     pathname.startsWith('/en/') ||
     pathname.startsWith('/courses/') ||
+    pathname.startsWith('/package/') ||
     pathname.startsWith('/packages/')
   );
 }
@@ -443,6 +442,12 @@ export default {
 
       // 2. Platform API routes (/api/* -> /*)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+        if (url.pathname === '/api/seo' || url.pathname.startsWith('/api/seo/')) {
+          return new Response('Not found', {
+            status: 404,
+            headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
+          });
+        }
         const isCoverImage =
           request.method === 'GET' &&
           /^\/api\/catalog\/courses\/[^/]+\/cover$/.test(url.pathname) &&
@@ -520,6 +525,9 @@ export default {
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
         headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
         headers.set('Cache-Control', 'no-cache, must-revalidate');
+        if (url.protocol === 'https:') {
+          headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
         const finalRes = new Response(response.body, { status: response.status, headers });
         if (edgeCache && cacheKey && response.status === 200) {
           const edgeHeaders = new Headers(headers);
@@ -539,12 +547,16 @@ export default {
         const headers = new Headers(assetRes.headers);
         headers.set('X-Content-Type-Options', 'nosniff');
         headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        headers.set('X-Frame-Options', 'SAMEORIGIN');
+        headers.set('X-Frame-Options', 'DENY');
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+        if (url.protocol === 'https:') {
+          headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
         const contentType = (assetRes.headers.get('content-type') ?? '').toLowerCase();
         if (url.pathname.startsWith('/assets/') && assetRes.ok) {
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (contentType.includes('text/html')) {
+          headers.set('Content-Security-Policy', HTML_CSP);
           headers.set('Cache-Control', 'no-cache, must-revalidate');
         } else if (assetRes.ok) {
           headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');

@@ -6,6 +6,9 @@ const base: PublicPageData = { lang: 'en', page: 'home', path: '/en', pageNumber
 describe('public SEO boundaries', () => {
   it('uses real language-specific paths without changing protected fragments', () => {
     expect(publicHref('#/courses/js-course', 'ar')).toBe('/ar/courses/js-course');
+    expect(publicHref('#/terms', 'ar')).toBe('/ar/terms');
+    expect(publicHref('#/privacy', 'en')).toBe('/en/privacy');
+    expect(publicHref('#/refunds', 'ar')).toBe('/ar/refunds');
     expect(publicHref('#/learn/js-course?lesson=x', 'en')).toBe('#/learn/js-course?lesson=x');
     expect(publicLocation('/en/courses')).toEqual({ lang: 'en', hash: '#/courses' });
   });
@@ -16,6 +19,7 @@ describe('public SEO boundaries', () => {
     expect(meta.robots).toBe('index, follow');
     expect(meta.schema.find(s => s['@type'] === 'WebSite')).not.toHaveProperty('potentialAction');
     expect(meta.schema.find(s => s['@type'] === 'EducationalOrganization')).toMatchObject({ name: 'FAYQ' });
+    expect(meta.schema.find(s => s['@type'] === 'FAQPage')).toMatchObject({ mainEntity: expect.any(Array) });
     expect(meta.schema.find(s => s['@type'] === 'WebPage')).toMatchObject({ keywords: expect.stringContaining('programming') });
     expect(meta.image).toContain('/assets/fayq-founders-1280');
     expect(meta.preloadImage).toMatchObject({ href: expect.stringContaining('/assets/fayq-founders-1280') });

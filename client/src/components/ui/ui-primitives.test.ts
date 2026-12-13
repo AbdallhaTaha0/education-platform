@@ -199,7 +199,7 @@ describe('Phase 1 Shared UI Primitives', () => {
 
     const badge = renderToStaticMarkup(createElement(StatusBadge, { text: 'Active', tone: 'success' }));
     expect(badge).toContain('<svg');
-    expect(badge).toContain('aria-label="Active"');
+    expect(badge).toContain('<span>Active</span>');
   });
 
   it('renders Loading with accessible shimmer skeleton and EmptyState with centered card framing', () => {
@@ -350,9 +350,9 @@ describe('Phase 1 Header and Footer Shell', () => {
     expect(arFooter).toContain('FAYQ');
     expect(arFooter).toContain('/ar/courses');
     expect(arFooter).toContain('/ar/support');
-    expect(arFooter).toContain('#/terms');
-    expect(arFooter).toContain('#/privacy');
-    expect(arFooter).toContain('#/refunds');
+    expect(arFooter).toContain('/ar/terms');
+    expect(arFooter).toContain('/ar/privacy');
+    expect(arFooter).toContain('/ar/refunds');
 
     const enFooter = renderWithProviders(createElement(Footer), { lang: 'en' });
     expect(enFooter).toContain('Learn It. Code It. Get It.');

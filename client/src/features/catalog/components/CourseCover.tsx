@@ -1,7 +1,15 @@
 import { useState } from 'react';
 
 /** Image paths come from the platform API, never an arbitrary external URL. */
-export function CourseCover({ path, title }: { path?: string | null; title: string }) {
+export function CourseCover({
+  path,
+  title,
+  priority = false,
+}: {
+  path?: string | null;
+  title: string;
+  priority?: boolean;
+}) {
   const [failedPath, setFailedPath] = useState<string | null>(null);
   const base = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
   return (
@@ -14,8 +22,11 @@ export function CourseCover({ path, title }: { path?: string | null; title: stri
           className="block size-full object-cover transition-transform duration-200 ease-[var(--ease-out)] group-hover:scale-[1.02]"
           src={`${base}${path}`}
           alt={title}
-          loading="lazy"
-          decoding="async"
+          width={1280}
+          height={720}
+          loading={priority ? 'eager' : 'lazy'}
+          {...(priority ? ({ fetchpriority: 'high' } as Record<string, string>) : {})}
+          decoding={priority ? 'sync' : 'async'}
           onError={() => setFailedPath(path)}
         />
       ) : (

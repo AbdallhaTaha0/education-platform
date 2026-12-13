@@ -8,6 +8,7 @@ export interface RateLimit {
 }
 
 export const LOGIN_LIMIT: RateLimit = { windowSec: 60, max: 10 };
+export const LOGIN_ACCOUNT_LIMIT: RateLimit = { windowSec: 900, max: 15 };
 export const REGISTER_LIMIT: RateLimit = { windowSec: 300, max: 20 };
 export const REFRESH_LIMIT: RateLimit = { windowSec: 60, max: 30 };
 export const ADMIN_CREATE_LIMIT: RateLimit = { windowSec: 300, max: 20 };

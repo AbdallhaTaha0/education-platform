@@ -279,6 +279,10 @@ export function createAuthRouter(ctx: IdentityContext): Router {
         // so logout still revokes durably instead of clearing cookies only.
         // Failures stay anonymous — logout remains idempotent.
         accessSessionId = verifiedAccessSession(ctx, req);
+        if (accessSessionId) {
+          const cookies = parseCookies(req.headers.cookie);
+          verifyAnonymousCsrf(req.get(CSRF_HEADER), cookies[CSRF_COOKIE]);
+        }
       }
       const cleared = await logout(ctx, { refreshSecret: secret, accessSessionId });
       setCookies(res, cleared);

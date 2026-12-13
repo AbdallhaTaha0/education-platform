@@ -142,7 +142,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
               <div className="min-w-0 space-y-6">
                 <Card className="rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6">
                   <div className="relative overflow-hidden rounded-xl">
-                    <CourseCover path={course.coverUrl} title={title} />
+                    <CourseCover path={course.coverUrl} title={title} priority />
                     {course.academic?.grade ? (
                       <span className="pointer-events-none absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-3 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md">
                         {gradeLabel(course.academic.grade, lang)}

@@ -166,7 +166,7 @@ export function FayqDatePicker({
         aria-expanded={open}
         aria-invalid={invalid || undefined}
         onClick={() => !disabled && setOpen((v) => !v)}
-        className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-control border bg-field px-4 py-2.5 text-start text-base font-medium tabular-nums transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-none focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${
+        className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-control border bg-field px-4 py-2.5 text-start text-base font-medium tabular-nums transition-[border-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] focus:outline-2 focus:outline-transparent focus:ring-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted ${
           invalid
             ? 'border-error-fg focus:border-error-fg focus:ring-error-fg/25'
             : open

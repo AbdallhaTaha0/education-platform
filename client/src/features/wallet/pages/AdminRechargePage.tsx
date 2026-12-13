@@ -559,7 +559,7 @@ export function AdminRechargePage(): JSX.Element {
                         className="inline-flex min-h-[44px] max-w-full items-center gap-1.5 break-all text-sm font-bold text-admin underline underline-offset-4"
                         href={proofUrl(selected.id)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                       >
                         <span className="min-w-0 break-all">
                           {t.proofOpen} ({selected.proofFilename})
