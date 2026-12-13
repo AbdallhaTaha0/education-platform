@@ -50,9 +50,13 @@ export function PaymentDetails({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const label = (a: string, e: string): string => (ar ? a : e);
   const number = receiving.accountLabel;
-  const displayed = /^\+20\d{10}$/.test(number)
-    ? `${number.slice(0, 3)} ${number.slice(3, 5)} ${number.slice(5)}`
-    : number;
+  const trimmedNumber = number.trim();
+  const isPhone = /^(\+20\d{10}|01\d{9})$/.test(trimmedNumber);
+  const displayed = /^\+20\d{10}$/.test(trimmedNumber)
+    ? `${trimmedNumber.slice(0, 3)} ${trimmedNumber.slice(3, 5)} ${trimmedNumber.slice(5, 9)} ${trimmedNumber.slice(9)}`
+    : /^01\d{9}$/.test(trimmedNumber)
+      ? `${trimmedNumber.slice(0, 4)} ${trimmedNumber.slice(4, 7)} ${trimmedNumber.slice(7)}`
+      : number;
   const instructions = (ar ? receiving.instructionsAr : receiving.instructionsEn)
     .split(/(?<=\.)\s+|\n+/)
     .filter((s) => s.trim());
@@ -92,10 +96,14 @@ export function PaymentDetails({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border-strong bg-surface px-3.5 py-3">
+        <div className="flex flex-col gap-3 rounded-control border border-border-strong bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <p
             dir="ltr"
-            className="min-w-0 flex-1 select-all break-all text-start font-mono text-base font-extrabold tabular-nums text-ink sm:text-lg"
+            className={`min-w-0 flex-1 select-all font-mono font-extrabold tabular-nums text-ink ${
+              isPhone
+                ? 'whitespace-nowrap text-center text-xl tracking-wider sm:text-start'
+                : 'break-words text-start text-base sm:text-lg'
+            }`}
             data-testid="receiving-number"
           >
             {displayed}
@@ -105,6 +113,7 @@ export function PaymentDetails({
             variant="secondary"
             size="sm"
             onClick={() => void copy()}
+            className="w-full sm:w-auto sm:shrink-0"
             data-testid="copy-receiving"
           >
             <span key={copied === number ? 'copied' : 'copy'} className="fayq-label-swap inline-flex items-center gap-2">
@@ -114,7 +123,9 @@ export function PaymentDetails({
                   <span>{label('تم النسخ', 'Copied')}</span>
                 </>
               ) : (
-                label('نسخ بيانات التحويل', 'Copy receiving details')
+                isPhone
+                  ? label('نسخ الرقم', 'Copy number')
+                  : label('نسخ بيانات التحويل', 'Copy receiving details')
               )}
             </span>
           </Button>
@@ -219,7 +230,9 @@ export function PaymentDetails({
           </p>
           <p
             dir="ltr"
-            className="my-3 select-all break-words text-start font-mono text-xl font-bold tabular-nums text-ink sm:text-2xl"
+            className={`my-3 select-all text-start font-mono text-xl font-bold tabular-nums text-ink sm:text-2xl ${
+              isPhone ? 'whitespace-nowrap tracking-wider' : 'break-words'
+            }`}
             data-testid="receiving-number"
           >
             {displayed}

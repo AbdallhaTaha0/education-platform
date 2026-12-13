@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import type { Route } from '../../../routes';
@@ -9,6 +9,8 @@ import {
   IconArrowEnd,
   IconBell,
   IconBook,
+  IconCheck,
+  IconChevronDown,
   IconReceipt,
   IconShield,
   IconSpark,
@@ -23,6 +25,8 @@ interface WorkspaceLink {
   href: string;
   ar: string;
   en: string;
+  hintAr: string;
+  hintEn: string;
   active: boolean;
   icon: LinkIcon;
 }
@@ -49,11 +53,21 @@ function WorkspaceLinkIcon({ kind, size = 17 }: { kind: LinkIcon; size?: number 
 function StudentLinks(route: Route): WorkspaceLink[] {
   const r = route as string;
   return [
-    { href: '#/account', ar: 'حسابي', en: 'My account', active: r === 'account', icon: 'account' },
+    {
+      href: '#/account',
+      ar: 'حسابي',
+      en: 'My account',
+      hintAr: 'ملخص الحساب',
+      hintEn: 'Account summary',
+      active: r === 'account',
+      icon: 'account',
+    },
     {
       href: '#/dashboard',
       ar: 'كورساتي',
       en: 'My learning',
+      hintAr: 'الدروس والتقدّم',
+      hintEn: 'Lessons & progress',
       active: r === 'dashboard' || r === 'learn',
       icon: 'learning',
     },
@@ -61,6 +75,8 @@ function StudentLinks(route: Route): WorkspaceLink[] {
       href: '#/practice',
       ar: 'IDE',
       en: 'IDE',
+      hintAr: 'محرر الكود',
+      hintEn: 'Code playground',
       active: r === 'practice' || r === 'assessment',
       icon: 'ide',
     },
@@ -68,6 +84,8 @@ function StudentLinks(route: Route): WorkspaceLink[] {
       href: '#/wallet',
       ar: 'المحفظة',
       en: 'Wallet',
+      hintAr: 'الرصيد والشحن',
+      hintEn: 'Balance & recharge',
       active: r === 'wallet' || r === 'wallet-recharge',
       icon: 'wallet',
     },
@@ -75,6 +93,8 @@ function StudentLinks(route: Route): WorkspaceLink[] {
       href: '#/purchases',
       ar: 'مشترياتي',
       en: 'My purchases',
+      hintAr: 'الفواتير والطلبات',
+      hintEn: 'Invoices & orders',
       active: r === 'purchases',
       icon: 'purchases',
     },
@@ -82,6 +102,8 @@ function StudentLinks(route: Route): WorkspaceLink[] {
       href: '#/notifications',
       ar: 'الإشعارات',
       en: 'Notifications',
+      hintAr: 'التنبيهات',
+      hintEn: 'Updates & alerts',
       active: r === 'notifications',
       icon: 'notifications',
     },
@@ -89,6 +111,8 @@ function StudentLinks(route: Route): WorkspaceLink[] {
       href: '#/account/profile',
       ar: 'الملف والأمان',
       en: 'Profile & security',
+      hintAr: 'البيانات وكلمة المرور',
+      hintEn: 'Details & password',
       active: r === 'account-profile',
       icon: 'profile',
     },
@@ -114,6 +138,20 @@ export function AccountWorkspace({
   const { lang, t } = useLang();
   const codingEnabled = useCodingIde();
   const ar = lang === 'ar';
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  useEffect(() => {
+    setSheetOpen(false);
+  }, [route]);
+
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sheetOpen]);
 
   if (route.startsWith('admin') && status !== 'authenticated') {
     return (
@@ -147,6 +185,7 @@ export function AccountWorkspace({
   if (user.role === 'ADMIN') return <AdminWorkspace route={route}>{children}</AdminWorkspace>;
 
   const links = StudentLinks(route).filter((l) => codingEnabled || l.href !== '#/practice');
+  const activeLink = links.find((l) => l.active) ?? links[0];
   const menuLabel = ar ? 'أقسام الحساب' : 'Account sections';
   const sidebarTitle = ar ? 'حسابي وكورساتي' : 'My account and learning';
 
@@ -178,20 +217,97 @@ export function AccountWorkspace({
         aria-label={menuLabel}
         data-testid="workspace-section-menu"
       >
-        <ul className="workspace-mobile-menu__strip">
-          {links.map((link) => (
-            <li key={link.href} className="shrink-0">
-              <a
-                href={link.href}
-                aria-current={link.active ? 'page' : undefined}
-                className="gap-2"
-              >
-                <WorkspaceLinkIcon kind={link.icon} size={15} />
-                <span>{ar ? link.ar : link.en}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <button
+          type="button"
+          aria-expanded={sheetOpen}
+          aria-controls="workspace-section-sheet"
+          data-testid="workspace-section-trigger"
+          onClick={() => setSheetOpen(true)}
+          className="flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-start transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-primary/15 text-primary-strong">
+              <WorkspaceLinkIcon kind={activeLink.icon} size={17} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[11px] font-semibold text-muted">
+                {ar ? 'القسم الحالي' : 'Current section'}
+              </span>
+              <span className="block truncate text-sm font-extrabold text-ink">
+                {ar ? activeLink.ar : activeLink.en}
+              </span>
+            </span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-border bg-elevated px-2.5 py-1.5 text-xs font-bold text-primary-strong">
+            <span>{ar ? 'تبديل القسم' : 'Switch'}</span>
+            <IconChevronDown size={15} />
+          </span>
+        </button>
+
+        {sheetOpen ? (
+          <>
+            <div
+              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px]"
+              aria-hidden="true"
+              onClick={() => setSheetOpen(false)}
+            />
+            <div
+              id="workspace-section-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label={menuLabel}
+              data-testid="workspace-section-sheet"
+              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-border bg-surface p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
+            >
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-strong" aria-hidden="true" />
+              <div className="mb-3 flex items-center justify-between gap-2 px-1">
+                <p className="text-sm font-extrabold text-ink">
+                  {ar ? 'انتقل إلى قسم' : 'Switch section'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSheetOpen(false)}
+                  aria-label={ar ? 'إغلاق' : 'Close'}
+                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-control text-xs font-bold text-muted hover:bg-interactive hover:text-ink"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {links.map((link) => (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    aria-current={link.active ? 'page' : undefined}
+                    onClick={() => setSheetOpen(false)}
+                    className={`flex min-h-[56px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start no-underline transition-colors ${
+                      link.active
+                        ? 'border-2 border-primary-strong bg-selected text-ink'
+                        : 'border-border bg-elevated text-ink hover:border-border-strong'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control ${
+                        link.active ? 'bg-primary text-primary-ink' : 'bg-surface text-muted'
+                      }`}
+                    >
+                      <WorkspaceLinkIcon kind={link.icon} size={16} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1 text-xs font-extrabold text-ink">
+                        <span className="truncate">{ar ? link.ar : link.en}</span>
+                        {link.active ? <IconCheck size={14} className="text-primary-strong" /> : null}
+                      </span>
+                      <span className="block truncate text-[11px] text-muted">
+                        {ar ? link.hintAr : link.hintEn}
+                      </span>
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : null}
       </nav>
       <div className="workspace-content">{children}</div>
     </div>
