@@ -33,7 +33,7 @@ export function CourseCard({
         <div className="relative overflow-hidden rounded-xl">
           <CourseCover path={course.coverUrl} title={title} />
           {course.academic?.grade ? (
-            <span className="pointer-events-none absolute start-2.5 top-2.5 hidden items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md sm:inline-flex">
+            <span className="pointer-events-none absolute start-2.5 top-2.5 hidden items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink shadow-rest backdrop-blur-md sm:inline-flex">
               {gradeLabel(course.academic.grade, lang)}
               {course.academic.term ? ` · ${lang === 'ar' ? 'ترم' : 'Term'} ${course.academic.term}` : ''}
             </span>

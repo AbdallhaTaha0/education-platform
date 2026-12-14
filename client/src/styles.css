@@ -1330,7 +1330,7 @@ html[data-virtual-keyboard='open'] .mobile-dock,
   z-index: 40;
   padding: 20px 12px max(8px, env(safe-area-inset-bottom));
   color: white;
-  background: linear-gradient(transparent, rgb(0 0 0 / 85%));
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0%) 0%, rgb(0 0 0 / 68%) 35%, rgb(0 0 0 / 92%) 100%);
 }
 
 .learning-player-controls__row {
