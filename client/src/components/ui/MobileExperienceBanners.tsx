@@ -109,14 +109,33 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
         <div
           role="alert"
           data-testid="network-offline-banner"
-          className="flex flex-wrap items-center gap-2.5 rounded-card border border-error-fg/55 bg-error-bg px-4 py-2.5 text-xs font-bold text-error-fg sm:text-sm"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-card border border-error-fg/55 bg-error-bg px-4 py-2.5 text-xs font-bold text-error-fg sm:text-sm"
         >
-          <IconAlert size={17} className="shrink-0" />
-          <span>
-            {ar
-              ? 'انقطع الاتصال بالإنترنت — بياناتك اللي كتبتها محفوظة، أول ما يرجع النت جرّب تاني.'
-              : 'You are offline — your unsaved input stays here until connection returns.'}
-          </span>
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <IconAlert size={17} className="mt-0.5 shrink-0" />
+            <span className="min-w-0">
+              {ar
+                ? 'انقطع الاتصال بالإنترنت — الصفحة المفتوحة وبياناتك اللي كتبتها محفوظة. أول ما يرجع النت جرّب تاني.'
+                : 'You are offline — this page and your unsaved form input stay intact until connection returns.'}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="rounded-full border border-error-fg/35 bg-surface/60 px-2.5 py-1 text-[11px] font-bold">
+              {ar ? 'جاري انتظار عودة الاتصال…' : 'Waiting to reconnect…'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof navigator !== 'undefined' && navigator.onLine) {
+                  setOffline(false);
+                  setReconnected(true);
+                }
+              }}
+              className="min-h-[36px] cursor-pointer rounded-control border border-error-fg/50 bg-surface px-3 py-1 text-xs font-extrabold text-error-fg transition-colors hover:bg-interactive"
+            >
+              {ar ? 'جرّب التحديث' : 'Retry'}
+            </button>
+          </div>
         </div>
       ) : null}
 

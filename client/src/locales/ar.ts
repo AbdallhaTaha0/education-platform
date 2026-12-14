@@ -64,7 +64,7 @@ export const ar = {
   successLogoutAll: 'تم تسجيل الخروج من كل الأجهزة.',
   successAdminCreate: 'تم إنشاء حساب الإدارة.',
   needLogin: 'سجّل دخولك الأول عشان تفتح الصفحة دي.',
-  sessionExpiredNotice: 'جلستك انتهت، سجّل دخولك تاني.',
+  sessionExpiredNotice: 'انتهت جلستك لحماية حسابك — سجّل دخولك وهترجع لنفس مكانك.',
   passwordsMismatch: 'كلمة المرور وتأكيدها مش متطابقتين.',
   err_REQUIRED: 'الحقل ده مطلوب.',
   err_INVALID_CREDENTIALS: 'البريد الإلكتروني أو رقم الموبايل أو كلمة المرور غلط. راجعهم وجرّب تاني.',

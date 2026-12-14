@@ -66,11 +66,21 @@ export function Loading({ text }: { text: string }): JSX.Element {
   );
 }
 
-export function EmptyState({ text }: { text: string }): JSX.Element {
+export function EmptyState({
+  text,
+  title,
+  action,
+}: {
+  text: string;
+  title?: string;
+  action?: ReactNode;
+}): JSX.Element {
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border-strong bg-surface/60 px-6 py-8 text-center">
       <BrandMark size="sm" withSlogan={false} />
+      {title ? <p className="text-base font-extrabold text-ink">{title}</p> : null}
       <p className="max-w-md text-sm font-medium text-muted">{text}</p>
+      {action ? <div className="mt-1 flex flex-wrap justify-center gap-2">{action}</div> : null}
     </div>
   );
 }

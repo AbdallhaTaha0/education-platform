@@ -63,7 +63,7 @@ export const en = {
   successLogoutAll: 'Signed out of all sessions.',
   successAdminCreate: 'Admin account created.',
   needLogin: 'Sign in first to open this page.',
-  sessionExpiredNotice: 'Your session ended. Sign in again.',
+  sessionExpiredNotice: 'Your session ended for security — sign in to return right where you left off.',
   passwordsMismatch: 'The two passwords do not match.',
   err_REQUIRED: 'This field is required.',
   err_INVALID_CREDENTIALS: 'Incorrect email/phone or password.',

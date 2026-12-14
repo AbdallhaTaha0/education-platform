@@ -16,7 +16,9 @@ import {
   IconWallet,
 } from '../../../components/ui/Icons';
 import { fetchMyPurchases } from '../../purchase/api/client';
-import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
+import { Notice, EmptyState } from '../../../components/ui/Notice';
+import { WalletRowsSkeleton, WalletSkeleton } from '../../../components/ui/Skeletons';
+import { loginHashWithReturn } from '../../identity/loginReturn';
 import { useWallet } from '../hooks/useWallet';
 import { Money } from '../components/Money';
 import { RequestStatus } from '../components/RequestStatus';
@@ -25,7 +27,7 @@ import { Pagination } from '../../../components/ui/Pagination';
 import { displayDeadline } from '../../academic/model';
 
 export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element {
-  const { status, user } = useAuth();
+  const { status, user, lastAuthCode } = useAuth();
   const { t, lang } = useLang();
   const ar = lang === 'ar';
   const returnPurchaseHash = (() => {
@@ -133,9 +135,16 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             <Card elevated className="mx-auto max-w-[560px] rounded-2xl !p-6 text-start">
               <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{t.walletTitle}</h1>
               <div className="mt-4">
-                <Notice kind="info">{t.needLogin}</Notice>
+                <Notice kind="info">
+                  {lastAuthCode === 'SESSION_EXPIRED' ? t.sessionExpiredNotice : t.needLogin}
+                </Notice>
                 <FormActions className="mt-3">
-                  <Button variant="primary" onClick={() => go('#/login')}>
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      go(loginHashWithReturn('#/wallet', lastAuthCode === 'SESSION_EXPIRED'))
+                    }
+                  >
                     {t.navLogin}
                   </Button>
                 </FormActions>
@@ -180,7 +189,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
 
           {loading && wallet === null ? (
             <div className="mt-5">
-              <Loading text={t.loading} />
+              <WalletSkeleton label={t.loading} />
             </div>
           ) : null}
 
@@ -443,7 +452,19 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
           <h2 className="mt-8 section-title text-ink max-md:hidden">{t.rechargeHistory}</h2>
           {requests.length === 0 && !loading ? (
             <div className="mt-3">
-              <EmptyState text={t.rechargeEmpty} />
+              <EmptyState
+                text={t.rechargeEmpty}
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => go('#/wallet/recharge')}
+                  >
+                    <IconPlus size={15} />
+                    <span>{ar ? 'اشحن محفظتك' : 'Recharge wallet'}</span>
+                  </Button>
+                }
+              />
             </div>
           ) : null}
           <ul className="mt-3 space-y-3">
@@ -514,7 +535,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
           >
             {txLoading ? (
               <div className="mt-4">
-                <Loading text={t.loading} />
+                <WalletRowsSkeleton label={t.loading} />
               </div>
             ) : txRows !== null && txRows.length > 0 ? (
               <ul className="fayq-fade-in mt-4 space-y-3">
@@ -541,7 +562,19 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
               </ul>
             ) : txRows !== null ? (
               <div className="mt-4">
-                <EmptyState text={ar ? 'لسه مفيش معاملات مشتريات.' : 'No purchase transactions yet.'} />
+                <EmptyState
+                  text={ar ? 'لسه مفيش معاملات مشتريات.' : 'No purchase transactions yet.'}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => go('#/courses')}
+                    >
+                      <IconBook size={15} />
+                      <span>{ar ? 'تصفح الكورسات' : 'Browse courses'}</span>
+                    </Button>
+                  }
+                />
               </div>
             ) : null}
           </div>

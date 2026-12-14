@@ -396,7 +396,14 @@ export function PurchasePage({
           <Container>
             <h1 className="text-2xl font-extrabold text-ink">{t.purchaseTitle}</h1>
             <div className="mt-4">
-              <EmptyState text={t.planUnavailable} />
+              <EmptyState
+                text={t.planUnavailable}
+                action={
+                  <Button variant="secondary" onClick={() => go('#/courses')}>
+                    {t.backToCourses}
+                  </Button>
+                }
+              />
             </div>
           </Container>
         </section>

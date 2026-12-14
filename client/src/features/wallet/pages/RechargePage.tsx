@@ -11,6 +11,8 @@ import { Field, textInputClassName } from '../../../components/ui/Field';
 import { FayqDatePicker } from '../../../components/ui/FayqDatePicker';
 import { IconArrowStart, IconCheck, IconUpload, IconWallet } from '../../../components/ui/Icons';
 import { Notice, Loading } from '../../../components/ui/Notice';
+import { ProgressBar } from '../../../components/ui/ProgressBar';
+import { RechargeInstructionsSkeleton } from '../../../components/ui/Skeletons';
 import { submitRecharge } from '../api/client';
 import { newIdempotencyKey } from '../../../utils';
 import { compressPhotoIfNeeded } from '../../../utils/compressImage';
@@ -18,6 +20,8 @@ import { usePaymentInstructions } from '../hooks/useWallet';
 import { Money } from '../components/Money';
 import type { RechargeChannel } from '../types/models';
 import { PaymentDetails } from '../components/PaymentDetails';
+
+type RechargeFieldKey = 'amount' | 'transferDate' | 'senderName' | 'senderPhone';
 
 function egpToPiastres(raw: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(raw.trim())) return null;
@@ -73,8 +77,10 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<RechargeFieldKey, string>>>({});
   const [busy, setBusy] = useState(false);
   const [compressing, setCompressing] = useState(false);
+  const [uploadStage, setUploadStage] = useState<'idle' | 'compressing' | 'encoding' | 'uploading'>('idle');
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
@@ -117,23 +123,68 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
         : t.channelMobile;
   }
 
+  function clearFieldError(key: RechargeFieldKey): void {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
   async function onSubmit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (busy || compressing || !channelOptions.length) return;
     setErrorCode(null);
+
+    const nextFieldErrors: Partial<Record<RechargeFieldKey, string>> = {};
+    if (piastres === null || piastres <= 0) {
+      nextFieldErrors.amount = ar
+        ? 'اكتب مبلغ صحيح بالجنيه، مثل 200 أو 250.50'
+        : 'Enter a valid EGP amount, like 200 or 250.50';
+    }
+    if (!transferDate.trim()) {
+      nextFieldErrors.transferDate = ar ? 'اختار تاريخ التحويل.' : 'Select the transfer date.';
+    }
+    if (!senderName.trim()) {
+      nextFieldErrors.senderName = ar
+        ? 'اكتب اسم صاحب الحساب المحوّل منه.'
+        : 'Enter the name on the sending account.';
+    }
+    if (!senderPhone.trim() || !/^\+?[0-9\s-]{8,16}$/.test(senderPhone.trim())) {
+      nextFieldErrors.senderPhone = ar
+        ? 'اكتب رقم موبايل صحيح، مثل +201012345678 أو 01012345678.'
+        : 'Enter a valid phone number, like +201012345678 or 01012345678.';
+    }
+
+    let nextFileError: string | null = null;
     if (file === null) {
-      setFileError(t.proofRequired);
+      nextFileError = t.proofRequired;
+    } else if (file.size > 5 * 1024 * 1024) {
+      nextFileError = t.proofTooLarge;
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0 || nextFileError !== null || channel === '') {
+      setFieldErrors(nextFieldErrors);
+      setFileError(nextFileError);
+      const firstId = nextFieldErrors.amount
+        ? 'rch-amount'
+        : nextFieldErrors.transferDate
+          ? 'rch-date'
+          : nextFieldErrors.senderName
+            ? 'rch-sender'
+            : nextFieldErrors.senderPhone
+              ? 'rch-phone'
+              : nextFileError
+                ? 'rch-proof'
+                : null;
+      if (firstId) document.getElementById(firstId)?.focus();
+      if (channel === '') setErrorCode('VALIDATION_ERROR');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setFileError(t.proofTooLarge);
-      return;
-    }
-    if (piastres === null || channel === '') {
-      setErrorCode('VALIDATION_ERROR');
-      return;
-    }
+    if (piastres === null || file === null) return;
     setBusy(true);
+    setUploadStage('encoding');
     try {
       const proofBase64 = await fileToBase64(file).catch(() => {
         throw new ApiError(400, 'VALIDATION_ERROR', 'Unreadable proof file.');
@@ -141,6 +192,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
       if (keyRef.current === null) {
         keyRef.current = newIdempotencyKey();
       }
+      setUploadStage('uploading');
       const created = await submitRecharge({
         amountPiastres: piastres,
         channel,
@@ -158,6 +210,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
       setErrorCode(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
     } finally {
       setBusy(false);
+      setUploadStage('idle');
     }
   }
 
@@ -249,20 +302,20 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
             </div>
 
             {instructions === null ? (
-              <div className="space-y-2">
-                <Notice kind={instructionsError ? 'error' : 'info'}>
-                  {instructionsError
-                    ? ar
+              instructionsError ? (
+                <div className="space-y-2">
+                  <Notice kind="error">
+                    {ar
                       ? 'ما قدرناش نحمّل طرق التحويل. جرّب تاني.'
-                      : 'Could not load transfer methods. Please retry.'
-                    : t.loading}
-                </Notice>
-                {instructionsError ? (
+                      : 'Could not load transfer methods. Please retry.'}
+                  </Notice>
                   <Button variant="secondary" onClick={() => void reload()}>
                     {t.retry}
                   </Button>
-                ) : null}
-              </div>
+                </div>
+              ) : (
+                <RechargeInstructionsSkeleton label={t.loading} />
+              )
             ) : !channelOptions.length ? (
               <Notice kind="info">
                 {ar
@@ -372,7 +425,13 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                     </h2>
 
                     {/* Full-width Amount + Single-Row Quick Amounts */}
-                    <Field id="rch-amount" label={t.fieldAmount} className="!mb-0">
+                    <Field
+                      id="rch-amount"
+                      label={t.fieldAmount}
+                      error={fieldErrors.amount}
+                      shake={Boolean(fieldErrors.amount)}
+                      className="!mb-0"
+                    >
                       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
                         <div className="relative flex items-center sm:w-48 sm:shrink-0">
                           <input
@@ -380,12 +439,17 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             name="amount"
                             inputMode="decimal"
                             required
+                            aria-invalid={fieldErrors.amount ? true : undefined}
+                            aria-describedby={fieldErrors.amount ? 'rch-amount-error' : undefined}
                             value={amount}
-                            onChange={(e) => setAmount(e.target.value)}
+                            onChange={(e) => {
+                              setAmount(e.target.value);
+                              clearFieldError('amount');
+                            }}
                             placeholder={ar ? 'مثال: 600' : 'e.g. 600'}
                             dir="ltr"
                             className={textInputClassName(
-                              false,
+                              Boolean(fieldErrors.amount),
                               'pr-14 font-extrabold tabular-nums placeholder:font-normal placeholder:text-muted/50',
                             )}
                           />
@@ -409,7 +473,10 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                                 type="button"
                                 data-testid={`recharge-quick-amount-${preset}`}
                                 aria-pressed={active}
-                                onClick={() => setAmount(String(preset))}
+                                onClick={() => {
+                                  setAmount(String(preset));
+                                  clearFieldError('amount');
+                                }}
                                 className={`min-h-[44px] cursor-pointer rounded-control border px-2.5 py-2 text-xs font-bold tabular-nums transition-colors ${
                                   active
                                     ? 'border-primary-strong bg-selected text-primary-strong'
@@ -431,13 +498,22 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
 
                     {/* Date & Optional Reference */}
                     <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-                      <Field id="rch-date" label={t.fieldTransferDate}>
+                      <Field
+                        id="rch-date"
+                        label={t.fieldTransferDate}
+                        error={fieldErrors.transferDate}
+                        shake={Boolean(fieldErrors.transferDate)}
+                      >
                         <FayqDatePicker
                           id="rch-date"
                           name="transferDate"
                           required
+                          invalid={Boolean(fieldErrors.transferDate)}
                           value={transferDate}
-                          onChange={setTransferDate}
+                          onChange={(next) => {
+                            setTransferDate(next);
+                            clearFieldError('transferDate');
+                          }}
                         />
                       </Field>
 
@@ -465,31 +541,51 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                         />
                       </Field>
 
-                      <Field id="rch-sender" label={t.fieldSenderName}>
+                      <Field
+                        id="rch-sender"
+                        label={t.fieldSenderName}
+                        error={fieldErrors.senderName}
+                        shake={Boolean(fieldErrors.senderName)}
+                      >
                         <input
                           id="rch-sender"
                           name="senderName"
                           required
+                          aria-invalid={fieldErrors.senderName ? true : undefined}
+                          aria-describedby={fieldErrors.senderName ? 'rch-sender-error' : undefined}
                           placeholder={
                             ar ? 'اسم صاحب الحساب المحوّل منه' : 'Name on the sending account'
                           }
                           value={senderName}
-                          onChange={(e) => setSenderName(e.target.value)}
-                          className={textInputClassName(false)}
+                          onChange={(e) => {
+                            setSenderName(e.target.value);
+                            clearFieldError('senderName');
+                          }}
+                          className={textInputClassName(Boolean(fieldErrors.senderName))}
                         />
                       </Field>
 
-                      <Field id="rch-phone" label={t.fieldSenderPhone}>
+                      <Field
+                        id="rch-phone"
+                        label={t.fieldSenderPhone}
+                        error={fieldErrors.senderPhone}
+                        shake={Boolean(fieldErrors.senderPhone)}
+                      >
                         <input
                           id="rch-phone"
                           name="senderPhone"
                           type="tel"
                           required
                           dir="ltr"
+                          aria-invalid={fieldErrors.senderPhone ? true : undefined}
+                          aria-describedby={fieldErrors.senderPhone ? 'rch-phone-error' : undefined}
                           placeholder="+2010…"
                           value={senderPhone}
-                          onChange={(e) => setSenderPhone(e.target.value)}
-                          className={textInputClassName(false, 'tabular-nums')}
+                          onChange={(e) => {
+                            setSenderPhone(e.target.value);
+                            clearFieldError('senderPhone');
+                          }}
+                          className={textInputClassName(Boolean(fieldErrors.senderPhone), 'tabular-nums')}
                         />
                       </Field>
                     </div>
@@ -542,26 +638,52 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             setFileError(null);
                             if (!picked) {
                               setCompressing(false);
+                              setUploadStage('idle');
                               setFile(null);
                               return;
                             }
                             setCompressing(true);
+                            setUploadStage('compressing');
                             void compressPhotoIfNeeded(picked)
                               .then((ready) => {
                                 if (pickGenRef.current !== gen) return;
                                 setFile(ready);
                               })
                               .finally(() => {
-                                if (pickGenRef.current === gen) setCompressing(false);
+                                if (pickGenRef.current === gen) {
+                                  setCompressing(false);
+                                  setUploadStage('idle');
+                                }
                               });
                           }}
                           className="w-full cursor-pointer rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
                         />
                       </div>
-                      {compressing ? (
-                        <p role="status" className="mt-2 text-xs font-bold text-primary-strong">
-                          {ar ? 'جاري تجهيز وضغط صورة الإيصال…' : 'Optimizing receipt image…'}
-                        </p>
+                      {uploadStage !== 'idle' ? (
+                        <div role="status" className="mt-2.5 space-y-1.5" data-testid="recharge-upload-progress">
+                          <div className="flex items-center justify-between text-xs font-bold text-primary-strong">
+                            <span>
+                              {uploadStage === 'compressing'
+                                ? ar
+                                  ? 'جاري تجهيز وضغط صورة الإيصال…'
+                                  : 'Optimizing receipt image…'
+                                : uploadStage === 'encoding'
+                                  ? ar
+                                    ? 'جاري تجهيز الملف للرفع…'
+                                    : 'Preparing receipt for upload…'
+                                  : ar
+                                    ? 'جاري إرسال طلب الشحن…'
+                                    : 'Uploading recharge request…'}
+                            </span>
+                            <span className="tabular-nums">
+                              {uploadStage === 'compressing' ? '35%' : uploadStage === 'encoding' ? '65%' : '90%'}
+                            </span>
+                          </div>
+                          <ProgressBar
+                            value={uploadStage === 'compressing' ? 35 : uploadStage === 'encoding' ? 65 : 90}
+                            label={ar ? 'تقدم رفع الإيصال' : 'Receipt upload progress'}
+                          />
+                        </div>
                       ) : null}
                     </Field>
 
