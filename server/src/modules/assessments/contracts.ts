@@ -16,6 +16,7 @@ export interface EssayImageRef {
   mime: 'image/jpeg' | 'image/png' | 'image/webp';
   size: number;
 }
+export const MAX_QUESTIONS = 50;
 export interface Question {
   runtime?: 'python';
   id: string; type: 'CODING' | 'CHOICE' | 'PROGRAM' | 'ESSAY'; titleAr: string; titleEn: string;
@@ -23,6 +24,7 @@ export interface Question {
   starter?: SourceFiles; shareStarter?: boolean; checks?: Check[];
   choices?: Array<{ id: string; textAr: string; textEn: string }>;
   correctChoiceId?: string;
+  modelAnswer?: string;
 }
 export interface Content { ide?: IDEMode; titleAr: string; titleEn: string; instructionsAr: string; instructionsEn: string; questions: Question[] }
 export interface Answer { questionId: string; source?: SourceFiles; choiceId?: string; text?: string; image?: EssayImageRef }
@@ -72,7 +74,7 @@ function check(v: unknown): Check {
 export function content(v: unknown): Content {
   const o = object(v);
   const mode = ideMode(o.ide);
-  if (!Array.isArray(o.questions) || o.questions.length < 1 || o.questions.length > 10) return invalid();
+  if (!Array.isArray(o.questions) || o.questions.length < 1 || o.questions.length > MAX_QUESTIONS) return invalid();
   const questions = o.questions.map((entry): Question => {
     const q = object(entry); const base = { id: key(q.id), titleAr: text(q.titleAr, 2000), titleEn: text(q.titleEn, 2000), ...(mode === 'python' ? { runtime: 'python' as const } : {}) };
     if (q.type === 'PROGRAM') {
@@ -86,7 +88,10 @@ export function content(v: unknown): Content {
       return { ...base, type: 'CODING', starter: files(q.starter), shareStarter: q.shareStarter === true, checks: q.checks.map(check) };
     }
     if (q.type === 'ESSAY') {
-      return { ...base, type: 'ESSAY' };
+      if (q.modelAnswer !== undefined && typeof q.modelAnswer !== 'string') return invalid();
+      const modelAnswer = typeof q.modelAnswer === 'string' ? q.modelAnswer.trim() : '';
+      if (modelAnswer.length > 4000) return invalid();
+      return { ...base, type: 'ESSAY', ...(modelAnswer ? { modelAnswer } : {}) };
     }
     if (q.type !== 'CHOICE' || !Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 8) return invalid();
     const choices = q.choices.map((x) => { const c = object(x); return { id: key(c.id), textAr: text(c.textAr, 2000), textEn: text(c.textEn, 2000) }; });
@@ -101,8 +106,8 @@ export function content(v: unknown): Content {
   if (Buffer.byteLength(JSON.stringify(c)) > 200_000) return invalid();
   return c;
 }
-export function publicContent(c: Content): Omit<Content, 'questions'> & { questions: Omit<Question, 'checks' | 'correctChoiceId'>[] } {
-  return { ...c, questions: c.questions.map(({ checks: _checks, correctChoiceId: _correct, shareStarter, program, ...q }) => {
+export function publicContent(c: Content): Omit<Content, 'questions'> & { questions: Omit<Question, 'checks' | 'correctChoiceId' | 'modelAnswer'>[] } {
+  return { ...c, questions: c.questions.map(({ checks: _checks, correctChoiceId: _correct, modelAnswer: _modelAnswer, shareStarter, program, ...q }) => {
     const safeProgram = program ? (({ reference: _reference, generator: _generator, tests: _tests, ...safe }) => safe)(program) : undefined;
     const isCode = q.type === 'CODING' || q.type === 'PROGRAM';
     return { ...q, ...(safeProgram ? { program: safeProgram } : {}), ...(isCode ? { starter: shareStarter === true ? q.starter : { html: '', css: '', javascript: '', ...(c.ide === 'python' ? { python: '' } : {}) } } : {}) };

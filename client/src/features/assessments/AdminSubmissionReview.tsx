@@ -44,6 +44,18 @@ interface Page {
 interface Detail extends Summary {
   answers: unknown;
   result: unknown;
+  version: {
+    version: number;
+    content?: {
+      questions?: Array<{
+        id: string;
+        type?: string;
+        titleAr?: string;
+        titleEn?: string;
+        modelAnswer?: string;
+      }>;
+    };
+  };
 }
 
 function SubmissionValue({
@@ -886,6 +898,14 @@ export function AdminSubmissionReview({
                     )
                       .filter((entry) => entry && (entry.text || entry.image))
                       .map((entry, idx) => {
+                        const questionMeta = detail.version?.content?.questions?.find(
+                          (q) => q.id === entry.questionId,
+                        );
+                        const questionTitle = questionMeta
+                          ? ar
+                            ? questionMeta.titleAr || questionMeta.titleEn
+                            : questionMeta.titleEn || questionMeta.titleAr
+                          : null;
                         const imgUrl = entry.image
                           ? `/api/admin/assessments/${encodeURIComponent(assessmentId)}/submissions/${encodeURIComponent(detail.id)}/images/${encodeURIComponent(entry.questionId)}`
                           : null;
@@ -897,6 +917,22 @@ export function AdminSubmissionReview({
                             <p className="text-xs font-bold text-muted tabular-nums">
                               {label('السؤال', 'Question')} #{idx + 1} ({entry.questionId})
                             </p>
+                            {questionTitle ? (
+                              <p className="text-sm font-semibold text-ink">{questionTitle}</p>
+                            ) : null}
+                            {questionMeta?.modelAnswer ? (
+                              <div className="rounded-control border border-admin-border/60 bg-admin-surface/60 p-2.5 text-xs">
+                                <p className="font-bold text-admin-fg">
+                                  {label(
+                                    'الإجابة النموذجية (مرجع للإدارة):',
+                                    'Model answer (admin reference):',
+                                  )}
+                                </p>
+                                <p className="mt-1 whitespace-pre-wrap leading-relaxed text-ink">
+                                  {questionMeta.modelAnswer}
+                                </p>
+                              </div>
+                            ) : null}
                             {entry.text ? (
                               <p className="whitespace-pre-wrap rounded-control border border-border/70 bg-field/50 p-3 text-sm leading-relaxed text-ink">
                                 {entry.text}

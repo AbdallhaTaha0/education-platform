@@ -27,6 +27,7 @@ export interface Question {
   checks?: Check[];
   choices?: ChoiceOption[];
   correctChoiceId?: string;
+  modelAnswer?: string;
 }
 
 export interface Content {

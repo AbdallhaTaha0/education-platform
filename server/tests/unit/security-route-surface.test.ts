@@ -84,6 +84,10 @@ const routes = [
     "/admin/assessments/lessons/11111111-1111-1111-1111-111111111111"
   ],
   [
+    "post",
+    "/admin/assessments/lessons/11111111-1111-1111-1111-111111111111/import-json"
+  ],
+  [
     "get",
     "/admin/assessments/students"
   ],
@@ -630,6 +634,10 @@ const adminRoutes = [
   [
     "post",
     "/admin/assessments/lessons/11111111-1111-1111-1111-111111111111"
+  ],
+  [
+    "post",
+    "/admin/assessments/lessons/11111111-1111-1111-1111-111111111111/import-json"
   ],
   [
     "get",
