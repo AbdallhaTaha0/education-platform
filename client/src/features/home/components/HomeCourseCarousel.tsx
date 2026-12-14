@@ -202,7 +202,16 @@ export function HomeCourseCarousel({
             >
               {visibleCourses.map((course, idx) => {
                 const prevPrice = course.plans[0]?.previousPricePiastres;
-                const coverSrc = course.coverUrl || FALLBACK_COVERS[idx % FALLBACK_COVERS.length];
+                const apiBase = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
+                const fallbackCover = FALLBACK_COVERS[idx % FALLBACK_COVERS.length]!;
+                const coverSrc = course.coverUrl
+                  ? course.coverUrl.startsWith('http://') ||
+                    course.coverUrl.startsWith('https://') ||
+                    course.coverUrl.startsWith('/api/') ||
+                    course.coverUrl.startsWith('/brand/')
+                    ? course.coverUrl
+                    : `${apiBase}${course.coverUrl}`
+                  : fallbackCover;
                 const href = publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang);
                 return (
                   <article key={course.id} className="hl-course-slide" data-carousel-card="">
@@ -212,6 +221,11 @@ export function HomeCourseCarousel({
                         alt={ar ? course.titleAr : course.titleEn}
                         loading="lazy"
                         decoding="async"
+                        onError={(e) => {
+                          if (e.currentTarget.getAttribute('src') !== fallbackCover) {
+                            e.currentTarget.src = fallbackCover;
+                          }
+                        }}
                       />
                       <div className="hl-course-slide__overlay">
                         <span className="hl-media-pill">

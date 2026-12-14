@@ -104,7 +104,7 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
   return withEntityLocks([`user:${studentId}`, `assessment:${id}`], () =>
     db.$transaction(async (tx) => {
       const prior = await tx.assessmentSubmission.findUnique({ where: { studentId_idempotencyKey: { studentId, idempotencyKey: body.idempotencyKey as string } } });
-      if (prior) { if (prior.inputHash !== hash) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Submission key belongs to another answer.'); return { id: prior.id, state: prior.state, duplicate: true }; }
+      if (prior) { if (prior.inputHash !== hash) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Submission key belongs to another answer.'); return { id: prior.id, state: prior.state, result: prior.result, duplicate: true }; }
       const current = await tx.assessment.findUnique({ where: { id } });
       if (!current || current.status !== 'PUBLISHED' || current.version !== version.version) throw new ApiError(409, 'ASSESSMENT_CHANGED', 'Reload the current assessment before submitting.');
       const essay = hasEssay(parsedContent);
@@ -148,7 +148,7 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         await tx.assessmentDraft.deleteMany({ where: { studentId, context: id } });
       }
       if (!essay && result?.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId, assessmentId: id } }, create: { studentId, assessmentId: id, passedVersion: version.version }, update: {} });
-      return { id: submission.id, state: submission.state, duplicate: false, notifyAdmin: essay, resubmission: priorSubmissions > 0 };
+      return { id: submission.id, state: submission.state, result: submission.result, duplicate: false, notifyAdmin: essay, resubmission: priorSubmissions > 0 };
     }),
   ).then(async (res) => {
     if (!res.duplicate && 'notifyAdmin' in res && res.notifyAdmin) {
@@ -160,7 +160,7 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         'resubmission' in res && res.resubmission,
       ).catch(() => undefined);
     }
-    return { id: res.id, state: res.state, duplicate: res.duplicate };
+    return { id: res.id, state: res.state, result: res.result, duplicate: res.duplicate };
   }).catch((error: unknown) => {
     if (String((error as Error)?.message).includes('M9_QUEUE_BUSY')) throw new ApiError(503, 'CHECKING_BUSY', 'Checking is busy. Your answer has not been accepted; please retry.');
     throw error;

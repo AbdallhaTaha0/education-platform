@@ -583,7 +583,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
             </div>
           ) : null}
           {!loading && pkg && !receipt ? (
-            <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-30 border-t border-border-strong bg-surface/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:bottom-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] lg:hidden">
+            <div className="fixed inset-x-3 bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] z-30 rounded-2xl border border-border-strong bg-surface/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:inset-x-0 md:bottom-0 md:rounded-none md:border-x-0 md:border-b-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] lg:hidden">
               <div className="mx-auto flex max-w-content items-center justify-between gap-3">
                 <div className="min-w-0 text-start tabular-nums">
                   <p className="text-base font-extrabold text-ink">

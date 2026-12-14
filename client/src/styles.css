@@ -1485,14 +1485,20 @@ html[data-virtual-keyboard='open'] .mobile-dock,
 
 @container (max-width: 560px) {
   .learning-player-controls {
-    padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+  }
+  .learning-player-controls button[data-testid='player-rewind'],
+  .learning-player-controls button[data-testid='player-forward'],
+  .learning-player-controls button[data-testid='player-mute'],
+  .learning-player-controls__volume {
+    display: none;
   }
   .learning-player-controls__row {
-    flex-wrap: wrap;
-    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 2px;
   }
-  .learning-player-controls__spacer {
-    display: none;
+  .learning-player-controls input[data-testid='player-seek'] {
+    min-height: 28px;
   }
   .learning-player-controls__time {
     font-size: 11px;

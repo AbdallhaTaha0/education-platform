@@ -444,7 +444,7 @@ export function PlayerControls({
             : (lang === 'ar' ? 'تقديم 10 ثواني' : 'Forward 10 seconds');
           return <button key={seconds} type="button" data-testid={seconds < 0 ? 'player-rewind' : 'player-forward'}
             aria-label={label} title={label} disabled={disabled || media.duration <= 0}
-            className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed [@container(max-width:560px)]:hidden"
+            className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
             onClick={() => skip(seconds)}>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <g transform={seconds > 0 ? 'translate(24 0) scale(-1 1)' : undefined}>
@@ -562,7 +562,7 @@ export function PlayerControls({
             />
           </svg>
         </button>
-        <label className="learning-player-controls__volume [@container(max-width:560px)]:hidden">
+        <label className="learning-player-controls__volume">
           <span className="sr-only">{lang === 'ar' ? 'مستوى الصوت' : 'Volume'}</span>
           <input
             type="range"
