@@ -250,7 +250,7 @@ function getIsolateRuntime(env: WorkerEnv, requestOrigin?: string): IsolateRunti
 }
 
 const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
-const UPLOAD_MAX_BODY_BYTES = 8 * 1024 * 1024;
+const UPLOAD_MAX_BODY_BYTES = 12 * 1024 * 1024;
 
 function maxBodyBytesForPath(pathAndQuery: string): number {
   const pathname = pathAndQuery.split('?')[0] ?? '';
@@ -258,7 +258,9 @@ function maxBodyBytesForPath(pathAndQuery: string): number {
     pathname === '/wallet/recharge-requests' ||
     pathname.startsWith('/wallet/recharge-requests/') ||
     pathname.includes('/essay-image') ||
-    /^\/assessments\/.+\/essay/i.test(pathname)
+    /^\/assessments\/.+\/essay/i.test(pathname) ||
+    /^\/admin\/learning\/lessons\/[^/]+\/resources$/i.test(pathname) ||
+    /^\/admin\/(?:catalog\/)?courses(?:\/[^/]+)?\/cover$/i.test(pathname)
   ) {
     return UPLOAD_MAX_BODY_BYTES;
   }
