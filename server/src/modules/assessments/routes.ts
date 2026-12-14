@@ -6,6 +6,7 @@ import { requireAuth, requireAdmin, requireOrigin, requireSessionCsrf } from '..
 import { resolveCourse } from '../learning/access/service.js';
 import { assertLessonUnlocked } from './progression.js';
 import { key, object, files, invalid, answers, ideMode, type Content } from './contracts.js';
+import { parseAssessmentJsonImport } from './json-import.js';
 import { essayStoragePrefix, isValidEssayStorageKey } from './essay-image.js';
 import { requestPythonRun } from './python-runs.js';
 import {
@@ -186,6 +187,10 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
   admin.post('/lessons/:lessonId', ...writes, asyncRoute(async (req, res) => {
     res.status(201).json(ok(await saveAssessment(db, req.auth!.userId, uuid(req.params.lessonId), null, object(req.body))));
   }));
+  admin.post('/lessons/:lessonId/import-json', ...writes, asyncRoute(async (req, res) => {
+    const imported = parseAssessmentJsonImport(req.body);
+    res.status(201).json(ok(await saveAssessment(db, req.auth!.userId, uuid(req.params.lessonId), null, { ...imported })));
+  }));
   admin.put('/:id', ...writes, asyncRoute(async (req, res) => {
     const id = uuid(req.params.id); const a = await db.assessment.findUnique({ where: { id } }); if (!a) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
     res.json(ok(await saveAssessment(db, req.auth!.userId, a.lessonId, id, object(req.body))));
@@ -277,7 +282,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
         reviewClaimedBy: { select: { id: true, displayName: true } },
         createdAt: true,
         student: { select: { displayName: true, email: true } },
-        version: { select: { version: true } },
+        version: { select: { version: true, content: true } },
       },
     });
     const submissions = rows.slice(0, limit).map((row) => ({
@@ -308,7 +313,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
         result: true,
         createdAt: true,
         student: { select: { displayName: true, email: true } },
-        version: { select: { version: true } },
+        version: { select: { version: true, content: true } },
       },
     });
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');

@@ -5,7 +5,7 @@ import { PaginatedCollection } from '../../components/ui/Pagination';
 import { Button } from '../../components/ui/Button';
 import { FormActions } from '../../components/ui/FormActions';
 import { StatusBadge } from '../../components/ui/Dialog';
-import { IconCheck, IconEdit, IconPlus, IconTrash } from '../../components/ui/Icons';
+import { IconCheck, IconEdit, IconPlus, IconTrash, IconUpload } from '../../components/ui/Icons';
 import { Notice, Loading } from '../../components/ui/Notice';
 import { textInputClassName } from '../../components/ui/Field';
 import { FayqSelect } from '../../components/ui/FayqSelect';
@@ -75,6 +75,7 @@ export function AdminAssessmentPanel({
   const [review, setReview] = useState<Entry | null>(null);
   const [errorOccurrence, setErrorOccurrence] = useState(0);
   const editor = useRef<HTMLDivElement>(null);
+  const jsonInputRef = useRef<HTMLInputElement>(null);
   const requirementGroup = useId();
   const [issues, setIssues] = useState<EditorIssue[]>([]);
   const [baseline, setBaseline] = useState('');
@@ -281,6 +282,76 @@ export function AdminAssessmentPanel({
     }
   }
 
+  async function importJsonFile(file: File): Promise<void> {
+    if (busy) return;
+    if (file.size > 256 * 1024) {
+      setErrorOccurrence((n) => n + 1);
+      setError(
+        label(
+          'حجم ملف JSON كبير جدًا (الحد الأقصى 256 كيلوبايت).',
+          'JSON file is too large (maximum 256 KB).',
+        ),
+      );
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    setTransitionFeedback(null);
+    try {
+      const rawText = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        setErrorOccurrence((n) => n + 1);
+        setError(
+          label(
+            'ملف JSON غير صالح. تأكد من تنسيق الملف وحاول مرة تانية.',
+            'Invalid JSON file. Check the file syntax and try again.',
+          ),
+        );
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setErrorOccurrence((n) => n + 1);
+        setError(
+          label(
+            'يجب أن يحتوي الملف على كائن JSON واحد للأسئلة.',
+            'The file must contain a single JSON object.',
+          ),
+        );
+        return;
+      }
+      const created = await assessmentApi<Entry>(
+        `/admin/assessments/lessons/${lessonId}/import-json`,
+        'POST',
+        parsed as Record<string, unknown>,
+      );
+      setList((current) => [...current, created]);
+      const count = created.content.questions.length;
+      const title = ar ? created.content.titleAr : created.content.titleEn;
+      const message = label(
+        `تم استيراد «${title}» (${count} سؤال) كمسودة. راجعه ثم اضغط «نشر».`,
+        `Imported "${title}" (${count} questions) as a draft. Review and click Publish.`,
+      );
+      setTransitionFeedback({ id: created.id, message, kind: 'success' });
+      success(message);
+      await reload().catch(() => undefined);
+    } catch (e) {
+      setErrorOccurrence((n) => n + 1);
+      const serverMsg =
+        e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' && e.message
+          ? e.message
+          : '';
+      setError(
+        `${label('استيراد JSON', 'JSON import')}: ${errorLabel(e, ar)}${serverMsg ? ` (${serverMsg})` : ''}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function transition(id: string, action: string): Promise<void> {
     if (busy) return;
     setBusy(true);
@@ -436,10 +507,35 @@ export function AdminAssessmentPanel({
               ))}
           </PaginatedCollection>
 
-          <Button variant="admin" size="sm" onClick={() => edit()}>
-            <IconPlus size={16} />
-            <span>{label('إضافة تقييم', 'Add assessment')}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="admin" size="sm" disabled={busy} onClick={() => edit()}>
+              <IconPlus size={16} />
+              <span>{label('إضافة تقييم', 'Add assessment')}</span>
+            </Button>
+            <input
+              ref={jsonInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              data-testid={`assessment-json-input-${lessonId}`}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void importJsonFile(file);
+              }}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              data-testid={`assessment-json-upload-${lessonId}`}
+              onClick={() => jsonInputRef.current?.click()}
+            >
+              <IconUpload size={16} />
+              <span>{label('رفع ملف JSON', 'Upload JSON')}</span>
+            </Button>
+          </div>
 
           {editing !== false ? (
             <div
@@ -637,7 +733,7 @@ export function AdminAssessmentPanel({
                 aria-label={label('أسئلة التقييم', 'Assessment questions')}
               >
                 <h3 className="text-lg font-extrabold tabular-nums text-ink">
-                  {label('الأسئلة', 'Questions')} · {content.questions.length}/10
+                  {label('الأسئلة', 'Questions')} · {content.questions.length}/50
                 </h3>
                 <p className="text-sm text-muted">
                   {label(
@@ -766,11 +862,34 @@ export function AdminAssessmentPanel({
                       </div>
 
                       {q.type === 'ESSAY' ? (
-                        <div className="rounded-xl border border-border bg-field/50 p-3.5 text-sm text-muted">
-                          {label(
-                            'الطالب يقدر يجاوب على السؤال ده بالكتابة أو بتصوير الحل ورفعه كصورة (JPG / PNG / WebP بحد أقصى 5 ميجا). تقدر تراجع الإجابات وتقبلها من زر «الحلول».',
-                            'Students can answer by typing text or uploading a photo of their handwritten solution (JPG / PNG / WebP up to 5 MiB). Review and approve submissions from the Submissions panel.',
-                          )}
+                        <div className="space-y-3">
+                          <div className="rounded-xl border border-border bg-field/50 p-3.5 text-sm text-muted">
+                            {label(
+                              'الطالب يقدر يجاوب على السؤال ده بالكتابة أو بتصوير الحل ورفعه كصورة (JPG / PNG / WebP بحد أقصى 5 ميجا). تقدر تراجع الإجابات وتقبلها من زر «الحلول».',
+                              'Students can answer by typing text or uploading a photo of their handwritten solution (JPG / PNG / WebP up to 5 MiB). Review and approve submissions from the Submissions panel.',
+                            )}
+                          </div>
+                          <label className="block text-start">
+                            <span className="text-sm font-semibold text-ink">
+                              {label(
+                                'الإجابة النموذجية (اختياري — مرجع للإدارة فقط)',
+                                'Model answer (optional — admin reference only)',
+                              )}
+                            </span>
+                            <textarea
+                              rows={3}
+                              maxLength={4000}
+                              dir="rtl"
+                              className={`${textInputClassName(false)} mt-1.5 min-h-[76px] py-2`}
+                              value={q.modelAnswer ?? ''}
+                              onChange={(e) =>
+                                updateQuestion(index, {
+                                  ...q,
+                                  modelAnswer: e.target.value || undefined,
+                                })
+                              }
+                            />
+                          </label>
                         </div>
                       ) : q.type !== 'CHOICE' ? (
                         <>
@@ -850,13 +969,13 @@ export function AdminAssessmentPanel({
                 <Button
                   variant="secondary"
                   data-admin-add-question
-                  disabled={busy || content.questions.length >= 10}
+                  disabled={busy || content.questions.length >= 50}
                   disabledReason={
                     busy
                       ? undefined
                       : {
-                          ar: 'الحد الأقصى ١٠ أسئلة في التقييم الواحد.',
-                          en: 'Maximum: 10 questions per assessment.',
+                          ar: 'الحد الأقصى ٥٠ سؤالًا في التقييم الواحد.',
+                          en: 'Maximum: 50 questions per assessment.',
                         }
                   }
                   onClick={() => {
