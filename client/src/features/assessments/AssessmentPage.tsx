@@ -158,7 +158,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   // A saved pass is progression evidence, not a reconstructed grading result.
   const persistedPass = assessment?.passed === true && !result && !checking;
   useEffect(() => {
-    if ((!persistedPass && result?.state !== 'CORRECT') || !assessment) return;
+    if ((!persistedPass && !result) || !assessment) return;
     resultRef.current?.focus({ preventScroll: true });
     resultRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [persistedPass, result?.id, result?.state, assessment?.courseId, assessment?.lessonId, lang]);
@@ -214,16 +214,17 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setAnswers(
           data.content.questions.map((q) => {
             const saved = data.draft?.content.find((a) => a.questionId === q.id);
+            const fallback = data.latestSubmission?.answers?.find((a) => a.questionId === q.id);
             if (q.type === 'ESSAY') {
               return {
                 questionId: q.id,
-                text: saved?.text ?? '',
+                text: saved?.text ?? fallback?.text ?? '',
                 ...(saved?.image ? { image: saved.image } : {}),
               };
             }
             return q.type !== 'CHOICE'
-              ? { questionId: q.id, source: saved?.source ?? q.starter! }
-              : { questionId: q.id, choiceId: saved?.choiceId ?? '' };
+              ? { questionId: q.id, source: saved?.source ?? fallback?.source ?? q.starter! }
+              : { questionId: q.id, choiceId: saved?.choiceId ?? fallback?.choiceId ?? '' };
           }),
         );
       })
@@ -374,11 +375,16 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     setBusy(true);
     setError('');
     try {
-      const response = await assessmentApi<{ id: string; state?: string }>(`/assessments/${id}/submit`, 'POST', {
-        version: assessment.version,
-        answers,
-        idempotencyKey: crypto.randomUUID(),
-      });
+      const submittedAnswers = answers;
+      const response = await assessmentApi<{ id: string; state?: string; result?: Result['result'] }>(
+        `/assessments/${id}/submit`,
+        'POST',
+        {
+          version: assessment.version,
+          answers: submittedAnswers,
+          idempotencyKey: crypto.randomUUID(),
+        },
+      );
       if (response.state === 'PENDING_REVIEW') {
         setChecking(null);
         clearLocalPreviews();
@@ -386,10 +392,27 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setAnswers((old) =>
           old.map((a) => {
             const q = assessment.content.questions.find((item) => item.id === a.questionId);
-            return q?.type === 'ESSAY' ? { questionId: a.questionId, text: '' } : a;
+            if (q?.type !== 'ESSAY') return a;
+            const { image: _committedImage, ...rest } = a;
+            return { ...rest, text: a.text ?? '' };
           }),
         );
-        setResult({ id: response.id, state: 'PENDING_REVIEW', result: { pendingReview: true } });
+        const submissionResult: NonNullable<Result['result']> = response.result ?? { pendingReview: true };
+        setResult({ id: response.id, state: 'PENDING_REVIEW', result: submissionResult });
+        setAssessment((old) =>
+          old
+            ? {
+                ...old,
+                latestSubmission: {
+                  id: response.id,
+                  state: 'PENDING_REVIEW',
+                  result: submissionResult,
+                  answers: submittedAnswers,
+                  createdAt: new Date().toISOString(),
+                },
+              }
+            : old,
+        );
         setHistoryPage(1);
         setHistoryRetry((v) => v + 1);
       } else {
@@ -401,6 +424,64 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     } finally {
       setBusy(false);
     }
+  }
+  function renderChoiceBreakdown(
+    questionResults: NonNullable<Result['result']>['questions'],
+    submittedAnswers: Answer[] | undefined,
+  ) {
+    if (!assessment || !questionResults?.length) return null;
+    const choiceRows = questionResults.filter((qr) => {
+      const q = assessment.content.questions.find((x) => x.id === qr.questionId);
+      return q?.type === 'CHOICE';
+    });
+    if (!choiceRows.length) return null;
+    const correctChoices = choiceRows.filter((qr) => qr.correct).length;
+    return (
+      <div className="rounded-control border border-current/25 bg-surface/90 p-3 text-ink">
+        <p className="font-extrabold">
+          {label(
+            `نتيجة الأسئلة الموضوعية (اختر / صح وخطأ): ${correctChoices} من ${choiceRows.length} إجابة صحيحة`,
+            `Objective questions (MCQ / True-False): ${correctChoices} of ${choiceRows.length} correct`,
+          )}
+        </p>
+        <ul className="mt-2 space-y-1.5">
+          {choiceRows.map((qr) => {
+            const qIdx = assessment.content.questions.findIndex((x) => x.id === qr.questionId);
+            const q = qIdx >= 0 ? assessment.content.questions[qIdx] : undefined;
+            const chosenId = submittedAnswers?.find((a) => a.questionId === qr.questionId)?.choiceId;
+            const chosenChoice = q?.choices?.find((c) => c.id === chosenId);
+            return (
+              <li
+                key={qr.questionId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-field/60 px-3 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-ink">
+                    {qIdx >= 0 ? `${qIdx + 1}. ` : ''}
+                    {q ? (ar ? q.titleAr : q.titleEn) : qr.questionId}
+                  </p>
+                  {chosenChoice ? (
+                    <p className="mt-0.5 text-xs text-muted">
+                      {label('إجابتك:', 'Your answer:')} {ar ? chosenChoice.textAr : chosenChoice.textEn}
+                    </p>
+                  ) : null}
+                </div>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                    qr.correct
+                      ? 'border-success-fg/45 bg-success-bg text-success-fg'
+                      : 'border-error-fg/45 bg-error-bg text-error-fg'
+                  }`}
+                >
+                  {qr.correct ? <IconCheck size={12} /> : <IconAlert size={12} />}
+                  <span>{qr.correct ? label('صحيح', 'Correct') : label('غير صحيح', 'Incorrect')}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
   }
   return (
     <Container id="main">
@@ -499,6 +580,26 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   </p>
                 ) : null}
                 {(() => {
+                  const subQuestions = assessment.latestSubmission?.result?.questions;
+                  const choiceBlock = renderChoiceBreakdown(subQuestions, assessment.latestSubmission?.answers);
+                  const essayCount = assessment.content.questions.filter((q) => q.type === 'ESSAY').length;
+                  const showEssayPending = essayCount > 0 && assessment.latestSubmission?.state === 'PENDING_REVIEW';
+                  if (!choiceBlock && !showEssayPending) return null;
+                  return (
+                    <div className="mt-3 space-y-2 text-sm">
+                      {choiceBlock}
+                      {showEssayPending ? (
+                        <p className="rounded-control border border-current/25 bg-canvas/20 px-3 py-2 text-xs font-bold sm:text-sm">
+                          {label(
+                            `الأسئلة المقالية (${essayCount}): في انتظار تصحيح المدرس.`,
+                            `Essay questions (${essayCount}): pending teacher review.`,
+                          )}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })()}
+                {(() => {
                   const prevEssays = (assessment.latestSubmission.answers ?? []).filter(
                     (a) => Boolean(a.text?.trim() || a.image),
                   );
@@ -578,13 +679,13 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               }).length;
               const saveFailed = saveStatus.includes('فشل') || saveStatus.toLowerCase().includes('fail') || saveStatus.toLowerCase().includes('error');
               return (
-                <div className="sticky top-[74px] z-20 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface/95 px-4 py-2.5 shadow-rest backdrop-blur-md">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface/95 px-4 py-2.5 shadow-rest backdrop-blur-md md:sticky md:top-[74px] md:z-20">
+                  <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto">
                     <span className="text-xs font-extrabold tabular-nums text-ink sm:text-sm">
                       {label(`أجبت ${answeredCount} من ${totalQ}`, `Answered ${answeredCount} of ${totalQ}`)}
                     </span>
                     {totalQ > 1 ? (
-                      <div className="flex flex-wrap items-center gap-1" role="navigation" aria-label={label('التنقل بين الأسئلة', 'Question navigator')}>
+                      <div className="flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-1 md:w-auto md:flex-wrap md:overflow-visible md:pb-0" role="navigation" aria-label={label('التنقل بين الأسئلة', 'Question navigator')}>
                         {assessment.content.questions.map((q, idx) => {
                           const a = answers.find((item) => item.questionId === q.id);
                           const done =
@@ -607,7 +708,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                                   questionRefs.current.get(q.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                 }
                               }}
-                              className={`inline-flex h-8 min-w-[32px] cursor-pointer items-center justify-center rounded-control border px-2 text-xs tabular-nums transition-colors ${
+                              className={`inline-flex h-8 min-w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-control border px-2 text-xs tabular-nums transition-colors ${
                                 isCurrent
                                   ? 'border-2 border-primary-strong bg-selected font-extrabold text-primary-strong'
                                   : isMissing
@@ -625,7 +726,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                           type="button"
                           data-testid="assessment-view-mode-toggle"
                           onClick={() => setViewAllQuestions((prev) => !prev)}
-                          className="ms-1 inline-flex h-8 cursor-pointer items-center rounded-control border border-border bg-elevated px-2.5 text-xs font-bold text-primary-strong transition-colors hover:border-primary-strong/50"
+                          className="ms-1 inline-flex h-8 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-control border border-border bg-elevated px-2.5 text-xs font-bold text-primary-strong transition-colors hover:border-primary-strong/50"
                         >
                           {viewAllQuestions ? label('سؤال بسؤال', 'One by one') : label('عرض الكل', 'View all')}
                         </button>
@@ -1069,28 +1170,50 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                         {result?.result?.feedback ?? assessment.latestSubmission?.result?.feedback}
                       </p>
                     ) : null}
-                    {result?.result?.questions && result.result.questions.length > 0 ? (
-                      <ul className="mt-3 space-y-1.5 text-sm">
-                        {result.result.questions.map((q) => (
-                          <li
-                            key={q.questionId}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-current/25 bg-canvas/20 px-3 py-2"
-                          >
-                            <span className="inline-flex items-center gap-2 font-semibold">
-                              {q.correct ? <IconCheck size={15} /> : <IconAlert size={15} />}
-                              <span>
-                                {ar
-                                  ? assessment.content.questions.find((x) => x.id === q.questionId)?.titleAr
-                                  : assessment.content.questions.find((x) => x.id === q.questionId)?.titleEn}
-                              </span>
-                            </span>
-                            <span className="font-bold tabular-nums">
-                              {q.checksPassed}/{q.checksTotal} {label('اختبارات ناجحة', 'checks passed')}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
+                    {(() => {
+                      const qResults = result?.result?.questions ?? [];
+                      const choiceBlock = renderChoiceBreakdown(qResults, assessment.latestSubmission?.answers ?? answers);
+                      const otherRows = qResults.filter((qr) => {
+                        const q = assessment.content.questions.find((x) => x.id === qr.questionId);
+                        return q?.type !== 'CHOICE';
+                      });
+                      const essayCount = assessment.content.questions.filter((q) => q.type === 'ESSAY').length;
+                      return (
+                        <>
+                          {choiceBlock ? <div className="mt-3 text-sm">{choiceBlock}</div> : null}
+                          {essayCount > 0 && result?.state === 'PENDING_REVIEW' ? (
+                            <p className="mt-2.5 rounded-control border border-current/25 bg-canvas/20 px-3 py-2 text-sm font-bold">
+                              {label(
+                                `الأسئلة المقالية (${essayCount}): في انتظار تصحيح المدرس.`,
+                                `Essay questions (${essayCount}): pending teacher review.`,
+                              )}
+                            </p>
+                          ) : null}
+                          {otherRows.length > 0 ? (
+                            <ul className="mt-3 space-y-1.5 text-sm">
+                              {otherRows.map((q) => (
+                                <li
+                                  key={q.questionId}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-current/25 bg-canvas/20 px-3 py-2"
+                                >
+                                  <span className="inline-flex items-center gap-2 font-semibold">
+                                    {q.correct ? <IconCheck size={15} /> : <IconAlert size={15} />}
+                                    <span>
+                                      {ar
+                                        ? assessment.content.questions.find((x) => x.id === q.questionId)?.titleAr
+                                        : assessment.content.questions.find((x) => x.id === q.questionId)?.titleEn}
+                                    </span>
+                                  </span>
+                                  <span className="font-bold tabular-nums">
+                                    {q.checksPassed}/{q.checksTotal} {label('اختبارات ناجحة', 'checks passed')}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
                 {persistedPass || result?.state === 'CORRECT' || result?.state === 'PENDING_REVIEW' ? (
