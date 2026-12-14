@@ -432,12 +432,20 @@ html[data-theme='light'] .hl-root {
 .hl-media-pill {
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(7, 10, 13, 0.84);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+  border: 1px solid rgba(9, 19, 28, 0.14);
+  box-shadow: 0 2px 8px rgba(9, 19, 28, 0.22);
+  color: #09131c;
   font-size: 11.5px;
   font-weight: 700;
+}
+
+[data-theme='dark'] .hl-media-pill {
+  background: rgba(15, 23, 32, 0.92);
+  border-color: rgba(0, 229, 245, 0.35);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  color: #f7fafb;
 }
 
 .hl-media-pill--price {

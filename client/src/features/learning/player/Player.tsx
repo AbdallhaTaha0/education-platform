@@ -803,7 +803,7 @@ export function DashLessonPlayer({
             aria-hidden="true"
             dir="ltr"
             data-testid={`player-seek-hint-${seekHint}`}
-            className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 rounded-full border border-player-border bg-player-surface/90 px-4 py-2 text-sm font-extrabold tabular-nums text-player-text shadow-lift ${
+            className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 rounded-full border border-white/25 bg-player-surface/95 px-4 py-2 text-sm font-extrabold tabular-nums text-player-text shadow-lift backdrop-blur-sm ${
               seekHint === 'left' ? 'left-6' : 'right-6'
             }`}
           >

@@ -539,7 +539,7 @@ export function PlayerControls({
           aria-label={muteLabel}
           title={muteLabel}
           disabled={disabled}
-          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed [@container(max-width:560px)]:hidden"
+          className="text-player-text transition-[background-color,transform] duration-150 enabled:cursor-pointer enabled:active:scale-95 disabled:cursor-not-allowed"
           onClick={() => {
             const video = videoRef.current;
             if (!video) return;
