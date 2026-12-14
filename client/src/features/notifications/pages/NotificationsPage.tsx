@@ -13,13 +13,15 @@ import {
   IconInfo,
 } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
+import { NotificationsSkeleton } from '../../../components/ui/Skeletons';
+import { loginHashWithReturn } from '../../identity/loginReturn';
 import { unreadCountLabel } from '../components/NotificationEntry';
 import { useNotifications } from '../context';
 import { notificationHref } from '../inbox';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
 
 export function NotificationsPage(): JSX.Element {
-  const { status, user } = useAuth();
+  const { status, user, lastAuthCode } = useAuth();
   const { t, lang } = useLang();
   const { store, state, connection } = useNotifications();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -119,7 +121,7 @@ export function NotificationsPage(): JSX.Element {
               <p className="mb-4 text-ink">{t.notificationsSignIn}</p>
               <FormActions className="mt-0">
                 <a
-                  href="#/login"
+                  href={loginHashWithReturn('#/notifications', lastAuthCode === 'SESSION_EXPIRED')}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-6 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
                 >
                   <span>{t.navLogin}</span>
@@ -337,7 +339,7 @@ export function NotificationsPage(): JSX.Element {
                     )
                   : ''}
               </p>
-              {state.loading && !state.loaded ? <Loading text={t.notificationsLoading} /> : null}
+              {state.loading && !state.loaded ? <NotificationsSkeleton label={t.notificationsLoading} /> : null}
               {state.loaded && visibleItems.length === 0 && !state.error ? (
                 <Card className="py-12 text-center">
                   <span
@@ -364,19 +366,34 @@ export function NotificationsPage(): JSX.Element {
                         ? 'كل إشعاراتك اتقرأت خلاص. تقدر تعرض الكل من الفلتر فوق.'
                         : t.notificationsEmptyBody}
                   </p>
-                  <a
-                    className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive"
-                    href={user?.role === 'ADMIN' ? '#/admin/summary' : '#/dashboard'}
-                  >
-                    <IconArrowStart size={16} />
-                    <span>
-                      {lang === 'ar'
-                        ? user?.role === 'ADMIN'
-                          ? 'رجوع للوحة الإدارة'
-                          : 'رجوع لكورساتي'
-                        : 'Return to your tasks'}
-                    </span>
-                  </a>
+                  <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                    {category !== 'all' || state.unreadOnly ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setCategory('all');
+                          if (state.unreadOnly) store.setFilter(false);
+                        }}
+                      >
+                        {lang === 'ar' ? 'عرض كل الإشعارات' : 'Show all notifications'}
+                      </Button>
+                    ) : null}
+                    <a
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive"
+                      href={user?.role === 'ADMIN' ? '#/admin/summary' : '#/dashboard'}
+                    >
+                      <IconArrowStart size={16} />
+                      <span>
+                        {lang === 'ar'
+                          ? user?.role === 'ADMIN'
+                            ? 'رجوع للوحة الإدارة'
+                            : 'رجوع لكورساتي'
+                          : 'Return to your tasks'}
+                      </span>
+                    </a>
+                  </div>
                 </Card>
               ) : null}
               <PaginatedCollection as="ul" id="notifications" resetKey={`${String(state.unreadOnly)}:${category}`} disabled={state.loading || state.loadingMore || busy}

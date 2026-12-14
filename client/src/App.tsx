@@ -26,7 +26,7 @@ import {
   type Route,
 } from './routes';
 import { PackagePage } from './features/academic/PackagePage';
-import { purchaseAfterLogin } from './features/purchase/loginRedirect';
+import { afterLoginHash } from './features/identity/loginReturn';
 const AdminPackagesPage = lazy(() => import('./features/academic/AdminPackagesPage').then(module => ({ default: module.AdminPackagesPage })));
 const AdminSummaryPage = lazy(() => import('./features/academic/AdminSummaryPage').then(module => ({ default: module.AdminSummaryPage })));
 const AdminOpsSectionPage = lazy(() => import('./features/academic/AdminOpsPanels').then(module => ({ default: module.AdminOpsSectionPage })));
@@ -169,7 +169,7 @@ function Shell(): JSX.Element {
       {route === 'login' ? (
         <main id="main">
           <section className="py-8 md:max-lg:pb-12">
-            <LoginScreen onDone={() => go(purchaseAfterLogin(window.location.hash))} />
+            <LoginScreen onDone={() => go(afterLoginHash(window.location.hash))} />
           </section>
         </main>
       ) : null}

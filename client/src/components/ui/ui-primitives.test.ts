@@ -39,6 +39,13 @@ import { Card } from './Card';
 import { Button } from './Button';
 import { Field, textInputClassName } from './Field';
 import { EmptyState, Loading, Notice } from './Notice';
+import {
+  LearningDashboardSkeleton,
+  NotificationsSkeleton,
+  RechargeInstructionsSkeleton,
+  WalletRowsSkeleton,
+  WalletSkeleton,
+} from './Skeletons';
 import { ErrorFeedback, SuccessFeedback } from './ErrorFeedback';
 import { StatusBadge } from './Dialog';
 import { ProgressBar } from './ProgressBar';
@@ -214,6 +221,28 @@ describe('Phase 1 Shared UI Primitives', () => {
     expect(emptyHtml).toContain('border-dashed');
     expect(emptyHtml).toContain('text-center');
     expect(emptyHtml).toContain('data-testid="fayq-wordmark"');
+
+    const actionableEmptyHtml = renderWithProviders(
+      createElement(EmptyState, {
+        title: 'Nothing here',
+        text: 'Try browsing courses.',
+        action: createElement(Button, { variant: 'secondary', children: 'Browse courses' }),
+      }),
+    );
+    expect(actionableEmptyHtml).toContain('Nothing here');
+    expect(actionableEmptyHtml).toContain('Browse courses');
+
+    for (const Skeleton of [
+      WalletSkeleton,
+      WalletRowsSkeleton,
+      RechargeInstructionsSkeleton,
+      NotificationsSkeleton,
+      LearningDashboardSkeleton,
+    ]) {
+      const html = renderToStaticMarkup(createElement(Skeleton, { label: 'Loading' }));
+      expect(html).toContain('aria-busy="true"');
+      expect(html).toContain('fayq-skeleton');
+    }
   });
 
   it('renders ProgressBar, SectionTabs, and Pagination with high-contrast tokens and SVG navigation icons', () => {

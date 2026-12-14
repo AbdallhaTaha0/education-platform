@@ -14,6 +14,7 @@ import { fetchPublicSubjects, fetchPublicTeachers } from '../api/client';
 import type { PublicSubject, PublicTeacher } from '../types/models';
 import { CourseCard } from '../components/CourseCard';
 import { CatalogFilterBar } from '../components/CatalogFilterBar';
+import { findClosestCourseSuggestion } from '../searchSuggestions';
 
 export function PublicCatalogSections({
   compact = false,
@@ -378,7 +379,17 @@ export function PublicCatalogSections({
             </div>
           ) : null}
 
-          {!loading && error === null && filtered.length === 0 ? (
+          {!loading && error === null && filtered.length === 0 ? (() => {
+            const trimmedQuery = query.trim();
+            const suggestion =
+              !compact && trimmedQuery
+                ? findClosestCourseSuggestion(trimmedQuery, [
+                    ...courses.map((c) => (lang === 'ar' ? c.titleAr : c.titleEn)),
+                    ...subjects.map((s) => (lang === 'ar' ? s.nameAr : s.nameEn)),
+                  ])
+                : null;
+            const quickSubjects = !compact ? subjects.slice(0, 4) : [];
+            return (
             <div className="mt-6 space-y-4">
               <EmptyState
                 text={
@@ -392,22 +403,57 @@ export function PublicCatalogSections({
                         ? 'مفيش كورسات مطابقة لبحثك. غيّر الكلام أو امسح التصفية.'
                         : 'No matching courses. Change your search or clear the filters.'
                 }
+                action={
+                  suggestion ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      data-testid="catalog-did-you-mean"
+                      onClick={() => setQuery(suggestion)}
+                    >
+                      {lang === 'ar' ? `هل تقصد «${suggestion}»؟` : `Did you mean "${suggestion}"?`}
+                    </Button>
+                  ) : compact && (compactGrade || subjectId || teacherId) && onCompactGradeChange ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        onCompactGradeChange('');
+                        setSubjectId('');
+                        setTeacherId('');
+                      }}
+                    >
+                      {lang === 'ar' ? 'عرض كل الكورسات' : 'Show all courses'}
+                    </Button>
+                  ) : !compact && hasActiveFilters ? (
+                    <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                      <IconClose size={15} />
+                      <span>{lang === 'ar' ? 'إعادة ضبط التصفية' : 'Reset filters'}</span>
+                    </Button>
+                  ) : undefined
+                }
               />
-              {compact && (compactGrade || subjectId || teacherId) && onCompactGradeChange ? (
-                <div className="flex justify-center">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      onCompactGradeChange('');
-                      setSubjectId('');
-                      setTeacherId('');
-                    }}
-                  >
-                    {lang === 'ar' ? 'عرض كل الكورسات' : 'Show all courses'}
-                  </Button>
+              {!compact && quickSubjects.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-xs font-semibold text-muted">
+                    {lang === 'ar' ? 'تصفح حسب المادة:' : 'Popular subjects:'}
+                  </span>
+                  {quickSubjects.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setQuery('');
+                        setSubjectId(s.id);
+                      }}
+                      className="inline-flex min-h-[36px] cursor-pointer items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-bold text-ink transition-colors hover:border-primary-strong hover:bg-interactive"
+                    >
+                      {lang === 'ar' ? s.nameAr : s.nameEn}
+                    </button>
+                  ))}
                 </div>
-              ) : !compact && hasActiveFilters ? (
+              ) : null}
+              {!compact && suggestion && hasActiveFilters ? (
                 <div className="flex justify-center">
                   <Button variant="secondary" size="sm" onClick={clearAllFilters}>
                     <IconClose size={15} />
@@ -416,7 +462,8 @@ export function PublicCatalogSections({
                 </div>
               ) : null}
             </div>
-          ) : null}
+            );
+          })() : null}
 
           <PaginatedCollection
             id="public-courses"

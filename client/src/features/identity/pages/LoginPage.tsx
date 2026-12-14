@@ -9,25 +9,42 @@ import { IconEye, IconEyeOff } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { localize, useTitleFocus } from '../components/IdentityForm';
+import { isExpiredLoginReason } from '../loginReturn';
 
 export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
-  const { reload } = useAuth();
+  const { reload, lastAuthCode } = useAuth();
+  const expiredNotice =
+    lastAuthCode === 'SESSION_EXPIRED' ||
+    (typeof window !== 'undefined' && isExpiredLoginReason(window.location.hash));
   const titleRef = useTitleFocus();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (busy) return;
-    if (!identifier.trim() || !password) {
-      setErrorCode('VALIDATION_ERROR');
+    const nextErrors: { identifier?: string; password?: string } = {};
+    if (!identifier.trim()) {
+      nextErrors.identifier = ar
+        ? 'اكتب البريد الإلكتروني أو رقم الموبايل.'
+        : 'Enter your email or mobile number.';
+    }
+    if (!password) {
+      nextErrors.password = ar ? 'اكتب كلمة المرور.' : 'Enter your password.';
+    }
+    if (nextErrors.identifier || nextErrors.password) {
+      setFieldErrors(nextErrors);
+      setErrorCode(null);
+      document.getElementById(nextErrors.identifier ? 'login-id' : 'login-password')?.focus();
       return;
     }
+    setFieldErrors({});
     setBusy(true);
     setErrorCode(null);
     try {
@@ -60,12 +77,25 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
           </h1>
         </div>
 
+        {expiredNotice && errorCode === null ? (
+          <Notice kind="info" inline>
+            {ar
+              ? 'انتهت جلستك لحماية حسابك — سجّل دخولك وهنرجّعك نفس المكان اللي كنت فيه.'
+              : 'Your session ended for your account safety — sign in to return right where you left off.'}
+          </Notice>
+        ) : null}
+
         <div id="login-error">
           <Notice kind="error">{errorCode ? localize(t, errorCode) : null}</Notice>
         </div>
 
         <form onSubmit={(e) => void submit(e)} noValidate>
-          <Field id="login-id" label={t.fieldIdentifier}>
+          <Field
+            id="login-id"
+            label={t.fieldIdentifier}
+            error={fieldErrors.identifier}
+            shake={Boolean(fieldErrors.identifier) || errorCode !== null}
+          >
             <input
               id="login-id"
               name="username"
@@ -73,17 +103,29 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               autoComplete="username"
               placeholder="student@example.com / +2010…"
               required
-              aria-invalid={errorCode !== null || undefined}
-              aria-describedby={errorCode !== null ? 'login-error' : undefined}
+              aria-invalid={Boolean(fieldErrors.identifier) || errorCode !== null || undefined}
+              aria-describedby={
+                fieldErrors.identifier
+                  ? 'login-id-error'
+                  : errorCode !== null
+                    ? 'login-error'
+                    : undefined
+              }
               value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              className={textInputClassName(false)}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                if (fieldErrors.identifier) {
+                  setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
+                }
+              }}
+              className={textInputClassName(Boolean(fieldErrors.identifier))}
             />
           </Field>
 
           <Field
             id="login-password"
             label={t.fieldPassword}
+            error={fieldErrors.password}
             labelAside={
               <a
                 href="#/forgot-password"
@@ -92,7 +134,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
                 {t.forgotTitle}
               </a>
             }
-            shake={errorCode !== null}
+            shake={Boolean(fieldErrors.password) || errorCode !== null}
             endAdornment={
               <button
                 type="button"
@@ -120,10 +162,21 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               required
-              aria-invalid={errorCode !== null || undefined}
-              aria-describedby={errorCode !== null ? 'login-error' : undefined}
+              aria-invalid={Boolean(fieldErrors.password) || errorCode !== null || undefined}
+              aria-describedby={
+                fieldErrors.password
+                  ? 'login-password-error'
+                  : errorCode !== null
+                    ? 'login-error'
+                    : undefined
+              }
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                }
+              }}
               className={adornedInputClassName()}
             />
           </Field>

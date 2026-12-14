@@ -13,6 +13,8 @@ import {
   IconPlay,
 } from '../../../components/ui/Icons';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
+import { LearningDashboardSkeleton } from '../../../components/ui/Skeletons';
+import { loginHashWithReturn } from '../../identity/loginReturn';
 import { formatDuration, formatDurationTotal, sumDurations } from '../materials/duration';
 import type { DashboardSubscription, OutlineSection } from '../types/models';
 
@@ -581,35 +583,29 @@ export function RenewalRequired({
 }
 
 export function LoadingBlock({ label }: { label: string }): JSX.Element {
-  return (
-    <div
-      data-testid="learning-loading"
-      className="flex flex-col gap-3 rounded-card border border-border bg-surface p-6"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <BrandMark size="sm" withSlogan={false} />
-      <div aria-hidden="true" className="flex flex-col gap-2">
-        <span className="fayq-skeleton block h-3 w-52 max-w-full rounded-full" />
-        <span className="fayq-skeleton block h-2.5 w-36 max-w-full rounded-full" />
-      </div>
-      <p className="text-sm font-medium text-muted">{label}</p>
-    </div>
-  );
+  return <LearningDashboardSkeleton label={label} />;
 }
 
 export function SignInRequired({ lang }: { lang: 'ar' | 'en' }): JSX.Element {
+  const loginHref = loginHashWithReturn(
+    typeof window !== 'undefined' ? window.location.hash : '#/dashboard',
+    true,
+  );
   return (
     <div className="space-y-4">
       <ErrorBlock
         message={
           lang === 'ar'
-            ? 'انتهت جلسة الدخول. سجّل دخولك تاني عشان تكمّل مذاكرة.'
-            : 'Your sign-in session has ended. Sign in again to continue learning.'
+            ? 'انتهت جلسة الدخول لحماية حسابك. سجّل دخولك تاني وهنرجّعك لنفس الدرس.'
+            : 'Your sign-in session has ended for security. Sign in again to return right where you left off.'
         }
       />
       <a
         href="#/login"
+        onClick={(event) => {
+          event.preventDefault();
+          window.location.hash = loginHref;
+        }}
         className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
       >
         <span>{lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}</span>
