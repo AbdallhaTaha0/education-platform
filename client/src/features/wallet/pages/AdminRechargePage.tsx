@@ -147,7 +147,7 @@ export function AdminRechargePage(): JSX.Element {
         setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
       }
     } finally {
-      if (!silent && current === request.current) setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, [filter, page, pageSize, debouncedSearch, date, channelFilter]);
 
@@ -188,8 +188,14 @@ export function AdminRechargePage(): JSX.Element {
     setDialogDone(null);
   }, []);
 
+  const reviewBusyRef = useRef(false);
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selected?.id ?? null;
+
   const closeDialog = useCallback((): void => {
+    if (reviewBusyRef.current) return;
     setSelected(null);
+    openedDeepLinkRef.current = null;
     if (adminRechargeRequestIdFromHash()) {
       window.history.replaceState(null, '', '#/admin/recharge');
       setDeepLinkRequestId(null);
@@ -216,25 +222,30 @@ export function AdminRechargePage(): JSX.Element {
   }, [deepLinkRequestId, open]);
 
   async function submitReview(): Promise<void> {
-    if (selected === null || selected.status !== 'PENDING' || busy || dialogDone !== null) return;
+    if (selected === null || selected.status !== 'PENDING' || reviewBusyRef.current || busy || dialogDone !== null) return;
     if (decision === 'REJECT' && reason.trim().length === 0) {
       setReasonMissing(true);
       reasonRef.current?.focus();
       return;
     }
+    const targetId = selected.id;
+    reviewBusyRef.current = true;
     setBusy(true);
     setDialogError(null);
     try {
-      await reviewRequest(selected.id, {
+      await reviewRequest(targetId, {
         decision,
         ...(decision === 'REJECT' ? { reason: reason.trim() } : {}),
         receiptVerified: decision === 'APPROVE' ? verified : false,
       });
-      setDialogDone(decision);
+      if (selectedIdRef.current === targetId) setDialogDone(decision);
       await reload();
     } catch (err) {
-      setDialogError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      if (selectedIdRef.current === targetId) {
+        setDialogError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+      }
     } finally {
+      reviewBusyRef.current = false;
       setBusy(false);
     }
   }

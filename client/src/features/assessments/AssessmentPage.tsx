@@ -113,6 +113,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const questionRefs = useRef(new Map<string, HTMLElement>());
   const [dirty, setDirty] = useState(false);
   const revision = useRef(0);
+  const [draftRetryToken, setDraftRetryToken] = useState(0);
   const saveStatus = useDraftSave({
     value: answers,
     dirty,
@@ -122,10 +123,14 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     extra: { version: assessment?.version },
     ar,
     clearDirty: () => setDirty(false),
+    retryToken: draftRetryToken,
   });
   const [checking, setChecking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [uploadingQuestion, setUploadingQuestion] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const submitKeyRef = useRef<{ signature: string; key: string } | null>(null);
+  const [uploadingQuestions, setUploadingQuestions] = useState<Set<string>>(() => new Set());
+  const anyUploading = uploadingQuestions.size > 0;
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -301,7 +306,11 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       }));
       return;
     }
-    setUploadingQuestion(questionId);
+    setUploadingQuestions((prev) => {
+      const next = new Set(prev);
+      next.add(questionId);
+      return next;
+    });
     setUploadErrors((prev) => {
       const next = { ...prev };
       delete next[questionId];
@@ -341,11 +350,18 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setUploadErrors((prev) => ({ ...prev, [questionId]: errorLabel(e, ar) }));
       }
     } finally {
-      if (mountedRef.current) setUploadingQuestion(null);
+      if (mountedRef.current) {
+        setUploadingQuestions((prev) => {
+          if (!prev.has(questionId)) return prev;
+          const next = new Set(prev);
+          next.delete(questionId);
+          return next;
+        });
+      }
     }
   }
   async function submit(): Promise<void> {
-    if (!assessment || busy || uploadingQuestion || checking || result?.state === 'CORRECT') return;
+    if (!assessment || submittingRef.current || busy || anyUploading || checking || result?.state === 'CORRECT') return;
     const missingChoices = unansweredChoices(assessment.content.questions, answers);
     const missingEssays = unansweredEssays(assessment.content.questions, answers);
     const missing = [...missingChoices, ...missingEssays];
@@ -372,19 +388,26 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       });
       return;
     }
+    submittingRef.current = true;
     setBusy(true);
     setError('');
     try {
       const submittedAnswers = answers;
+      const signature = JSON.stringify({ v: assessment.version, a: submittedAnswers });
+      if (!submitKeyRef.current || submitKeyRef.current.signature !== signature) {
+        submitKeyRef.current = { signature, key: crypto.randomUUID() };
+      }
       const response = await assessmentApi<{ id: string; state?: string; result?: Result['result'] }>(
         `/assessments/${id}/submit`,
         'POST',
         {
           version: assessment.version,
           answers: submittedAnswers,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: submitKeyRef.current.key,
         },
       );
+      submitKeyRef.current = null;
+      if (!mountedRef.current) return;
       if (response.state === 'PENDING_REVIEW') {
         setChecking(null);
         clearLocalPreviews();
@@ -420,9 +443,10 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setChecking(response.id);
       }
     } catch (e) {
-      setError(errorLabel(e, ar));
+      if (mountedRef.current) setError(errorLabel(e, ar));
     } finally {
-      setBusy(false);
+      submittingRef.current = false;
+      if (mountedRef.current) setBusy(false);
     }
   }
   function renderChoiceBreakdown(
@@ -744,7 +768,10 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     {saveFailed ? (
                       <button
                         type="button"
-                        onClick={() => setDirty(true)}
+                        onClick={() => {
+                          setDirty(true);
+                          setDraftRetryToken((n) => n + 1);
+                        }}
                         className="min-h-[36px] rounded-control border border-error-fg/50 px-2.5 text-xs font-bold text-error-fg hover:bg-error-bg"
                       >
                         {label('إعادة الحفظ', 'Retry save')}
@@ -911,7 +938,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                               type="file"
                               accept="image/jpeg,image/png,image/webp"
                               className="sr-only"
-                              disabled={uploadingQuestion === q.id}
+                              disabled={uploadingQuestions.has(q.id)}
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
                                 e.target.value = '';
@@ -919,7 +946,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                               }}
                             />
                             <span>
-                              {uploadingQuestion === q.id
+                              {uploadingQuestions.has(q.id)
                                 ? label('جاري رفع الصورة…', 'Uploading photo…')
                                 : answer?.image
                                   ? label('تغيير الصورة', 'Replace photo')
@@ -1084,9 +1111,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               <Button
                 data-testid="assessment-submit"
                 className="w-full sm:w-auto"
-                disabled={busy || !!uploadingQuestion || !!checking || result?.state === 'CORRECT'}
+                disabled={busy || anyUploading || !!checking || result?.state === 'CORRECT'}
                 disabledReason={
-                  busy || uploadingQuestion
+                  busy || anyUploading
                     ? undefined
                     : result?.state === 'CORRECT'
                       ? label('نجحت في الاختبار خلاص.', 'Passed successfully.')
@@ -1097,7 +1124,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                 }
                 onClick={() => void submit()}
               >
-                {uploadingQuestion
+                {anyUploading
                   ? label('جاري رفع الصورة…', 'Uploading photo…')
                   : checking
                     ? label('جاري التصحيح…', 'Checking…')

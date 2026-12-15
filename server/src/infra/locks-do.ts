@@ -7,6 +7,7 @@
  * acquired in sorted lexicographical order so deadlocks cannot occur.
  */
 
+import { randomUUID } from 'node:crypto';
 import { ApiError } from '../modules/identity/errors.js';
 
 export interface RateLimitSpec {
@@ -50,8 +51,18 @@ export class LocalAsyncMutex implements LockProvider {
         this.locks.set(key, { token, expiresAt: now + ttlMs, waiters: [] });
         return token;
       }
+      const waitMs = Math.max(1, existing.expiresAt - now);
       await new Promise<void>((resolve) => {
-        existing.waiters.push(resolve);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(finish, waitMs);
+        timer.unref?.();
+        existing.waiters.push(finish);
       });
     }
   }
@@ -141,6 +152,7 @@ export class DurableObjectLockProvider implements LockProvider {
   async acquire(key: string, ttlMs = DEFAULT_LOCK_TTL_MS): Promise<string> {
     try {
       const deadline = Date.now() + ttlMs;
+      let attempt = 0;
       while (true) {
         const res = await this.stub(key).fetch('https://mutex.internal/acquire', {
           method: 'POST',
@@ -158,7 +170,11 @@ export class DurableObjectLockProvider implements LockProvider {
             'Distributed lock service is temporarily unavailable.',
           );
         }
-        await new Promise((r) => setTimeout(r, 20));
+        // Bounded jittered backoff prevents Worker subrequest exhaustion and thundering herds.
+        const baseDelay = Math.min(20 * 2 ** Math.min(attempt, 4), 250);
+        const jitter = Math.floor(baseDelay * (0.75 + Math.random() * 0.5));
+        attempt += 1;
+        await new Promise((r) => setTimeout(r, Math.min(jitter, Math.max(1, deadline - Date.now()))));
       }
     } catch (err) {
       if (err instanceof ApiError) throw err;
@@ -255,7 +271,7 @@ interface DurableObjectStateLike {
 export class MutexDurableObject {
   private holderToken: string | null = null;
   private leaseExpiresAt = 0;
-  private loaded = false;
+  private loadPromise: Promise<void> | null = null;
   private rlCount = 0;
   private rlResetAt = 0;
 
@@ -265,14 +281,20 @@ export class MutexDurableObject {
     return (this._state as DurableObjectStateLike | undefined)?.storage;
   }
 
-  private async ensureLoaded(): Promise<void> {
-    if (this.loaded) return;
-    this.loaded = true;
-    const stored = await this.storage?.get<{ holderToken: string | null; leaseExpiresAt: number }>('lock');
-    if (stored) {
-      this.holderToken = stored.holderToken ?? null;
-      this.leaseExpiresAt = Number(stored.leaseExpiresAt ?? 0);
+  private ensureLoaded(): Promise<void> {
+    if (!this.loadPromise) {
+      this.loadPromise = (async () => {
+        const stored = await this.storage?.get<{ holderToken: string | null; leaseExpiresAt: number }>('lock');
+        if (stored) {
+          this.holderToken = stored.holderToken ?? null;
+          this.leaseExpiresAt = Number(stored.leaseExpiresAt ?? 0);
+        }
+      })().catch((err) => {
+        this.loadPromise = null;
+        throw err;
+      });
     }
+    return this.loadPromise;
   }
 
   private async persistLock(): Promise<void> {
@@ -284,11 +306,11 @@ export class MutexDurableObject {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const now = Date.now();
 
     if (url.pathname === '/acquire' && request.method === 'POST') {
       await this.ensureLoaded();
       const body = (await request.json().catch(() => ({}))) as { ttlMs?: number };
+      const now = Date.now();
       const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 60_000);
       if (this.holderToken !== null && this.leaseExpiresAt > now) {
         return new Response(JSON.stringify({ locked: true }), {
@@ -296,7 +318,7 @@ export class MutexDurableObject {
           headers: { 'content-type': 'application/json' },
         });
       }
-      const token = `${now}-${Math.random().toString(36).slice(2, 12)}`;
+      const token = randomUUID();
       this.holderToken = token;
       this.leaseExpiresAt = now + ttlMs;
       await this.persistLock();
@@ -309,6 +331,7 @@ export class MutexDurableObject {
     if (url.pathname === '/renew' && request.method === 'POST') {
       await this.ensureLoaded();
       const body = (await request.json().catch(() => ({}))) as { token?: string; ttlMs?: number };
+      const now = Date.now();
       const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 60_000);
       if (this.holderToken !== null && body.token === this.holderToken && this.leaseExpiresAt > now) {
         this.leaseExpiresAt = now + ttlMs;
@@ -340,6 +363,7 @@ export class MutexDurableObject {
 
     if (url.pathname === '/ratelimit' && request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as Partial<RateLimitSpec>;
+      const now = Date.now();
       const windowSec = Math.max(1, Number(body.windowSec ?? 60));
       const max = Math.max(1, Number(body.max ?? 60));
       if (this.rlResetAt <= now) {

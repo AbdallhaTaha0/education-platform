@@ -53,7 +53,8 @@ export async function compressPhotoIfNeeded(
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     return file;
   }
-  if (file.size <= maxBytes && (!wantWebp || file.type === 'image/webp')) {
+  const mustConvertWebpToJpeg = !wantWebp && file.type === 'image/webp';
+  if (!mustConvertWebpToJpeg && file.size <= maxBytes && (!wantWebp || file.type === 'image/webp')) {
     return file;
   }
   if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
@@ -89,7 +90,7 @@ export async function compressPhotoIfNeeded(
     if (blob && blob.size > 4_500_000) {
       blob = await canvasToBlob(canvas, targetMime, 0.7);
     }
-    if (!blob || blob.size >= file.size) {
+    if (!blob || (!mustConvertWebpToJpeg && blob.size >= file.size)) {
       return file;
     }
 

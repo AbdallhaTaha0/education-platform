@@ -14,7 +14,7 @@ export function createPostgresPool(_databaseUrl?: string): DbHealthTarget | null
 export async function checkPostgres(target: DbHealthTarget | null): Promise<DependencyCheck> {
   const started = Date.now();
   if (!target) {
-    return { status: 'up', latencyMs: 0 };
+    return { status: 'down', latencyMs: 0 };
   }
   try {
     await target.$queryRaw`SELECT 1`;

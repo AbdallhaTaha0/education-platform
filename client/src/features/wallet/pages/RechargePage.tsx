@@ -86,6 +86,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const keyRef = useRef<string | null>(null);
   const pickGenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     keyRef.current = null;
@@ -134,7 +135,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
 
   async function onSubmit(event: FormEvent): Promise<void> {
     event.preventDefault();
-    if (busy || compressing || !channelOptions.length) return;
+    if (submittingRef.current || busy || compressing || !channelOptions.length) return;
     setErrorCode(null);
 
     const nextFieldErrors: Partial<Record<RechargeFieldKey, string>> = {};
@@ -183,6 +184,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
       return;
     }
     if (piastres === null || file === null) return;
+    submittingRef.current = true;
     setBusy(true);
     setUploadStage('encoding');
     try {
@@ -209,6 +211,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
     } catch (err) {
       setErrorCode(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
     } finally {
+      submittingRef.current = false;
       setBusy(false);
       setUploadStage('idle');
     }
@@ -631,7 +634,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           name="proof"
                           type="file"
                           required
-                          accept=".jpg,.jpeg,.png,.webp"
+                          accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                           onChange={(e) => {
                             const picked = e.target.files?.[0] ?? null;
                             const gen = ++pickGenRef.current;
@@ -711,6 +714,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             onClick={() => {
                               pickGenRef.current += 1;
                               setCompressing(false);
+                              setUploadStage('idle');
                               setFile(null);
                               setFileError(null);
                               if (fileInputRef.current) fileInputRef.current.value = '';

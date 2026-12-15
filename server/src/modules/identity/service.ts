@@ -4,6 +4,7 @@ import type { PlatformCache as Redis } from '../../infra/cache.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { getLogger } from '../../logger.js';
 import { ensureRedis } from '../../infra/redis.js';
+import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { ApiError, ok } from './errors.js';
 import type { EmailConfig } from '../../infra/email.js';
 import type { GoogleOAuthConfig } from './google-oauth.js';
@@ -78,12 +79,15 @@ function nowOf(ctx: IdentityContext): number {
 
 /** Write a revocation tombstone so every replica denies the family at once.
  * TTL covers the maximum remaining access-token lifetime. */
-async function tombstone(ctx: IdentityContext, sessionId: string): Promise<void> {
+async function tombstone(ctx: IdentityContext, sessionId: string, userId?: string): Promise<void> {
   await ensureRedis(ctx.redis);
   if (typeof ctx.redis.setTombstone === 'function') {
     await ctx.redis.setTombstone(sessionId, SESSION_TOMBSTONE_TTL_SEC);
   } else {
     await ctx.redis.set(tombstoneKey(sessionId), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+  }
+  if (userId) {
+    await pushSessionRevoked(userId, sessionId);
   }
 }
 
@@ -132,25 +136,20 @@ async function establishSession(
 ): Promise<SessionCookies> {
   const now = nowOf(ctx);
   const timing = newSessionTiming(now);
-  await createSessionFamily(ctx.prisma, {
+  // Single-session login: create new session and revoke all prior sessions
+  // atomically under the same user:<id> lock so concurrent logins cannot
+  // mutually revoke each other.
+  const revokedIds = await createSessionFamily(ctx.prisma, {
     sessionId: timing.sessionId,
     userId: user.id,
     csrfHash: csrfDigest(csrfToken),
     absoluteExpiresAt: timing.absoluteExpiresAt,
     refreshSecret: timing.refreshSecret,
     expectedPasswordHash,
+    revokePrior: { reason: 'new-login', now: new Date(now) },
   });
-  // Single-session login: revoke and tombstone all prior sessions so any other
-  // signed-in device is rejected immediately on its next request.
-  const revokedIds = await revokeAllUserSessions(
-    ctx.prisma,
-    user.id,
-    'new-login',
-    now,
-    timing.sessionId,
-  );
   for (const id of revokedIds) {
-    await tombstone(ctx, id);
+    await tombstone(ctx, id, user.id);
   }
   getLogger().info(
     { userId: user.id, sessionId: timing.sessionId, revokedPriorSessions: revokedIds.length },

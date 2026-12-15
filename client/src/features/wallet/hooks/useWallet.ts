@@ -46,7 +46,7 @@ export function useWallet(): WalletState {
         setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
       }
     } finally {
-      if (!silent && current === generation.current) setLoading(false);
+      if (current === generation.current) setLoading(false);
     }
     if ((silent && instructionsLoadedRef.current) || current !== generation.current) return;
     try {

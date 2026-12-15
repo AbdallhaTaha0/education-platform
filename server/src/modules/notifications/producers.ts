@@ -64,7 +64,8 @@ export async function recordRecharge(
 }
 
 async function pushAndMarkDelivered(prisma: PrismaClient, recipientId: string): Promise<void> {
-  await pushLiveSignal(recipientId);
+  const delivered = await pushLiveSignal(recipientId);
+  if (!delivered) return;
   await prisma.$executeRaw`
     UPDATE "NotificationInboxState"
     SET "deliveredRevision" = "revision"

@@ -103,6 +103,14 @@ export function CourseLearningPage({
   }, [selectedLessonId, sections]);
 
   useEffect(() => {
+    if (!initialLessonId || !sections) return;
+    const match = sections
+      .flatMap((section) => section.lessons)
+      .find((lesson) => lesson.lessonId === initialLessonId && lesson.playable);
+    if (match) setSelectedLessonId(match.lessonId);
+  }, [initialLessonId, sections]);
+
+  useEffect(() => {
     if (!autoResume || resumeRequested.current || !initialLessonId || loading || !sections) return;
     const lesson = sections
       .flatMap((section) => section.lessons)

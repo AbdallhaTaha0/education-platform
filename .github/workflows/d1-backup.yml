@@ -1,5 +1,8 @@
 name: Weekly D1 Database Backup
 
+permissions:
+  contents: read
+
 on:
   schedule:
     - cron: '0 3 * * 0'
@@ -40,8 +43,8 @@ jobs:
           SQL_FILE="backups/d1/fayq-platform-db-${STAMP}.sql"
           npx --prefix server wrangler d1 export fayq-platform-db --remote --config wrangler.toml --output "${SQL_FILE}"
           gzip -k -9 "${SQL_FILE}"
-          echo "sql_file=${SQL_FILE}" >> "$GITHUB_OUTPUT"
-          echo "r2_key=backups/d1/fayq-platform-db-${STAMP}.sql" >> "$GITHUB_OUTPUT"
+          echo "sql_gz_file=${SQL_FILE}.gz" >> "$GITHUB_OUTPUT"
+          echo "r2_key=backups/d1/fayq-platform-db-${STAMP}.sql.gz" >> "$GITHUB_OUTPUT"
 
       - name: Upload compressed D1 backup artifact
         uses: actions/upload-artifact@v5
@@ -50,13 +53,12 @@ jobs:
           retention-days: 30
           path: backups/d1/*.sql.gz
 
-      - name: Upload D1 SQL backup to private R2
+      - name: Upload compressed D1 SQL backup to private R2
         if: ${{ vars.ENABLE_R2_D1_BACKUP != 'false' }}
-        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          SQL_FILE: ${{ steps.export_d1.outputs.sql_file }}
+          SQL_GZ_FILE: ${{ steps.export_d1.outputs.sql_gz_file }}
           R2_KEY: ${{ steps.export_d1.outputs.r2_key }}
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
@@ -64,7 +66,7 @@ jobs:
             exit 0
           fi
           npx --prefix server wrangler r2 object put "fayq-lesson-files-prod/${R2_KEY}" \
-            --file "${SQL_FILE}" \
-            --content-type "application/sql" \
+            --file "${SQL_GZ_FILE}" \
+            --content-type "application/gzip" \
             --remote \
             --config wrangler.toml

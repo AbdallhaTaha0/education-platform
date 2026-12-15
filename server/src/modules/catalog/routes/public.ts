@@ -7,6 +7,7 @@ import { listPackages, memberInclude, publicPackage } from '../packages.js';
 import { assertUuid } from '../validation.js';
 import { ApiError } from '../../identity/errors.js';
 import { readCourseCover } from '../courses/cover.js';
+import { createStorageClient } from '../../../infra/storage.js';
 import { listPublicSubjects } from '../subjects.js';
 import { listPublicTeachers } from '../teachers.js';
 
@@ -25,7 +26,7 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
     }),
   );
   router.get('/courses/:id/cover', asyncRoute(async (req, res) => {
-    const image = await readCourseCover(ctx.prisma, req.params.id);
+    const image = await readCourseCover(ctx.prisma, req.params.id, false, createStorageClient(ctx.config));
     const cacheControl =
       typeof req.query.v === 'string' && req.query.v.length > 0
         ? 'public, max-age=31536000, immutable'

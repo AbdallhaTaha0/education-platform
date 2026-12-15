@@ -93,16 +93,19 @@ export class StorageClient {
   }
 
   private async request(method: string, key: string, body?: Uint8Array, contentType?: string): Promise<{ body: Uint8Array; contentType: string; contentLength: number; missing: boolean }> {
-    const { createHash, createHmac } = await import('node:crypto');
     const encode = (part: string) => encodeURIComponent(part).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
     const endpoint = new URL(this.cfg.endpoint);
     if (endpoint.search || endpoint.hash || endpoint.username || endpoint.password) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Invalid storage endpoint.');
     const path = `${endpoint.pathname.replace(/\/$/, '')}/${encode(this.cfg.bucket)}/${key.split('/').map(encode).join('/')}`;
     const url = `${endpoint.origin}${path}`;
-    const bytes = body === undefined ? undefined : Buffer.from(body);
+    const bytes = body === undefined ? undefined : (Buffer.isBuffer(body) ? body : Buffer.from(body.buffer, body.byteOffset, body.byteLength));
     const hash = createHash('sha256').update(bytes ?? Buffer.alloc(0)).digest('hex');
     for (let attempt = 0; attempt <= this.cfg.maxRetries; attempt++) {
-      if (attempt) await new Promise(r => setTimeout(r, 150 * 2 ** (attempt - 1)));
+      if (attempt) {
+        const base = 150 * 2 ** (attempt - 1);
+        const jitter = Math.floor(base * (0.75 + Math.random() * 0.5));
+        await new Promise(r => setTimeout(r, jitter));
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.cfg.timeoutMs);
       try {
@@ -123,9 +126,13 @@ export class StorageClient {
           await res.body?.cancel();
           return { body: new Uint8Array(), contentType: '', contentLength: 0, missing: true };
         }
+        if (res.status === 404 && method === 'GET') {
+          await res.body?.cancel();
+          throw new ApiError(404, 'STORAGE_NOT_FOUND', 'Private storage object not found.');
+        }
         if (!res.ok) {
           await res.body?.cancel();
-          if (res.status >= 500 && attempt < this.cfg.maxRetries) continue;
+          if ((res.status >= 500 || res.status === 429) && attempt < this.cfg.maxRetries) continue;
           throw new ApiError(503, 'STORAGE_SERVER', 'Private storage request failed.');
         }
         const chunks: Uint8Array[] = [];
@@ -144,7 +151,15 @@ export class StorageClient {
         }
         return { body: Buffer.concat(chunks), contentType: res.headers.get('content-type') ?? 'application/octet-stream', contentLength: method === 'HEAD' ? Number(res.headers.get('content-length') ?? 0) : size, missing: false };
       } catch (err) {
-        if (err instanceof ApiError || attempt === this.cfg.maxRetries) throw err instanceof ApiError ? err : new ApiError(503, 'STORAGE_NETWORK', 'Private storage request failed.');
+        if (err instanceof ApiError) throw err;
+        const isTimeout = err instanceof Error && err.name === 'AbortError';
+        if (attempt === this.cfg.maxRetries) {
+          throw new ApiError(
+            503,
+            isTimeout ? 'STORAGE_TIMEOUT' : 'STORAGE_NETWORK',
+            isTimeout ? 'Private storage request timed out.' : 'Private storage request failed.',
+          );
+        }
       } finally { clearTimeout(timer); }
     }
     throw new ApiError(503, 'STORAGE_NETWORK', 'Private storage request failed.');

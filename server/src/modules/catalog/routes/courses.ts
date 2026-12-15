@@ -12,11 +12,12 @@ import { availableLifecycleActions } from '../lifecycle/policy.js';
 import type { CatalogRouteContext } from '../types.js';
 import { asyncRoute, authOf } from './shared.js';
 import { readCourseCover } from '../courses/cover.js';
+import { createStorageClient } from '../../../infra/storage.js';
 
 export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
   const router = Router();
   router.get('/catalog/courses/:id/cover', [...readGuard], asyncRoute(async (req, res) => {
-    const image = await readCourseCover(ctx.prisma, req.params.id, true);
+    const image = await readCourseCover(ctx.prisma, req.params.id, true, createStorageClient(ctx.config));
     res.set({ 'Content-Type': image.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(image.bytes));
   }));
 

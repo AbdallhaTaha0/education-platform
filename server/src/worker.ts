@@ -1,7 +1,6 @@
 // @ts-expect-error Cloudflare Workers runtime built-in module
 import { DurableObject } from 'cloudflare:workers';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Readable } from 'node:stream';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { PrismaClient } from '@prisma/client';
@@ -19,6 +18,7 @@ import {
 import { createStorageClient } from './infra/storage.js';
 import { createDrmClient } from './modules/catalog/drmClient.js';
 import { reconcilePendingOperations } from './modules/catalog/deletion/reconciler.js';
+import { reconcileRetiredMedia } from './modules/catalog/media/retirement.js';
 import { reconcileExpiredSessions } from './modules/learning/expiry/reconciler.js';
 import { reconcileMaterialObjects } from './modules/learning/materials/service.js';
 import { cleanupNotifications, runNotificationDeliveryPass } from './modules/notifications/delivery.js';
@@ -27,7 +27,7 @@ import {
   handleNotificationsWebSocket,
   UserRealtimeDurableObject as BaseUserRealtimeDurableObject,
 } from './modules/notifications/realtime-do.js';
-import { setLiveSignalResolver } from './modules/notifications/live-signal.js';
+import { setLiveSignalResolver, setSessionRevocationResolver } from './modules/notifications/live-signal.js';
 import { HTML_CSP, setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
 import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
 import { cleanupExpiredPasswordResetTokens } from './modules/identity/password-recovery.js';
@@ -143,6 +143,19 @@ setLiveSignalResolver(() => {
   return ns ? createDurableObjectPublisher(ns) : null;
 });
 
+setSessionRevocationResolver(() => {
+  const ns = requestStorage.getStore()?.env.USER_REALTIME_DO;
+  if (!ns) return null;
+  return async (userId: string, sessionId: string) => {
+    const stub = ns.get(ns.idFromName(`user:${userId}`));
+    await stub.fetch('https://realtime.internal/publish', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ revokedSessionId: sessionId }),
+    });
+  };
+});
+
 function currentEnv(): WorkerEnv | undefined {
   return requestStorage.getStore()?.env;
 }
@@ -242,6 +255,7 @@ function getIsolateRuntime(env: WorkerEnv, requestOrigin?: string): IsolateRunti
     requestOrigin &&
     /^https?:\/\//.test(requestOrigin) &&
     !requestOrigin.includes('*') &&
+    cachedRuntime.config.allowedOrigins.length < 32 &&
     !cachedRuntime.config.allowedOrigins.includes(requestOrigin)
   ) {
     cachedRuntime.config.allowedOrigins.push(requestOrigin);
@@ -259,8 +273,7 @@ function maxBodyBytesForPath(pathAndQuery: string): number {
     pathname.startsWith('/wallet/recharge-requests/') ||
     pathname.includes('/essay-image') ||
     /^\/assessments\/.+\/essay/i.test(pathname) ||
-    /^\/admin\/learning\/lessons\/[^/]+\/resources$/i.test(pathname) ||
-    /^\/admin\/(?:catalog\/)?courses(?:\/[^/]+)?\/cover$/i.test(pathname)
+    /^\/admin\/learning\/lessons\/[^/]+\/resources$/i.test(pathname)
   ) {
     return UPLOAD_MAX_BODY_BYTES;
   }
@@ -347,9 +360,7 @@ async function dispatchExpress(
       req.headers['content-length'] = String(bodyBuf.length);
     }
 
-    // Feed body stream into IncomingMessage
-    const stream = Readable.from(bodyBuf.length > 0 ? [bodyBuf] : []);
-    req.push = stream.push.bind(req);
+    // Feed body buffer directly into IncomingMessage without allocating a throwaway Readable.
     if (bodyBuf.length > 0) {
       req.push(bodyBuf);
     }
@@ -594,27 +605,45 @@ export default {
         // Cost-guard optimization: run 1 single D1 query to check whether any maintenance work exists
         // before acquiring any MutexDurableObject lock or running reconcilers (0 DO calls when idle).
         const nowDate = new Date();
-        const staleCutoff = new Date(nowDate.getTime() - 60_000);
+        const staleCutoff = new Date(nowDate.getTime() - 3_600_000);
         const [flags] = await prisma.$queryRaw<
           Array<{
             hasDeletion: number | bigint;
+            hasRetiredMedia: number | bigint;
             hasPlayback: number | bigint;
             hasMaterial: number | bigint;
             hasEvent: number | bigint;
             hasSignal: number | bigint;
+            hasExpiredSub: number | bigint;
           }>
         >`
           SELECT
             EXISTS(SELECT 1 FROM "CatalogDeletionOperation" WHERE "status" IN ('PENDING', 'RUNNING') LIMIT 1) AS hasDeletion,
+            EXISTS(SELECT 1 FROM "MediaMapping" WHERE "retiredAt" IS NOT NULL AND ("retirementNextAttempt" IS NULL OR "retirementNextAttempt" <= ${nowDate}) LIMIT 1) AS hasRetiredMedia,
             EXISTS(SELECT 1 FROM "PlaybackReference" WHERE "status" = 'ACTIVE' LIMIT 1) AS hasPlayback,
             EXISTS(SELECT 1 FROM "MaterialObject" WHERE ("state" = 'PENDING' AND "updatedAt" <= ${staleCutoff}) OR "state" IN ('DELETE', 'DELETE_REQUIRED') LIMIT 1) AS hasMaterial,
             EXISTS(SELECT 1 FROM "NotificationEvent" WHERE "deliveryStatus" IN ('PENDING', 'PROCESSING') AND "nextAttemptAt" <= ${nowDate} LIMIT 1) AS hasEvent,
-            EXISTS(SELECT 1 FROM "NotificationInboxState" WHERE "revision" > "deliveredRevision" AND "signalNextAttemptAt" <= ${nowDate} LIMIT 1) AS hasSignal
+            EXISTS(SELECT 1 FROM "NotificationInboxState" WHERE "revision" > "deliveredRevision" AND "signalNextAttemptAt" <= ${nowDate} LIMIT 1) AS hasSignal,
+            EXISTS(
+              SELECT 1 FROM "Subscription" s
+              JOIN "User" u ON u.id = s."studentId" AND u.role = 'STUDENT'
+              LEFT JOIN "NotificationExpiryMarker" m ON m."studentId" = s."studentId" AND m."courseId" = s."courseId"
+              CROSS JOIN "NotificationRollout" r
+              WHERE r.id = 1 AND s."startsAt" <= ${nowDate} AND s."expiresAt" IS NOT NULL AND s."expiresAt" <= ${nowDate} AND s."expiresAt" > r."installedAt"
+                AND (m."recordedExpiry" IS NULL OR s."expiresAt" > m."recordedExpiry")
+              LIMIT 1
+            ) AS hasExpiredSub
         `;
 
         if (Number(flags?.hasDeletion ?? 0) > 0) {
           await withEntityLocks(['cron:deletion'], async () => {
             await reconcilePendingOperations(prisma, config, createDrmClient, cache);
+          });
+        }
+
+        if (storage && Number(flags?.hasRetiredMedia ?? 0) > 0) {
+          await withEntityLocks(['cron:retired-media'], async () => {
+            await reconcileRetiredMedia(prisma, storage, cache, nowDate);
           });
         }
 
@@ -631,7 +660,11 @@ export default {
           });
         }
 
-        if (Number(flags?.hasEvent ?? 0) > 0 || Number(flags?.hasSignal ?? 0) > 0) {
+        if (
+          Number(flags?.hasEvent ?? 0) > 0 ||
+          Number(flags?.hasSignal ?? 0) > 0 ||
+          Number(flags?.hasExpiredSub ?? 0) > 0
+        ) {
           await runNotificationDeliveryPass(prisma, publisher);
         }
       };

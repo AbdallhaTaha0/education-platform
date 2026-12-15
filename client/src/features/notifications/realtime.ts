@@ -43,11 +43,19 @@ export function connectInbox(
       if (!disposed) {
         store.synchronize();
         attempt = 0;
+        if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+          const old = ws;
+          ws = null;
+          old.onclose = null;
+          old.close();
+        }
         openSocket();
       }
     } catch (error) {
       if (!disposed && error instanceof ApiError && error.status === 401) {
         authFailed(error.code);
+      } else if (!disposed) {
+        scheduleReconnect();
       }
     } finally {
       refreshing = false;
@@ -153,8 +161,19 @@ export function connectInbox(
       if (!ws || ws.readyState === WebSocket.CLOSED) openSocket();
     }
   };
+  const onOnline = () => {
+    if (disposed) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = undefined;
+    attempt = 0;
+    store.synchronize();
+    if (!ws || ws.readyState === WebSocket.CLOSED) openSocket();
+  };
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', onVisibility);
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('online', onOnline);
   }
 
   openSocket();
@@ -166,6 +185,9 @@ export function connectInbox(
     clearTimeout(reconnectTimer);
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', onVisibility);
+    }
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('online', onOnline);
     }
     if (ws) {
       ws.onopen = null;

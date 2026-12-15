@@ -141,6 +141,20 @@ export interface ApiOptions {
  * Mutations may opt in only when a refreshable 401 comes from authentication
  * middleware before business logic. Network/5xx failures are never replayed.
  */
+let onAuthExhausted: ((code: string) => void) | null = null;
+const AUTH_CHANNEL_NAME = 'fayq-auth-sync';
+
+function broadcastAuthLogout(): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    ch.postMessage({ type: 'logout' });
+    ch.close();
+  } catch {
+    // Ignore in restricted contexts.
+  }
+}
+
 export async function apiResponse(
   path: string,
   options: RequestInit & { retryOnAuth?: boolean } = {},
@@ -162,6 +176,7 @@ export async function apiResponse(
     if (canAttemptRefresh(failure.code) && (await refreshOnce())) {
       res = await attempt();
     } else {
+      onAuthExhausted?.(failure.code);
       throw new ApiError(res.status, failure.code, failure.message, failure.details);
     }
   }
@@ -181,7 +196,12 @@ export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promi
       body: JSON.stringify(options.body),
     }),
   });
-  return (await res.json()) as T;
+  if (res.status === 204) return undefined as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError(res.status || 502, 'INVALID_RESPONSE', 'Unexpected non-JSON response from server.');
+  }
 }
 
 export type AuthStatus = 'loading' | 'anonymous' | 'authenticated';
@@ -242,6 +262,7 @@ function AuthInner({ children }: { children: ReactNode }): JSX.Element {
   const logout = useCallback(async (): Promise<string | null> => {
     try {
       await apiFetch('/auth/logout', { method: 'POST', retryOnAuth: false });
+      broadcastAuthLogout();
       window.location.hash = '#/login';
       window.location.reload();
       if (mounted.current) {
@@ -260,6 +281,7 @@ function AuthInner({ children }: { children: ReactNode }): JSX.Element {
   const logoutAll = useCallback(async (): Promise<string | null> => {
     try {
       await apiFetch('/auth/logout-all', { method: 'POST', retryOnAuth: false });
+      broadcastAuthLogout();
       window.location.hash = '#/login';
       window.location.reload();
       if (mounted.current) {
@@ -279,6 +301,29 @@ function AuthInner({ children }: { children: ReactNode }): JSX.Element {
     setStatus('anonymous');
     setLastAuthCode(code);
   }, []);
+
+  useEffect(() => {
+    onAuthExhausted = invalidateSession;
+    let ch: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+        ch.onmessage = (ev) => {
+          if (ev.data?.type === 'logout' && mounted.current) {
+            setUser(null);
+            setStatus('anonymous');
+            setLastAuthCode('SESSION_REVOKED');
+          }
+        };
+      } catch {
+        ch = null;
+      }
+    }
+    return () => {
+      if (onAuthExhausted === invalidateSession) onAuthExhausted = null;
+      ch?.close();
+    };
+  }, [invalidateSession]);
 
   const value = useMemo(
     () => ({ status, user, lastAuthCode, reload, logout, logoutAll, invalidateSession }),

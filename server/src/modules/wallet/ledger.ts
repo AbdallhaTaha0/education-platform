@@ -42,23 +42,27 @@ export async function postEntry(
   refType: string,
   refId: string,
 ): Promise<void> {
+  // Insert ledger entry first so its unique (refType, refId) constraint gates
+  // the balance mutation even under non-transactional D1 callback wrappers.
+  const entry = await tx.walletLedgerEntry.create({
+    data: { walletId, amountPiastres, entryType, refType, refId },
+    select: { id: true },
+  });
   const now = new Date();
   const affected = await tx.$executeRaw(
     Prisma.sql`UPDATE "Wallet" SET "balancePiastres" = "balancePiastres" + ${amountPiastres}, "updatedAt" = ${now} WHERE "id" = ${walletId} AND ("balancePiastres" + ${amountPiastres}) >= 0`,
   );
   if (affected !== 1) {
+    await tx.walletLedgerEntry.delete({ where: { id: entry.id } }).catch(() => undefined);
     throw new ApiError(402, 'INSUFFICIENT_FUNDS', 'Wallet balance is insufficient.');
   }
-  await tx.walletLedgerEntry.create({
-    data: { walletId, amountPiastres, entryType, refType, refId },
-  });
 }
 
 /** Reconcile the cached balance against the append-only ledger. */
 export async function reconciledBalance(tx: TxClient, walletId: string): Promise<number> {
-  const rows = await tx.walletLedgerEntry.findMany({
+  const agg = await tx.walletLedgerEntry.aggregate({
     where: { walletId },
-    select: { amountPiastres: true },
+    _sum: { amountPiastres: true },
   });
-  return rows.reduce((sum, r) => sum + r.amountPiastres, 0);
+  return agg._sum.amountPiastres ?? 0;
 }

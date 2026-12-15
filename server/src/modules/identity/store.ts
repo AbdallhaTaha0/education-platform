@@ -55,11 +55,12 @@ export async function createSessionFamily(
     absoluteExpiresAt: Date;
     refreshSecret: string;
     expectedPasswordHash?: string;
+    revokePrior?: { reason: string; now: Date };
   },
-): Promise<void> {
+): Promise<string[]> {
   if (input.expectedPasswordHash !== undefined) {
-    await withEntityLocks([`user:${input.userId}`], async () => {
-      await prisma.$transaction(async (tx) => {
+    return withEntityLocks([`user:${input.userId}`], async () => {
+      return prisma.$transaction(async (tx) => {
         const user = await tx.user.findUnique({
           where: { id: input.userId },
           select: { passwordHash: true },
@@ -78,9 +79,31 @@ export async function createSessionFamily(
         await tx.refreshToken.create({
           data: { sessionId: input.sessionId, tokenHash: sha256Hex(input.refreshSecret) },
         });
+        if (input.revokePrior) {
+          const prior = await tx.authSession.findMany({
+            where: {
+              userId: input.userId,
+              revokedAt: null,
+              id: { not: input.sessionId },
+            },
+            select: { id: true },
+          });
+          if (prior.length > 0) {
+            const ids = prior.map((s) => s.id);
+            await tx.authSession.updateMany({
+              where: { id: { in: ids } },
+              data: { revokedAt: input.revokePrior.now, revokeReason: input.revokePrior.reason },
+            });
+            await tx.refreshToken.updateMany({
+              where: { sessionId: { in: ids }, consumed: false },
+              data: { consumed: true, consumedAt: input.revokePrior.now },
+            });
+            return ids;
+          }
+        }
+        return [];
       });
     });
-    return;
   }
   await prisma.$transaction([
     prisma.authSession.create({
@@ -95,6 +118,7 @@ export async function createSessionFamily(
       data: { sessionId: input.sessionId, tokenHash: sha256Hex(input.refreshSecret) },
     }),
   ]);
+  return [];
 }
 
 export function newSessionTiming(nowMs: number): NewSession {

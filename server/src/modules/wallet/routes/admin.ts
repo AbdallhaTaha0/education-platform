@@ -31,7 +31,7 @@ const writeGuard = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf
 export function createWalletAdminRouter(deps: WalletAdminDeps) {
   const router = Router();
   router.get('/payment-settings/instapay/qr', ...readGuard, async (_req, res, next) => {
-    try { const image = await readQr(deps.prisma, true); res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes); } catch (error) { next(error); }
+    try { const image = await readQr(deps.prisma, true, createStorageClient(deps.config)); res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes); } catch (error) { next(error); }
   });
   for (const method of ['post', 'delete'] as const) router[method]('/payment-settings/instapay/qr', ...writeGuard, rateLimit('payment-qr-write', { windowSec: 60, max: 20 }), async (req, res, next) => {
     try {
