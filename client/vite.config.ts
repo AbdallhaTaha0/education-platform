@@ -1,11 +1,38 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+
+function preloadCriticalFonts(): Plugin {
+  return {
+    name: 'preload-critical-fonts',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        if (!ctx.bundle) return [];
+        const critical = Object.keys(ctx.bundle).filter((file) =>
+          /^assets\/cairo-arabic-(400|700|800)-normal-.*\.woff2$/.test(file),
+        );
+        return critical.map((file) => ({
+          tag: 'link',
+          attrs: {
+            rel: 'preload',
+            as: 'font',
+            type: 'font/woff2',
+            crossorigin: '',
+            href: `/${file}`,
+          },
+          injectTo: 'head' as const,
+        }));
+      },
+    },
+  };
+}
 
 // M1: the browser calls same-origin /api/* (Nginx proxies to the backend),
 // so no dev-time backend URL is baked into the bundle.
 export default defineConfig(({ isSsrBuild }) => ({
-  plugins: [react()],
+  plugins: [react(), ...(isSsrBuild ? [] : [preloadCriticalFonts()])],
   // The formatter worker lazily loads its Python WASM formatter chunk.
   worker: { format: 'es' },
   resolve: {

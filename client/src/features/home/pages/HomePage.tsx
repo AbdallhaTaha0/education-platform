@@ -178,7 +178,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               )}
               className="hl-showcase__img"
               width={1280}
-              height={512}
+              height={549}
               {...({ fetchpriority: 'high' } as Record<string, string>)}
             />
             <figcaption className="hl-showcase__bar">
@@ -267,11 +267,11 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
           <div className="hl-trust-payments">
             <span>{c('طرق شحن المحفظة المتاحة:', 'Wallet recharge methods:')}</span>
             <span className="hl-pay-badge">
-              <img src={vodafoneLogo} alt="Vodafone Cash" />
+              <img src={vodafoneLogo} alt="Vodafone Cash" width={24} height={24} />
               <span>{c('فودافون كاش', 'Vodafone Cash')}</span>
             </span>
             <span className="hl-pay-badge">
-              <img src={instapayLogo} alt="InstaPay" />
+              <img src={instapayLogo} alt="InstaPay" width={24} height={24} />
               <span>{c('إنستاباي', 'InstaPay')}</span>
             </span>
           </div>

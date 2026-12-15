@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Metric-matched fallback for Cairo to minimize font-swap Cumulative Layout Shift. */
+@font-face {
+  font-family: 'Cairo Fallback';
+  src: local('Segoe UI'), local('Arial'), local('Tahoma');
+  ascent-override: 112%;
+  descent-override: 38%;
+  line-gap-override: 0%;
+  size-adjust: 105%;
+}
+
 /* Minimal global stylesheet: Tailwind entry + font/base behavior + central
  * semantic design tokens (FAYQ identity: obsidian / cyan / white / ice /
  * charcoal, per the approved brand direction).
@@ -84,7 +94,7 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --font-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', Arial, sans-serif;
-  --font-arabic: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+  --font-arabic: 'Cairo', 'Cairo Fallback', 'Segoe UI', Tahoma, Arial, sans-serif;
   --font-latin: 'Inter', 'Segoe UI', Arial, sans-serif;
   --radius-card: 12px;
   --radius-control: 8px;
