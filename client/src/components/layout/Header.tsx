@@ -254,7 +254,15 @@ export function Header({
                 </a> : signedIn ? <Button variant="secondary" className="max-md:hidden min-h-[44px] rounded-xl border-border/80 bg-transparent px-3.5 text-sm text-muted hover:border-border-strong hover:bg-elevated hover:text-ink whitespace-nowrap"
                   data-testid="header-logout" disabled={signingOut} onClick={() => void signOut()}>
                   <span className="hidden lg:inline">{signingOut ? t.loading : t.logout}</span><span className="lg:hidden">{label('خروج', 'Exit')}</span>
-                </Button> : null}
+                </Button> : (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none inline-flex min-h-[44px] select-none items-center justify-center rounded-control px-4 py-2 font-bold whitespace-nowrap opacity-0"
+                  >
+                    <span className="hidden lg:inline">{t.navLogin}</span>
+                    <span className="lg:hidden">{label('دخول', t.navLogin)}</span>
+                  </span>
+                )}
               </div>
               <button
                 type="button"
