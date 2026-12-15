@@ -41,7 +41,8 @@ export function sanitizeForLog(value: unknown, depth = 0): unknown {
   if (depth > 4) return '[Truncated]';
   if (value === null || value === undefined) return value;
   if (typeof value === 'string') {
-    // Signed URLs carry query-string credentials — never log the full URL.
+    // Signed URLs and reset links carry query-string credentials — never log them.
+    if (/(?:signature|token|secret|key)=/i.test(value)) return '[Redacted]';
     if (/signature|token|secret|key=/i.test(value) && value.length > 120) return '[Redacted]';
     if (value.length > 2000) return `${value.slice(0, 2000)}…[Truncated]`;
     return value;

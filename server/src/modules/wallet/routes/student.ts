@@ -32,7 +32,7 @@ const authedWrite = [requireOrigin, requireAuth, requireSessionCsrf];
 export function createWalletStudentRouter(deps: WalletStudentDeps) {
   const router = Router();
   router.get('/payment-settings/instapay/qr', ...authed, async (_req, res, next) => {
-    try { const image = await readQr(deps.prisma, false); res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes); } catch (error) { next(error); }
+    try { const image = await readQr(deps.prisma, false, createStorageClient(deps.config)); res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes); } catch (error) { next(error); }
   });
   router.get('/packages/:id/review', ...authed, async (req, res, next) => {
     try {

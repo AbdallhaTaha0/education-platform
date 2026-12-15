@@ -78,10 +78,18 @@ export function PurchasePage({
   const [duration, setDuration] = useState<number | null>(null);
   const [mode, setMode] = useState<AccessMode>('DURATION');
   const [deadline, setDeadline] = useState<string | null>(null);
-  const [courseTitle, setCourseTitle] = useState('');
+  const [courseMeta, setCourseMeta] = useState<{
+    titleAr: string;
+    titleEn: string;
+    subjectAr: string | null;
+    subjectEn: string | null;
+    teacherAr: string | null;
+    teacherEn: string | null;
+  } | null>(null);
   const [courseId, setCourseId] = useState('');
-  const [subjectName, setSubjectName] = useState<string | null>(null);
-  const [teacherName, setTeacherName] = useState<string | null>(null);
+  const courseTitle = courseMeta ? (ar ? courseMeta.titleAr : courseMeta.titleEn) : '';
+  const subjectName = courseMeta ? (ar ? courseMeta.subjectAr : courseMeta.subjectEn) : null;
+  const teacherName = courseMeta ? (ar ? courseMeta.teacherAr : courseMeta.teacherEn) : null;
   const [balance, setBalance] = useState<number | null>(null);
   const [pendingRecharges, setPendingRecharges] = useState<RechargeRequestView[]>([]);
   const [receipt, setReceipt] = useState<PurchaseReceipt | null>(null);
@@ -96,7 +104,9 @@ export function PurchasePage({
   const [couponBusy, setCouponBusy] = useState(false);
   const realtimeTick = useRealtimeTick();
   const lastTickRef = useRef(realtimeTick);
-  const key = useMemo(() => newIdempotencyKey(), [planId, appliedCoupon?.code]);
+  const confirmingRef = useRef(false);
+  const [attemptNonce, setAttemptNonce] = useState(0);
+  const key = useMemo(() => newIdempotencyKey(), [planId, appliedCoupon?.code, attemptNonce]);
   const effectivePrice = price === null ? null : (appliedCoupon ? appliedCoupon.finalPricePiastres : price);
 
   useEffect(() => {
@@ -145,13 +155,14 @@ export function PurchasePage({
           const plan = course.plans.find((p) => p.id === planId);
           if (plan) {
             setCourseId(course.id);
-            setCourseTitle(ar ? course.titleAr : course.titleEn);
-            setSubjectName(
-              course.subject ? (ar ? course.subject.nameAr : course.subject.nameEn) : null,
-            );
-            setTeacherName(
-              course.teacher ? (ar ? course.teacher.nameAr : course.teacher.nameEn) : null,
-            );
+            setCourseMeta({
+              titleAr: course.titleAr,
+              titleEn: course.titleEn,
+              subjectAr: course.subject?.nameAr ?? null,
+              subjectEn: course.subject?.nameEn ?? null,
+              teacherAr: course.teacher?.nameAr ?? null,
+              teacherEn: course.teacher?.nameEn ?? null,
+            });
             if (
               subscriptions.some(
                 (s) =>
@@ -186,7 +197,7 @@ export function PurchasePage({
     return () => {
       live = false;
     };
-  }, [planId, ar, status, go]);
+  }, [planId, status, go]);
 
   async function applyCoupon(): Promise<void> {
     const trimmed = couponInput.trim().toUpperCase();
@@ -226,7 +237,8 @@ export function PurchasePage({
   }
 
   async function confirm(): Promise<void> {
-    if (phase === 'confirming' || phase === 'receipt') return;
+    if (confirmingRef.current || phase === 'confirming' || phase === 'receipt') return;
+    confirmingRef.current = true;
     setPhase('confirming');
     setErrorCode(null);
     try {
@@ -246,7 +258,14 @@ export function PurchasePage({
         return;
       }
       setErrorCode(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
-      setPhase(err instanceof ApiError && err.code === 'INSUFFICIENT_FUNDS' ? 'review' : 'failed');
+      if (err instanceof ApiError && err.code === 'INSUFFICIENT_FUNDS') {
+        setAttemptNonce((n) => n + 1);
+        setPhase('review');
+      } else {
+        setPhase('failed');
+      }
+    } finally {
+      confirmingRef.current = false;
     }
   }
 

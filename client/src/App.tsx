@@ -146,7 +146,10 @@ function Shell(): JSX.Element {
         <PublicCatalogPage onSelect={(slug) => go(`#/courses/${encodeURIComponent(slug)}`)} />
       ) : null}
       {route === 'course-detail' ? (
-        <OfferPage slug={publicData?.course?.slug ?? slugFromHash()} onBack={() => go('#/courses')} />
+        (() => {
+          const slug = (typeof window !== 'undefined' ? slugFromHash() : '') || publicData?.course?.slug || '';
+          return <OfferPage key={slug} slug={slug} onBack={() => go('#/courses')} />;
+        })()
       ) : null}
       {route === 'admin-catalog' ? <AccountWorkspace route={route}><AdminListPage go={go} /></AccountWorkspace> : null}
       {route === 'admin-packages' ? <AccountWorkspace route={route}><AdminPackagesPage /></AccountWorkspace> : null}
@@ -156,7 +159,10 @@ function Shell(): JSX.Element {
       {route === 'admin-announcements' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="announcements" /></AccountWorkspace> : null}
       {route === 'admin-audit' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="audit" /></AccountWorkspace> : null}
       {route === 'package' ? (
-        <PackagePage key={publicData?.pkg?.id ?? packageIdFromHash()} id={publicData?.pkg?.id ?? packageIdFromHash()} />
+        (() => {
+          const pkgId = (typeof window !== 'undefined' ? packageIdFromHash() : '') || publicData?.pkg?.id || '';
+          return <PackagePage key={pkgId} id={pkgId} />;
+        })()
       ) : null}
       {route === 'admin-course' ? <AccountWorkspace route={route}><AdminDetailPage key={adminCourseIdFromHash()} courseId={adminCourseIdFromHash()} /></AccountWorkspace> : null}
       {route === 'register' ? (

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
 import { ApiError } from '../../identity/errors.js';
@@ -242,9 +243,41 @@ export async function purchaseCourse(
       ) {
         throw new ApiError(409, 'OFFER_EXPIRED', 'The access deadline has passed.');
       }
-      // Deterministic lock order: wallet → ledger → purchase → subscription.
+      // Deterministic write order safe under non-transactional D1 callbacks:
+      // burn coupon -> debit wallet -> create purchase + subscription together.
+      const purchaseId = randomUUID();
+      if (appliedCoupon) {
+        const updatedCoupon = await tx.$executeRaw(
+          Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${appliedCoupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+        );
+        if (updatedCoupon !== 1) {
+          throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+        }
+      }
+      if (effectivePrice > 0) {
+        try {
+          await postEntry(
+            tx,
+            wallet.id,
+            -effectivePrice,
+            'DEBIT_PURCHASE',
+            'PURCHASE',
+            purchaseId,
+          );
+        } catch (err) {
+          if (appliedCoupon) {
+            await tx.$executeRaw(
+              Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
+            ).catch(() => undefined);
+          }
+          throw err;
+        }
+      }
+      // Once prior access has expired, a new purchase starts immediately.
+      const base = now;
       const purchase = await tx.purchase.create({
         data: {
+          id: purchaseId,
           studentId,
           planId: plan.id,
           courseId: plan.course.id,
@@ -261,32 +294,6 @@ export async function purchaseCourse(
           idempotencyKey,
         },
       });
-      if (appliedCoupon) {
-        const updatedCoupon = await tx.$executeRaw(
-          Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${appliedCoupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
-        );
-        if (updatedCoupon !== 1) {
-          throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
-        }
-        await tx.couponRedemption.create({
-          data: {
-            couponId: appliedCoupon.id,
-            studentId,
-            purchaseId: purchase.id,
-            discountPiastres: appliedCoupon.discountPiastres,
-          },
-        });
-      }
-      if (effectivePrice > 0) await postEntry(
-        tx,
-        wallet.id,
-        -effectivePrice,
-        'DEBIT_PURCHASE',
-        'PURCHASE',
-        purchase.id,
-      );
-      // Once prior access has expired, a new purchase starts immediately.
-      const base = now;
       const subscription = await tx.subscription.create({
         data: {
           studentId,
@@ -299,6 +306,16 @@ export async function purchaseCourse(
               : plan.accessEndsAt,
         },
       });
+      if (appliedCoupon) {
+        await tx.couponRedemption.create({
+          data: {
+            couponId: appliedCoupon.id,
+            studentId,
+            purchaseId: purchase.id,
+            discountPiastres: appliedCoupon.discountPiastres,
+          },
+        });
+      }
       await audit(tx, {
         actorUserId: studentId,
         action: 'COURSE_PURCHASED',

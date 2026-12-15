@@ -325,6 +325,7 @@ export class CloudflareCache implements PlatformCache {
   }
 
   async ping(): Promise<string> {
+    await this.kv.get('health:ping');
     return 'PONG';
   }
 

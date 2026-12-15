@@ -58,17 +58,19 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
   const [walletTab, setWalletTab] = useState<'requests' | 'transactions'>('requests');
   const [txRows, setTxRows] = useState<Awaited<ReturnType<typeof fetchMyPurchases>> | null>(null);
   const [txLoading, setTxLoading] = useState(false);
+  const [txError, setTxError] = useState(false);
 
   useEffect(() => {
-    if (walletTab !== 'transactions' || txRows !== null) return;
+    if (walletTab !== 'transactions' || (txRows !== null && !txError)) return;
     let active = true;
     setTxLoading(true);
+    setTxError(false);
     void fetchMyPurchases()
       .then((rows) => {
         if (active) setTxRows(rows);
       })
       .catch(() => {
-        if (active) setTxRows([]);
+        if (active) setTxError(true);
       })
       .finally(() => {
         if (active) setTxLoading(false);
@@ -76,7 +78,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
     return () => {
       active = false;
     };
-  }, [walletTab, txRows]);
+  }, [walletTab, txRows, txError]);
 
   async function redeemVoucher(event: FormEvent): Promise<void> {
     event.preventDefault();

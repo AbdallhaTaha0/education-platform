@@ -35,8 +35,15 @@ export async function materializeNotification(
       const prior = await tx.notification.findUnique({
         where: { eventId_recipientId: { eventId, recipientId } },
       });
-      if (prior)
+      if (prior) {
+        if (!audience.materializedAt) {
+          await tx.notificationAudience.update({
+            where: { eventId_recipientId: { eventId, recipientId } },
+            data: { materializedAt: now },
+          });
+        }
         return { id: prior.id, sequence: prior.recipientSequence.toString(), created: false };
+      }
       const event = audience.event;
       const created = await tx.notification.create({
         data: {

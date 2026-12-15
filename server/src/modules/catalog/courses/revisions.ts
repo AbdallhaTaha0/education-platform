@@ -57,8 +57,37 @@ export async function effectiveHierarchy(tx: TxClient, courseId: string) {
 export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Course) {
   const live = await tx.course.findUniqueOrThrow({ where: { id: draft.revisionOwnerId! } });
   if (live.workingCopyId !== draft.id || live.status !== 'PUBLISHED' || live.deletionRequestedAt) throw new ApiError(409, 'INVALID_TRANSITION', 'The published course changed; restore it before publishing the draft.');
+  const targetSlug = draft.requestedSlug ?? live.slug;
+  if (targetSlug !== live.slug) {
+    const slugConflict = await tx.course.findFirst({ where: { slug: targetSlug, id: { not: live.id } }, select: { id: true } });
+    if (slugConflict) throw new ApiError(409, 'SLUG_TAKEN', 'This course slug is already in use.');
+  }
   const sections = await tx.courseSection.findMany({ where: { courseId: draft.id }, orderBy: { position: 'asc' }, include: { lessons: { orderBy: { position: 'asc' }, include: { media: true, assessments: { include: { versions: true } } } } } });
   const oldSections = await tx.courseSection.findMany({ where: { courseId: live.id }, include: { lessons: true } });
+  const plans = await tx.subscriptionPlan.findMany({ where: { courseId: draft.id } });
+  // Pre-validate all origins and frozen assessment versions before any destructive write (D1 has no rollback).
+  const oldSectionIds = new Set(oldSections.map(o => o.id));
+  const oldLessonIds = new Set(oldSections.flatMap(o => o.lessons.map(l => l.id)));
+  for (const s of sections) {
+    if (s.originId && !oldSectionIds.has(s.originId)) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft section origin is invalid.');
+    for (const l of s.lessons) {
+      const lessonId = l.originId ?? l.id;
+      if (l.originId && !oldLessonIds.has(l.originId)) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft lesson origin is invalid.');
+      for (const a of l.assessments) {
+        if (!a.originId) continue;
+        const old = await tx.assessment.findUnique({ where: { id: a.originId }, select: { lessonId: true } });
+        if (!old || old.lessonId !== lessonId) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft assessment origin is invalid.');
+        if (a.status === 'PUBLISHED' && !a.versions.some(v => v.version === a.version)) {
+          throw new ApiError(409, 'TESTS_NOT_READY', 'Publish assessment tests before publishing the course.');
+        }
+      }
+    }
+  }
+  for (const p of plans) {
+    if (p.originId && !(await tx.subscriptionPlan.findFirst({ where: { id: p.originId, courseId: live.id }, select: { id: true } }))) {
+      throw new ApiError(409, 'INVALID_TRANSITION', 'Draft plan origin is invalid.');
+    }
+  }
   // Positive staging positions preserve the database's position > 0 constraints.
   for (const s of oldSections) {
     await tx.courseSection.update({ where: { id: s.id }, data: { position: s.position + 1000000 } });
@@ -116,7 +145,6 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
     }
     if (!keptSections.has(s.id)) await tx.courseSection.delete({ where: { id: s.id } });
   }
-  const plans = await tx.subscriptionPlan.findMany({ where: { courseId: draft.id } });
   const keepPlans: string[] = [];
   for (const p of plans) {
     const id = p.originId ?? p.id;

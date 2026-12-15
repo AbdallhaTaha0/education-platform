@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { assessmentApi, errorLabel } from './api';
 
 /** Serialize saves and reschedule edits made during an in-flight request. */
-export function useDraftSave<T>({ value, dirty, enabled, endpoint, revision, extra, ar, clearDirty }: { value: T; dirty: boolean; enabled: boolean; endpoint: string; revision: MutableRefObject<number>; extra?: Record<string, unknown>; ar: boolean; clearDirty: () => void }): string {
+export function useDraftSave<T>({ value, dirty, enabled, endpoint, revision, extra, ar, clearDirty, retryToken = 0 }: { value: T; dirty: boolean; enabled: boolean; endpoint: string; revision: MutableRefObject<number>; extra?: Record<string, unknown>; ar: boolean; clearDirty: () => void; retryToken?: number }): string {
   const [status, setStatus] = useState(''); const [cycle, setCycle] = useState(0);
   const busy = useRef(false); const latest = useRef({ value, extra, clearDirty });
   const mounted = useRef(true); const generation = useRef(endpoint);
@@ -30,7 +30,7 @@ export function useDraftSave<T>({ value, dirty, enabled, endpoint, revision, ext
       });
     }, 1800 + Math.random() * 300);
     return () => { clearTimeout(timer); };
-  }, [serialized, dirty, enabled, endpoint, revision, ar, cycle]);
+  }, [serialized, dirty, enabled, endpoint, revision, ar, cycle, retryToken]);
   if (['Saved', 'تم الحفظ'].includes(status)) return ar ? 'تم الحفظ' : 'Saved';
   if (['Saving…', 'جارٍ الحفظ…'].includes(status)) return ar ? 'جارٍ الحفظ…' : 'Saving…';
   return status;

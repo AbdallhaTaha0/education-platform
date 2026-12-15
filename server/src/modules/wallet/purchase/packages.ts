@@ -70,9 +70,18 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
       throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Key used for another package.');
     return replay;
   }
-  const lockKeys = couponCode
-    ? [`package:${packageId}`, `wallet:${studentId}`, `coupon:${couponCode}`]
-    : [`package:${packageId}`, `wallet:${studentId}`];
+  const memberCourseIds = (
+    await prisma.packageMember.findMany({
+      where: { packageId },
+      select: { courseId: true },
+    })
+  ).map((m) => `course:${m.courseId}`);
+  const lockKeys = [
+    `package:${packageId}`,
+    `wallet:${studentId}`,
+    ...memberCourseIds,
+    ...(couponCode ? [`coupon:${couponCode}`] : []),
+  ];
   return withEntityLocks(lockKeys, () =>
     prisma.$transaction(async (tx) => {
     const pkg = await lockPackage(tx, packageId);
@@ -161,14 +170,23 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
       }
     }
     if (effectivePrice > 0) {
-      await postEntry(
-        tx,
-        wallet.id,
-        -effectivePrice,
-        'DEBIT_PURCHASE',
-        'PACKAGE_PURCHASE',
-        purchaseId,
-      );
+      try {
+        await postEntry(
+          tx,
+          wallet.id,
+          -effectivePrice,
+          'DEBIT_PURCHASE',
+          'PACKAGE_PURCHASE',
+          purchaseId,
+        );
+      } catch (err) {
+        if (appliedCoupon) {
+          await tx.$executeRaw(
+            Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
+          ).catch(() => undefined);
+        }
+        throw err;
+      }
     }
     const purchase = await tx.packagePurchase.create({
       data: {

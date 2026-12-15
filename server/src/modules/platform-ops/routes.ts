@@ -56,11 +56,18 @@ export function createPlatformOpsRouter(deps: {
       const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
       const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
 
-      const [recharges, groupedSubs, weeklyLearners, pendingRechargesCount] = await Promise.all([
-        prisma.rechargeRequest.findMany({
-          where: { status: 'APPROVED', reviewedAt: { gte: sixMonthsAgo } },
-          select: { amountPiastres: true, channel: true, reviewedAt: true },
-        }),
+      const [rechargeBuckets, groupedSubs, weeklyLearnerRows, pendingRechargesCount] = await Promise.all([
+        prisma.$queryRaw<
+          Array<{ month: string; channel: string; totalPiastres: number | bigint; cnt: number | bigint }>
+        >`
+          SELECT strftime('%Y-%m', "reviewedAt" / 1000, 'unixepoch') AS month,
+                 "channel",
+                 COALESCE(SUM("amountPiastres"), 0) AS totalPiastres,
+                 COUNT(*) AS cnt
+          FROM "RechargeRequest"
+          WHERE "status" = 'APPROVED' AND "reviewedAt" >= ${sixMonthsAgo}
+          GROUP BY month, "channel"
+        `,
         prisma.subscription.groupBy({
           by: ['courseId'],
           where: {
@@ -69,15 +76,16 @@ export function createPlatformOpsRouter(deps: {
           },
           _count: { _all: true },
         }),
-        prisma.lessonProgress.findMany({
-          where: { updatedAt: { gte: sevenDaysAgo } },
-          select: { studentId: true },
-          distinct: ['studentId'],
-        }),
+        prisma.$queryRaw<Array<{ cnt: number | bigint }>>`
+          SELECT COUNT(DISTINCT "studentId") AS cnt
+          FROM "LessonProgress"
+          WHERE "updatedAt" >= ${sevenDaysAgo}
+        `,
         prisma.rechargeRequest.count({
           where: { status: 'PENDING' },
         }),
       ]);
+      const weeklyLearnersCount = Number(weeklyLearnerRows[0]?.cnt ?? 0);
 
       const monthlyMap = new Map<
         string,
@@ -105,28 +113,28 @@ export function createPlatformOpsRouter(deps: {
         bankPiastres: 0,
         bankCount: 0,
       };
-      for (const r of recharges) {
-        totalApprovedPiastres += r.amountPiastres;
-        totalApprovedCount += 1;
+      for (const r of rechargeBuckets) {
+        const amount = Number(r.totalPiastres ?? 0);
+        const cnt = Number(r.cnt ?? 0);
+        totalApprovedPiastres += amount;
+        totalApprovedCount += cnt;
         if (r.channel === 'INSTAPAY') {
-          channelTotals.instapayPiastres += r.amountPiastres;
-          channelTotals.instapayCount += 1;
+          channelTotals.instapayPiastres += amount;
+          channelTotals.instapayCount += cnt;
         } else if (r.channel === 'MOBILE_WALLET') {
-          channelTotals.mobileWalletPiastres += r.amountPiastres;
-          channelTotals.mobileWalletCount += 1;
+          channelTotals.mobileWalletPiastres += amount;
+          channelTotals.mobileWalletCount += cnt;
         } else {
-          channelTotals.bankPiastres += r.amountPiastres;
-          channelTotals.bankCount += 1;
+          channelTotals.bankPiastres += amount;
+          channelTotals.bankCount += cnt;
         }
-        const dt = r.reviewedAt ?? now;
-        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-        const bucket = monthlyMap.get(key);
+        const bucket = r.month ? monthlyMap.get(r.month) : undefined;
         if (!bucket) continue;
-        bucket.totalPiastres += r.amountPiastres;
-        bucket.count += 1;
-        if (r.channel === 'INSTAPAY') bucket.instapayPiastres += r.amountPiastres;
-        else if (r.channel === 'MOBILE_WALLET') bucket.mobileWalletPiastres += r.amountPiastres;
-        else bucket.bankPiastres += r.amountPiastres;
+        bucket.totalPiastres += amount;
+        bucket.count += cnt;
+        if (r.channel === 'INSTAPAY') bucket.instapayPiastres += amount;
+        else if (r.channel === 'MOBILE_WALLET') bucket.mobileWalletPiastres += amount;
+        else bucket.bankPiastres += amount;
       }
 
       const totalActiveSubscriptions = groupedSubs.reduce((sum, g) => sum + g._count._all, 0);
@@ -163,7 +171,7 @@ export function createPlatformOpsRouter(deps: {
           currentMonthPiastres,
           previousMonthPiastres,
           totalActiveSubscriptions,
-          weeklyActiveLearners: weeklyLearners.length,
+          weeklyActiveLearners: weeklyLearnersCount,
           channelTotals,
           monthlyRevenue,
           topCourses,
@@ -346,6 +354,11 @@ export function createPlatformOpsRouter(deps: {
       const updated = await prisma.coupon.update({
         where: { id },
         data: { active: body['active'] },
+      }).catch((err: unknown) => {
+        if ((err as { code?: string })?.code === 'P2025') {
+          throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
+        }
+        throw err;
       });
       await audit(prisma, {
         actorUserId: actorId(req),
@@ -486,30 +499,50 @@ export function createPlatformOpsRouter(deps: {
           }
           const wallet = await lockWallet(tx, studentId);
           const redemptionId = randomUUID();
-          // Credit wallet BEFORE burning the voucher so a failed credit on D1 never burns the code.
-          await postEntry(
-            tx,
-            wallet.id,
-            coupon.discountValue,
-            'CREDIT_RECHARGE',
-            'COUPON_VOUCHER',
-            redemptionId,
-          );
+          const refId = `${coupon.id}:${studentId}`;
+          // Claim redemption & burn coupon BEFORE crediting wallet so a failed claim
+          // on non-transactional D1 never grants free balance.
           const updatedCoupon = await tx.$executeRaw(
             Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${coupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
           );
           if (updatedCoupon !== 1) {
             throw new ApiError(409, 'COUPON_EXHAUSTED', 'This voucher has reached its usage limit.');
           }
-          await tx.couponRedemption.create({
-            data: {
-              id: redemptionId,
-              couponId: coupon.id,
-              studentId,
-              purchaseId: null,
-              discountPiastres: coupon.discountValue,
-            },
-          });
+          try {
+            await tx.couponRedemption.create({
+              data: {
+                id: redemptionId,
+                couponId: coupon.id,
+                studentId,
+                purchaseId: null,
+                discountPiastres: coupon.discountValue,
+              },
+            });
+          } catch (err) {
+            await tx.$executeRaw(
+              Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${coupon.id}`,
+            ).catch(() => undefined);
+            if ((err as { code?: string })?.code === 'P2002') {
+              throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already redeemed this voucher.');
+            }
+            throw err;
+          }
+          try {
+            await postEntry(
+              tx,
+              wallet.id,
+              coupon.discountValue,
+              'CREDIT_RECHARGE',
+              'COUPON_VOUCHER',
+              refId,
+            );
+          } catch (err) {
+            await tx.couponRedemption.delete({ where: { id: redemptionId } }).catch(() => undefined);
+            await tx.$executeRaw(
+              Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${coupon.id}`,
+            ).catch(() => undefined);
+            throw err;
+          }
           await audit(tx, {
             actorUserId: studentId,
             action: 'WALLET_VOUCHER_REDEEMED',
@@ -558,33 +591,36 @@ export function createPlatformOpsRouter(deps: {
       if (!course) throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
 
       const now = new Date();
-      const existing = await prisma.subscription.findFirst({
-        where: {
-          studentId,
-          courseId,
-          startsAt: { lte: now },
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-        orderBy: { expiresAt: 'desc' },
-      });
+      const { sub, existing } = await withEntityLocks([`wallet:${studentId}`, `course:${courseId}`], async () => {
+        const found = await prisma.subscription.findFirst({
+          where: {
+            studentId,
+            courseId,
+            startsAt: { lte: now },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          orderBy: { expiresAt: 'desc' },
+        });
 
-      const base =
-        existing?.expiresAt && existing.expiresAt > now ? existing.expiresAt : now;
-      const newExpiry =
-        existing && existing.expiresAt === null
-          ? null
-          : days === null
+        const base =
+          found?.expiresAt && found.expiresAt > now ? found.expiresAt : now;
+        const newExpiry =
+          found && found.expiresAt === null
             ? null
-            : new Date(base.getTime() + days * 86_400_000);
+            : days === null
+              ? null
+              : new Date(base.getTime() + days * 86_400_000);
 
-      const sub = existing
-        ? await prisma.subscription.update({
-            where: { id: existing.id },
-            data: { expiresAt: newExpiry },
-          })
-        : await prisma.subscription.create({
-            data: { studentId, courseId, startsAt: now, expiresAt: newExpiry },
-          });
+        const written = found
+          ? await prisma.subscription.update({
+              where: { id: found.id },
+              data: { expiresAt: newExpiry },
+            })
+          : await prisma.subscription.create({
+              data: { studentId, courseId, startsAt: now, expiresAt: newExpiry },
+            });
+        return { sub: written, existing: found };
+      });
 
       await audit(prisma, {
         actorUserId: actorId(req),
@@ -724,6 +760,11 @@ export function createPlatformOpsRouter(deps: {
         where: { id: lessonId },
         data: { isFreePreview },
         select: { id: true, isFreePreview: true, titleAr: true, titleEn: true },
+      }).catch((err: unknown) => {
+        if ((err as { code?: string })?.code === 'P2025') {
+          throw new ApiError(404, 'NOT_FOUND', 'Lesson not found.');
+        }
+        throw err;
       });
       await audit(prisma, {
         actorUserId: actorId(req),
@@ -749,43 +790,53 @@ export function createPlatformOpsRouter(deps: {
       };
       if (Array.isArray(body.sectionIds) && body.sectionIds.length > 0) {
         const ids = body.sectionIds;
-        await prisma.$transaction(async (tx) => {
-          for (let i = 0; i < ids.length; i += 1) {
-            await tx.courseSection.updateMany({
-              where: { id: ids[i], courseId },
-              data: { position: -(i + 1) },
-            });
-          }
-          for (let i = 0; i < ids.length; i += 1) {
-            await tx.courseSection.updateMany({
-              where: { id: ids[i], courseId },
-              data: { position: i + 1 },
-            });
-          }
-        });
+        if (new Set(ids).size !== ids.length) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Duplicate section IDs are not allowed.');
+        }
+        await withEntityLocks([`course:${courseId}`], () =>
+          prisma.$transaction([
+            ...ids.map((id, i) =>
+              prisma.courseSection.updateMany({
+                where: { id, courseId },
+                data: { position: -(i + 1) },
+              }),
+            ),
+            ...ids.map((id, i) =>
+              prisma.courseSection.updateMany({
+                where: { id, courseId },
+                data: { position: i + 1 },
+              }),
+            ),
+          ]),
+        );
       } else if (body.sectionId && Array.isArray(body.lessonIds) && body.lessonIds.length > 0) {
         const sectionId = body.sectionId;
-        const section = await prisma.courseSection.findFirst({
-          where: { id: sectionId, courseId },
-          select: { id: true },
-        });
-        if (!section) {
-          throw new ApiError(404, 'SECTION_NOT_FOUND', 'Section not found.');
-        }
         const ids = body.lessonIds;
-        await prisma.$transaction(async (tx) => {
-          for (let i = 0; i < ids.length; i += 1) {
-            await tx.lesson.updateMany({
-              where: { id: ids[i], sectionId },
-              data: { position: -(i + 1) },
-            });
+        if (new Set(ids).size !== ids.length) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Duplicate lesson IDs are not allowed.');
+        }
+        await withEntityLocks([`course:${courseId}`], async () => {
+          const section = await prisma.courseSection.findFirst({
+            where: { id: sectionId, courseId },
+            select: { id: true },
+          });
+          if (!section) {
+            throw new ApiError(404, 'SECTION_NOT_FOUND', 'Section not found.');
           }
-          for (let i = 0; i < ids.length; i += 1) {
-            await tx.lesson.updateMany({
-              where: { id: ids[i], sectionId },
-              data: { position: i + 1 },
-            });
-          }
+          await prisma.$transaction([
+            ...ids.map((id, i) =>
+              prisma.lesson.updateMany({
+                where: { id, sectionId },
+                data: { position: -(i + 1) },
+              }),
+            ),
+            ...ids.map((id, i) =>
+              prisma.lesson.updateMany({
+                where: { id, sectionId },
+                data: { position: i + 1 },
+              }),
+            ),
+          ]);
         });
       } else {
         throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds or sectionId + lessonIds required.');

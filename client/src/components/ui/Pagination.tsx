@@ -27,7 +27,13 @@ export function PaginatedCollection({ children, as: Wrapper = 'div', className =
 }): JSX.Element {
   const items = Children.toArray(children); const confirmLeave = useConfirmNavigation();
   const publicData = usePublicData();
-  const crawlPath = publicData?.page === "courses" && id.startsWith("public-") ? "/" + publicData.lang + "/courses" : undefined;
+  const hasClientFilter =
+    typeof window !== 'undefined' &&
+    Array.from(new URLSearchParams(window.location.search).keys()).some((k) => k !== 'page' && k !== 'size');
+  const crawlPath =
+    publicData?.page === 'courses' && id === 'public-courses' && !hasClientFilter
+      ? '/' + publicData.lang + '/courses'
+      : undefined;
   const [state, setState] = useState({ key: resetKey, page: crawlPath ? publicData!.pageNumber : 1, size: crawlPath ? publicData!.pageSize : 10 });
   const hrefForPage = crawlPath ? (next: number) => crawlPath + (next > 1 ? "?page=" + next : "") + (state.size !== 10 ? (next > 1 ? "&" : "?") + "size=" + state.size : "") : undefined;
   useEffect(() => { setState(current => {

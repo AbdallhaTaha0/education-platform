@@ -105,7 +105,20 @@ export async function savePackage(
   const body = raw as Record<string, unknown>;
   if (id) assertUuid(id);
   const lockKey = id ? `package:${id}` : 'packages:create';
-  return withEntityLocks([lockKey], () =>
+  const requestedCourseIds = Array.isArray(body.courseIds)
+    ? body.courseIds.filter((c): c is string => typeof c === 'string' && c.length > 0)
+    : [];
+  const existingCourseIds =
+    id && typeof prisma.packageMember?.findMany === 'function'
+      ? (await prisma.packageMember.findMany({ where: { packageId: id }, select: { courseId: true } })).map(
+          (m) => m.courseId,
+        )
+      : [];
+  const lockKeys = [
+    lockKey,
+    ...[...new Set([...requestedCourseIds, ...existingCourseIds])].map((cid) => `course:${cid}`),
+  ];
+  return withEntityLocks(lockKeys, () =>
     prisma.$transaction(async (tx) => {
     const prior = id ? await lockPackage(tx, id) : null;
     if (prior && body.expectedVersion !== prior.version)

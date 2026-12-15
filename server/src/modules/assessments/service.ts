@@ -124,6 +124,13 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         : null;
       const result = inline ? gradeChoices(parsedContent, input) : essayResult;
       const stateOverride = essay ? 'PENDING_REVIEW' : result ? (result.correct ? 'CORRECT' : 'INCORRECT') : undefined;
+      const uniqueImageKeys = [...new Set(input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k)))];
+      if (uniqueImageKeys.length) {
+        const pendingCount = await tx.materialObject.count({ where: { storageKey: { in: uniqueImageKeys }, state: 'PENDING' } });
+        if (pendingCount !== uniqueImageKeys.length) {
+          throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
+        }
+      }
       const priorSubmissions = await tx.assessmentSubmission.count({ where: { studentId, assessmentId: id } });
       const submission = await tx.assessmentSubmission.create({
         data: {
@@ -137,12 +144,8 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
           ...(result ? { result: json(result) } : {}),
         },
       });
-      const uniqueImageKeys = [...new Set(input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k)))];
       if (uniqueImageKeys.length) {
-        const updated = await tx.materialObject.updateMany({ where: { storageKey: { in: uniqueImageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
-        if (updated.count !== uniqueImageKeys.length) {
-          throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
-        }
+        await tx.materialObject.updateMany({ where: { storageKey: { in: uniqueImageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
       }
       if (essay) {
         await tx.assessmentDraft.deleteMany({ where: { studentId, context: id } });
