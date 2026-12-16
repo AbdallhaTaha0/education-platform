@@ -129,8 +129,8 @@ export function PurchaseHistoryPage(): JSX.Element {
           <h1 className="page-title text-ink">{t.purchaseHistory}</h1>
           <p className="mt-1.5 max-w-[65ch] text-sm text-muted sm:text-base">
             {ar
-              ? 'إيصالات اشتراكاتك المحفوظة بالسعر وشروط الاشتراك وقت ما اشتريت.'
-              : 'Your saved order receipts preserving the price and access terms at purchase.'}
+              ? 'إيصالات اشتراكاتك المحفوظة؛ يظهر اسم الدورة الحالي بينما يُحفظ السعر وشروط الوصول كما كانت وقت الشراء.'
+              : 'Your saved order receipts; current course titles are shown while price and access terms are preserved from purchase.'}
           </p>
 
           {loading ? (
@@ -140,7 +140,7 @@ export function PurchaseHistoryPage(): JSX.Element {
           ) : failed ? (
             <div className="mt-5">
               <Notice kind="error">
-                {ar ? 'ما قدرناش نحمّل سجل المشتريات دلوقتي.' : 'Could not load purchases.'}
+                {ar ? 'تعذّر تحميل سجل المشتريات حاليًا.' : 'Could not load purchases.'}
               </Notice>
               <FormActions>
                 <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
@@ -152,7 +152,30 @@ export function PurchaseHistoryPage(): JSX.Element {
             <>
               {!rows.length && !packages.length ? (
                 <div className="mt-5">
-                  <EmptyState text={t.purchaseEmpty} />
+                  <EmptyState
+                    text={t.purchaseEmpty}
+                    action={
+                      <div className="flex flex-wrap items-center justify-center gap-3">
+                        <Button
+                          variant="primary"
+                          onClick={() => {
+                            window.location.hash = '#/courses';
+                          }}
+                        >
+                          <IconBook size={16} />
+                          <span>{ar ? 'تصفّح الدورات' : 'Browse courses'}</span>
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            window.location.hash = '#/wallet';
+                          }}
+                        >
+                          <span>{t.navWallet}</span>
+                        </Button>
+                      </div>
+                    }
+                  />
                 </div>
               ) : null}
 
@@ -184,35 +207,58 @@ export function PurchaseHistoryPage(): JSX.Element {
                           </div>
                           <p className="mt-2 text-xs text-muted">
                             {ar
-                              ? 'دي عملية شراء واحدة للباقة كلها، مش 3 خصومات منفصلة.'
-                              : 'One package payment, not three charges.'}
+                              ? 'عملية شراء واحدة للباقة بأكملها، وليست ثلاث رسوم منفصلة.'
+                              : 'One package payment, not three separate charges.'}
                           </p>
-                          <ul className="my-3 list-inside list-disc space-y-1 rounded-control border border-border/70 bg-field p-3 text-sm text-ink">
+                          <ul className="my-3 divide-y divide-border/60 rounded-control border border-border/70 bg-field px-3 text-sm text-ink">
                             {p.items.map((c) => (
-                              <li key={c.courseId}>{ar ? c.titleAr : c.titleEn}</li>
+                              <li key={c.courseId} className="py-1">
+                                <a
+                                  href={`#/learn/${c.courseId}`}
+                                  className="flex min-h-[44px] items-center justify-between gap-2 text-sm font-semibold text-ink no-underline transition-colors hover:text-primary-strong"
+                                >
+                                  <span>{ar ? c.titleAr : c.titleEn}</span>
+                                  <IconArrowEnd size={15} className="shrink-0 text-primary-strong" />
+                                </a>
+                              </li>
                             ))}
                           </ul>
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted sm:text-sm">
-                            <p className="flex items-center gap-1.5 font-semibold text-ink">
-                              <IconClock size={14} className="text-muted" />
-                              <span>
-                                {ar ? 'الاشتراك سارٍ حتى' : t.validUntil}:{' '}
-                                {displayDeadline(p.endsAt, lang)} ({ar ? 'القاهرة' : 'Cairo'})
-                              </span>
-                            </p>
-                            <p>{displayDeadline(p.createdAt, lang)}</p>
+                          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3.5 text-xs text-muted sm:text-sm">
+                            <div className="space-y-1">
+                              <p className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
+                                <IconClock size={14} className="text-muted" />
+                                <span>{ar ? 'صالح حتى:' : `${t.validUntil}:`}</span>
+                                <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                                  {displayDeadline(p.endsAt, lang)} ({ar ? 'القاهرة' : 'Cairo'})
+                                </span>
+                              </p>
+                              <p className="text-xs text-muted">
+                                <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                                  {displayDeadline(p.createdAt, lang)}
+                                </span>
+                              </p>
+                            </div>
+                            <a
+                              href="#/dashboard"
+                              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+                            >
+                              <span>{ar ? 'عرض دورات الباقة' : 'Open package courses'}</span>
+                              <IconArrowEnd size={16} />
+                            </a>
                           </div>
                         </Card>
                       </li>
                     ))}
                   </ul>
-                  <Pagination
-                    {...packagePaging}
-                    id="package-receipts"
-                    onPage={setPackagePage}
-                    onSize={changeSize}
-                    disabled={loading}
-                  />
+                  {packagePaging.total > packagePaging.pageSize || packagePaging.page > 1 ? (
+                    <Pagination
+                      {...packagePaging}
+                      id="package-receipts"
+                      onPage={setPackagePage}
+                      onSize={changeSize}
+                      disabled={loading}
+                    />
+                  ) : null}
                 </>
               ) : null}
 
@@ -220,7 +266,7 @@ export function PurchaseHistoryPage(): JSX.Element {
                 <>
                   <h2 className="mt-8 flex items-center gap-2 text-lg font-extrabold text-ink">
                     <IconReceipt size={18} className="text-primary-strong" />
-                    <span>{ar ? 'إيصالات الكورسات' : 'Course receipts'}</span>
+                    <span>{ar ? 'إيصالات الدورات' : 'Course receipts'}</span>
                   </h2>
                   <ul className="mt-3 space-y-4">
                     {rows.map((row) => {
@@ -257,14 +303,9 @@ export function PurchaseHistoryPage(): JSX.Element {
                                       ? courseNames[row.courseId].titleAr
                                       : courseNames[row.courseId].titleEn
                                     : ar
-                                      ? 'كورس مش متاح دلوقتي'
+                                      ? 'دورة غير متاحة حاليًا'
                                       : 'Course currently unavailable'}
                                 </h3>
-                                <p className="mt-1 text-xs text-muted">
-                                  {ar
-                                    ? 'ده اسم الكورس الحالي، أما السعر والشروط اللي تحت فهي بتاعة وقت الشراء.'
-                                    : 'Current course name; the price and terms below are from your receipt.'}
-                                </p>
                                 <p className="mt-1.5 break-all text-start text-xs text-muted">
                                   {ar ? 'رقم الإيصال' : 'Receipt reference'}:{' '}
                                   <bdi dir="ltr" className="font-mono">{row.id}</bdi>
@@ -275,23 +316,32 @@ export function PurchaseHistoryPage(): JSX.Element {
                                   <Money piastres={row.pricePiastres} />
                                 </p>
                                 <p className="text-xs text-muted sm:mt-1">
-                                  {displayDeadline(row.createdAt, lang)}
+                                  <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                                    {displayDeadline(row.createdAt, lang)}
+                                  </span>
                                 </p>
                               </div>
                             </div>
 
                             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3.5">
-                              <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                              <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ink">
                                 <IconClock size={15} className="text-muted" />
                                 <span>
                                   {row.accessMode === 'UNTIL_REMOVAL'
                                     ? ar
-                                      ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للكورس'
+                                      ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للدورة'
                                       : 'No expiry, until permanent course removal'
                                     : row.durationDays !== null
                                       ? `${row.durationDays} ${t.daysUnit}`
                                       : row.accessEndsAt
-                                        ? `${ar ? 'الاشتراك سارٍ حتى' : t.validUntil}: ${displayDeadline(row.accessEndsAt, lang)}`
+                                        ? (
+                                          <>
+                                            {ar ? 'صالح حتى:' : `${t.validUntil}:`}{' '}
+                                            <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                                              {displayDeadline(row.accessEndsAt, lang)}
+                                            </span>
+                                          </>
+                                        )
                                         : t.planUnavailable}
                                 </span>
                               </p>
@@ -300,7 +350,7 @@ export function PurchaseHistoryPage(): JSX.Element {
                                   href={`#/learn/${row.courseId}`}
                                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
                                 >
-                                  <span>{ar ? 'افتح الكورس' : 'Open learning space'}</span>
+                                  <span>{ar ? 'فتح مساحة التعلّم' : 'Open learning space'}</span>
                                   <IconArrowEnd size={16} />
                                 </a>
                               ) : null}
@@ -310,13 +360,15 @@ export function PurchaseHistoryPage(): JSX.Element {
                       );
                     })}
                   </ul>
-                  <Pagination
-                    {...coursePaging}
-                    id="course-receipts"
-                    onPage={setCoursePage}
-                    onSize={changeSize}
-                    disabled={loading}
-                  />
+                  {coursePaging.total > coursePaging.pageSize || coursePaging.page > 1 ? (
+                    <Pagination
+                      {...coursePaging}
+                      id="course-receipts"
+                      onPage={setCoursePage}
+                      onSize={changeSize}
+                      disabled={loading}
+                    />
+                  ) : null}
                 </>
               ) : null}
             </>
