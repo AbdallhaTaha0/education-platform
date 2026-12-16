@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../../../auth';
-import { BrandMark } from '../../../components/ui/BrandMark';
 import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
 import { Field, textInputClassName } from '../../../components/ui/Field';
@@ -47,13 +46,10 @@ export function ForgotPasswordPage({ go }: { go: (route: string) => void }): JSX
         className="form-card mx-auto my-6 w-full max-w-[540px] rounded-2xl !p-6 text-start sm:my-10 sm:!p-8"
       >
         <div className="auth-form-header mb-6">
-          <div className="mb-4 flex justify-center">
-            <BrandMark size="md" />
-          </div>
           <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
-            {t.forgotTitle}
+            {sent ? (ar ? 'تحقّق من بريدك الإلكتروني' : 'Check your email') : t.forgotTitle}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted">{t.forgotIntro}</p>
+          {!sent ? <p className="mt-2 text-sm leading-relaxed text-muted">{t.forgotIntro}</p> : null}
         </div>
 
         <Notice kind="error">{errorCode ? localize(t, errorCode) : null}</Notice>
@@ -74,8 +70,8 @@ export function ForgotPasswordPage({ go }: { go: (route: string) => void }): JSX
               </div>
             </div>
             <FormActions className="mt-4">
-              <Button type="button" variant="secondary" onClick={() => setSent(false)}>
-                {ar ? 'جرب بريد أو رقم تاني' : 'Try another email / phone'}
+              <Button type="button" variant="primary" onClick={() => setSent(false)}>
+                {ar ? 'جرّب بريدًا أو رقم هاتف آخر' : 'Try another email or phone'}
               </Button>
               <Button type="button" variant="secondary" onClick={() => go('#/login')}>
                 {t.backToLogin}
@@ -84,13 +80,21 @@ export function ForgotPasswordPage({ go }: { go: (route: string) => void }): JSX
           </div>
         ) : (
           <form onSubmit={(e) => void submit(e)} noValidate>
-            <Field id="forgot-id" label={t.forgotField}>
+            <Field
+              id="forgot-id"
+              label={t.forgotField}
+              hint={
+                ar
+                  ? 'أدخل البريد الإلكتروني أو رقم الهاتف المسجّل في حسابك لتفعيل زر الإرسال.'
+                  : 'Enter the email or mobile number registered on your account to enable sending.'
+              }
+            >
               <input
                 id="forgot-id"
                 name="identifier"
                 dir="ltr"
                 autoComplete="username"
-                placeholder="student@gmail.com / +2010…"
+                placeholder="student@gmail.com / +20 1xxxxxxxxx"
                 required
                 disabled={busy}
                 value={identifier}
@@ -107,8 +111,8 @@ export function ForgotPasswordPage({ go }: { go: (route: string) => void }): JSX
                   busy
                     ? { ar: t.forgotSending, en: t.forgotSending }
                     : {
-                        ar: 'اكتب الإيميل أو رقم الموبايل الأول.',
-                        en: 'Enter your email or mobile number first.',
+                        ar: 'أدخل البريد الإلكتروني أو رقم الهاتف المسجّل أولًا.',
+                        en: 'Enter your registered email or mobile number first.',
                       }
                 }
                 className="w-full sm:w-auto sm:min-w-[200px]"
