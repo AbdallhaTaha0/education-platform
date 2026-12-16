@@ -105,13 +105,13 @@ export function Header({
         { href: '#/', label: t.navHome, icon: 'home', active: route === 'home' },
         {
           href: '#/courses',
-          label: label('الكورسات', 'Discover'),
+          label: label('الدورات', 'Discover'),
           icon: 'discover',
           active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
         },
         {
           href: signedIn ? '#/dashboard' : '#/login',
-          label: label('كورساتي', 'My learning'),
+          label: label('دوراتي', 'My learning'),
           icon: 'learning',
           active: route === 'dashboard' || route === 'learn' || route === 'assessment',
         },
@@ -174,13 +174,13 @@ export function Header({
         { href: '#/', label: t.navHome, icon: 'home', active: route === 'home' },
         {
           href: '#/courses',
-          label: label('الكورسات', 'Discover'),
+          label: label('الدورات', 'Discover'),
           icon: 'discover',
           active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
         },
         {
           href: signedIn ? '#/dashboard' : '#/login',
-          label: label('كورساتي', 'My learning'),
+          label: label('دوراتي', 'My learning'),
           icon: 'learning',
           active: signedIn && ['dashboard', 'learn', 'practice', 'assessment'].includes(route),
         },

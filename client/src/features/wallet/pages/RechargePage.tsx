@@ -141,20 +141,20 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
     const nextFieldErrors: Partial<Record<RechargeFieldKey, string>> = {};
     if (piastres === null || piastres <= 0) {
       nextFieldErrors.amount = ar
-        ? 'اكتب مبلغ صحيح بالجنيه، مثل 200 أو 250.50'
+        ? 'أدخل مبلغًا صحيحًا بالجنيه المصري، مثل 200 أو 250.50.'
         : 'Enter a valid EGP amount, like 200 or 250.50';
     }
     if (!transferDate.trim()) {
-      nextFieldErrors.transferDate = ar ? 'اختار تاريخ التحويل.' : 'Select the transfer date.';
+      nextFieldErrors.transferDate = ar ? 'يرجى اختيار تاريخ التحويل.' : 'Select the transfer date.';
     }
     if (!senderName.trim()) {
       nextFieldErrors.senderName = ar
-        ? 'اكتب اسم صاحب الحساب المحوّل منه.'
+        ? 'أدخل اسم صاحب الحساب المُحوَّل منه.'
         : 'Enter the name on the sending account.';
     }
     if (!senderPhone.trim() || !/^\+?[0-9\s-]{8,16}$/.test(senderPhone.trim())) {
       nextFieldErrors.senderPhone = ar
-        ? 'اكتب رقم موبايل صحيح، مثل +201012345678 أو 01012345678.'
+        ? 'أدخل رقم هاتف صحيحًا، مثل +201012345678 أو 01012345678.'
         : 'Enter a valid phone number, like +201012345678 or 01012345678.';
     }
 
@@ -299,9 +299,11 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 <h1 className="page-title text-ink">{t.rechargeTitle}</h1>
               </div>
 
-              <Notice kind="info" inline>
-                {t.rechargeNoAutoCredit}
-              </Notice>
+              {instructions === null || channelOptions.length > 0 ? (
+                <Notice kind="info" inline>
+                  {t.rechargeNoAutoCredit}
+                </Notice>
+              ) : null}
             </div>
 
             {instructions === null ? (
@@ -309,7 +311,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 <div className="space-y-2">
                   <Notice kind="error">
                     {ar
-                      ? 'ما قدرناش نحمّل طرق التحويل. جرّب تاني.'
+                      ? 'تعذّر تحميل طرق التحويل. يرجى المحاولة مرة أخرى.'
                       : 'Could not load transfer methods. Please retry.'}
                   </Notice>
                   <Button variant="secondary" onClick={() => void reload()}>
@@ -320,16 +322,27 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 <RechargeInstructionsSkeleton label={t.loading} />
               )
             ) : !channelOptions.length ? (
-              <Notice kind="info">
-                {ar
-                  ? 'الشحن متوقف مؤقتًا دلوقتي. تواصل مع فريق الدعم.'
-                  : 'Recharge is temporarily unavailable. Contact support.'}
-              </Notice>
+              <Card elevated className="rounded-2xl border-border-strong !p-6">
+                <Notice kind="info">
+                  {ar
+                    ? 'الشحن غير متاح حاليًا لعدم تفعيل طرق التحويل. يرجى التواصل مع فريق الدعم للمساعدة.'
+                    : 'Recharge is temporarily unavailable because no transfer methods are configured. Contact support for assistance.'}
+                </Notice>
+                <FormActions className="mt-4">
+                  <Button variant="primary" onClick={() => go('#/support')}>
+                    {ar ? 'تواصل مع الدعم' : 'Contact support'}
+                  </Button>
+                  <Button variant="secondary" onClick={() => go('#/wallet')}>
+                    {t.backToWallet}
+                  </Button>
+                </FormActions>
+              </Card>
             ) : null}
 
             {errorCode !== null ? <Notice kind="error">{localizeCode(t, errorCode)}</Notice> : null}
 
-            {/* Unified Single-Column Flow Card */}
+            {/* Unified Single-Column Flow Card — only shown when transfer channels are available */}
+            {instructions === null || channelOptions.length > 0 ? (
             <Card elevated className="form-card min-w-0 rounded-2xl !p-5 sm:!p-6">
               <form onSubmit={(e) => void onSubmit(e)} noValidate>
                 <fieldset disabled={busy || !channelOptions.length} className="space-y-6">
@@ -337,15 +350,15 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                   <section className="space-y-4">
                     <div className="flex items-start gap-2.5">
                       <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
-                        {ar ? '١' : '1'}
+                        1
                       </span>
                       <div>
                         <h2 className="text-base font-extrabold text-ink">
-                          {ar ? 'اختار طريقة التحويل وحوّل المبلغ' : 'Choose transfer method & send funds'}
+                          {ar ? 'اختر طريقة التحويل وحوّل المبلغ' : 'Choose transfer method & send funds'}
                         </h2>
                         <p className="mt-0.5 text-xs text-muted">
                           {ar
-                            ? 'اختار الطريقة اللي هتحوّل منها، وانسخ الرقم أو العنوان الظاهر تحتها.'
+                            ? 'اختر وسيلة التحويل المناسبة، ثم انسخ الرقم أو العنوان الظاهر أدناه.'
                             : 'Pick how you will transfer and copy the receiving details below.'}
                         </p>
                       </div>
@@ -422,7 +435,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                   <section className="space-y-4 border-t border-border pt-6">
                     <h2 className="flex items-center gap-2.5 text-base font-extrabold text-ink">
                       <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
-                        {ar ? '٢' : '2'}
+                        2
                       </span>
                       <span>{ar ? 'المبلغ وبيانات التحويل' : 'Amount & transfer details'}</span>
                     </h2>
@@ -436,7 +449,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                       className="!mb-0"
                     >
                       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
-                        <div className="relative flex items-center sm:w-48 sm:shrink-0">
+                        <div className="flex items-stretch overflow-hidden rounded-control border border-border-strong bg-field focus-within:border-primary-strong focus-within:ring-2 focus-within:ring-primary/25 sm:w-52 sm:shrink-0">
                           <input
                             id="rch-amount"
                             name="amount"
@@ -449,24 +462,21 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                               setAmount(e.target.value);
                               clearFieldError('amount');
                             }}
-                            placeholder={ar ? 'مثال: 600' : 'e.g. 600'}
+                            placeholder="300"
                             dir="ltr"
-                            className={textInputClassName(
-                              Boolean(fieldErrors.amount),
-                              'pr-14 font-extrabold tabular-nums placeholder:font-normal placeholder:text-muted/50',
-                            )}
+                            className="min-h-[48px] min-w-0 flex-1 bg-transparent px-3.5 py-2.5 text-base font-extrabold tabular-nums text-ink outline-none placeholder:font-normal placeholder:text-muted/60"
                           />
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute right-3.5 text-xs font-bold text-muted"
+                            className="inline-flex shrink-0 items-center whitespace-nowrap border-s border-border bg-elevated px-3.5 text-sm font-bold text-ink/80"
                           >
                             {ar ? 'ج.م' : 'EGP'}
                           </span>
                         </div>
                         <div
-                          className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4"
+                          className="grid flex-1 grid-cols-4 gap-2"
                           role="group"
-                          aria-label={ar ? 'مبالغ سريعة بالجنيه' : 'Quick EGP amounts'}
+                          aria-label={ar ? 'مبالغ سريعة بالجنيه المصري' : 'Quick EGP amounts'}
                         >
                           {QUICK_AMOUNTS_EGP.map((preset) => {
                             const active = amount.trim() === String(preset);
@@ -480,23 +490,18 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                                   setAmount(String(preset));
                                   clearFieldError('amount');
                                 }}
-                                className={`min-h-[44px] cursor-pointer rounded-control border px-2.5 py-2 text-xs font-bold tabular-nums transition-colors ${
+                                className={`min-h-[44px] cursor-pointer rounded-control border px-2 py-2 text-xs font-bold tabular-nums transition-colors ${
                                   active
                                     ? 'border-primary-strong bg-selected text-primary-strong'
                                     : 'border-border bg-surface text-muted hover:border-border-strong hover:text-ink'
                                 }`}
                               >
-                                {preset} {ar ? 'ج.م' : 'EGP'}
+                                {ar ? `${preset} ج.م` : `EGP ${preset}`}
                               </button>
                             );
                           })}
                         </div>
                       </div>
-                      {piastres !== null ? (
-                        <p className="mt-1.5 text-xs font-bold text-primary-strong">
-                          <Money piastres={piastres} />
-                        </p>
-                      ) : null}
                     </Field>
 
                     {/* Date & Optional Reference */}
@@ -529,7 +534,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                         }
                         hint={
                           ar
-                            ? 'لو مش واضح في الإيصال سيبه فاضي — صورة الإيصال كفاية.'
+                            ? 'يمكن تركه فارغًا إن لم يكن واضحًا في الإيصال؛ صورة الإيصال كافية.'
                             : 'Leave blank if not easy to type — your receipt photo is enough.'
                         }
                       >
@@ -537,16 +542,16 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           id="rch-reference"
                           name="reference"
                           dir="ltr"
-                          placeholder={ar ? 'اختياري' : 'Optional'}
+                          placeholder="IPN-90421"
                           value={reference}
                           onChange={(e) => setReference(e.target.value)}
-                          className={textInputClassName(false, 'font-mono')}
+                          className={textInputClassName(false, `font-mono ${ar ? 'text-end' : ''}`)}
                         />
                       </Field>
 
                       <Field
                         id="rch-sender"
-                        label={t.fieldSenderName}
+                        label={`${t.fieldSenderName} *`}
                         error={fieldErrors.senderName}
                         shake={Boolean(fieldErrors.senderName)}
                       >
@@ -557,7 +562,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           aria-invalid={fieldErrors.senderName ? true : undefined}
                           aria-describedby={fieldErrors.senderName ? 'rch-sender-error' : undefined}
                           placeholder={
-                            ar ? 'اسم صاحب الحساب المحوّل منه' : 'Name on the sending account'
+                            ar ? 'مثال: يوسف حسن محمود' : 'e.g. Youssef Hassan'
                           }
                           value={senderName}
                           onChange={(e) => {
@@ -570,7 +575,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
 
                       <Field
                         id="rch-phone"
-                        label={t.fieldSenderPhone}
+                        label={`${t.fieldSenderPhone} *`}
                         error={fieldErrors.senderPhone}
                         shake={Boolean(fieldErrors.senderPhone)}
                       >
@@ -582,13 +587,16 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                           dir="ltr"
                           aria-invalid={fieldErrors.senderPhone ? true : undefined}
                           aria-describedby={fieldErrors.senderPhone ? 'rch-phone-error' : undefined}
-                          placeholder="+2010…"
+                          placeholder="+20 1xxxxxxxxx"
                           value={senderPhone}
                           onChange={(e) => {
                             setSenderPhone(e.target.value);
                             clearFieldError('senderPhone');
                           }}
-                          className={textInputClassName(Boolean(fieldErrors.senderPhone), 'tabular-nums')}
+                          className={textInputClassName(
+                            Boolean(fieldErrors.senderPhone),
+                            `tabular-nums ${ar ? 'text-end' : ''}`,
+                          )}
                         />
                       </Field>
                     </div>
@@ -598,14 +606,14 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                   <section className="space-y-3 border-t border-border pt-6">
                     <h2 className="flex items-center gap-2.5 text-base font-extrabold text-ink">
                       <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-extrabold tabular-nums text-primary-ink">
-                        {ar ? '٣' : '3'}
+                        3
                       </span>
-                      <span>{ar ? 'ارفع صورة الإيصال' : 'Attach receipt proof'}</span>
+                      <span>{ar ? 'إرفاق صورة الإيصال' : 'Attach receipt proof'}</span>
                     </h2>
 
                     <Field
                       id="rch-proof"
-                      label={t.fieldProof}
+                      label={ar ? 'صورة الإيصال *' : 'Receipt proof *'}
                       error={fileError ?? undefined}
                       className="!mb-0"
                     >
@@ -616,15 +624,46 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                             : 'border-border-strong bg-field hover:border-primary/70 focus-within:border-primary-strong focus-within:ring-primary/25'
                         }`}
                       >
-                        <div className="mb-3 flex items-center gap-2.5 text-xs font-semibold text-muted sm:text-sm">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-primary-strong">
-                            <IconUpload size={17} />
-                          </span>
-                          <span>
-                            {ar
-                              ? 'اختار صورة أو ملف PDF واضح يظهر فيه المبلغ ورقم العملية (بحد أقصى 5 م.ب)'
-                              : 'Choose a clear image or PDF showing the amount and reference (up to 5 MB)'}
-                          </span>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex min-w-0 items-start gap-2.5 text-xs font-semibold text-muted sm:text-sm">
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-primary-strong">
+                              <IconUpload size={17} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-ink/90">
+                                {ar
+                                  ? 'أرفق صورة واضحة أو مستندًا يظهر فيه المبلغ ورقم العملية.'
+                                  : 'Attach a clear image or PDF showing the amount and reference.'}
+                              </p>
+                              <p className="mt-0.5 text-xs text-ink/70">
+                                <span dir="ltr" className="inline-block font-mono">JPG / PNG / PDF</span>
+                                {' · '}
+                                {ar ? 'بحد أقصى 5 م.ب' : 'up to 5 MB'}
+                              </p>
+                              <p className="mt-1 truncate text-xs text-muted">
+                                {file
+                                  ? file.name
+                                  : ar
+                                    ? 'لم يتم اختيار ملف بعد'
+                                    : 'No file chosen yet'}
+                              </p>
+                            </div>
+                          </div>
+                          <label
+                            htmlFor="rch-proof"
+                            className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-primary-strong hover:text-primary-strong"
+                          >
+                            <IconUpload size={15} />
+                            <span>
+                              {file
+                                ? ar
+                                  ? 'تغيير الملف'
+                                  : 'Change file'
+                                : ar
+                                  ? 'اختيار ملف'
+                                  : 'Choose file'}
+                            </span>
+                          </label>
                         </div>
                         <input
                           ref={fileInputRef}
@@ -659,7 +698,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                                 }
                               });
                           }}
-                          className="w-full cursor-pointer rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink hover:file:bg-interactive"
+                          className="sr-only"
                         />
                       </div>
                       {uploadStage !== 'idle' ? (
@@ -702,7 +741,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                               {ar ? 'صورة الإيصال' : 'Selected proof'}: {file.name} ·{' '}
                               <span className="tabular-nums">{Math.ceil(file.size / 1024)} KB</span>.{' '}
                               {ar
-                                ? 'هتترفع مع إرسال الطلب، والرصيد بينزل في محفظتك بعد مراجعة الإدارة للتحويل بس.'
+                                ? 'سيُرفق عند إرسال الطلب، ويُضاف الرصيد إلى محفظتك بعد مراجعة الإدارة للتحويل فقط.'
                                 : 'Attached when you submit; credit follows admin verification only.'}
                             </span>
                           </p>
@@ -736,29 +775,59 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                   </section>
                 </fieldset>
 
-                <FormActions>
-                  <Button
-                    type="submit"
-                    disabled={busy || compressing || !channelOptions.length}
-                    disabledReason={
-                      busy || compressing
-                        ? undefined
-                        : {
-                            ar: 'مفيش طريقة تحويل متاحة دلوقتي. تواصل مع فريق الدعم قبل ما تبعت طلب شحن.',
-                            en: 'No transfer method is available. Contact support before sending a recharge request.',
+                {(() => {
+                  const formReady =
+                    !busy &&
+                    !compressing &&
+                    channelOptions.length > 0 &&
+                    piastres !== null &&
+                    piastres > 0 &&
+                    Boolean(transferDate.trim()) &&
+                    Boolean(senderName.trim()) &&
+                    Boolean(senderPhone.trim()) &&
+                    file !== null;
+                  return (
+                    <>
+                      {!formReady && !busy && !compressing && channelOptions.length > 0 ? (
+                        <p className="mt-5 text-sm font-medium text-ink/80">
+                          {ar
+                            ? 'أكمل بيانات التحويل المطلوبة (*) وأرفق صورة الإيصال لتفعيل زر الإرسال.'
+                            : 'Complete the required transfer details (*) and attach your receipt proof to enable submission.'}
+                        </p>
+                      ) : null}
+                      <FormActions>
+                        <Button
+                          type="submit"
+                          disabled={!formReady}
+                          className="disabled:!border-primary/45 disabled:!bg-primary/20 disabled:!text-ink/80"
+                          disabledReason={
+                            busy || compressing
+                              ? undefined
+                              : !channelOptions.length
+                                ? {
+                                    ar: 'لا توجد طريقة تحويل متاحة حاليًا. يرجى التواصل مع فريق الدعم قبل إرسال طلب شحن.',
+                                    en: 'No transfer method is available. Contact support before sending a recharge request.',
+                                  }
+                                : {
+                                    ar: 'أكمل بيانات التحويل وأرفق صورة الإيصال أولًا.',
+                                    en: 'Complete transfer details and attach receipt proof first.',
+                                  }
                           }
-                    }
-                  >
-                    <span key={busy ? 'busy' : 'idle'} className="fayq-label-swap inline-flex items-center">
-                      {busy ? <Loading text={t.submitting} /> : t.submitRecharge}
-                    </span>
-                  </Button>
-                  <Button variant="secondary" disabled={busy} onClick={() => go('#/wallet')}>
-                    {t.cancel}
-                  </Button>
-                </FormActions>
+                        >
+                          <span key={busy ? 'busy' : 'idle'} className="fayq-label-swap inline-flex items-center">
+                            {busy ? <Loading text={t.submitting} /> : t.submitRecharge}
+                          </span>
+                        </Button>
+                        <Button variant="secondary" disabled={busy} onClick={() => go('#/wallet')}>
+                          {t.cancel}
+                        </Button>
+                      </FormActions>
+                    </>
+                  );
+                })()}
               </form>
             </Card>
+            ) : null}
           </div>
         </Container>
       </section>

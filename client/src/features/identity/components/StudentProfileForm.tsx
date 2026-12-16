@@ -121,7 +121,7 @@ export function StudentProfileForm({ studentId }: { studentId?: string }): JSX.E
 
   return (
     <section
-      className="my-5 border-t border-border pt-5"
+      className={admin ? 'my-5 border-t border-border pt-5' : ''}
       data-testid="student-profile-form"
       data-dirty={dirty}
     >
@@ -141,8 +141,8 @@ export function StudentProfileForm({ studentId }: { studentId?: string }): JSX.E
                 ? 'بيانات الطالب مكتملة.'
                 : 'Student details are complete.'
               : ar
-                ? 'الحسابات القديمة تقدر تكمّل البيانات دي اختياريًا، واشتراكك في الكورسات مش بيتأثر.'
-                : 'Existing accounts can complete these details voluntarily; course access is unchanged.'}
+                ? 'يمكن استكمال هذه البيانات اختياريًا دون التأثير على اشتراكاتك في الدورات. الحقول المعلّمة بـ (*) مطلوبة عند الحفظ.'
+                : 'You can complete these details voluntarily; course access is unchanged. Fields marked * are required when saving.'}
           </p>
           <form onSubmit={(e) => void save(e)}>
             {admin ? (
@@ -177,14 +177,22 @@ export function StudentProfileForm({ studentId }: { studentId?: string }): JSX.E
               errorField={errorField}
               errorCode={errorCode}
             />
-            <FormActions>
+            {!dirty && !busy ? (
+              <p className="mt-4 text-sm font-medium text-ink/80">
+                {ar
+                  ? 'يتفعّل زر الحفظ تلقائيًا عند تعديل أي من البيانات أعلاه.'
+                  : 'Save activates automatically once you modify any detail above.'}
+              </p>
+            ) : null}
+            <FormActions className={!dirty && !busy ? 'mt-3' : undefined}>
               <Button
                 type="submit"
+                variant="primary"
                 disabled={busy || !dirty}
                 disabledReason={
                   ar
-                    ? 'غيّر البيانات أولًا، أو انتظر انتهاء الحفظ.'
-                    : 'Change the details first, or wait for saving to finish.'
+                    ? 'عدّل أحد الحقول أولًا لتفعيل زر الحفظ.'
+                    : 'Edit any field first to enable saving.'
                 }
               >
                 {ar ? 'حفظ بيانات الطالب' : 'Save student details'}

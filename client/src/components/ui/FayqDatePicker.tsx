@@ -130,18 +130,18 @@ export function FayqDatePicker({
     triggerRef.current?.focus();
   }
 
-  const monthLabel = new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', {
+  const monthLabel = new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
     month: 'long',
     year: 'numeric',
   }).format(new Date(viewYear, viewMonth, 1));
 
   const displayLabel = parsed
-    ? new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', {
+    ? new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
       }).format(new Date(parsed.year, parsed.monthIndex, parsed.day))
-    : placeholder ?? (ar ? 'اختر التاريخ…' : 'Select date…');
+    : placeholder ?? (ar ? 'يرجى اختيار التاريخ' : 'Select date…');
 
   // Saturday-first in Arabic (Sat=0..Fri=6), Sunday-first in English (Sun=0..Sat=6)
   const dayHeaders = ar
@@ -292,7 +292,7 @@ export function FayqDatePicker({
                           : 'text-ink hover:bg-elevated'
                   }`}
                 >
-                  {ar ? day.toLocaleString('ar-EG') : day}
+                  {ar ? day.toLocaleString('ar-EG-u-nu-latn') : day}
                 </button>
               );
             })}
