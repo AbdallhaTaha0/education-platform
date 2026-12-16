@@ -58,38 +58,38 @@ const governorates = [
 export function studentDataError(code: string | undefined, ar: boolean): string {
   if (code === 'PARENT_PHONE_SAME_AS_STUDENT')
     return ar
-      ? 'رقم موبايل ولي الأمر ما ينفعش يكون نفس رقم موبايل الطالب.'
+      ? 'لا يمكن أن يكون رقم هاتف ولي الأمر مطابقًا لرقم هاتف الطالب.'
       : 'Parent/guardian phone number cannot be the same as the student phone number.';
   if (code === 'NATIONAL_ID_TAKEN')
     return ar
-      ? 'الرقم القومي ده متسجّل بحساب تاني بالفعل. ما ينفعش تعمل حساب تاني بنفس الرقم.'
+      ? 'هذا الرقم القومي مسجّل بحساب آخر بالفعل.'
       : 'This national ID is already registered. A second account cannot use it.';
   if (code === 'PROFILE_CHANGED')
     return ar
-      ? 'البيانات اتغيّرت. اعمل إعادة تحميل الأول قبل الحفظ؛ تعديلاتك لسه موجودة.'
+      ? 'تغيّرت البيانات. أعد تحميل الصفحة قبل الحفظ؛ تعديلاتك لا تزال محفوظة.'
       : 'The details changed. Reload before saving; your edits are still in the form.';
   if (code === 'NATIONAL_ID_ADMIN_ONLY')
     return ar
-      ? 'عشان تعدّل الرقم القومي، تواصل مع فريق الدعم.'
+      ? 'لتعديل الرقم القومي، تواصل مع فريق الدعم.'
       : 'Contact support to update your national ID.';
   if (code === 'PARENT_PHONE_ADMIN_ONLY')
     return ar
-      ? 'عشان تعدّل رقم موبايل ولي الأمر، تواصل مع فريق الدعم.'
+      ? 'لتعديل رقم هاتف ولي الأمر، تواصل مع فريق الدعم.'
       : 'Contact support to update your parent/guardian phone number.';
   if (code === 'DISPLAY_NAME_ADMIN_ONLY')
     return ar
-      ? 'عشان تعدّل الاسم، تواصل مع فريق الدعم.'
+      ? 'لتعديل الاسم، تواصل مع فريق الدعم.'
       : 'Contact support to update your name.';
   if (code === 'INVALID_SCHOOL_NAME')
     return ar
-      ? 'اسم المدرسة لازم يكون فيه حروف، مش أرقام بس.'
+      ? 'يجب أن يحتوي اسم المدرسة على حروف وليس أرقامًا فقط.'
       : 'School name must contain letters, not just numbers.';
   if (code === 'STUDENT_DATA_UNCONFIGURED')
     return ar
-      ? 'التسجيل متوقف مؤقتًا دلوقتي. جرّب تاني بعد شوية.'
+      ? 'التسجيل متوقف مؤقتًا حاليًا. يرجى المحاولة لاحقًا.'
       : 'Registration is temporarily unavailable. Please try later.';
   return ar
-    ? 'ما قدرناش نحفظ. راجع البيانات المطلوبة وجرّب تاني.'
+    ? 'تعذّر الحفظ. راجع البيانات المطلوبة وحاول مرة أخرى.'
     : 'Could not save. Check the required details and retry.';
 }
 
@@ -210,7 +210,11 @@ export function StudentDetailsFields({
         {admin || !lockedParentPhone ? (
           <Field
             id={`${prefix}-parent-phone`}
-            label={label('رقم موبايل ولي الأمر', 'Parent/guardian phone')}
+            label={
+              admin
+                ? label('رقم هاتف ولي الأمر', 'Parent/guardian phone')
+                : label('رقم هاتف ولي الأمر *', 'Parent/guardian phone *')
+            }
             error={error('parentPhone')}
           >
             <input
@@ -218,7 +222,7 @@ export function StudentDetailsFields({
               name="parentPhone"
               type="tel"
               dir="ltr"
-              placeholder="+201012345678"
+              placeholder="+20 1xxxxxxxxx"
               autoComplete="off"
               inputMode="tel"
               required={!admin}
@@ -238,8 +242,12 @@ export function StudentDetailsFields({
             id={`${prefix}-${field}`}
             label={
               field === 'schoolYear'
-                ? label('الصف الدراسي', 'School year')
-                : label('المحافظة', 'Governorate')
+                ? admin
+                  ? label('الصف الدراسي', 'Grade level')
+                  : label('الصف الدراسي *', 'Grade level *')
+                : admin
+                  ? label('المحافظة', 'Governorate')
+                  : label('المحافظة *', 'Governorate *')
             }
             error={error(field)}
           >
@@ -251,7 +259,7 @@ export function StudentDetailsFields({
               onChange={(val) => set(field, val)}
               invalid={errorField === field}
               options={[
-                { value: '', label: label('اختار…', 'Select…') },
+                { value: '', label: label('اختر', 'Select…') },
                 ...(field === 'schoolYear' ? years : governorates).map(([key, a, e]) => ({
                   value: key,
                   label: ar ? a : e,

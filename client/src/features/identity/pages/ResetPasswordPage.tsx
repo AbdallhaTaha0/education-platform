@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../../../auth';
-import { BrandMark } from '../../../components/ui/BrandMark';
 import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
 import { useSuccessFeedback } from '../../../components/ui/ErrorFeedback';
@@ -68,30 +67,38 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
     <Container>
       <Card
         elevated
-        className="form-card mx-auto my-6 w-full max-w-[540px] rounded-2xl !p-6 text-start sm:my-10 sm:!p-8"
+        className="form-card mx-auto my-2 w-full max-w-[540px] rounded-2xl !p-5 text-start sm:my-10 sm:!p-8"
       >
-        <div className="auth-form-header mb-6">
-          <div className="mb-4 flex justify-center">
-            <BrandMark size="md" />
-          </div>
+        <div className="auth-form-header mb-4 sm:mb-6">
           <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
-            {t.resetTitle}
+            {invalidToken
+              ? ar
+                ? 'هذا الرابط غير صالح'
+                : 'This link is no longer valid'
+              : t.resetTitle}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted">{t.resetIntro}</p>
+          {!invalidToken ? (
+            <p className="mt-2 text-sm leading-relaxed text-muted">{t.resetIntro}</p>
+          ) : null}
         </div>
 
-        <Notice kind="error">{errorCode ? localize(t, errorCode) : null}</Notice>
-
         {invalidToken ? (
-          <FormActions className="mt-6">
-            <Button type="button" onClick={() => go('#/forgot-password')}>
-              {t.resetRequestNew}
-            </Button>
-            <Button type="button" variant="secondary" onClick={() => go('#/login')}>
-              {t.backToLogin}
-            </Button>
-          </FormActions>
+          <div className="space-y-5">
+            <Notice kind="error" inline>
+              {localize(t, errorCode ?? 'RESET_TOKEN_INVALID')}
+            </Notice>
+            <FormActions>
+              <Button type="button" onClick={() => go('#/forgot-password')} className="w-full sm:w-auto">
+                {t.resetRequestNew}
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => go('#/login')} className="w-full sm:w-auto">
+                {t.backToLogin}
+              </Button>
+            </FormActions>
+          </div>
         ) : (
+          <>
+          <Notice kind="error">{errorCode ? localize(t, errorCode) : null}</Notice>
           <form onSubmit={(e) => void submit(e)} noValidate>
             <PasswordFields
               idPrefix="reset"
@@ -106,7 +113,13 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
               disabled={busy}
             />
 
-            <FormActions className="mt-6">
+            <p className="mt-4 text-sm leading-relaxed text-ink/85">
+              {ar
+                ? 'يُفعَّل زر الحفظ بعد استيفاء الشروط الأربعة وتطابق كلمتي المرور.'
+                : 'Save activates once all four requirements are met and both passwords match.'}
+            </p>
+
+            <FormActions className="mt-5">
               <Button
                 type="submit"
                 disabled={!canSubmit}
@@ -114,7 +127,7 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
                   busy
                     ? { ar: 'جاري حفظ كلمة المرور…', en: 'Saving password…' }
                     : {
-                        ar: 'استوفِ شروط كلمة المرور وتأكيدها الأول.',
+                        ar: 'استوفِ شروط كلمة المرور وتأكيدها أولًا.',
                         en: 'Complete all password requirements and confirmation first.',
                       }
                 }
@@ -122,11 +135,17 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
               >
                 {busy ? t.loading : t.resetSubmit}
               </Button>
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => go('#/login')}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => go('#/login')}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-border/60 bg-transparent px-4 py-2 text-sm font-semibold text-muted transition-colors hover:border-border-strong hover:text-ink disabled:opacity-50 sm:w-auto"
+              >
                 {t.backToLogin}
-              </Button>
+              </button>
             </FormActions>
           </form>
+          </>
         )}
       </Card>
     </Container>

@@ -96,17 +96,21 @@ export function PasswordFields({
     {
       key: 'upperAndLower',
       met: checks.upperAndLower,
-      label: ar ? 'حرف كبير وحرف صغير (A-Z, a-z)' : 'Uppercase and lowercase letters',
+      label: ar
+        ? 'حرف إنجليزي كبير وحرف صغير'
+        : 'Uppercase and lowercase letters (A–Z, a–z)',
     },
     {
       key: 'number',
       met: checks.number,
-      label: ar ? 'رقم واحد على الأقل (0-9)' : 'At least one number',
+      label: ar ? 'رقم واحد على الأقل' : 'At least one number (0–9)',
     },
     {
       key: 'special',
       met: checks.special,
-      label: ar ? 'رمز خاص (!@#$...)' : 'At least one special character',
+      label: ar
+        ? 'رمز خاص واحد على الأقل (مثل علامة التعجّب أو الشباك)'
+        : 'At least one special character (e.g. ! @ # $)',
     },
   ];
 
@@ -250,13 +254,13 @@ export function PasswordFields({
         <ul
           id={checklistId}
           aria-label={ar ? 'متطلبات كلمة المرور' : 'Password requirements'}
-          className="grid gap-1.5 text-xs sm:grid-cols-2"
+          className="space-y-2 text-sm"
         >
           {checklistItems.map((item) => (
             <li
               key={item.key}
               className={`flex items-center gap-2 ${
-                item.met ? 'font-semibold text-success-fg' : 'text-muted'
+                item.met ? 'font-semibold text-success-fg' : 'text-ink/80'
               }`}
             >
               <span
