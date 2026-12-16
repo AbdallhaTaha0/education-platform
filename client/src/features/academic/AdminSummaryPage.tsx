@@ -17,8 +17,8 @@ import {
   IconUsers,
   IconWallet,
 } from '../../components/ui/Icons';
-import { displayDeadline } from './model';
 import { useRealtimeTick } from '../notifications/context';
+import { displayDeadline } from './model';
 
 function formatCount(n: number): string {
   return n.toLocaleString('en-US');
@@ -125,8 +125,6 @@ export function AdminSummaryPage({
     ['publishedCourses', ar ? 'كورسات منشورة' : 'Published courses'],
     ['draftCourses', ar ? 'مسودات' : 'Draft courses'],
     ['publishedPackages', ar ? 'باقات منشورة' : 'Published packages'],
-    ['pendingRecharges', ar ? 'شحن معلّق' : 'Pending recharges'],
-    ['pendingEssayReviews', ar ? 'واجبات معلّقة' : 'Pending essays'],
     ['coursePurchases', ar ? 'مشتريات الكورسات' : 'Course purchases'],
     ['packagePurchases', ar ? 'مشتريات الباقات' : 'Package purchases'],
     ['activeCourseAccess', ar ? 'اشتراكات نشطة (بدون تكرار)' : 'Active access (deduped)'],
@@ -138,8 +136,6 @@ export function AdminSummaryPage({
     publishedCourses: { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Manage courses' },
     draftCourses: { href: '#/admin/catalog', ar: 'مراجعة المسودات', en: 'Review drafts' },
     publishedPackages: { href: '#/admin/packages', ar: 'إدارة الباقات', en: 'Manage packages' },
-    pendingRecharges: { href: '#/admin/recharge', ar: 'مراجعة الشحن', en: 'Review recharges' },
-    pendingEssayReviews: { href: '#/admin/reviews', ar: 'تصحيح الواجبات', en: 'Review essays' },
   };
 
   return (
@@ -213,7 +209,9 @@ export function AdminSummaryPage({
                     <IconClock size={14} />
                     <span>
                       {ar ? 'آخر تحديث بتوقيت القاهرة:' : 'Last updated, Cairo:'}{' '}
-                      {displayDeadline(data.asOf, lang)}
+                      <span dir={ar ? 'rtl' : 'ltr'} className="inline-block font-semibold text-ink/90">
+                        {displayDeadline(data.asOf, lang)}
+                      </span>
                     </span>
                   </p>
                   <div className="mb-5 grid gap-3 md:grid-cols-2">
@@ -306,38 +304,34 @@ export function AdminSummaryPage({
                       </div>
                     </div>
                   ) : null}
-                  <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 tabular-nums">
-                    {metrics.map(([key, label]) => {
+                  {(() => {
+                    const isEmptyCatalog =
+                      data.publishedCourses === 0 &&
+                      data.draftCourses === 0 &&
+                      data.publishedPackages === 0;
+                    const primaryMetrics = metrics.slice(0, 4);
+                    const secondaryMetrics = metrics.slice(4);
+                    const renderMetricCard = ([key, label]: [MetricKey, string], compact = false) => {
                       const metricVal = data[key] ?? 0;
-                      const isPendingMetric =
-                        key === 'pendingRecharges' || key === 'pendingEssayReviews';
-                      const hasPendingAlert = isPendingMetric && metricVal > 0;
                       const link = cardLinks[key];
-                      const showLink = Boolean(link) && (!isPendingMetric || metricVal > 0);
+                      const showLink = Boolean(link) && !(isEmptyCatalog && metricVal === 0);
                       const isWallet = key === 'walletBalancePiastres';
-                      const isActiveAccess = key === 'activeCourseAccess';
-                      const spanClass =
-                        isWallet || isActiveAccess ? 'col-span-2 lg:col-span-2' : '';
-                      const cardToneClass = hasPendingAlert
-                        ? 'border-pending-fg/60 bg-pending-bg/40 hover:border-pending-fg'
-                        : isWallet
-                          ? 'border-admin-border/70 bg-admin-surface/60'
-                          : showLink
-                            ? 'border-border bg-surface hover:border-admin-border'
-                            : 'border-border/70 bg-field/40';
+                      const cardToneClass = isWallet
+                        ? 'border-admin-border/70 bg-admin-surface/60'
+                        : showLink
+                          ? 'border-border bg-surface hover:border-admin-border'
+                          : `border-border/60 bg-field/30 ${isEmptyCatalog && metricVal === 0 ? 'opacity-75' : ''}`;
                       return (
                         <Card
                           key={key}
-                          className={`flex flex-col rounded-2xl !p-3.5 transition-colors sm:!p-5 ${spanClass} ${cardToneClass}`}
+                          className={`flex flex-col rounded-2xl transition-colors ${
+                            compact ? '!p-3.5 sm:!p-4' : '!p-3.5 sm:!p-5'
+                          } ${cardToneClass}`}
                         >
                           <dt className="flex items-start justify-between gap-2 text-xs font-bold leading-snug text-ink/80 sm:text-sm">
                             <span>{label}</span>
                             <span
-                              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
-                                hasPendingAlert
-                                  ? 'border-pending-fg/50 bg-pending-bg text-pending-fg'
-                                  : 'border-border bg-field text-admin'
-                              }`}
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-field text-admin"
                               aria-hidden="true"
                             >
                               <MetricIcon metric={key} />
@@ -346,8 +340,10 @@ export function AdminSummaryPage({
                           <dd
                             className={`mt-2.5 font-extrabold text-ink ${
                               isWallet
-                                ? 'text-2xl sm:text-3xl lg:text-4xl'
-                                : 'text-2xl sm:text-3xl'
+                                ? 'text-2xl sm:text-2xl xl:text-3xl'
+                                : compact
+                                  ? 'text-xl sm:text-2xl'
+                                  : 'text-2xl sm:text-3xl'
                             }`}
                           >
                             {isWallet ? (
@@ -370,15 +366,15 @@ export function AdminSummaryPage({
                               <IconArrowEnd size={14} className="shrink-0" />
                             </a>
                           ) : (
-                            <p className="mt-auto pt-3 text-xs font-semibold text-ink/75">
-                              {isPendingMetric
+                            <p className="mt-auto pt-3 text-xs font-semibold text-ink/80">
+                              {isWallet
                                 ? ar
-                                  ? 'لا توجد عناصر معلّقة'
-                                  : 'No pending items'
-                                : isWallet
+                                  ? 'ليست إيرادات فعلية'
+                                  : 'Not revenue'
+                                : link
                                   ? ar
-                                    ? 'ليست إيرادات فعلية'
-                                    : 'Not revenue'
+                                    ? 'لا توجد سجلات بعد'
+                                    : 'No records yet'
                                   : ar
                                     ? 'مؤشر متابعة'
                                     : 'Read-only metric'}
@@ -386,8 +382,18 @@ export function AdminSummaryPage({
                           )}
                         </Card>
                       );
-                    })}
-                  </dl>
+                    };
+                    return (
+                      <>
+                        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 tabular-nums">
+                          {primaryMetrics.map((m) => renderMetricCard(m, false))}
+                        </dl>
+                        <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 tabular-nums">
+                          {secondaryMetrics.map((m) => renderMetricCard(m, m[0] !== 'walletBalancePiastres'))}
+                        </dl>
+                      </>
+                    );
+                  })()}
                   <p className="mt-5 text-xs leading-relaxed text-ink/75 sm:text-sm">
                     {ar
                       ? 'يشمل الاشتراك النشط الكورسات غير المنشورة، لكن المشاهدة تتطلب نشر الكورس. أرصدة المحافظ لا تُعد إيرادات فعلية، وتعكس الأرقام السجلات الحالية للمنصة.'
