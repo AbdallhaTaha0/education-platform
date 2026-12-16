@@ -118,8 +118,14 @@ export function AdminPendingReviewsPage(): JSX.Element {
                 {ar ? 'واجبات بانتظار المراجعة' : 'Pending homework reviews'}
               </h1>
               {reviews !== null ? (
-                <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
-                  <span className="inline-flex items-center rounded-full border border-pending-fg/50 bg-pending-bg px-2.5 py-0.5 text-xs font-bold text-pending-fg">
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  <span
+                    className={`me-1.5 inline-flex items-center rounded-full border px-2.5 py-0.5 align-middle text-xs font-bold ${
+                      reviews.length === 0
+                        ? 'border-border bg-field text-muted'
+                        : 'border-pending-fg/50 bg-pending-bg text-pending-fg'
+                    }`}
+                  >
                     {reviews.length}
                   </span>
                   <span>
