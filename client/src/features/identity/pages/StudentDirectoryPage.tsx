@@ -203,6 +203,7 @@ export function StudentDirectoryPage(): JSX.Element {
                 type="button"
                 variant="secondary"
                 size="sm"
+                className={!data?.students.length ? 'opacity-50' : undefined}
                 data-testid="students-export-csv"
                 disabled={!data?.students.length}
                 onClick={exportCsv}
@@ -311,6 +312,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                 </div>
                                 <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
                                   <IconClock size={13} />
+                                  <span>{ar ? 'انضم:' : 'Joined:'}</span>
                                   <span>{new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB')}</span>
                                 </span>
                               </div>
@@ -320,6 +322,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                   type="button"
                                   size="sm"
                                   variant={profileOpen ? 'admin' : 'primary'}
+                                  className="col-span-2 sm:col-span-1"
                                   aria-expanded={profileOpen}
                                   onClick={() => {
                                     if (document.querySelector('[data-testid=student-profile-form][data-dirty=true]')) {
@@ -366,15 +369,6 @@ export function StudentDirectoryPage(): JSX.Element {
                                 <Button
                                   type="button"
                                   size="sm"
-                                  variant="danger"
-                                  data-testid={`student-reset-password-${s.id}`}
-                                  onClick={() => setResetStudent(s)}
-                                >
-                                  <span>{ar ? 'إعادة تعيين كلمة المرور' : 'Reset password'}</span>
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
                                   variant="secondary"
                                   data-testid={`student-parent-wa-${s.id}`}
                                   disabled={parentBusy === s.id}
@@ -382,6 +376,15 @@ export function StudentDirectoryPage(): JSX.Element {
                                 >
                                   <span>{ar ? 'واتساب ولي الأمر' : 'Parent WhatsApp'}</span>
                                   <IconExternalLink size={14} />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="danger"
+                                  data-testid={`student-reset-password-${s.id}`}
+                                  onClick={() => setResetStudent(s)}
+                                >
+                                  <span>{ar ? 'إعادة تعيين كلمة المرور' : 'Reset password'}</span>
                                 </Button>
                                 {codingEnabled ? (
                                   <a
