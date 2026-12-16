@@ -80,7 +80,7 @@ export function CourseContentWorkspace({
         <span>
           {course.sections.length} {ar ? 'أقسام' : 'sections'} · {totalLessons}{' '}
           {ar ? 'دروس' : 'lessons'} ·{' '}
-          {ar ? 'اختار القسم وبعدين الدرس عشان تشتغل عليه.' : 'Choose a section, then a lesson to work on.'}
+          {ar ? 'اختر القسم ثم الدرس للعمل عليه.' : 'Choose a section, then a lesson to work on.'}
         </span>
       </p>
 
@@ -103,22 +103,24 @@ export function CourseContentWorkspace({
         </details>
       ) : null}
 
-      <div className="mb-4">
-        <Field
-          id="section-workspace-search"
-          label={ar ? 'ابحث باسم القسم أو اسم درس جواه' : 'Find a section or its lessons'}
-          startAdornment={<IconSearch size={16} />}
-          className="!mb-0"
-        >
-          <input
+      {course.sections.length > 3 || search.trim().length > 0 ? (
+        <div className="mb-4">
+          <Field
             id="section-workspace-search"
-            value={search}
-            maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
-            className={adornedInputClassName()}
-          />
-        </Field>
-      </div>
+            label={ar ? 'ابحث باسم القسم أو اسم درس جواه' : 'Find a section or its lessons'}
+            startAdornment={<IconSearch size={16} />}
+            className="!mb-0"
+          >
+            <input
+              id="section-workspace-search"
+              value={search}
+              maxLength={100}
+              onChange={(e) => setSearch(e.target.value)}
+              className={adornedInputClassName()}
+            />
+          </Field>
+        </div>
+      ) : null}
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
         <nav aria-label={ar ? 'أقسام الكورس' : 'Course sections'} className="min-w-0">
