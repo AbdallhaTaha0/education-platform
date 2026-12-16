@@ -68,7 +68,7 @@ export function SupportPage(): JSX.Element {
       {
         title: ar ? 'الشحن والاشتراك' : 'Recharge and access',
         text: ar
-          ? 'الإدارة بتراجع صورة الإيصال الأول قبل ما تنزّل الرصيد. بعد الموافقة تقدر تختار الكورس وتشترك فيه.'
+          ? 'تراجع الإدارة إيصال التحويل أولًا قبل إضافة الرصيد إلى المحفظة. بعد الموافقة، اختر الدورة وأكّد الاشتراك بنفسك.'
           : 'An admin verifies your transfer before crediting the wallet. After approval, choose a course and purchase the appropriate offer.',
         href: '#/wallet',
         kind: 'wallet' as const,
@@ -76,7 +76,7 @@ export function SupportPage(): JSX.Element {
       {
         title: ar ? 'الدروس المقفلة' : 'Locked lessons',
         text: ar
-          ? 'افتح التقييم المطلوب من قائمة الدروس وعدّيه عشان الدرس يفتح. لازم كمان اشتراكك يكون سارٍ والكورس منشور.'
+          ? 'افتح التقييم المطلوب من قائمة الدروس واجتزه لفتح الدرس التالي. يتطلّب التشغيل أيضًا اشتراكًا ساريًا ودورة منشورة.'
           : 'Open the required assessment from the lesson outline and pass it. Playback needs active access and a published course.',
         href: '#/dashboard',
         kind: 'locked' as const,
@@ -84,13 +84,39 @@ export function SupportPage(): JSX.Element {
       {
         title: ar ? 'تشغيل الكود وإرسال الحل' : 'Run and Submit',
         text: ar
-          ? 'زر «تشغيل» لتجربة الكود عندك، أما «إرسال الحل» فبيصحّح إجابتك رسميًا وتقدر تحاول تاني لو حبيت. والتدريب اليومي منفصل عن تقييمات الدروس.'
+          ? 'زر «تشغيل» لتجربة الكود محليًا، أما «إرسال الحل» فيُقيّم إجابتك رسميًا مع إمكانية إعادة المحاولة. التدريب اليومي منفصل عن تقييمات الدروس.'
           : 'Run is a local experiment. Submit checks your answer officially; you can retry. Daily practice is separate from assessments.',
         href: '#/practice',
         kind: 'ide' as const,
       },
     ] satisfies { title: string; text: string; href: string; kind: TopicKind }[]
   ).filter((topic) => codingEnabled || topic.href !== '#/practice');
+
+  const recoverySteps = ar
+    ? [
+        <>
+          اضغط على{' '}
+          <a href="#/forgot-password" className="font-bold text-primary-strong underline underline-offset-4">
+            «نسيت كلمة المرور؟»
+          </a>{' '}
+          في صفحة تسجيل الدخول.
+        </>,
+        'أدخل البريد الإلكتروني (Gmail) أو رقم الهاتف المحمول المسجّل.',
+        'افتح بريدك الإلكتروني (Gmail) وستجد رسالة من FAYQ؛ اضغط على الرابط (صالح لمدة 30 دقيقة فقط).',
+        'اختر كلمة مرور جديدة واحفظها، ثم سجّل الدخول بها.',
+      ]
+    : [
+        <>
+          Tap{' '}
+          <a href="#/forgot-password" className="font-bold text-primary-strong underline underline-offset-4">
+            “Forgot your password?”
+          </a>{' '}
+          on the sign-in page.
+        </>,
+        'Enter the Gmail or mobile number you signed up with.',
+        'Open your Gmail inbox for an email from FAYQ and tap the link (valid for 30 minutes only).',
+        'Choose a new password, save it, and sign in with the new one.',
+      ];
 
   return (
     <Container>
@@ -99,7 +125,7 @@ export function SupportPage(): JSX.Element {
           <h1 className="page-title text-ink">{ar ? 'المساعدة والدعم' : 'Help and support'}</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
             {ar
-              ? 'إجابات سريعة وطرق التواصل الرسمية عشان نساعدك في حسابك والشحن والدروس.'
+              ? 'إجابات سريعة وطرق التواصل الرسمية لمساعدتك في حسابك وشحن المحفظة والدروس.'
               : 'Quick guidance and official support contacts for account access, wallet recharge, and lessons.'}
           </p>
         </div>
@@ -113,55 +139,32 @@ export function SupportPage(): JSX.Element {
           </h2>
           <div className="mt-3 max-w-[68ch] space-y-3 text-sm leading-relaxed text-muted sm:text-base">
             <p className="font-bold text-ink">
-              {ar ? 'نسيت كلمة المرور؟ اعمل كده:' : 'Forgot your password? Follow these steps:'}
+              {ar ? 'لاستعادة كلمة المرور، اتّبع الخطوات التالية:' : 'Forgot your password? Follow these steps:'}
             </p>
-            <ol className="list-decimal space-y-1.5 ps-5">
-              <li>
-                {ar ? (
-                  <>
-                    اضغط{' '}
-                    <a href="#/forgot-password" className="font-bold text-primary-strong underline underline-offset-4">
-                      «نسيت كلمة المرور؟»
-                    </a>{' '}
-                    في صفحة تسجيل الدخول.
-                  </>
-                ) : (
-                  <>
-                    Tap{' '}
-                    <a href="#/forgot-password" className="font-bold text-primary-strong underline underline-offset-4">
-                      “Forgot your password?”
-                    </a>{' '}
-                    on the sign-in page.
-                  </>
-                )}
-              </li>
-              <li>
-                {ar
-                  ? 'اكتب الـ Gmail أو رقم الموبايل اللي سجّلت بيه.'
-                  : 'Enter the Gmail or mobile number you signed up with.'}
-              </li>
-              <li>
-                {ar
-                  ? 'افتح الـ Gmail بتاعك، هتلاقي رسالة من FAYQ. اضغط على اللينك (اللينك شغال 30 دقيقة بس).'
-                  : 'Open your Gmail inbox for an email from FAYQ and tap the link (valid for 30 minutes only).'}
-              </li>
-              <li>
-                {ar
-                  ? 'اكتب كلمة مرور جديدة واحفظها، وبعدين سجّل دخول.'
-                  : 'Choose a new password, save it, and sign in with the new one.'}
-              </li>
+            <ol className="space-y-2.5">
+              {recoverySteps.map((step, index) => (
+                <li key={index} className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary-strong/35 bg-selected text-xs font-extrabold tabular-nums text-primary-strong"
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">{step}</span>
+                </li>
+              ))}
             </ol>
             <p>
               <strong className="text-ink">
-                {ar ? 'مش قادر تفتح الـ Gmail بتاعك؟ ' : "Can't open your Gmail? "}
+                {ar ? 'هل يتعذّر عليك فتح بريدك الإلكتروني (Gmail)؟ ' : "Can't open your Gmail? "}
               </strong>
               {ar
-                ? 'كلّم الدعم من رقم موبايلك المسجّل. هيسألوك كام سؤال علشان يتأكدوا إنك صاحب الحساب، ويدّوك كلمة مرور مؤقتة، وأول ما تدخل هنطلب منك تغيّرها.'
+                ? 'تواصل مع الدعم من رقم هاتفك المسجّل. سيطرح الفريق بضعة أسئلة للتحقّق من هويتك، ثم يزوّدك بكلمة مرور مؤقتة يُطلب منك تغييرها عند تسجيل الدخول.'
                 : 'Contact support from your registered mobile number. They will ask a few quick questions to verify your identity and give you a temporary password that you will change on sign-in.'}
             </p>
             <p className="rounded-control border border-pending-fg/40 bg-pending-bg/50 px-3.5 py-2.5 text-xs font-semibold text-pending-fg sm:text-sm">
               {ar
-                ? 'مهم: محدش من الدعم هيطلب منك كلمة المرور بتاعتك أبدًا. متبعتهاش لأي حد.'
+                ? 'مهم: لن يطلب منك فريق الدعم كلمة المرور أبدًا. لا تشاركها مع أي شخص.'
                 : 'Important: support will never ask for your password. Never share it with anyone.'}
             </p>
           </div>
@@ -172,7 +175,7 @@ export function SupportPage(): JSX.Element {
               <div>
                 <Notice kind="error">
                   {ar
-                    ? 'ما قدرناش نحمّل بيانات التواصل دلوقتي. جرّب تاني.'
+                    ? 'تعذّر تحميل بيانات التواصل حاليًا. يرجى المحاولة مرة أخرى.'
                     : 'Could not load contact details. Please retry.'}
                 </Notice>
                 <Button variant="secondary" onClick={() => setRetry((n) => n + 1)}>
@@ -199,7 +202,7 @@ export function SupportPage(): JSX.Element {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-bold text-muted">{ar ? 'رقم الموبايل' : 'Phone'}</dt>
+                  <dt className="text-xs font-bold text-muted">{ar ? 'رقم الهاتف' : 'Phone'}</dt>
                   <dd className="mt-1">
                     <a
                       dir="ltr"
@@ -212,16 +215,33 @@ export function SupportPage(): JSX.Element {
                 </div>
               </dl>
             ) : (
-              <Notice kind="info">
-                {ar
-                  ? 'لسه بيانات تواصل الدعم ما اتضافتش. أول ما الإدارة تضيفها هتظهر هنا على طول.'
-                  : 'Support contact details are not configured yet. Once added by an admin, they will appear here.'}
-              </Notice>
+              <div className="space-y-3">
+                <Notice kind="info">
+                  {ar
+                    ? 'لم تُضَف بيانات التواصل الخاصة بالدعم بعد. ستظهر هنا فور إضافتها من الإدارة.'
+                    : 'Support contact details are not configured yet. Once added by an admin, they will appear here.'}
+                </Notice>
+                <div className="flex flex-wrap gap-3">
+                  <a
+                    href="#/forgot-password"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+                  >
+                    <span>{ar ? 'استعادة كلمة المرور' : 'Reset password'}</span>
+                    <IconArrowEnd size={16} />
+                  </a>
+                  <a
+                    href={publicHref('#/courses', lang)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong"
+                  >
+                    <span>{ar ? 'تصفّح الدورات' : 'Browse courses'}</span>
+                  </a>
+                </div>
+              </div>
             )}
           </div>
         </Card>
 
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className={`mt-6 grid gap-4 ${helpTopics.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
           {helpTopics.map((topic) => (
             <Card key={topic.href} className="flex flex-col rounded-2xl !p-5">
               <h2 className="flex items-center gap-2.5 text-lg font-extrabold text-ink">
@@ -235,7 +255,7 @@ export function SupportPage(): JSX.Element {
               </p>
               <a
                 href={topic.href}
-                className="inline-flex min-h-[44px] w-fit items-center gap-1.5 font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+                className="inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-primary-strong no-underline transition-colors hover:border-primary-strong hover:bg-interactive"
               >
                 <span>{ar ? `افتح: ${topic.title}` : `Open ${topic.title}`}</span>
                 <IconArrowEnd size={16} />
@@ -385,8 +405,8 @@ export function NotFoundPage(): JSX.Element {
   const ar = lang === 'ar';
   return (
     <Container>
-      <main id="main" className="py-14 text-start">
-        <Card elevated className="mx-auto max-w-[68ch] rounded-2xl !p-6 sm:!p-8">
+      <main id="main" className="flex py-8 text-start md:min-h-[60vh] md:items-center md:py-14">
+        <Card elevated className="mx-auto w-full max-w-[68ch] rounded-2xl !p-6 sm:!p-8">
           <div className="flex items-center gap-3">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-pending-fg/40 bg-pending-bg text-pending-fg">
               <IconInfo size={20} />
@@ -394,15 +414,31 @@ export function NotFoundPage(): JSX.Element {
             <h1 className="page-title text-ink">{ar ? 'الصفحة غير موجودة' : 'Page not found'}</h1>
           </div>
           <p className="my-4 max-w-[68ch] text-base leading-relaxed text-muted">
-            {ar ? 'اتأكد من الرابط أو تصفّح الكورسات المتاحة.' : 'Check the link or browse the courses.'}
+            {ar
+              ? 'تحقّق من الرابط أو تصفّح الدورات المتاحة.'
+              : 'Check the link or browse the available courses.'}
           </p>
-          <a
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2.5 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
-            href={publicHref('#/courses', lang)}
-          >
-            <span>{ar ? 'تصفّح الكورسات' : 'Browse courses'}</span>
-            <IconArrowEnd size={17} />
-          </a>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2.5 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+              href={publicHref('#/courses', lang)}
+            >
+              <span>{ar ? 'تصفّح الدورات' : 'Browse courses'}</span>
+              <IconArrowEnd size={17} />
+            </a>
+            <a
+              className="inline-flex min-h-[44px] items-center text-sm font-bold text-muted underline underline-offset-4 transition-colors hover:text-primary-strong"
+              href={publicHref('#/', lang)}
+            >
+              {ar ? 'الصفحة الرئيسية' : 'Home'}
+            </a>
+            <a
+              className="inline-flex min-h-[44px] items-center text-sm font-bold text-muted underline underline-offset-4 transition-colors hover:text-primary-strong"
+              href={publicHref('#/support', lang)}
+            >
+              {ar ? 'المساعدة والدعم' : 'Help & support'}
+            </a>
+          </div>
         </Card>
       </main>
     </Container>

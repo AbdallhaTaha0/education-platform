@@ -31,14 +31,14 @@ export function Footer({ compact = false }: { compact?: boolean } = {}): JSX.Ele
     );
   }
   return (
-    <footer className="mt-auto border-t border-border bg-surface pb-6 pt-10 text-sm text-muted max-md:pb-[calc(7.25rem+env(safe-area-inset-bottom))]">
+    <footer className="mt-auto border-t border-border bg-surface pb-6 pt-10 text-sm text-muted max-md:pb-[calc(8rem+env(safe-area-inset-bottom))]">
       <Container>
         <div className="grid grid-cols-2 gap-8 md:grid-cols-[2fr_1fr_1fr]">
           <div className="col-span-full md:col-auto [&_p]:mt-2.5 [&_p]:max-w-[34ch] [&_p]:leading-relaxed">
             <a className="inline-flex min-h-[44px] items-center text-ink transition-opacity hover:opacity-90" href={publicHref('#/', lang)} aria-label={label('FAYQ — الرئيسية', 'FAYQ — Home')}>
               <Wordmark markSize={32} />
             </a>
-            <p>{label('كورسات برمجة مسجّلة لطلاب المرحلة الثانوية.', 'Recorded programming lessons for secondary students.')}</p>
+            <p>{label('دورات برمجة مسجّلة لطلاب المرحلة الثانوية.', 'Recorded programming lessons for secondary students.')}</p>
           </div>
           <nav aria-label={label('تصفّح FAYQ', 'Explore FAYQ')}>
             <h2 className="mb-1.5 text-sm font-bold text-ink">{label('روابط سريعة', 'Quick links')}</h2>
