@@ -71,11 +71,11 @@ export function PackageCards({
   return (
     <section className="mt-12 border-t border-border pt-10 text-start" aria-labelledby="package-heading">
       <h2 id="package-heading" className="section-title text-ink">
-        {ar ? 'باقة واحدة. ٣ كورسات شهرية محددة.' : 'One package. Three specified monthly courses.'}
+        {ar ? 'باقة واحدة. ٣ دورات شهرية محددة.' : 'One package. Three specified monthly courses.'}
       </h2>
       <p className="mt-2 text-sm text-muted sm:text-base">
         {ar
-          ? 'كل باقة بتضم ٣ كورسات محددة وبتنتهي في موعد واحد واضح.'
+          ? 'كل باقة تضم ٣ دورات محددة وتنتهي في موعد واحد واضح.'
           : 'Each package includes three specified courses with one clear end date.'}
       </p>
       {loading ? (
@@ -84,7 +84,7 @@ export function PackageCards({
         </div>
       ) : failed ? (
         <div className="mt-4 space-y-3">
-          <Notice kind="error">{ar ? 'ما قدرناش نحمّل الباقات دلوقتي.' : 'Could not load packages.'}</Notice>
+          <Notice kind="error">{ar ? 'تعذّر تحميل الباقات حاليًا.' : 'Could not load packages.'}</Notice>
           <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
             {t.retryLabel}
           </Button>
@@ -92,7 +92,7 @@ export function PackageCards({
       ) : visible.length === 0 ? (
         <div className="mt-4">
           <EmptyState
-            text={ar ? 'مفيش باقات مناسبة دلوقتي.' : 'No matching packages available yet.'}
+            text={ar ? 'لا توجد باقات مناسبة حاليًا.' : 'No matching packages available yet.'}
           />
         </div>
       ) : null}
@@ -113,8 +113,8 @@ export function PackageCards({
                   <IconPackage size={13} className="text-primary-strong" />
                   <span>
                     {ar
-                      ? `${p.courses.length} كورسات · دفع مرة واحدة`
-                      : `${p.courses.length} courses · One payment`}
+                      ? `${p.courses.length === 1 ? 'دورة واحدة' : p.courses.length === 2 ? 'دورتان' : `${p.courses.length} دورات`} · دفعة واحدة`
+                      : `${p.courses.length} ${p.courses.length === 1 ? 'course' : 'courses'} · One payment`}
                   </span>
                 </span>
                 {p.subject ? (
@@ -149,7 +149,7 @@ export function PackageCards({
                       {!c.published ? (
                         <span className="mt-0.5 block text-xs text-muted">
                           {ar
-                            ? 'لسه ما اتنشرش — مش متاح للمشاهدة دلوقتي'
+                            ? 'لم تُنشر بعد — غير متاحة للمشاهدة حاليًا'
                             : 'Not published yet — unavailable to watch'}
                         </span>
                       ) : null}
@@ -165,7 +165,10 @@ export function PackageCards({
                   <p className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
                     <IconClock size={14} className="shrink-0 text-muted" />
                     <span>
-                      {t.validUntil}: {displayDeadline(p.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
+                      {t.validUntil}:{' '}
+                      <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                        {displayDeadline(p.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
+                      </span>
                     </span>
                   </p>
                 </div>
@@ -180,7 +183,7 @@ export function PackageCards({
                 ) : (
                   <Notice kind="info">
                     {ar
-                      ? 'الباقة دي مش متاحة للشراء دلوقتي.'
+                      ? 'هذه الباقة غير متاحة للشراء حاليًا.'
                       : 'This package is currently unavailable for purchase.'}
                   </Notice>
                 )}

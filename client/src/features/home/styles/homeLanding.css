@@ -11,8 +11,8 @@
   --hl-bar-bg: #0a0f14;
   --hl-ink: #ffffff;
   --hl-ink-soft: #f4f7f9;
-  --hl-muted: #9eb0bf;
-  --hl-subtle: #788c9d;
+  --hl-muted: #b4c5d4;
+  --hl-subtle: #92a6b8;
   --hl-border: rgba(255, 255, 255, 0.1);
   --hl-border-soft: rgba(255, 255, 255, 0.07);
   --hl-border-strong: rgba(255, 255, 255, 0.2);
@@ -383,7 +383,7 @@ html[data-theme='light'] .hl-root {
 }
 
 .hl-course-slide {
-  flex: 0 0 88%;
+  flex: 0 0 100%;
   scroll-snap-align: start;
   display: flex;
   flex-direction: column;
@@ -477,7 +477,7 @@ html[data-theme='light'] .hl-root {
   color: var(--hl-muted);
   line-height: 1.65;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -500,10 +500,11 @@ html[data-theme='light'] .hl-root {
 }
 
 .hl-price-old {
-  font-size: 12.5px;
-  color: var(--hl-subtle);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--hl-muted);
   text-decoration: line-through;
-  margin-inline-start: 6px;
+  margin-inline-start: 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -687,8 +688,9 @@ html[data-theme='light'] .hl-root {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 16 / 7;
+  aspect-ratio: 16 / 9;
   object-fit: cover;
+  object-position: center 20%;
 }
 
 .hl-founder-card__body {

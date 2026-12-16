@@ -159,10 +159,10 @@ export function PublicCatalogSections({
               <p className="mt-1.5 text-sm font-semibold text-primary-strong">
                 {compact
                   ? lang === 'ar'
-                    ? 'اختار الكورس المناسب ليك'
+                    ? 'اختر الدورة المناسبة لك'
                     : 'Find your content'
                   : lang === 'ar'
-                    ? 'ذاكر بالطريقة اللي تناسبك'
+                    ? 'تعلّم بالطريقة التي تناسبك'
                     : 'Learn your way'}
               </p>
             </div>
@@ -395,13 +395,17 @@ export function PublicCatalogSections({
                 text={
                   compact && compactGrade
                     ? lang === 'ar'
-                      ? 'مفيش كورسات متاحة للصف ده دلوقتي. تقدر تعرض كل الكورسات.'
+                      ? 'لا توجد دورات متاحة لهذا الصف حاليًا. يمكنك عرض جميع الدورات.'
                       : 'No courses are available for this grade yet. You can view all courses.'
                     : compact
                       ? t.catalogEmpty
-                      : lang === 'ar'
-                        ? 'مفيش كورسات مطابقة لبحثك. غيّر الكلام أو امسح التصفية.'
-                        : 'No matching courses. Change your search or clear the filters.'
+                      : hasActiveFilters
+                        ? lang === 'ar'
+                          ? 'لا توجد دورات مطابقة لبحثك. غيّر كلمات البحث أو أعد تعيين عوامل التصفية.'
+                          : 'No matching courses. Change your search or clear the filters.'
+                        : lang === 'ar'
+                          ? 'لا توجد دورات مطابقة أو منشورة حاليًا. يمكنك إعادة تعيين التصفية أو تحديث القائمة.'
+                          : 'No matching or published courses are available right now. Clear any filters or refresh the catalog.'
                 }
                 action={
                   suggestion ? (
@@ -423,13 +427,20 @@ export function PublicCatalogSections({
                         setTeacherId('');
                       }}
                     >
-                      {lang === 'ar' ? 'عرض كل الكورسات' : 'Show all courses'}
+                      {lang === 'ar' ? 'عرض جميع الدورات' : 'Show all courses'}
                     </Button>
-                  ) : !compact && hasActiveFilters ? (
-                    <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                      <IconClose size={15} />
-                      <span>{lang === 'ar' ? 'إعادة ضبط التصفية' : 'Reset filters'}</span>
-                    </Button>
+                  ) : !compact ? (
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      {hasActiveFilters ? (
+                        <Button variant="primary" size="sm" onClick={clearAllFilters}>
+                          <IconClose size={15} />
+                          <span>{lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters'}</span>
+                        </Button>
+                      ) : null}
+                      <Button variant={hasActiveFilters ? 'secondary' : 'primary'} size="sm" onClick={reload}>
+                        <span>{lang === 'ar' ? 'تحديث القائمة' : 'Refresh courses'}</span>
+                      </Button>
+                    </div>
                   ) : undefined
                 }
               />
@@ -468,7 +479,9 @@ export function PublicCatalogSections({
           <PaginatedCollection
             id="public-courses"
             resetKey={JSON.stringify([query, grade, subjectId, teacherId, term, year, kind, compactGrade])}
-            className="fayq-fade-in mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6"
+            className={`fayq-fade-in mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 ${
+              !compact && filtered.length === 4 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'
+            } lg:gap-6`}
           >
             {filtered.slice(0, compact ? 3 : filtered.length).map((c) => (
               <CourseCard key={c.id} course={c} lang={lang} compact={compact} />

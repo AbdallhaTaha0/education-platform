@@ -147,6 +147,9 @@ export function HomeCourseCarousel({
 
             {visibleCourses.length > 1 ? (
               <div className="hl-carousel-arrows" aria-label={c('التحكم في الكاروسيل', 'Carousel controls')}>
+                <span className="text-xs font-bold tabular-nums text-muted md:hidden" aria-live="polite">
+                  {activeIndex + 1} / {visibleCourses.length}
+                </span>
                 <button
                   type="button"
                   className="hl-arrow-btn disabled:cursor-not-allowed disabled:opacity-40"
@@ -219,7 +222,7 @@ export function HomeCourseCarousel({
                       <img
                         src={coverSrc}
                         alt={ar ? course.titleAr : course.titleEn}
-                        loading="lazy"
+                        loading={idx < 3 ? 'eager' : 'lazy'}
                         decoding="async"
                         onError={(e) => {
                           if (e.currentTarget.getAttribute('src') !== fallbackCover) {
