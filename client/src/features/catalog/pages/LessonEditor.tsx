@@ -148,22 +148,24 @@ export function LessonList({
     <div className="mt-3">
       {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
 
-      <div className="mt-4 mb-3">
-        <Field
-          id={`lesson-search-${sectionId}`}
-          label={ar ? 'ابحث عن درس' : 'Find a lesson'}
-          startAdornment={<IconSearch size={16} />}
-          className="!mb-0"
-        >
-          <input
+      {lessons.length > 4 || search.trim().length > 0 ? (
+        <div className="mt-4 mb-3">
+          <Field
             id={`lesson-search-${sectionId}`}
-            value={search}
-            maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
-            className={adornedInputClassName()}
-          />
-        </Field>
-      </div>
+            label={ar ? 'ابحث عن درس' : 'Find a lesson'}
+            startAdornment={<IconSearch size={16} />}
+            className="!mb-0"
+          >
+            <input
+              id={`lesson-search-${sectionId}`}
+              value={search}
+              maxLength={100}
+              onChange={(e) => setSearch(e.target.value)}
+              className={adornedInputClassName()}
+            />
+          </Field>
+        </div>
+      ) : null}
 
       <PaginatedCollection
         as="ul"

@@ -319,10 +319,14 @@ export function MediaUploader({
 
   return (
     <div
-      className="mt-3 flex flex-wrap items-end gap-2.5 rounded-xl border border-border bg-surface p-3.5 [&>div]:min-w-0 [&>div]:max-w-full"
+      className="mt-3 flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 sm:flex-row sm:flex-wrap sm:items-end [&>div]:min-w-0 [&>div]:max-w-full"
       data-testid={`uploader-${lessonId}`}
     >
-      <Field id={`file-${lessonId}`} label={t.fieldVideoFile} className="!mb-0 flex-1 min-w-[220px]">
+      <Field
+        id={`file-${lessonId}`}
+        label={t.fieldVideoFile}
+        className="!mb-0 w-full min-w-0 sm:min-w-[220px] sm:flex-1"
+      >
         <input
           ref={fileRef}
           id={`file-${lessonId}`}
@@ -334,29 +338,42 @@ export function MediaUploader({
           className="min-h-[44px] w-full max-w-full cursor-pointer rounded-xl border border-dashed border-border-strong bg-field px-3 py-2 text-xs text-ink file:me-3 file:rounded-lg file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink"
         />
       </Field>
-      {mediaStatus === 'READY' ? (
-        <Button
-          type="button"
-          size="sm"
-          variant={previewEnabled ? 'admin' : 'secondary'}
-          data-testid={`lesson-preview-toggle-${lessonId}`}
-          disabled={previewBusy}
-          onClick={() => void toggleFreePreview()}
-        >
-          {previewEnabled
-            ? ar
-              ? 'معاينة مجانية: مفعّلة'
-              : 'Free preview: ON'
-            : ar
-              ? 'تفعيل كمعاينة مجانية'
-              : 'Set as free preview'}
-        </Button>
-      ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+        {mediaStatus === 'READY' ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            aria-pressed={previewEnabled}
+            data-testid={`lesson-preview-toggle-${lessonId}`}
+            disabled={previewBusy}
+            className={`w-full sm:w-auto ${
+              previewEnabled ? '!border-success-fg/60 !bg-success-bg/40 !text-ink' : ''
+            }`}
+            onClick={() => void toggleFreePreview()}
+          >
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                previewEnabled ? 'bg-success-fg' : 'bg-muted/60'
+              }`}
+              aria-hidden="true"
+            />
+            <span>
+              {previewEnabled
+                ? ar
+                  ? 'معاينة مجانية: مفعّلة'
+                  : 'Free preview: ON'
+                : ar
+                  ? 'تفعيل كمعاينة مجانية'
+                  : 'Set as free preview'}
+            </span>
+          </Button>
+        ) : null}
         <Button
           variant="admin"
           size="sm"
+          className="w-full sm:w-auto"
           disabled={busy || !!blockedReason || registrationBlocked}
           disabledReason={registrationReason}
           onClick={() => void run()}
@@ -373,6 +390,7 @@ export function MediaUploader({
           <Button
             variant="secondary"
             size="sm"
+            className="w-full sm:w-auto"
             disabled={busy || checking}
             data-testid="remove-draft-video"
             onClick={() => setConfirmRemove(true)}
@@ -381,7 +399,13 @@ export function MediaUploader({
             <span>{ar ? 'إزالة / استبدال الفيديو' : 'Remove / replace video'}</span>
           </Button>
         ) : null}
-        <Button variant="secondary" size="sm" disabled={busy || checking} onClick={() => void sync()}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="w-full sm:w-auto"
+          disabled={busy || checking}
+          onClick={() => void sync()}
+        >
           {t.actionSync}
         </Button>
       </div>
