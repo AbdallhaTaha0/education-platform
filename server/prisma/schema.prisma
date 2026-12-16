@@ -761,6 +761,8 @@ model SupportContact {
   id Int @id
   email String
   phone String
+  addressAr String?
+  addressEn String?
   version Int @default(1)
   updatedAt DateTime @default(now()) @updatedAt
 }

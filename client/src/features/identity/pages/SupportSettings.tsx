@@ -12,6 +12,8 @@ import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
 export interface PublicContact {
   email: string;
   phone: string;
+  addressAr?: string | null;
+  addressEn?: string | null;
   version: number;
 }
 
@@ -23,13 +25,19 @@ export function SupportSettings(): JSX.Element {
   const [contact, setContact] = useState<PublicContact | null>(null);
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [addressAr, setAddressAr] = useState('');
+  const [addressEn, setAddressEn] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const confirmLeave = useUnsavedChanges(
-    !!contact && (email !== contact.email || phone !== contact.phone),
+    !!contact &&
+      (email !== contact.email ||
+        phone !== contact.phone ||
+        addressAr !== (contact.addressAr ?? '') ||
+        addressEn !== (contact.addressEn ?? '')),
     label('في تعديلات على بيانات الدعم لسه ما اتحفظتش. متأكد إنك عايز تخرج من غير حفظ؟', 'Support changes are unsaved. Discard this edit?'),
   );
 
@@ -41,10 +49,12 @@ export function SupportSettings(): JSX.Element {
     void apiFetch<{ data: { contact: PublicContact | null } }>('/support/contact')
       .then((r) => {
         if (!active) return;
-        const next = r.data.contact ?? { email: '', phone: '', version: 0 };
+        const next = r.data.contact ?? { email: '', phone: '', addressAr: '', addressEn: '', version: 0 };
         setContact(next);
         setEmail(next.email);
         setPhone(next.phone);
+        setAddressAr(next.addressAr ?? '');
+        setAddressEn(next.addressEn ?? '');
       })
       .catch(() => {
         if (active) setError('load');
@@ -66,11 +76,13 @@ export function SupportSettings(): JSX.Element {
     try {
       const result = await apiFetch<{ data: { contact: PublicContact } }>('/support/contact', {
         method: 'PUT',
-        body: { email, phone, version: contact.version },
+        body: { email, phone, addressAr, addressEn, version: contact.version },
       });
       setContact(result.data.contact);
       setEmail(result.data.contact.email);
       setPhone(result.data.contact.phone);
+      setAddressAr(result.data.contact.addressAr ?? '');
+      setAddressEn(result.data.contact.addressEn ?? '');
       setSaved(true);
     } catch (e) {
       setError(e instanceof ApiError && e.code === 'OFFER_CHANGED' ? 'conflict' : 'save');
@@ -194,6 +206,46 @@ export function SupportSettings(): JSX.Element {
                           value={phone}
                           onChange={(e) => {
                             setPhone(e.target.value);
+                            setSaved(false);
+                          }}
+                          className={textInputClassName(false)}
+                        />
+                      </Field>
+                      <Field
+                        id="support-address-ar"
+                        label={label('العنوان في مصر (بالعربية)', 'Address in Egypt (Arabic)')}
+                        hint={label(
+                          'مطلوب لتفعيل بوابات الدفع في مصر (مثل XPay). يظهر علنًا في صفحة المساعدة.',
+                          'Required for Egyptian payment gateways (e.g. XPay). Shown publicly on the help page.',
+                        )}
+                      >
+                        <input
+                          id="support-address-ar"
+                          type="text"
+                          maxLength={300}
+                          dir="rtl"
+                          placeholder="مثال: القاهرة، مصر"
+                          value={addressAr}
+                          onChange={(e) => {
+                            setAddressAr(e.target.value);
+                            setSaved(false);
+                          }}
+                          className={textInputClassName(false)}
+                        />
+                      </Field>
+                      <Field
+                        id="support-address-en"
+                        label={label('العنوان في مصر (بالإنجليزية)', 'Address in Egypt (English)')}
+                      >
+                        <input
+                          id="support-address-en"
+                          type="text"
+                          maxLength={300}
+                          dir="ltr"
+                          placeholder="e.g. Cairo, Egypt"
+                          value={addressEn}
+                          onChange={(e) => {
+                            setAddressEn(e.target.value);
                             setSaved(false);
                           }}
                           className={textInputClassName(false)}

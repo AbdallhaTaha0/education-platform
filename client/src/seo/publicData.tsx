@@ -13,7 +13,7 @@ export interface PublicPageData {
   packages?: SchoolPackage[];
   course?: PublicCourse;
   pkg?: SchoolPackage;
-  contact?: { email: string; phone: string; version: number } | null;
+  contact?: { email: string; phone: string; addressAr?: string | null; addressEn?: string | null; version: number } | null;
   origin?: string;
   indexing: boolean;
 }
