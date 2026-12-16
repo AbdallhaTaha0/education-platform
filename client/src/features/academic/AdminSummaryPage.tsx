@@ -24,11 +24,12 @@ function formatCount(n: number): string {
   return n.toLocaleString('en-US');
 }
 
-function formatWalletAmount(piastres: number): string {
-  return (piastres / 100).toLocaleString('en-US', {
+function formatWalletEgp(piastres: number, ar: boolean): string {
+  const formatted = (piastres / 100).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+  return ar ? `${formatted} ج.م` : `${formatted} EGP`;
 }
 
 type Summary = {
@@ -121,21 +122,31 @@ export function AdminSummaryPage({
   }, [status, user?.role, retry]);
 
   const metrics: [MetricKey, string][] = [
-    ['students', ar ? 'الطلاب' : 'Students'],
-    ['publishedCourses', ar ? 'كورسات منشورة' : 'Published courses'],
-    ['draftCourses', ar ? 'مسودات' : 'Draft courses'],
-    ['publishedPackages', ar ? 'باقات منشورة' : 'Published packages'],
+    ['students', ar ? 'حسابات الطلاب' : 'Student accounts'],
+    ['publishedCourses', ar ? 'الكورسات المنشورة' : 'Published courses'],
+    ['draftCourses', ar ? 'مسودات الكورسات' : 'Draft courses'],
+    ['publishedPackages', ar ? 'الباقات المنشورة' : 'Published packages'],
+    ['pendingRecharges', ar ? 'طلبات شحن معلّقة' : 'Pending recharges'],
+    ['pendingEssayReviews', ar ? 'واجبات بانتظار التصحيح' : 'Pending essays'],
     ['coursePurchases', ar ? 'مشتريات الكورسات' : 'Course purchases'],
     ['packagePurchases', ar ? 'مشتريات الباقات' : 'Package purchases'],
-    ['activeCourseAccess', ar ? 'اشتراكات نشطة' : 'Active access'],
-    ['walletBalancePiastres', ar ? 'أرصدة المحافظ' : 'Wallet balances'],
+    [
+      'activeCourseAccess',
+      ar ? 'اشتراكات نشطة (بدون تكرار)' : 'Active access (deduped)',
+    ],
+    [
+      'walletBalancePiastres',
+      ar ? 'إجمالي أرصدة المحافظ' : 'Total wallet balances',
+    ],
   ];
 
   const cardLinks: Partial<Record<MetricKey, { href: string; ar: string; en: string }>> = {
-    students: { href: '#/admin/students', ar: 'إدارة الطلاب', en: 'Manage students' },
-    publishedCourses: { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Manage courses' },
-    draftCourses: { href: '#/admin/catalog', ar: 'مراجعة المسودات', en: 'Review drafts' },
-    publishedPackages: { href: '#/admin/packages', ar: 'إدارة الباقات', en: 'Manage packages' },
+    students: { href: '#/admin/students', ar: 'إدارة الطلاب', en: 'Students' },
+    publishedCourses: { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Courses' },
+    draftCourses: { href: '#/admin/catalog', ar: 'مراجعة المسودات', en: 'Drafts' },
+    publishedPackages: { href: '#/admin/packages', ar: 'إدارة الباقات', en: 'Packages' },
+    pendingRecharges: { href: '#/admin/recharge', ar: 'مراجعة الشحن', en: 'Review recharges' },
+    pendingEssayReviews: { href: '#/admin/reviews', ar: 'تصحيح الواجبات', en: 'Review essays' },
   };
 
   return (
@@ -205,7 +216,7 @@ export function AdminSummaryPage({
                 </div>
               ) : data ? (
                 <>
-                  <p className="my-4 inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-ink/75 sm:text-sm">
+                  <p className="my-4 inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
                     <IconClock size={14} />
                     <span>
                       {ar ? 'آخر تحديث بتوقيت القاهرة:' : 'Last updated, Cairo:'}{' '}
@@ -270,55 +281,37 @@ export function AdminSummaryPage({
                       </div>
                     )}
                   </div>
-                  {data.publishedCourses === 0 &&
-                  data.draftCourses === 0 &&
-                  data.publishedPackages === 0 ? (
-                    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-admin-border bg-admin-surface p-4">
-                      <div>
-                        <p className="text-sm font-extrabold text-ink sm:text-base">
-                          {ar ? 'ابدأ بإعداد المحتوى' : 'Get started with your catalog'}
-                        </p>
-                        <p className="mt-0.5 text-xs text-ink/75 sm:text-sm">
-                          {ar
-                            ? 'لا توجد كورسات أو باقات بعد. أنشئ أول كورس أو باقة لتظهر للطلاب.'
-                            : 'No courses or packages exist yet. Create your first course or package to get started.'}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <a
-                          href="#/admin/catalog"
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-admin px-4 py-2 text-xs font-extrabold text-admin-ink no-underline transition-opacity hover:opacity-90 sm:text-sm"
-                        >
-                          <span>{ar ? 'إنشاء أول كورس' : 'Create first course'}</span>
-                          <IconArrowEnd size={14} className="shrink-0" />
-                        </a>
-                        <a
-                          href="#/admin/packages"
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-admin-border bg-field px-4 py-2 text-xs font-bold text-ink no-underline transition-colors hover:border-admin sm:text-sm"
-                        >
-                          <span>{ar ? 'إنشاء أول باقة' : 'Create first package'}</span>
-                          <IconArrowEnd size={14} className="shrink-0" />
-                        </a>
-                      </div>
-                    </div>
-                  ) : null}
                   <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 tabular-nums">
                     {metrics.map(([key, label]) => {
                       const metricVal = data[key] ?? 0;
+                      const hasPendingAlert =
+                        (key === 'pendingRecharges' || key === 'pendingEssayReviews') &&
+                        metricVal > 0;
                       const link = cardLinks[key];
                       const isWallet = key === 'walletBalancePiastres';
-                      const cardToneClass = link
-                        ? 'border-border bg-surface hover:border-admin-border'
-                        : 'border-border/70 bg-field/40';
+                      const isActiveAccess = key === 'activeCourseAccess';
+                      const spanClass =
+                        isWallet || isActiveAccess ? 'col-span-2 lg:col-span-2' : '';
+                      const cardToneClass = hasPendingAlert
+                        ? 'border-pending-fg/60 bg-pending-bg/40 hover:border-pending-fg'
+                        : isWallet
+                          ? 'border-admin-border/70 bg-admin-surface/60'
+                          : link
+                            ? 'border-border bg-surface hover:border-admin-border'
+                            : 'border-border/70 bg-field/40';
                       return (
                         <Card
                           key={key}
-                          className={`flex flex-col rounded-2xl !p-3.5 transition-colors sm:!p-5 ${cardToneClass}`}
+                          className={`flex flex-col rounded-2xl !p-3.5 transition-colors sm:!p-5 ${spanClass} ${cardToneClass}`}
                         >
-                          <dt className="flex items-start justify-between gap-2 text-xs font-bold leading-snug text-ink/80 sm:text-sm">
+                          <dt className="flex items-start justify-between gap-2 text-xs font-bold leading-snug text-muted sm:text-sm">
                             <span>{label}</span>
                             <span
-                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-field text-admin"
+                              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                                hasPendingAlert
+                                  ? 'border-pending-fg/50 bg-pending-bg text-pending-fg'
+                                  : 'border-border bg-field text-admin'
+                              }`}
                               aria-hidden="true"
                             >
                               <MetricIcon metric={key} />
@@ -327,20 +320,11 @@ export function AdminSummaryPage({
                           <dd
                             className={`mt-2.5 font-extrabold text-ink ${
                               isWallet
-                                ? 'text-xl sm:text-2xl lg:text-[26px]'
+                                ? 'whitespace-nowrap text-2xl sm:text-3xl lg:text-4xl'
                                 : 'text-2xl sm:text-3xl'
                             }`}
                           >
-                            {isWallet ? (
-                              <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                                <span dir="ltr">{formatWalletAmount(metricVal)}</span>
-                                <span className="text-xs font-bold text-ink/75 sm:text-sm">
-                                  {ar ? 'ج.م' : 'EGP'}
-                                </span>
-                              </span>
-                            ) : (
-                              formatCount(metricVal)
-                            )}
+                            {isWallet ? formatWalletEgp(metricVal, ar) : formatCount(metricVal)}
                           </dd>
                           {link ? (
                             <a
@@ -351,21 +335,15 @@ export function AdminSummaryPage({
                               <IconArrowEnd size={14} className="shrink-0" />
                             </a>
                           ) : (
-                            <p className="mt-auto pt-3 text-xs font-semibold text-ink/75">
-                              {isWallet
-                                ? ar
-                                  ? 'ليست إيرادات فعلية'
-                                  : 'Not revenue'
-                                : ar
-                                  ? 'مؤشر متابعة'
-                                  : 'Read-only metric'}
+                            <p className="mt-auto pt-3 text-[11px] font-semibold text-muted/80 sm:text-xs">
+                              {ar ? 'مؤشر متابعة' : 'Read-only metric'}
                             </p>
                           )}
                         </Card>
                       );
                     })}
                   </dl>
-                  <p className="mt-5 text-xs leading-relaxed text-ink/75 sm:text-sm">
+                  <p className="mt-5 text-xs leading-relaxed text-muted sm:text-sm">
                     {ar
                       ? 'يشمل الاشتراك النشط الكورسات غير المنشورة، لكن المشاهدة تتطلب نشر الكورس. أرصدة المحافظ لا تُعد إيرادات فعلية، وتعكس الأرقام السجلات الحالية للمنصة.'
                       : 'Active access includes unpublished courses; viewing requires publication. Wallet balances are not revenue. Counts reflect current platform records.'}
