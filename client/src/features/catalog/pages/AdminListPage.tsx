@@ -5,15 +5,13 @@ import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
 import { Field, adornedInputClassName } from '../../../components/ui/Field';
 import { FayqSelect } from '../../../components/ui/FayqSelect';
-import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
+import { Loading, Notice } from '../../../components/ui/Notice';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import {
   IconClose,
   IconCourses,
   IconEdit,
-  IconHome,
   IconLock,
-  IconPackage,
   IconPlus,
   IconSearch,
 } from '../../../components/ui/Icons';
@@ -22,7 +20,6 @@ import type { AdminCourseSummary } from '../types/models';
 import { CourseForm } from './CourseForm';
 import { businessState } from '../../../components/ui/AdminNavigation';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
-import { AdminCourseTabs } from '../components/AdminCourseTabs';
 import { AdminTaxonomyPanels } from '../components/AdminTaxonomyPanels';
 import { gradeLabel } from '../../academic/model';
 
@@ -63,7 +60,6 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [mobileTaxonomyOpen, setMobileTaxonomyOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [state, setState] = useState('');
   const [grade, setGrade] = useState('');
@@ -150,56 +146,24 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
       <section className="py-6 text-start md:py-8">
         <Container>
           {/* Structured Admin Catalog Header Toolbar */}
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
-            <div className="flex items-start gap-3">
+          <div className="flex flex-col gap-4 border-b border-border/70 pb-5 text-start sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
               <span
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
                 aria-hidden="true"
               >
                 <IconCourses size={20} />
               </span>
-              <div>
+              <div className="min-w-0 flex-1 text-start">
                 <h1 className="page-title text-ink">{t.adminCatalogTitle}</h1>
-                <p className="mt-1.5 text-sm text-muted sm:text-base">{t.adminCatalogBody}</p>
+                <p className="mt-1.5 text-sm text-ink/75 sm:text-base">{t.adminCatalogBody}</p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <a
-                href="#/admin/packages"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
-              >
-                <IconPackage size={16} />
-                <span>{ar ? 'إدارة باقات الشهور' : 'Manage monthly packages'}</span>
-              </a>
-              <a
-                href="#/admin/summary"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink"
-              >
-                <IconHome size={16} />
-                <span>{ar ? 'ملخص المنصة' : 'Platform overview'}</span>
-              </a>
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
               <Button variant={creating ? 'secondary' : 'admin'} onClick={() => setCreating((v) => !v)}>
                 {creating ? <IconClose size={16} /> : <IconPlus size={16} />}
                 <span>{creating ? t.cancel : t.courseCreateTitle}</span>
               </Button>
-            </div>
-          </div>
-
-          <div className="mt-5 space-y-3">
-            <AdminCourseTabs courses={courses} />
-            <div className="md:hidden">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                aria-expanded={mobileTaxonomyOpen}
-                onClick={() => setMobileTaxonomyOpen((v) => !v)}
-              >
-                <span>{ar ? (mobileTaxonomyOpen ? 'إخفاء المواد والمدرسين' : 'إدارة المواد والمدرسين') : mobileTaxonomyOpen ? 'Hide subjects & teachers' : 'Manage subjects & teachers'}</span>
-              </Button>
-            </div>
-            <div className={mobileTaxonomyOpen ? '' : 'max-md:hidden'}>
-              <AdminTaxonomyPanels onChanged={() => void load()} />
             </div>
           </div>
 
@@ -277,13 +241,57 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
 
           {loading ? <Loading text={t.loading} /> : null}
           {!loading && filtered.length === 0 ? (
-            <EmptyState
-              text={
-                ar
-                  ? 'مفيش كورسات مطابقة. جرّب تغيّر البحث أو تمسح التصفية.'
-                  : 'No matching courses. Change your search or clear the filters.'
-              }
-            />
+            <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border-strong bg-surface/60 px-6 py-8 text-center">
+              <span
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+                aria-hidden="true"
+              >
+                <IconCourses size={22} />
+              </span>
+              <div className="space-y-1">
+                <p className="text-base font-extrabold text-ink">
+                  {courses.length === 0
+                    ? ar
+                      ? 'لا توجد كورسات بعد'
+                      : 'No courses yet'
+                    : ar
+                      ? 'لا توجد كورسات مطابقة'
+                      : 'No matching courses'}
+                </p>
+                <p className="text-sm text-ink/75">
+                  {courses.length === 0
+                    ? ar
+                      ? 'أنشئ أول كورس لتبدأ في إضافة الدروس والاختبارات.'
+                      : 'Create your first course to start adding lessons and assessments.'
+                    : ar
+                      ? 'جرّب تعديل كلمات البحث أو مسح التصفية لعرض جميع الكورسات.'
+                      : 'Try adjusting your search or clearing the active filters.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                {hasFilters ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setQuery('');
+                      setState('');
+                      setGrade('');
+                      setTerm('');
+                    }}
+                  >
+                    <IconClose size={15} />
+                    <span>{ar ? 'مسح البحث والتصفية' : 'Clear search & filters'}</span>
+                  </Button>
+                ) : null}
+                {courses.length === 0 ? (
+                  <Button variant="admin" size="sm" onClick={() => setCreating(true)}>
+                    <IconPlus size={15} />
+                    <span>{t.courseCreateTitle}</span>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           ) : null}
 
           <PaginatedCollection
@@ -294,6 +302,14 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
             {filtered.map((c) => {
               const subjectName = c.subject ? (ar ? c.subject.nameAr : c.subject.nameEn) : null;
               const teacherName = c.teacher ? (ar ? c.teacher.nameAr : c.teacher.nameEn) : null;
+              const pricePiastres = (c as AdminCourseSummary & { pricePiastres?: number | null }).pricePiastres;
+              const priceText =
+                typeof pricePiastres === 'number'
+                  ? (pricePiastres / 100).toLocaleString('en-US', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })
+                  : null;
               return (
                 <Card
                   key={c.id}
@@ -306,7 +322,26 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
                     <CourseStatusPill status={c.status} ar={ar} />
                   </div>
 
-                  {subjectName || teacherName || c.grade ? (
+                  <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+                    {priceText !== null ? (
+                      <span className="inline-flex items-baseline gap-1 font-extrabold text-ink">
+                        <span dir="ltr">{priceText}</span>
+                        <span className="text-xs font-bold text-ink/75">{ar ? 'ج.م' : 'EGP'}</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-ink/75">
+                        {ar ? 'السعر غير محدد' : 'No price set'}
+                      </span>
+                    )}
+                    {c.grade ? (
+                      <span className="text-xs font-semibold text-ink/75">
+                        · {gradeLabel(c.grade, lang)}
+                        {c.term ? ` · ${ar ? 'ترم' : 'Term'} ${c.term}` : ''}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {subjectName || teacherName ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {subjectName ? (
                         <span className="inline-flex rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin">
@@ -318,17 +353,13 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
                           {teacherName}
                         </span>
                       ) : null}
-                      {c.grade ? (
-                        <span className="inline-flex rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted">
-                          {gradeLabel(c.grade, lang)}
-                          {c.term ? ` · ${ar ? 'ترم' : 'Term'} ${c.term}` : ''}
-                        </span>
-                      ) : null}
                     </div>
                   ) : null}
 
-                  <p className="font-mono text-xs text-muted" dir="ltr">
-                    {c.slug}
+                  <p className="text-start">
+                    <span className="font-mono text-xs text-ink/75" dir="ltr">
+                      {c.slug}
+                    </span>
                   </p>
 
                   <div className="mt-auto border-t border-border/60 pt-3">
@@ -346,6 +377,10 @@ export function AdminListPage({ go }: { go: (h: string) => void }): JSX.Element 
               );
             })}
           </PaginatedCollection>
+
+          <div className="mt-10 border-t border-border/70 pt-6">
+            <AdminTaxonomyPanels onChanged={() => void load()} />
+          </div>
         </Container>
       </section>
     </main>
