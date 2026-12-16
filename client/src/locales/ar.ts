@@ -136,7 +136,7 @@ export const ar = {
   err_OFFER_EXPIRED: 'موعد الاشتراك أو الوصول للعرض ده انتهى خلاص.',
   err_PACKAGE_UNAVAILABLE:
     'الباقة دي مش متاحة دلوقتي. راجع الكورسات التلاتة اللي جواها وإعدادات النشر.',
-  navCourses: 'الكورسات',
+  navCourses: 'الدورات',
   navCatalog: 'إدارة الكورسات',
   catalogTitle: 'كورسات البرمجة المسجّلة',
   catalogBody:

@@ -1,20 +1,15 @@
 import { useState } from 'react';
 import { AdminSummaryPage } from '../../academic/AdminSummaryPage';
 import { useAuth } from '../../../auth';
-import { useCodingIde } from '../../../features';
 import { useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Button } from '../../../components/ui/Button';
 import {
-  IconBell,
   IconBook,
   IconClock,
   IconPlay,
-  IconReceipt,
-  IconShield,
-  IconSpark,
   IconUser,
   IconWallet,
 } from '../../../components/ui/Icons';
@@ -86,7 +81,6 @@ export function AccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
 }
 
 function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Element {
-  const codingEnabled = useCodingIde();
   const { t, lang } = useLang();
   const ar = lang === 'ar';
   const { logout } = useAuth();
@@ -123,11 +117,11 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
         <div className="mx-auto max-w-3xl space-y-6 text-start">
           <div>
             <h1 className="page-title text-ink">
-              {ar ? 'أهلًا بيك في حسابك' : 'Welcome to your account'}
+              {ar ? 'مرحبًا بك في حسابك' : 'Welcome to your account'}
             </h1>
             <p className="mt-1.5 text-sm text-muted sm:text-base">
               {ar
-                ? 'كورساتك ومحفظتك وإشعاراتك وبياناتك كلها في مكان واحد.'
+                ? 'دوراتك ومحفظتك وإشعاراتك وبياناتك في مكان واحد.'
                 : 'Your learning, wallet, notifications and profile in one workspace.'}
             </p>
           </div>
@@ -157,7 +151,7 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="inline-flex items-center gap-2 text-sm font-extrabold text-primary-strong">
                       <IconPlay size={16} />
-                      <span>{ar ? 'كمّل من مكان ما وقفت' : 'Continue where you left off'}</span>
+                      <span>{ar ? 'استأنف التعلّم من حيث توقفت' : 'Continue where you left off'}</span>
                     </p>
                     <span className="inline-flex rounded-full border border-border-strong bg-surface px-3 py-0.5 text-xs font-extrabold tabular-nums text-ink">
                       {resume.percentComplete}%
@@ -175,15 +169,22 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                     label={ar ? 'نسبة إنجازك في الكورس' : 'Course progress'}
                     className="mt-2.5"
                   />
-                  <p className="mt-3 flex items-center gap-1.5 text-xs text-muted sm:text-sm">
+                  <p className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted sm:text-sm">
                     <IconClock size={15} />
-                    <span>
-                      {resume.expiresAt
-                        ? `${ar ? 'الاشتراك سارٍ حتى' : 'Access until'}: ${displayDeadline(resume.expiresAt, lang)}`
-                        : ar
-                          ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للكورس'
+                    {resume.expiresAt ? (
+                      <>
+                        <span>{ar ? 'صالح حتى:' : 'Access until:'}</span>
+                        <span dir={ar ? 'rtl' : 'ltr'} className="inline-block font-semibold text-ink/90">
+                          {displayDeadline(resume.expiresAt, lang)}
+                        </span>
+                      </>
+                    ) : (
+                      <span>
+                        {ar
+                          ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للدورة'
                           : 'No expiry, until permanent course removal'}
-                    </span>
+                      </span>
+                    )}
                   </p>
                   <FormActions className="mt-5">
                     <Button onClick={() => go(`#/learn/${encodeURIComponent(resume.slug)}`)}>
@@ -192,50 +193,56 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                     </Button>
                     <Button variant="secondary" onClick={() => go('#/dashboard')}>
                       <IconBook size={16} />
-                      <span>{ar ? 'كل كورساتي' : 'All my learning'}</span>
+                      <span>{ar ? 'جميع دوراتي' : 'All my learning'}</span>
                     </Button>
                   </FormActions>
                 </Card>
               ) : (
-                <Card className="rounded-2xl !p-6">
-                  <p className="text-sm leading-relaxed text-muted">
-                    {activeCount > 0
-                      ? ar
-                        ? 'كورساتك لسه مش متاحة للمشاهدة دلوقتي. افتح «كورساتي» عشان تشوف التفاصيل.'
-                        : 'Your courses are not available to watch yet. Check your learning details.'
-                      : t.learningEmptyActive}
-                  </p>
-                  <FormActions className="mt-4">
-                    <Button onClick={() => go(activeCount > 0 ? '#/dashboard' : '#/courses')}>
-                      <IconBook size={16} />
-                      <span>{activeCount > 0 ? (ar ? 'كورساتي' : 'My learning') : t.learningBrowse}</span>
-                    </Button>
-                  </FormActions>
+                <Card className="rounded-2xl !p-6 text-center">
+                  <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-1">
+                    <p className="text-sm leading-relaxed text-ink/90 sm:text-base">
+                      {activeCount > 0
+                        ? ar
+                          ? 'دوراتك غير متاحة للمشاهدة حاليًا. افتح «دوراتي» للاطلاع على التفاصيل.'
+                          : 'Your courses are not available to watch yet. Check your learning details.'
+                        : t.learningEmptyActive}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <Button onClick={() => go(activeCount > 0 ? '#/dashboard' : '#/courses')}>
+                        <IconBook size={16} />
+                        <span>{activeCount > 0 ? (ar ? 'دوراتي' : 'My learning') : t.learningBrowse}</span>
+                      </Button>
+                      <Button variant="secondary" onClick={() => go('#/wallet')}>
+                        <IconWallet size={16} />
+                        <span>{ar ? 'شحن المحفظة' : 'Recharge wallet'}</span>
+                      </Button>
+                    </div>
+                  </div>
                 </Card>
               )}
 
-              <dl className="grid grid-cols-2 gap-3 tabular-nums md:grid-cols-3 md:gap-4">
-                <div className="rounded-2xl border border-border bg-surface p-5">
-                  <dt className="flex items-center gap-2 text-xs font-bold text-muted">
-                    <IconBook size={15} className="text-primary-strong" />
-                    <span>{ar ? 'كورسات نشطة' : 'Active courses'}</span>
+              <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-3 sm:gap-4">
+                <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+                  <dt className="flex items-center gap-2 text-xs font-bold text-ink/75">
+                    <IconBook size={15} className="shrink-0 text-primary-strong" />
+                    <span>{ar ? 'دورات نشطة' : 'Active courses'}</span>
                   </dt>
                   <dd className="mt-2 text-2xl font-extrabold text-ink sm:text-3xl">
-                    {activeCount.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
+                    {activeCount.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-GB')}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-border bg-surface p-5 max-md:hidden">
-                  <dt className="flex items-center gap-2 text-xs font-bold text-muted">
-                    <IconClock size={15} className="text-muted" />
+                <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+                  <dt className="flex items-center gap-2 text-xs font-bold text-ink/75">
+                    <IconClock size={15} className="shrink-0 text-muted" />
                     <span>{ar ? 'اشتراكات منتهية' : 'Expired'}</span>
                   </dt>
                   <dd className="mt-2 text-2xl font-extrabold text-ink sm:text-3xl">
-                    {expiredCount.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
+                    {expiredCount.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-GB')}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-border bg-surface p-5">
-                  <dt className="flex items-center gap-2 text-xs font-bold text-muted">
-                    <IconWallet size={15} className="text-primary-strong" />
+                <div className="col-span-2 rounded-2xl border border-border bg-surface p-4 sm:col-span-1 sm:p-5">
+                  <dt className="flex items-center gap-2 text-xs font-bold text-ink/75">
+                    <IconWallet size={15} className="shrink-0 text-primary-strong" />
                     <span>{t.walletBalance}</span>
                   </dt>
                   <dd className="mt-2 text-2xl font-extrabold text-primary-strong sm:text-3xl">
@@ -244,42 +251,10 @@ function StudentAccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
                 </div>
               </dl>
 
-              <nav
-                className="account-shortcuts"
-                aria-label={ar ? 'أقسام حسابك' : 'Your account sections'}
-              >
-                <a href="#/dashboard" className="gap-2">
-                  <IconBook size={16} />
-                  <span>{ar ? 'كورساتي' : 'My learning'}</span>
-                </a>
-                {codingEnabled ? (
-                  <a href="#/practice" className="gap-2">
-                    <IconSpark size={16} />
-                    <span>IDE</span>
-                  </a>
-                ) : null}
-                <a href="#/wallet" className="gap-2">
-                  <IconWallet size={16} />
-                  <span>{t.navWallet}</span>
-                </a>
-                <a href="#/purchases" className="gap-2">
-                  <IconReceipt size={16} />
-                  <span>{ar ? 'مشترياتي' : 'My purchases'}</span>
-                </a>
-                <a href="#/notifications" className="gap-2">
-                  <IconBell size={16} />
-                  <span>{t.navNotifications}</span>
-                </a>
-                <a href="#/account/profile" className="gap-2">
-                  <IconShield size={16} />
-                  <span>{ar ? 'الملف والأمان' : 'Profile & security'}</span>
-                </a>
-              </nav>
-
               <div className="md:hidden">
                 {logoutFailed ? (
                   <Notice kind="error">
-                    {ar ? 'ما قدرناش نسجّل خروجك دلوقتي. جرّب تاني.' : 'Could not log out. Please retry.'}
+                    {ar ? 'تعذّر تسجيل الخروج حاليًا. يرجى المحاولة مرة أخرى.' : 'Could not log out. Please retry.'}
                   </Notice>
                 ) : null}
                 <Button

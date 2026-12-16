@@ -8,9 +8,10 @@ import {
 } from '../components/passwordValidation';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
+import { Card } from '../../../components/ui/Card';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import { FormActions } from '../../../components/ui/FormActions';
-import { IconEye, IconEyeOff, IconLock, IconSettings, IconShield } from '../../../components/ui/Icons';
+import { IconChevronDown, IconEye, IconEyeOff, IconLock, IconSettings } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
 
@@ -38,7 +39,7 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
   useUnsavedChanges(
     (!isStudent && name !== baseline) || !!(current || password || confirm),
     label(
-      'في تعديلات لسه ما اتحفظتش في حسابك. متأكد إنك عايز تخرج من غير ما تحفظها؟',
+      'توجد تعديلات غير محفوظة في حسابك. هل تريد المغادرة دون حفظ؟',
       'You have unsaved account changes. Leave without saving?',
     ),
   );
@@ -78,24 +79,24 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
         setPwdSubmitted(false);
         setSuccess(
           label(
-            'تم تغيير كلمة المرور، وسجّلنا خروج من باقي أجهزتك للأمان.',
+            'تم تغيير كلمة المرور، وتم تسجيل الخروج من باقي الأجهزة لحماية حسابك.',
             'Password changed. Other sessions were signed out.',
           ),
         );
       } else {
         setBaseline(name);
-        setSuccess(label('تم حفظ اسمك.', 'Your name was saved.'));
+        setSuccess(label('تم حفظ الاسم.', 'Your name was saved.'));
       }
       await reload();
     } catch {
       setError(
         changePassword
           ? label(
-              'ما قدرناش نغيّر كلمة المرور. اتأكد إن كلمة المرور الحالية صح وجرّب تاني.',
+              'تعذّر تغيير كلمة المرور. تحقّق من كلمة المرور الحالية وحاول مرة أخرى.',
               'Could not change your password. Check the current password and retry.',
             )
           : label(
-              'ما قدرناش نحفظ الاسم. راجع الاسم اللي كتبته وجرّب تاني.',
+              'تعذّر حفظ الاسم. راجع الاسم المدخل وحاول مرة أخرى.',
               'Could not save your name. Check the value and retry.',
             ),
       );
@@ -110,125 +111,125 @@ export function AccountSettings({ displayName }: { displayName: string }): JSX.E
       : undefined;
 
   return (
-    <section className="my-6 space-y-5 border-t border-border pt-6" data-testid="account-settings">
-      <h2 className="flex items-center gap-2 text-xl font-extrabold text-ink">
-        <IconSettings size={18} className="text-primary-strong" />
-        <span>{label('إعدادات الحساب', 'Account settings')}</span>
-      </h2>
+    <div className="space-y-5" data-testid="account-settings">
+      <Card className="space-y-4 rounded-2xl !p-4 sm:!p-6">
+        <h2 className="flex items-center gap-2 text-lg font-extrabold text-ink">
+          <IconSettings size={18} className="text-primary-strong" />
+          <span>{label('الأمان وكلمة المرور', 'Security & password')}</span>
+        </h2>
 
-      {error ? <Notice kind="error">{error}</Notice> : null}
-      {success ? <Notice kind="success">{success}</Notice> : null}
+        {error ? <Notice kind="error">{error}</Notice> : null}
+        {success ? <Notice kind="success">{success}</Notice> : null}
 
-      {isStudent ? (
-        <div
-          className="flex items-start gap-2.5 rounded-control border border-border bg-field px-3.5 py-3 text-sm"
-          data-testid="student-display-name-locked"
-        >
-          <IconShield size={16} className="mt-0.5 shrink-0 text-primary-strong" />
-          <div className="min-w-0">
-            <p className="text-ink">
-              {label('الاسم المسجّل', 'Registered name')}:{' '}
-              <strong className="font-bold">{displayName}</strong>
-            </p>
-            <p className="mt-1 text-xs text-muted">
+        {!isStudent ? (
+          <form onSubmit={(e) => void save(e, false)} className="space-y-3">
+            <Field id="acc-display-name" label={label('الاسم بالكامل', 'Display name')} className="!mb-0">
+              <input
+                id="acc-display-name"
+                required
+                minLength={2}
+                maxLength={100}
+                className={textInputClassName(false)}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+            <FormActions>
+              <Button type="submit" disabled={busy}>
+                {label('حفظ الاسم', 'Save name')}
+              </Button>
+            </FormActions>
+          </form>
+        ) : null}
+
+        <details className="group rounded-control border border-border bg-field/60 px-4 py-3">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 font-bold text-ink [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2.5">
+              <IconLock size={16} className="shrink-0 text-primary-strong" />
+              <span>
+                <span className="block text-sm font-extrabold text-ink">
+                  {label('تغيير كلمة المرور', 'Change password')}
+                </span>
+                <span className="block text-xs font-normal text-ink/70">
+                  {label('تحديث كلمة مرور حسابك وتسجيل الخروج من الأجهزة الأخرى', 'Update your password and sign out other devices')}
+                </span>
+              </span>
+            </span>
+            <IconChevronDown
+              size={18}
+              className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+            />
+          </summary>
+          <form onSubmit={(e) => void save(e, true)} noValidate className="mt-4 space-y-3">
+            <Field
+              id="acc-current-password"
+              label={label('كلمة المرور الحالية', 'Current password')}
+              error={currentError}
+              endAdornment={
+                <button
+                  type="button"
+                  aria-pressed={showCurrent}
+                  aria-label={
+                    showCurrent
+                      ? label('إخفاء كلمة المرور الحالية', 'Hide current password')
+                      : label('إظهار كلمة المرور الحالية', 'Show current password')
+                  }
+                  onClick={() => setShowCurrent((v) => !v)}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  <span key={showCurrent ? 'hide' : 'show'} className="fayq-icon-swap" aria-hidden="true">{showCurrent ? <IconEyeOff size={18} /> : <IconEye size={18} />}</span>
+                </button>
+              }
+            >
+              <input
+                ref={currentRef}
+                id="acc-current-password"
+                required
+                type={showCurrent ? 'text' : 'password'}
+                autoComplete="current-password"
+                maxLength={256}
+                dir="ltr"
+                aria-invalid={currentError ? true : undefined}
+                aria-describedby={currentError ? 'acc-current-password-error' : undefined}
+                className={adornedInputClassName()}
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+              />
+            </Field>
+            <PasswordFields
+              idPrefix="acc-new"
+              password={password}
+              confirm={confirm}
+              onPasswordChange={setPassword}
+              onConfirmChange={setConfirm}
+              passwordLabel={label('كلمة المرور الجديدة', 'New password')}
+              confirmLabel={label('تأكيد كلمة المرور الجديدة', 'Confirm new password')}
+              ar={ar}
+              submitted={pwdSubmitted}
+              passwordInputRef={newPasswordRef}
+              confirmInputRef={confirmPasswordRef}
+              disabled={busy}
+            />
+            <p className="text-start text-sm text-muted">
               {label(
-                'لو محتاج تعدّل الاسم، تواصل مع فريق الدعم.',
-                'Contact support to update your name.',
+                'عند تغيير كلمة المرور، سيتم تسجيل الخروج من جميع الأجهزة الأخرى تلقائيًا لحماية حسابك.',
+                'Changing your password will sign out your other devices automatically.',
               )}
             </p>
-          </div>
-        </div>
-      ) : (
-        <form onSubmit={(e) => void save(e, false)} className="space-y-3">
-          <Field id="acc-display-name" label={label('اسمك بالكامل', 'Display name')} className="!mb-0">
-            <input
-              id="acc-display-name"
-              required
-              minLength={2}
-              maxLength={100}
-              className={textInputClassName(false)}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Field>
-          <FormActions>
-            <Button type="submit" disabled={busy}>
-              {label('حفظ الاسم', 'Save name')}
-            </Button>
-          </FormActions>
-        </form>
-      )}
+            <FormActions>
+              <Button type="submit" disabled={busy}>
+                {label('حفظ كلمة المرور', 'Save password')}
+              </Button>
+            </FormActions>
+          </form>
+        </details>
+      </Card>
 
-      <details className="rounded-control border border-border bg-field/60 p-4">
-        <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 font-bold text-ink">
-          <IconLock size={16} className="text-primary-strong" />
-          <span>{label('تغيير كلمة المرور', 'Change password')}</span>
-        </summary>
-        <form onSubmit={(e) => void save(e, true)} noValidate className="mt-4 space-y-3">
-          <Field
-            id="acc-current-password"
-            label={label('كلمة المرور الحالية', 'Current password')}
-            error={currentError}
-            endAdornment={
-              <button
-                type="button"
-                aria-pressed={showCurrent}
-                aria-label={
-                  showCurrent
-                    ? label('إخفاء كلمة المرور الحالية', 'Hide current password')
-                    : label('إظهار كلمة المرور الحالية', 'Show current password')
-                }
-                onClick={() => setShowCurrent((v) => !v)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-              >
-                <span key={showCurrent ? 'hide' : 'show'} className="fayq-icon-swap" aria-hidden="true">{showCurrent ? <IconEyeOff size={18} /> : <IconEye size={18} />}</span>
-              </button>
-            }
-          >
-            <input
-              ref={currentRef}
-              id="acc-current-password"
-              required
-              type={showCurrent ? 'text' : 'password'}
-              autoComplete="current-password"
-              maxLength={256}
-              dir="ltr"
-              aria-invalid={currentError ? true : undefined}
-              aria-describedby={currentError ? 'acc-current-password-error' : undefined}
-              className={adornedInputClassName()}
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-            />
-          </Field>
-          <PasswordFields
-            idPrefix="acc-new"
-            password={password}
-            confirm={confirm}
-            onPasswordChange={setPassword}
-            onConfirmChange={setConfirm}
-            passwordLabel={label('كلمة المرور الجديدة', 'New password')}
-            confirmLabel={label('تأكيد كلمة المرور الجديدة', 'Confirm new password')}
-            ar={ar}
-            submitted={pwdSubmitted}
-            passwordInputRef={newPasswordRef}
-            confirmInputRef={confirmPasswordRef}
-            disabled={busy}
-          />
-          <p className="text-start text-sm text-muted">
-            {label(
-              'لما تغيّر كلمة المرور، هنسجّل خروج من باقي أجهزتك تلقائيًا للأمان.',
-              'Changing your password will sign out your other devices automatically.',
-            )}
-          </p>
-          <FormActions>
-            <Button type="submit" disabled={busy}>
-              {label('حفظ كلمة المرور', 'Save password')}
-            </Button>
-          </FormActions>
-        </form>
-      </details>
-
-      {user?.role === 'STUDENT' ? <StudentProfileForm /> : null}
-    </section>
+      {user?.role === 'STUDENT' ? (
+        <Card className="rounded-2xl !p-4 sm:!p-6">
+          <StudentProfileForm />
+        </Card>
+      ) : null}
+    </div>
   );
 }

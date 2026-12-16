@@ -64,7 +64,7 @@ function StudentLinks(route: Route): WorkspaceLink[] {
     },
     {
       href: '#/dashboard',
-      ar: 'كورساتي',
+      ar: 'دوراتي',
       en: 'My learning',
       hintAr: 'الدروس والتقدّم',
       hintEn: 'Lessons & progress',
@@ -187,7 +187,7 @@ export function AccountWorkspace({
   const links = StudentLinks(route).filter((l) => codingEnabled || l.href !== '#/practice');
   const activeLink = links.find((l) => l.active) ?? links[0];
   const menuLabel = ar ? 'أقسام الحساب' : 'Account sections';
-  const sidebarTitle = ar ? 'حسابي وكورساتي' : 'My account and learning';
+  const sidebarTitle = ar ? 'حسابي ودوراتي' : 'My account and learning';
 
   return (
     <div className="account-workspace" data-testid="account-workspace">
