@@ -292,7 +292,7 @@ export function AdminRechargePage(): JSX.Element {
             {paymentTab === 'vodafone' ? <InstaPaySettings method="vodafone-cash" expanded /> : null}
           </SectionPanel>
           <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={paymentTab === 'review'}>
-            <p className="mt-2 text-sm text-muted sm:text-base">{t.adminRechargeBody}</p>
+            <p className="mt-2 hidden text-sm text-muted sm:block sm:text-base">{t.adminRechargeBody}</p>
 
             <div className="my-4 rounded-2xl border border-border bg-field/40 p-4">
               <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
@@ -353,7 +353,7 @@ export function AdminRechargePage(): JSX.Element {
                     disabled={loading || busy}
                     onClick={() => void reload()}
                   >
-                    {ar ? 'تحديث الطلبات' : 'Refresh requests'}
+                    {ar ? 'تحديث النتائج' : 'Refresh results'}
                   </Button>
                 </div>
               </div>
@@ -487,27 +487,29 @@ export function AdminRechargePage(): JSX.Element {
                           {row.senderName}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs tabular-nums text-ink/75">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs tabular-nums text-ink/85">
                         {row.senderPhone ? (
-                          <button
-                            type="button"
-                            data-testid={`admin-copy-phone-${row.id}`}
-                            onClick={() => void copyPhone(row.id, row.senderPhone ?? '')}
-                            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 font-mono text-xs font-semibold text-ink/85 transition-colors hover:border-admin-border hover:text-ink"
-                            title={ar ? 'انسخ رقم المحوِّل' : 'Copy sender phone'}
-                            dir="ltr"
-                          >
-                            <span>{row.senderPhone}</span>
-                            <span className="font-sans text-[11px] font-bold text-admin">
-                              {copiedPhoneId === row.id
-                                ? ar
-                                  ? '✓ تم النسخ'
-                                  : '✓ Copied'
-                                : ar
-                                  ? 'نسخ'
-                                  : 'Copy'}
-                            </span>
-                          </button>
+                          <div className="w-full sm:w-auto">
+                            <button
+                              type="button"
+                              data-testid={`admin-copy-phone-${row.id}`}
+                              onClick={() => void copyPhone(row.id, row.senderPhone ?? '')}
+                              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 font-mono text-xs font-semibold text-ink/90 transition-colors hover:border-admin-border hover:text-ink"
+                              title={ar ? 'انسخ رقم المحوِّل' : 'Copy sender phone'}
+                              dir="ltr"
+                            >
+                              <span>{row.senderPhone}</span>
+                              <span className="font-sans text-[11px] font-bold text-admin">
+                                {copiedPhoneId === row.id
+                                  ? ar
+                                    ? '✓ تم النسخ'
+                                    : '✓ Copied'
+                                  : ar
+                                    ? 'نسخ'
+                                    : 'Copy'}
+                              </span>
+                            </button>
+                          </div>
                         ) : null}
                         <span className="font-mono font-semibold text-ink/90" dir="ltr">
                           {row.referenceNorm}
