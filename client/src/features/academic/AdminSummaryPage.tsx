@@ -209,13 +209,11 @@ export function AdminSummaryPage({
                 </div>
               ) : data ? (
                 <>
-                  <p className="my-4 inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-ink/85 sm:text-sm">
+                  <p className="my-4 inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-ink/75 sm:text-sm">
                     <IconClock size={14} />
                     <span>
                       {ar ? 'آخر تحديث بتوقيت القاهرة:' : 'Last updated, Cairo:'}{' '}
-                      <bdi dir="ltr" className="font-bold">
-                        {displayDeadline(data.asOf, lang)}
-                      </bdi>
+                      {displayDeadline(data.asOf, lang)}
                     </span>
                   </p>
                   <div className="mb-5 grid gap-3 md:grid-cols-2">
@@ -308,28 +306,20 @@ export function AdminSummaryPage({
                       </div>
                     </div>
                   ) : null}
-                  <dl
-                    className={`grid grid-cols-2 gap-3 lg:grid-cols-4 tabular-nums ${
-                      data.publishedCourses === 0 &&
-                      data.draftCourses === 0 &&
-                      data.publishedPackages === 0
-                        ? 'opacity-75'
-                        : ''
-                    }`}
-                  >
+                  <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 tabular-nums">
                     {metrics.map(([key, label]) => {
                       const metricVal = data[key] ?? 0;
                       const isPendingMetric =
                         key === 'pendingRecharges' || key === 'pendingEssayReviews';
                       const hasPendingAlert = isPendingMetric && metricVal > 0;
                       const link = cardLinks[key];
-                      const showLink = Boolean(link) && !isPendingMetric;
+                      const showLink = Boolean(link) && (!isPendingMetric || metricVal > 0);
                       const isWallet = key === 'walletBalancePiastres';
                       const isActiveAccess = key === 'activeCourseAccess';
                       const spanClass =
                         isWallet || isActiveAccess ? 'col-span-2 lg:col-span-2' : '';
                       const cardToneClass = hasPendingAlert
-                        ? 'border-pending-fg/60 bg-pending-bg/30'
+                        ? 'border-pending-fg/60 bg-pending-bg/40 hover:border-pending-fg'
                         : isWallet
                           ? 'border-admin-border/70 bg-admin-surface/60'
                           : showLink
@@ -380,15 +370,11 @@ export function AdminSummaryPage({
                               <IconArrowEnd size={14} className="shrink-0" />
                             </a>
                           ) : (
-                            <p className="mt-auto pt-3 text-xs font-semibold text-ink/85">
+                            <p className="mt-auto pt-3 text-xs font-semibold text-ink/75">
                               {isPendingMetric
-                                ? metricVal > 0
-                                  ? ar
-                                    ? 'تتم مراجعتها من التنبيه أعلاه'
-                                    : 'Tracked in queue above'
-                                  : ar
-                                    ? 'لا توجد عناصر معلّقة'
-                                    : 'No pending items'
+                                ? ar
+                                  ? 'لا توجد عناصر معلّقة'
+                                  : 'No pending items'
                                 : isWallet
                                   ? ar
                                     ? 'ليست إيرادات فعلية'
@@ -402,7 +388,7 @@ export function AdminSummaryPage({
                       );
                     })}
                   </dl>
-                  <p className="mt-5 text-xs leading-relaxed text-ink/85 sm:text-sm">
+                  <p className="mt-5 text-xs leading-relaxed text-ink/75 sm:text-sm">
                     {ar
                       ? 'يشمل الاشتراك النشط الكورسات غير المنشورة، لكن المشاهدة تتطلب نشر الكورس. أرصدة المحافظ لا تُعد إيرادات فعلية، وتعكس الأرقام السجلات الحالية للمنصة.'
                       : 'Active access includes unpublished courses; viewing requires publication. Wallet balances are not revenue. Counts reflect current platform records.'}
