@@ -7,7 +7,7 @@ import { FormActions } from '../../components/ui/FormActions';
 import { PaginatedCollection } from '../../components/ui/Pagination';
 import { Field, textInputClassName } from '../../components/ui/Field';
 import { FayqSelect } from '../../components/ui/FayqSelect';
-import { EmptyState, Loading, Notice } from '../../components/ui/Notice';
+import { Loading, Notice } from '../../components/ui/Notice';
 import { ConfirmDialog, StatusBadge } from '../../components/ui/Dialog';
 import {
   IconArrowStart,
@@ -251,7 +251,7 @@ export function AdminPackagesPage(): JSX.Element {
       <Container>
         <section className="py-6 text-start md:py-8">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
-            <div className="space-y-2">
+            <div className="min-w-0 flex-1 space-y-2 text-start">
               <a
                 className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-admin no-underline hover:underline"
                 href="#/admin/catalog"
@@ -259,16 +259,16 @@ export function AdminPackagesPage(): JSX.Element {
                 <IconArrowStart size={16} />
                 <span>{t.navCatalog}</span>
               </a>
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3">
                 <span
                   className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
                   aria-hidden="true"
                 >
                   <IconPackage size={20} />
                 </span>
-                <div>
+                <div className="min-w-0 text-start">
                   <h1 className="section-title text-ink">{ar ? 'باقات الشهور' : 'Monthly packages'}</h1>
-                  <p className="mt-1 text-sm text-muted">
+                  <p className="mt-1 text-sm text-ink/75">
                     {ar
                       ? 'اختار ٣ كورسات شرح شهرية محددة بسعر واحد وموعد انتهاء موحّد بتوقيت القاهرة. أي تعديل هنا بيأثر على الاشتراكات الجديدة بس.'
                       : 'Choose three specific monthly courses, one price and one Cairo deadline. Changes apply to new purchases only.'}
@@ -278,10 +278,7 @@ export function AdminPackagesPage(): JSX.Element {
             </div>
 
             {status === 'authenticated' && user?.role === 'ADMIN' ? (
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Button variant="secondary" size="sm" onClick={() => void load()} disabled={busy}>
-                  {error ? t.retryLabel : ar ? 'تحديث الباقات' : 'Refresh packages'}
-                </Button>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
                 <Button
                   variant="admin"
                   size="sm"
@@ -299,6 +296,9 @@ export function AdminPackagesPage(): JSX.Element {
                 >
                   <IconPlus size={16} />
                   <span>{ar ? 'إنشاء باقة' : 'Create package'}</span>
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void load()} disabled={busy}>
+                  {error ? t.retryLabel : ar ? 'تحديث الباقات' : 'Refresh packages'}
                 </Button>
               </div>
             ) : null}
@@ -612,14 +612,49 @@ export function AdminPackagesPage(): JSX.Element {
               ) : null}
 
               {!loading && !rows.length ? (
-                <div className="mt-6">
-                  <EmptyState
-                    text={
-                      ar
-                        ? 'مفيش باقات لحد دلوقتي. جهّز الكورسات الشهرية الأول وبعدين أنشئ أول باقة.'
-                        : 'No packages yet. Prepare the monthly courses, then create your first package.'
-                    }
-                  />
+                <div className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border-strong bg-surface/60 px-6 py-8 text-center">
+                  <span
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+                    aria-hidden="true"
+                  >
+                    <IconPackage size={22} />
+                  </span>
+                  <div className="space-y-1">
+                    <p className="text-base font-extrabold text-ink">
+                      {ar ? 'لا توجد باقات بعد' : 'No packages yet'}
+                    </p>
+                    <p className="text-sm text-ink/75">
+                      {ar
+                        ? 'جهّز الكورسات الشهرية المتوافقة أولاً ثم أنشئ أول باقة.'
+                        : 'Prepare the compatible monthly courses, then create your first package.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    <Button
+                      variant="admin"
+                      size="sm"
+                      disabled={busy || !hasThreeInSameGroup}
+                      disabledReason={createDisabledReason}
+                      onClick={() => {
+                        if (!confirmDiscard()) return;
+                        setEditing(null);
+                        baseline.current = blank;
+                        setForm(blank);
+                        setFieldError(null);
+                        setError('');
+                        setShowForm(true);
+                      }}
+                    >
+                      <IconPlus size={15} />
+                      <span>{ar ? 'إنشاء باقة' : 'Create package'}</span>
+                    </Button>
+                    <a
+                      href="#/admin/catalog"
+                      className="inline-flex min-h-[44px] items-center rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-admin-border"
+                    >
+                      {ar ? 'إدارة الكورسات' : 'Manage courses'}
+                    </a>
+                  </div>
                 </div>
               ) : null}
 
@@ -629,56 +664,136 @@ export function AdminPackagesPage(): JSX.Element {
                 disabled={busy}
                 className="mt-6 grid gap-4 md:grid-cols-2"
               >
-                {rows.map((p) => (
-                  <li key={p.id}>
-                    <Card className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-colors hover:border-admin-border">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <h2 className="text-xl font-extrabold text-ink">{ar ? p.titleAr : p.titleEn}</h2>
-                        <StatusBadge
-                          tone={p.status === 'PUBLISHED' ? 'success' : p.status === 'ARCHIVED' ? 'info' : 'pending'}
-                          text={
-                            p.status === 'PUBLISHED'
-                              ? ar
-                                ? 'منشورة'
-                                : 'Published'
-                              : p.status === 'ARCHIVED'
+                {rows.map((p) => {
+                  const memberCourses = p.members
+                    .slice()
+                    .sort((a, b) => a.position - b.position)
+                    .map((m) => courses.find((c) => c.id === m.courseId))
+                    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+                  const originalTotalPiastres = memberCourses.reduce(
+                    (sum, c) =>
+                      sum +
+                      (typeof (c as { pricePiastres?: number | null }).pricePiastres === 'number'
+                        ? ((c as { pricePiastres?: number | null }).pricePiastres ?? 0)
+                        : 0),
+                    0,
+                  );
+                  const bundlePriceFormatted = (p.pricePiastres / 100).toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  });
+                  const originalPriceFormatted =
+                    originalTotalPiastres > p.pricePiastres
+                      ? (originalTotalPiastres / 100).toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })
+                      : null;
+                  const isDraft = p.status !== 'PUBLISHED' && p.status !== 'ARCHIVED';
+                  return (
+                    <li key={p.id}>
+                      <Card className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-colors hover:border-admin-border">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <h2 className="min-w-0 flex-1 text-xl font-extrabold text-ink">
+                            {ar ? p.titleAr : p.titleEn}
+                          </h2>
+                          <StatusBadge
+                            tone={p.status === 'PUBLISHED' ? 'success' : p.status === 'ARCHIVED' ? 'info' : 'pending'}
+                            text={
+                              p.status === 'PUBLISHED'
                                 ? ar
-                                  ? 'مؤرشفة'
-                                  : 'Archived'
-                                : ar
-                                  ? 'مسودة'
-                                  : 'Draft'
-                          }
-                        />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 text-sm tabular-nums">
-                        <span className="font-extrabold text-ink">
-                          {(p.pricePiastres / 100).toFixed(2)} {ar ? 'ج.م' : 'EGP'}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-muted">
-                          <IconClock size={14} />
-                          <span>{displayDeadline(p.endsAt, lang)}</span>
-                        </span>
-                      </div>
-                      <div className="mt-auto flex flex-wrap gap-2 border-t border-border/60 pt-3">
-                        <Button variant="secondary" size="sm" onClick={() => edit(p)} disabled={busy}>
-                          <IconEdit size={15} />
-                          <span>{ar ? 'تعديل' : 'Edit'}</span>
-                        </Button>
-                        {p.status !== 'ARCHIVED' ? (
+                                  ? 'منشورة'
+                                  : 'Published'
+                                : p.status === 'ARCHIVED'
+                                  ? ar
+                                    ? 'مؤرشفة'
+                                    : 'Archived'
+                                  : ar
+                                    ? 'مسودة'
+                                    : 'Draft'
+                            }
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm tabular-nums">
+                          <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap font-extrabold text-ink">
+                            <span dir="ltr">{bundlePriceFormatted}</span>
+                            <span className="text-xs font-bold text-ink/75">
+                              {ar ? 'ج.م' : 'EGP'}
+                            </span>
+                          </span>
+                          {originalPriceFormatted ? (
+                            <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-xs font-semibold text-ink/60 line-through">
+                              <span dir="ltr">{originalPriceFormatted}</span>
+                              <span>{ar ? 'ج.م' : 'EGP'}</span>
+                            </span>
+                          ) : null}
+                          <span className="inline-flex items-center gap-1.5 text-ink/75" dir="auto">
+                            <IconClock size={14} className="shrink-0" />
+                            <span>{displayDeadline(p.endsAt, lang)}</span>
+                          </span>
+                        </div>
+                        {memberCourses.length > 0 ? (
+                          <div className="rounded-xl border border-border/70 bg-field/40 p-3">
+                            <p className="mb-1.5 text-xs font-bold text-ink/75">
+                              {ar
+                                ? `الكورسات المشمولة (${memberCourses.length})`
+                                : `Included courses (${memberCourses.length})`}
+                            </p>
+                            <ul className="space-y-1 text-xs text-ink sm:text-sm">
+                              {memberCourses.map((mc) => (
+                                <li key={mc.id} className="flex items-center justify-between gap-2">
+                                  <span className="min-w-0 truncate font-semibold">
+                                    {ar ? mc.titleAr : mc.titleEn}
+                                  </span>
+                                  {mc.subject || mc.teacher ? (
+                                    <span className="shrink-0 text-xs text-ink/70">
+                                      {[
+                                        mc.subject ? (ar ? mc.subject.nameAr : mc.subject.nameEn) : null,
+                                        mc.teacher ? (ar ? mc.teacher.nameAr : mc.teacher.nameEn) : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </span>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                           <Button
-                            variant="secondary"
+                            variant={isDraft ? 'admin' : 'secondary'}
                             size="sm"
-                            onClick={() => setArchiveTarget(p)}
+                            onClick={() => edit(p)}
                             disabled={busy}
                           >
-                            {ar ? 'أرشفة' : 'Archive'}
+                            <IconEdit size={15} />
+                            <span>
+                              {isDraft
+                                ? ar
+                                  ? 'تعديل ونشر'
+                                  : 'Edit & publish'
+                                : ar
+                                  ? 'تعديل'
+                                  : 'Edit'}
+                            </span>
                           </Button>
-                        ) : null}
-                      </div>
-                    </Card>
-                  </li>
-                ))}
+                          {p.status !== 'ARCHIVED' ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="!border-error-fg/40 !text-error-fg hover:!bg-error-bg"
+                              onClick={() => setArchiveTarget(p)}
+                              disabled={busy}
+                            >
+                              {ar ? 'أرشفة' : 'Archive'}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </Card>
+                    </li>
+                  );
+                })}
               </PaginatedCollection>
 
               <ConfirmDialog
