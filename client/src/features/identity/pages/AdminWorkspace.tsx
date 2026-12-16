@@ -20,6 +20,8 @@ const groups = [
     id: 'overview',
     ar: 'نظرة عامة',
     en: 'Overview',
+    shortAr: 'نظرة عامة',
+    shortEn: 'Overview',
     descriptionAr: 'أرقام المنصة والمهام اللي محتاجة متابعة وتحليلات الإيرادات.',
     descriptionEn: 'Platform totals, pending tasks, and revenue analytics.',
     links: [
@@ -31,6 +33,8 @@ const groups = [
     id: 'content',
     ar: 'الكورسات والباقات',
     en: 'Courses & packages',
+    shortAr: 'الكورسات',
+    shortEn: 'Courses',
     descriptionAr: 'عدّل بيانات الكورسات والدروس والاختبارات والأسعار، ونظّم الباقات والنشر.',
     descriptionEn: 'Edit course details, lessons, assessments and prices; manage packages and publishing.',
     links: [
@@ -43,6 +47,8 @@ const groups = [
     id: 'students',
     ar: 'الطلاب والتدريب',
     en: 'Students & practice',
+    shortAr: 'الطلاب',
+    shortEn: 'Students',
     descriptionAr: 'راجع بيانات الطلاب واشتراكاتهم وأرسل إعلانات جماعية وتابع التدريب.',
     descriptionEn: 'Review student details, subscriptions, bulk announcements, and practice limits.',
     links: [
@@ -55,6 +61,8 @@ const groups = [
     id: 'payments',
     ar: 'الشحن والتحويلات',
     en: 'Recharge & payments',
+    shortAr: 'الشحن',
+    shortEn: 'Recharge',
     descriptionAr: 'راجع صور الإيصالات، واعتمد الشحن، وأدر كوبونات الخصم وطرق الدفع.',
     descriptionEn: 'Review transfer receipts, approve recharges, and manage promo coupons and payment channels.',
     links: [
@@ -66,6 +74,8 @@ const groups = [
     id: 'settings',
     ar: 'إعدادات المنصة',
     en: 'Platform settings',
+    shortAr: 'الإعدادات',
+    shortEn: 'Settings',
     descriptionAr: 'عدّل بيانات الدعم، راجع السياسات، وتابع سجل العمليات وحسابات الإدارة.',
     descriptionEn: 'Edit support contacts, review policies, audit admin actions, and create administrators.',
     links: [
@@ -79,6 +89,8 @@ const groups = [
     id: 'personal',
     ar: 'حسابي والإشعارات',
     en: 'My account & inbox',
+    shortAr: 'حسابي',
+    shortEn: 'Account',
     descriptionAr: 'عدّل بيانات حسابك وكلمة المرور وتابع إشعارات الإدارة.',
     descriptionEn: 'Edit your profile and password, and review your administrator notifications.',
     links: [
@@ -189,7 +201,8 @@ export function AdminWorkspace({
                 }`}
               >
                 <GroupIcon id={group.id} />
-                <span className="truncate">{ar ? group.ar : group.en}</span>
+                <span className="sm:hidden">{ar ? group.shortAr : group.shortEn}</span>
+                <span className="hidden truncate sm:inline">{ar ? group.ar : group.en}</span>
               </a>
             );
           })}
