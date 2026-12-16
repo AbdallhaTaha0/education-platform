@@ -1083,6 +1083,7 @@ code {
     transform: translateY(-3px);
   }
   .mobile-dock--admin {
+    display: none;
     background: var(--color-admin-surface);
     border-color: var(--color-admin-border);
   }

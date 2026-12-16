@@ -221,30 +221,32 @@ export function Header({
                 </span>
               ) : null}
             </div>
-            <nav
-              className="desktop-navigation"
-              aria-label={label('القائمة الرئيسية', 'Main navigation')}
-            >
-              {desktopEntries.map((entry) => (
-                <a
-                  key={entry.href}
-                  href={publicHref(entry.href, lang)}
-                  aria-current={entry.active ? 'page' : undefined}
-                >
-                  {entry.label}
-                </a>
-              ))}
-              {signedIn && !admin ? (
-                <a
-                  href="#/wallet"
-                  aria-current={
-                    route === 'wallet' || route === 'wallet-recharge' ? 'page' : undefined
-                  }
-                >
-                  {t.navWallet}
-                </a>
-              ) : null}
-            </nav>
+            {!admin ? (
+              <nav
+                className="desktop-navigation"
+                aria-label={label('القائمة الرئيسية', 'Main navigation')}
+              >
+                {desktopEntries.map((entry) => (
+                  <a
+                    key={entry.href}
+                    href={publicHref(entry.href, lang)}
+                    aria-current={entry.active ? 'page' : undefined}
+                  >
+                    {entry.label}
+                  </a>
+                ))}
+                {signedIn ? (
+                  <a
+                    href="#/wallet"
+                    aria-current={
+                      route === 'wallet' || route === 'wallet-recharge' ? 'page' : undefined
+                    }
+                  >
+                    {t.navWallet}
+                  </a>
+                ) : null}
+              </nav>
+            ) : null}
             <div className="site-header__tools">
               {signedIn ? <NotificationEntry current={route === 'notifications'} compact /> : null}
               <div className="header-auth-actions">
