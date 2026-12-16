@@ -179,9 +179,9 @@ export function SupportSettings(): JSX.Element {
                         label={label('رقم موبايل الدعم', 'Support phone')}
                         hint={label(
                           <>
-                            يمكنك إدخال الرقم المصري بالصيغة المحلية (<bdi>010…</bdi>) أو بصيغة كود الدولة (<bdi>+20…</bdi>).
+                            يمكنك إدخال الرقم المصري بالصيغة المحلية (<bdi>010</bdi>) أو بصيغة كود الدولة (<bdi>+20</bdi>).
                           </> as ReactNode,
-                          'Egyptian numbers accept local or international format.',
+                          'Egyptian numbers accept local (010) or international (+20) format.',
                         )}
                       >
                         <input
@@ -199,7 +199,7 @@ export function SupportSettings(): JSX.Element {
                           className={textInputClassName(false)}
                         />
                       </Field>
-                      <FormActions>
+                      <FormActions align="start">
                         <Button type="submit" variant="admin" disabled={busy} className="w-full sm:w-auto">
                           {label('حفظ بيانات الدعم', 'Save support details')}
                         </Button>
@@ -221,7 +221,7 @@ export function SupportSettings(): JSX.Element {
                     </fieldset>
                   </form>
                 ) : (
-                  <FormActions>
+                  <FormActions align="start">
                     <Button
                       variant="secondary"
                       className="w-full sm:w-auto"
