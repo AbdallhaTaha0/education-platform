@@ -16,7 +16,7 @@ import {
   IconSearch,
   IconWallet,
 } from '../../../components/ui/Icons';
-import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
+import { Loading, Notice } from '../../../components/ui/Notice';
 import { fetchAdminRechargeById, fetchReviewPage, proofUrl, reviewRequest } from '../api/client';
 import { adminRechargeRequestIdFromHash } from '../../../routes';
 import { Pagination, type PageInfo } from '../../../components/ui/Pagination';
@@ -295,13 +295,13 @@ export function AdminRechargePage(): JSX.Element {
             <p className="mt-2 text-sm text-muted sm:text-base">{t.adminRechargeBody}</p>
 
             <div className="my-4 rounded-2xl border border-border bg-field/40 p-4">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
                 <Field
                   id="recharge-request-search"
                   label={
                     ar
-                      ? 'ابحث في الطلبات بالاسم أو رقم العملية / المرجع'
-                      : 'Search all requests by name/reference'
+                      ? 'ابحث في التصفية الحالية بالاسم أو المرجع'
+                      : 'Search within current filter by name or reference'
                   }
                   startAdornment={<IconSearch size={16} />}
                   className="!mb-0"
@@ -331,6 +331,31 @@ export function AdminRechargePage(): JSX.Element {
                     }}
                   />
                 </Field>
+                <div className="flex flex-wrap gap-2">
+                  {search || date || channelFilter ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSearch('');
+                        setDate('');
+                        setChannelFilter('');
+                        setPage(1);
+                      }}
+                    >
+                      <IconClose size={15} />
+                      <span>{ar ? 'مسح التصفية' : 'Clear filters'}</span>
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={loading || busy}
+                    onClick={() => void reload()}
+                  >
+                    {ar ? 'تحديث الطلبات' : 'Refresh requests'}
+                  </Button>
+                </div>
               </div>
               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3.5">
                 <div className="flex flex-wrap gap-2" role="group" aria-label={t.filterStatus}>
@@ -362,31 +387,6 @@ export function AdminRechargePage(): JSX.Element {
                       </Button>
                     );
                   })}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {search || date || channelFilter ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setSearch('');
-                        setDate('');
-                        setChannelFilter('');
-                        setPage(1);
-                      }}
-                    >
-                      <IconClose size={15} />
-                      <span>{ar ? 'مسح التصفية' : 'Clear filters'}</span>
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={loading || busy}
-                    onClick={() => void reload()}
-                  >
-                    {ar ? 'تحديث الطلبات' : 'Refresh requests'}
-                  </Button>
                 </div>
               </div>
               <div
@@ -430,8 +430,29 @@ export function AdminRechargePage(): JSX.Element {
               </div>
             ) : null}
             {!loading && rows.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState text={t.queueEmpty} />
+              <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border-strong bg-surface/60 px-6 py-8 text-center">
+                <span
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+                  aria-hidden="true"
+                >
+                  <IconReceipt size={22} />
+                </span>
+                <p className="text-sm font-bold text-ink">{t.queueEmpty}</p>
+                {filter !== '' || search || date || channelFilter ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setFilter('');
+                      setSearch('');
+                      setDate('');
+                      setChannelFilter('');
+                      setPage(1);
+                    }}
+                  >
+                    <span>{ar ? 'عرض كل الطلبات' : 'Show all requests'}</span>
+                  </Button>
+                ) : null}
               </div>
             ) : null}
 
@@ -445,10 +466,10 @@ export function AdminRechargePage(): JSX.Element {
               ) : null}
               {shown.map((row) => (
                 <li key={row.id}>
-                  <Card className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-border bg-surface !p-4 transition-colors hover:border-admin-border">
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                  <Card className="flex flex-col gap-3 rounded-2xl border-border bg-surface !p-4 transition-colors hover:border-admin-border sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-lg font-extrabold tabular-nums text-ink">
+                        <span className="whitespace-nowrap text-lg font-extrabold tabular-nums text-ink">
                           <Money piastres={row.amountPiastres} />
                         </span>
                         {newRowIds.has(row.id) ? (
@@ -459,16 +480,20 @@ export function AdminRechargePage(): JSX.Element {
                             {ar ? 'جديد' : 'New'}
                           </span>
                         ) : null}
-                        <span className="inline-flex rounded-full border border-admin-border/70 bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin">
+                        <span className="inline-flex whitespace-nowrap rounded-full border border-admin-border/70 bg-admin-selected px-2.5 py-0.5 text-xs font-bold text-admin">
                           {channelBadgeLabel(row.channel)}
                         </span>
-                        <span className="text-sm font-bold text-ink">{row.senderName}</span>
+                        <span className="w-full text-sm font-bold text-ink sm:w-auto">
+                          {row.senderName}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs tabular-nums text-ink/75">
                         {row.senderPhone ? (
                           <button
                             type="button"
                             data-testid={`admin-copy-phone-${row.id}`}
                             onClick={() => void copyPhone(row.id, row.senderPhone ?? '')}
-                            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-3 py-1 font-mono text-xs font-semibold text-muted transition-colors hover:border-admin-border hover:text-ink"
+                            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 font-mono text-xs font-semibold text-ink/85 transition-colors hover:border-admin-border hover:text-ink"
                             title={ar ? 'انسخ رقم المحوِّل' : 'Copy sender phone'}
                             dir="ltr"
                           >
@@ -484,25 +509,28 @@ export function AdminRechargePage(): JSX.Element {
                             </span>
                           </button>
                         ) : null}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-muted">
-                        <span className="font-mono font-semibold text-ink/85" dir="ltr">
+                        <span className="font-mono font-semibold text-ink/90" dir="ltr">
                           {row.referenceNorm}
                         </span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-1">
                           <IconClock size={12} />
                           <span>
-                            {new Date(row.transferDate).toLocaleDateString(ar ? 'ar-EG' : 'en-GB', {
-                              timeZone: 'Africa/Cairo',
-                            })}
+                            {new Date(row.transferDate).toLocaleDateString(
+                              ar ? 'ar-EG-u-nu-latn' : 'en-GB',
+                              { timeZone: 'Africa/Cairo' },
+                            )}
                           </span>
                         </span>
-                        <span>·</span>
-                        <span className="min-w-0 max-w-full truncate">{row.proofFilename}</span>
+                        {row.proofFilename ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="min-w-0 max-w-full truncate">{row.proofFilename}</span>
+                          </>
+                        ) : null}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
                       <RequestStatus status={row.status} />
                       <Button
                         variant={row.status === 'PENDING' ? 'admin' : 'secondary'}
@@ -510,7 +538,15 @@ export function AdminRechargePage(): JSX.Element {
                         onClick={() => open(row)}
                       >
                         <IconReceipt size={15} />
-                        <span>{t.reviewAction}</span>
+                        <span>
+                          {row.status === 'PENDING'
+                            ? ar
+                              ? 'مراجعة والبت'
+                              : 'Review & decide'
+                            : ar
+                              ? 'عرض التفاصيل'
+                              : 'View details'}
+                        </span>
                       </Button>
                     </div>
                   </Card>
@@ -518,16 +554,18 @@ export function AdminRechargePage(): JSX.Element {
               ))}
             </ul>
 
-            <Pagination
-              {...pagination}
-              id="admin-requests"
-              disabled={loading || busy || selected !== null}
-              onPage={setPage}
-              onSize={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-            />
+            {pagination.total > pagination.pageSize ? (
+              <Pagination
+                {...pagination}
+                id="admin-requests"
+                disabled={loading || busy || selected !== null}
+                onPage={setPage}
+                onSize={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            ) : null}
 
             <Dialog open={selected !== null} title={t.reviewTitle} size="xl" onClose={closeDialog}>
               {selected !== null ? (
