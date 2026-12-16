@@ -22,7 +22,7 @@ export function Notice({
   inline?: boolean;
 }): JSX.Element | null {
   if (children === null || children === undefined || children === '') return null;
-  if (kind === 'error') return <ErrorFeedback>{children}</ErrorFeedback>;
+  if (kind === 'error' && !inline) return <ErrorFeedback>{children}</ErrorFeedback>;
   if (kind === 'success' && !inline) return <SuccessFeedback>{children}</SuccessFeedback>;
   return (
     <div

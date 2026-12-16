@@ -283,7 +283,7 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
   const { user } = useAuth();
   return (
     <Container>
-      <main id="main" className="mx-auto max-w-[68ch] space-y-5 py-10 text-start">
+      <main id="main" className="max-w-[68ch] space-y-5 py-10 text-start">
         <h1 className="page-title text-ink">
           {review
             ? ar
@@ -293,7 +293,20 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
               (ar ? 'السياسات' : 'Policies')}
         </h1>
         {review && user?.role !== 'ADMIN' ? (
-          <Notice kind="error">{ar ? 'للإدارة فقط' : 'ADMIN only'}</Notice>
+          <Notice kind="error" inline>
+            <p>
+              {ar
+                ? 'للإدارة فقط. هذه الصفحة متاحة لحسابات الإدارة فقط.'
+                : 'ADMIN only. This page is available to ADMIN accounts only.'}
+            </p>
+            <a
+              href="#/dashboard"
+              className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 font-bold underline underline-offset-4"
+            >
+              <span>{ar ? 'العودة إلى حسابي' : 'Back to my account'}</span>
+              <IconArrowEnd size={16} />
+            </a>
+          </Notice>
         ) : (
           <>
             <Notice kind="pending">
@@ -302,16 +315,30 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
                 : 'The owner has not adopted the policies yet. These pages are not effective terms or an approved refund policy.'}
             </Notice>
             {review ? (
-              policyDrafts.map((p) => (
-                <Card key={p.key} className="rounded-2xl !p-5 sm:!p-6">
-                  <h2 className="text-xl font-bold text-ink">
-                    {ar ? p.ar : p.en} — {ar ? 'مسودة للمراجعة' : 'Draft for review'}
-                  </h2>
-                  <p className="mt-3 max-w-[68ch] text-sm leading-relaxed text-muted sm:text-base">
-                    {ar ? p.bodyAr : p.bodyEn}
-                  </p>
-                </Card>
-              ))
+              policyDrafts.map((p) => {
+                const body = ar ? p.bodyAr : p.bodyEn;
+                const marker = ar ? 'ما زال مطلوبًا من المالك' : 'Owner input required';
+                const splitAt = body.indexOf(marker);
+                const intro = splitAt >= 0 ? body.slice(0, splitAt).trim() : body;
+                const ownerItems =
+                  splitAt >= 0 ? body.slice(splitAt + marker.length).trim().replace(/^:/, '').trim() : '';
+                return (
+                  <Card key={p.key} className="rounded-2xl !p-5 sm:!p-6">
+                    <h2 className="text-xl font-bold text-ink">
+                      {ar ? p.ar : p.en} — {ar ? 'مسودة للمراجعة' : 'Draft for review'}
+                    </h2>
+                    <p className="mt-3 max-w-[68ch] text-sm leading-relaxed text-muted sm:text-base">
+                      {intro}
+                    </p>
+                    {ownerItems ? (
+                      <div className="mt-4 rounded-control border border-border bg-field px-4 py-3">
+                        <h3 className="text-sm font-bold text-ink">{marker}</h3>
+                        <p className="mt-1.5 text-sm leading-relaxed text-muted sm:text-base">{ownerItems}</p>
+                      </div>
+                    ) : null}
+                  </Card>
+                );
+              })
             ) : (
               <Card className="rounded-2xl !p-5 sm:!p-6">
                 <p className="max-w-[68ch] text-base leading-relaxed text-muted">
