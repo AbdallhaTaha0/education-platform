@@ -126,19 +126,28 @@ export function AdminSummaryPage({
     ['publishedCourses', ar ? 'الكورسات المنشورة' : 'Published courses'],
     ['draftCourses', ar ? 'مسودات الكورسات' : 'Draft courses'],
     ['publishedPackages', ar ? 'الباقات المنشورة' : 'Published packages'],
-    ['pendingRecharges', ar ? 'طلبات شحن بانتظار المراجعة' : 'Pending recharge requests'],
-    ['pendingEssayReviews', ar ? 'واجبات مقالية بانتظار التصحيح' : 'Pending essay reviews'],
-    ['coursePurchases', ar ? 'عمليات شراء الكورسات (الإجمالي)' : 'All-time course purchases'],
-    ['packagePurchases', ar ? 'عمليات شراء الباقات (الإجمالي)' : 'All-time package purchases'],
+    ['pendingRecharges', ar ? 'طلبات شحن معلّقة' : 'Pending recharges'],
+    ['pendingEssayReviews', ar ? 'واجبات بانتظار التصحيح' : 'Pending essays'],
+    ['coursePurchases', ar ? 'مشتريات الكورسات' : 'Course purchases'],
+    ['packagePurchases', ar ? 'مشتريات الباقات' : 'Package purchases'],
     [
       'activeCourseAccess',
-      ar ? 'اشتراكات الطلاب النشطة (بدون تكرار)' : 'Active student-course access, deduplicated',
+      ar ? 'اشتراكات نشطة (بدون تكرار)' : 'Active access (deduped)',
     ],
     [
       'walletBalancePiastres',
-      ar ? 'إجمالي أرصدة المحافظ الحالية' : 'Total current wallet balances',
+      ar ? 'إجمالي أرصدة المحافظ' : 'Total wallet balances',
     ],
   ];
+
+  const cardLinks: Partial<Record<MetricKey, { href: string; ar: string; en: string }>> = {
+    students: { href: '#/admin/students', ar: 'إدارة الطلاب', en: 'Students' },
+    publishedCourses: { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Courses' },
+    draftCourses: { href: '#/admin/catalog', ar: 'مراجعة المسودات', en: 'Drafts' },
+    publishedPackages: { href: '#/admin/packages', ar: 'إدارة الباقات', en: 'Packages' },
+    pendingRecharges: { href: '#/admin/recharge', ar: 'مراجعة الشحن', en: 'Review recharges' },
+    pendingEssayReviews: { href: '#/admin/reviews', ar: 'تصحيح الواجبات', en: 'Review essays' },
+  };
 
   return (
     <main id="main">
@@ -278,16 +287,24 @@ export function AdminSummaryPage({
                       const hasPendingAlert =
                         (key === 'pendingRecharges' || key === 'pendingEssayReviews') &&
                         metricVal > 0;
+                      const link = cardLinks[key];
+                      const isWallet = key === 'walletBalancePiastres';
+                      const isActiveAccess = key === 'activeCourseAccess';
+                      const spanClass =
+                        isWallet || isActiveAccess ? 'col-span-2 lg:col-span-2' : '';
+                      const cardToneClass = hasPendingAlert
+                        ? 'border-pending-fg/60 bg-pending-bg/40 hover:border-pending-fg'
+                        : isWallet
+                          ? 'border-admin-border/70 bg-admin-surface/60'
+                          : link
+                            ? 'border-border bg-surface hover:border-admin-border'
+                            : 'border-border/70 bg-field/40';
                       return (
                         <Card
                           key={key}
-                          className={`flex flex-col rounded-2xl !p-5 transition-colors ${
-                            hasPendingAlert
-                              ? 'border-pending-fg/60 bg-pending-bg/40 hover:border-pending-fg'
-                              : 'border-border bg-surface hover:border-admin-border'
-                          }`}
+                          className={`flex flex-col rounded-2xl !p-3.5 transition-colors sm:!p-5 ${spanClass} ${cardToneClass}`}
                         >
-                          <dt className="flex items-center justify-between gap-2 text-xs font-bold text-muted sm:text-sm">
+                          <dt className="flex items-start justify-between gap-2 text-xs font-bold leading-snug text-muted sm:text-sm">
                             <span>{label}</span>
                             <span
                               className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
@@ -300,37 +317,28 @@ export function AdminSummaryPage({
                               <MetricIcon metric={key} />
                             </span>
                           </dt>
-                          <dd className="mt-2.5 text-2xl font-extrabold text-ink sm:text-3xl">
-                            {key === 'walletBalancePiastres'
-                              ? formatWalletEgp(metricVal, ar)
-                              : formatCount(metricVal)}
+                          <dd
+                            className={`mt-2.5 font-extrabold text-ink ${
+                              isWallet
+                                ? 'whitespace-nowrap text-2xl sm:text-3xl lg:text-4xl'
+                                : 'text-2xl sm:text-3xl'
+                            }`}
+                          >
+                            {isWallet ? formatWalletEgp(metricVal, ar) : formatCount(metricVal)}
                           </dd>
-                          {[
-                            'students',
-                            'publishedCourses',
-                            'draftCourses',
-                            'publishedPackages',
-                            'pendingRecharges',
-                            'pendingEssayReviews',
-                          ].includes(key) ? (
+                          {link ? (
                             <a
-                              className="mt-auto inline-flex min-h-[44px] items-center gap-1.5 pt-2 text-sm font-bold text-admin underline underline-offset-4"
-                              href={
-                                key === 'students'
-                                  ? '#/admin/students'
-                                  : key === 'publishedPackages'
-                                    ? '#/admin/packages'
-                                    : key === 'pendingRecharges'
-                                      ? '#/admin/recharge'
-                                      : key === 'pendingEssayReviews'
-                                        ? '#/admin/reviews'
-                                        : '#/admin/catalog'
-                              }
+                              className="mt-auto inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap pt-2 text-xs font-bold text-admin underline underline-offset-4 sm:text-sm"
+                              href={link.href}
                             >
-                              <span>{ar ? 'فتح القسم' : 'Open management'}</span>
-                              <IconArrowEnd size={14} />
+                              <span>{ar ? link.ar : link.en}</span>
+                              <IconArrowEnd size={14} className="shrink-0" />
                             </a>
-                          ) : null}
+                          ) : (
+                            <p className="mt-auto pt-3 text-[11px] font-semibold text-muted/80 sm:text-xs">
+                              {ar ? 'مؤشر متابعة' : 'Read-only metric'}
+                            </p>
+                          )}
                         </Card>
                       );
                     })}
