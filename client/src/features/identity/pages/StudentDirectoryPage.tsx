@@ -229,7 +229,7 @@ export function StudentDirectoryPage(): JSX.Element {
                   <input
                     id="student-directory-search"
                     maxLength={100}
-                    placeholder={ar ? 'مثال: أحمد أو student@example.com' : 'e.g. Ahmed or student@example.com'}
+                    placeholder={ar ? 'مثال: أحمد…' : 'e.g. Ahmed…'}
                     className={adornedInputClassName()}
                     value={search}
                     onChange={(e) => {
