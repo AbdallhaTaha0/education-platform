@@ -213,6 +213,17 @@ export function SupportPage(): JSX.Element {
                     </a>
                   </dd>
                 </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs font-bold text-muted">
+                    {ar ? 'العنوان في مصر' : 'Location in Egypt'}
+                  </dt>
+                  <dd className="mt-1 font-bold text-ink">
+                    {(ar ? contact.addressAr || contact.addressEn : contact.addressEn || contact.addressAr) ||
+                      (ar
+                        ? 'جمهورية مصر العربية — منصة تعليمية إلكترونية عبر الإنترنت (لا يوجد مقر على أرض الواقع)'
+                        : 'Egypt — Online educational platform (no physical walk-in office)')}
+                  </dd>
+                </div>
               </dl>
             ) : (
               <div className="space-y-3">
@@ -298,12 +309,215 @@ const policyDrafts = [
   },
 ];
 
+interface PolicySection {
+  heading: string;
+  items: string[];
+}
+
+interface PublishedPolicy {
+  title: string;
+  updated: string;
+  intro: string;
+  sections: PolicySection[];
+}
+
+function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | null {
+  if (kind === 'terms') {
+    return ar
+      ? {
+          title: 'الشروط والأحكام',
+          updated: '17 ديسمبر 2026',
+          intro:
+            'مرحبًا بك في منصة FAYQ، وهي منصة تعليمية إلكترونية تعمل عبر الإنترنت في جمهورية مصر العربية وتقدّم دورات برمجة مسجّلة لطلاب المرحلة الثانوية (دون وجود مقر لاستقبال الزوار على أرض الواقع). باستخدامك للمنصة أو إنشائك لحساب أو إتمامك لأي عملية شراء، فإنك توافق على الالتزام بهذه الشروط والأحكام:',
+          sections: [
+            {
+              heading: '1. نطاق الخدمة',
+              items: [
+                'توفّر منصة FAYQ دورات وباقات برمجة مسجّلة فقط (لا تشمل حصصًا مباشرة)، باللغتين العربية والإنجليزية.',
+                'يتطلب الوصول إلى الدروس المدفوعة إنشاء حساب طالب نشط وامتلاك اشتراك سارٍ في الدورة أو الباقة.',
+              ],
+            },
+            {
+              heading: '2. الأهلية وموافقة ولي الأمر',
+              items: [
+                'المنصة موجهة لطلاب المرحلة الثانوية؛ وباستخدام الطالب للمنصة أو إتمامه لعمليات دفع، يُقر بأن ذلك يتم بعلم وموافقة ولي الأمر عند اللزوم قانونًا.',
+                'يلتزم المستخدم بتقديم بيانات صحيحة ومحدّثة عند التسجيل (البريد الإلكتروني ورقم الهاتف).',
+              ],
+            },
+            {
+              heading: '3. الأسعار والدفع ومدة الاشتراك',
+              items: [
+                'تُعرض جميع الأسعار بوضوح بالجنيه المصري (EGP) قبل تأكيد الشراء.',
+                'يتم السداد عبر بوابات الدفع الإلكتروني المرخصة داخل مصر و/أو شحن المحفظة اليدوي بعد مراجعة الإدارة.',
+                'يُحدَّد نوع ومدة الوصول بوضوح في صفحة كل عرض (مدة محددة بالأيام أو حتى نهاية الترم أو العام الدراسي)، ويتوقف الوصول تلقائيًا بانتهاء المدة دون تجديد تلقائي.',
+              ],
+            },
+            {
+              heading: '4. استخدام الحساب وحماية المحتوى',
+              items: [
+                'الحساب شخصي ومخصص لاستخدام طالب واحد فقط؛ يُحظر مشاركة بيانات الدخول أو بيع الحساب أو تأجيره.',
+                'جميع الفيديوهات والشروحات والمواد التعليمية والأسئلة محمية بحقوق الملكية الفكرية وبأنظمة حماية المحتوى (DRM)، ويُحظر تنزيلها أو تسجيل الشاشة أو إعادة نشرها بأي وسيلة.',
+                'تحتفظ المنصة بحق إيقاف أو إنهاء الحساب فورًا ودون استرداد في حال ثبوت أي مخالفة لحقوق الملكية الفكرية أو إساءة استخدام.',
+              ],
+            },
+            {
+              heading: '5. الاستبدال والاسترجاع',
+              items: [
+                'تخضع جميع طلبات الاستبدال والاسترجاع لسياسة الاستبدال والاسترجاع المنشورة على المنصة.',
+              ],
+            },
+            {
+              heading: '6. القانون المختص والتواصل',
+              items: [
+                'تخضع هذه الشروط وتُفسَّر وفقًا لقوانين جمهورية مصر العربية، وتختص المحاكم المصرية بنظر أي نزاع ينشأ عنها.',
+                'للتواصل الرسمي أو الشكاوى، يُرجى استخدام البريد الإلكتروني ورقم الهاتف الموضحين في صفحة المساعدة والدعم.',
+              ],
+            },
+          ],
+        }
+      : {
+          title: 'Terms & Conditions',
+          updated: 'December 17, 2026',
+          intro:
+            'Welcome to FAYQ, an online educational platform operating in Egypt that offers recorded programming courses for secondary-school students (online-only platform with no physical walk-in office). By accessing the platform, creating an account, or completing a purchase, you agree to these Terms & Conditions:',
+          sections: [
+            {
+              heading: '1. Scope of Service',
+              items: [
+                'FAYQ provides recorded programming courses and packages only (no live classes), available in Arabic and English.',
+                'Accessing paid lessons requires an active student account and a valid subscription to the relevant course or package.',
+              ],
+            },
+            {
+              heading: '2. Eligibility & Parental Consent',
+              items: [
+                'FAYQ is designed for secondary-school students. Where required by law, students under the legal age of majority must use the platform and complete purchases with the knowledge and consent of a parent or legal guardian.',
+                'You agree to provide accurate registration details (email address and mobile phone number).',
+              ],
+            },
+            {
+              heading: '3. Pricing, Payments & Access Duration',
+              items: [
+                'All prices are clearly displayed in Egyptian Pounds (EGP) before purchase confirmation.',
+                'Payments are accepted via licensed Egyptian online payment gateways and/or admin-verified manual wallet recharges.',
+                'Each offer clearly states its access terms (fixed number of days, term/year deadline, or offer-specific access). Access stops automatically upon expiry with no automatic recurring billing.',
+              ],
+            },
+            {
+              heading: '4. Account Use & Intellectual Property',
+              items: [
+                'Each account is strictly personal to one student. Sharing login credentials, reselling, or transferring accounts is prohibited.',
+                'All videos, course materials, and assessments are protected by intellectual property laws and DRM. Downloading, screen-recording, copying, or redistributing any content is strictly prohibited.',
+                'FAYQ reserves the right to suspend or terminate any account immediately and without refund in case of copyright infringement or misuse.',
+              ],
+            },
+            {
+              heading: '5. Exchanges & Refunds',
+              items: [
+                'All exchange and refund requests are governed by our published Return & Refund Policy.',
+              ],
+            },
+            {
+              heading: '6. Governing Law & Contact',
+              items: [
+                'These Terms are governed by the laws of the Arab Republic of Egypt, and Egyptian courts have jurisdiction over any disputes.',
+                'For official inquiries or complaints, please use the email and phone number listed on our Help & Support page.',
+              ],
+            },
+          ],
+        };
+  }
+  if (kind === 'refunds') {
+    return ar
+      ? {
+          title: 'سياسة الاستبدال والاسترجاع',
+          updated: '17 ديسمبر 2026',
+          intro:
+            'تُقدّم منصة FAYQ (منصة تعليمية إلكترونية تعمل عبر الإنترنت في جمهورية مصر العربية دون مقر لاستقبال الزوار) محتوى تعليميًا رقميًا مسجّلًا يُتاح داخل حساب الطالب فور تأكيد الشراء. وتوضّح هذه السياسة شروط الاستبدال والاسترجاع وفقًا لطبيعة المحتوى الرقمي وأحكام قانون حماية المستهلك المصري:',
+          sections: [
+            {
+              heading: '1. شروط استحقاق الاسترجاع',
+              items: [
+                'يحق للطالب أو ولي الأمر طلب استرجاع كامل المبلغ المدفوع خلال 14 يومًا من تاريخ الشراء إذا لم يبدأ الطالب تشغيل أو مشاهدة أي درس مسجّل داخل الدورة أو الباقة المشتراة.',
+                'في حالة الخصم المكرر أو الخطأ التقني في الدفع لنفس الطلب، يُرد المبلغ الزائد بالكامل.',
+                'في حالة تعذّر الوصول الفني المؤكد من جانب المنصة وعدم حلّه خلال 3 أيام عمل من الإبلاغ عنه.',
+              ],
+            },
+            {
+              heading: '2. الحالات غير القابلة للاسترجاع',
+              items: [
+                'بعد بدء تشغيل أو مشاهدة أي جزء من الدروس المسجّلة في الدورة أو الباقة، نظرًا لطبيعة المحتوى الرقمي.',
+                'بعد انتهاء مدة الاشتراك أو الموعد النهائي المحدد للعرض أو الباقة.',
+                'في حالة إيقاف الحساب نتيجة مخالفة الشروط والأحكام (مثل مشاركة الحساب أو محاولة نسخ أو تسجيل الفيديوهات المحمية).',
+              ],
+            },
+            {
+              heading: '3. سياسة الاستبدال',
+              items: [
+                'يمكن طلب استبدال دورة أو باقة بأخرى مساوية لها في القيمة (أو سداد الفرق إن وُجد) خلال 7 أيام من تاريخ الشراء، بشرط عدم بدء مشاهدة أي درس من الدورة أو الباقة الأصلية.',
+                'لا يجوز نقل الاشتراك من حساب طالب إلى حساب طالب آخر.',
+              ],
+            },
+            {
+              heading: '4. طريقة تقديم الطلب ومدة الاسترداد',
+              items: [
+                'لتقديم طلب استبدال أو استرجاع، تواصل مع فريق الدعم عبر البريد الإلكتروني أو رقم الهاتف في صفحة المساعدة والدعم مع إرفاق الاسم وبيانات الحساب وإيصال الدفع وسبب الطلب.',
+                'تتم مراجعة الطلب والرد خلال 3 أيام عمل.',
+                'في حالة الموافقة، يُرد المبلغ بالجنيه المصري خلال 7 إلى 14 يوم عمل إلى نفس وسيلة الدفع الأصلية.',
+              ],
+            },
+          ],
+        }
+      : {
+          title: 'Return & Refund Policy',
+          updated: 'December 17, 2026',
+          intro:
+            'FAYQ (an online educational platform operating in Egypt with no physical walk-in office) delivers recorded digital courses inside the student account immediately upon purchase. This policy sets out our exchange and refund terms in line with the nature of digital content and the Egyptian Consumer Protection Law:',
+          sections: [
+            {
+              heading: '1. Refund Eligibility',
+              items: [
+                'A student or parent/guardian may request a full refund within 14 days of purchase if no recorded lesson in the purchased course or package has been played or watched.',
+                'Duplicate charges or verified billing errors for the same order are refunded in full.',
+                'Confirmed platform-side technical failures that prevent access and remain unresolved within 3 business days of being reported.',
+              ],
+            },
+            {
+              heading: '2. Non-Refundable Cases',
+              items: [
+                'Once playback or viewing of any recorded lesson in the course or package has started, due to the nature of digital content.',
+                'After the subscription duration or fixed access deadline has expired.',
+                'If the account is suspended or terminated for violating our Terms & Conditions (such as account sharing or attempting to copy/record protected videos).',
+              ],
+            },
+            {
+              heading: '3. Exchange Policy',
+              items: [
+                'You may request an exchange to another course or package of equal value (or pay any price difference) within 7 days of purchase, provided no recorded lesson in the original course or package has been watched.',
+                'Subscriptions cannot be transferred between different student accounts.',
+              ],
+            },
+            {
+              heading: '4. How to Request a Refund & Processing Time',
+              items: [
+                'Contact support using the official email or phone number on our Help & Support page with your name, registered account details, payment receipt, and reason for the request.',
+                'Requests are reviewed within 3 business days.',
+                'Approved refunds are issued in EGP within 7 to 14 business days back to the original payment method.',
+              ],
+            },
+          ],
+        };
+  }
+  return null;
+}
+
 export function PolicyPage({ kind, review = false }: { kind: string; review?: boolean }): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
   const { user } = useAuth();
   const policyMeta = policyDrafts.find((p) => p.key === kind);
   const siblings = policyDrafts.filter((p) => p.key !== kind);
+  const published = !review ? publishedPolicy(kind, ar) : null;
 
   const scopedHeading =
     kind === 'terms'
@@ -346,7 +560,7 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
             ? ar
               ? 'مراجعة مسودات السياسات'
               : 'Policy draft review'
-            : policyMeta?.[ar ? 'ar' : 'en'] ?? (ar ? 'السياسات' : 'Policies')}
+            : published?.title ?? policyMeta?.[ar ? 'ar' : 'en'] ?? (ar ? 'السياسات' : 'Policies')}
         </h1>
         {review && user?.role !== 'ADMIN' ? (
           <Notice kind="error" inline>
@@ -419,6 +633,47 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
               <IconArrowEnd size={16} />
             </a>
           </>
+        ) : published ? (
+          <Card elevated className="space-y-6 rounded-2xl !p-6 sm:!p-8">
+            <div className="space-y-2 border-b border-border pb-4">
+              <p className="text-xs font-semibold text-muted">
+                {ar ? `آخر تحديث: ${published.updated}` : `Last updated: ${published.updated}`}
+              </p>
+              <p className="text-sm leading-relaxed text-ink/90 sm:text-base">{published.intro}</p>
+            </div>
+            <div className="space-y-5">
+              {published.sections.map((section) => (
+                <section key={section.heading} className="space-y-2">
+                  <h2 className="text-base font-extrabold text-ink sm:text-lg">{section.heading}</h2>
+                  <ul className="list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-muted sm:text-base">
+                    {section.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-4 border-t border-border pt-4">
+              <a
+                href={publicHref('#/support', lang)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+              >
+                <span>{ar ? 'المساعدة والدعم' : 'Help and support'}</span>
+                <IconArrowEnd size={16} />
+              </a>
+              <div className="flex flex-wrap items-center gap-4 text-sm">
+                {siblings.map((s) => (
+                  <a
+                    key={s.key}
+                    href={publicHref(`#/${s.key}`, lang)}
+                    className="inline-flex min-h-[44px] items-center font-bold text-muted underline underline-offset-4 transition-colors hover:text-primary-strong"
+                  >
+                    {ar ? s.ar : s.en}
+                  </a>
+                ))}
+              </div>
+            </div>
+          </Card>
         ) : (
           <Card elevated className="space-y-5 rounded-2xl border-pending-fg/35 !p-6 sm:!p-7">
             <div className="flex items-start gap-3">

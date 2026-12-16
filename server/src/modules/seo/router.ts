@@ -19,7 +19,7 @@ export interface SiteData {
   packages?: Awaited<ReturnType<typeof publicPackage>>[];
   course?: Awaited<ReturnType<typeof getPublishedCourseBySlug>>;
   pkg?: ReturnType<typeof publicPackage>;
-  contact?: { email: string; phone: string; version: number } | null;
+  contact?: { email: string; phone: string; addressAr?: string | null; addressEn?: string | null; version: number } | null;
 }
 export type SiteRenderer = (data: SiteData) => Promise<string>;
 const escape = (text: string) =>
@@ -326,7 +326,7 @@ export function createSeoRouter(
         data.page = 'support';
         data.contact = await prisma.supportContact.findUnique({
           where: { id: 1 },
-          select: { email: true, phone: true, version: true },
+          select: { email: true, phone: true, addressAr: true, addressEn: true, version: true },
         });
       } else if ((match[2] === 'terms' || match[2] === 'privacy' || match[2] === 'refunds') && !match[3]) {
         data.page = match[2];

@@ -59,8 +59,8 @@ function createMockDb(options: {
               }
               if (sql.includes('SupportContact')) {
                 return [
-                  ['id', 'email', 'phone', 'version'],
-                  [1, options.email, '+201000000001', 1],
+                  ['id', 'email', 'phone', 'addressAr', 'addressEn', 'version'],
+                  [1, options.email, '+201000000001', null, null, 1],
                 ];
               }
               if (sql.includes('hasDeletion')) {
