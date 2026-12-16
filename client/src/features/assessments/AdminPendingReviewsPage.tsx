@@ -4,7 +4,7 @@ import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/Dialog';
-import { IconArrowEnd, IconBook, IconClock } from '../../components/ui/Icons';
+import { IconArrowEnd, IconBook, IconClock, IconSearch } from '../../components/ui/Icons';
 import { EmptyState, Loading, Notice } from '../../components/ui/Notice';
 import { useRealtimeTick } from '../notifications/context';
 import { assessmentApi, errorLabel } from './api';
@@ -138,7 +138,7 @@ export function AdminPendingReviewsPage(): JSX.Element {
           <EmptyState
             text={
               ar
-                ? 'ممتاز! مفيش واجبات بانتظار المراجعة دلوقتي.'
+                ? 'لا توجد واجبات بانتظار المراجعة حاليًا.'
                 : 'All caught up! No homework submissions are waiting for review.'
             }
           />
@@ -158,24 +158,35 @@ export function AdminPendingReviewsPage(): JSX.Element {
             : reviews;
           return (
           <div className="space-y-4">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Filter by student, course, or assessment…'}
-              aria-label={ar ? 'بحث في الواجبات المعلّقة' : 'Filter pending homework reviews'}
-              className="min-h-[44px] w-full max-w-md rounded-control border border-border-strong bg-field px-3.5 py-2 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
-            />
+            <div className="max-w-md">
+              <label htmlFor="pending-reviews-filter" className="mb-1.5 block text-sm font-semibold text-ink">
+                {ar ? 'بحث في الواجبات المعلّقة' : 'Filter pending reviews'}
+              </label>
+              <div className="relative">
+                <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">
+                  <IconSearch size={16} />
+                </span>
+                <input
+                  id="pending-reviews-filter"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Filter by student, course, or assessment…'}
+                  className="min-h-[44px] w-full rounded-control border border-border-strong bg-field py-2 pe-3.5 ps-10 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
+                />
+              </div>
+            </div>
             {filtered.length === 0 ? (
-              <EmptyState text={ar ? 'مفيش نتائج مطابقة للبحث.' : 'No matching pending reviews.'} />
+              <EmptyState text={ar ? 'لا توجد نتائج مطابقة للبحث.' : 'No matching pending reviews.'} />
             ) : (
             <ul className="space-y-3" data-testid="admin-pending-reviews-list">
             {filtered.map((item) => {
               const deepHref = `#/admin/courses/${encodeURIComponent(item.courseId)}?tab=assessments&section=${encodeURIComponent(item.sectionId)}&lesson=${encodeURIComponent(item.lessonId)}&assessment=${encodeURIComponent(item.assessmentId)}&submission=${encodeURIComponent(item.submissionId)}`;
+              const claimedByOther = Boolean(item.reviewClaim && item.reviewClaim.adminId !== user?.id);
               return (
                 <li key={item.submissionId}>
                   <Card className="rounded-2xl border-border bg-surface !p-5 transition-colors hover:border-admin-border">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge
@@ -214,16 +225,36 @@ export function AdminPendingReviewsPage(): JSX.Element {
                         </p>
                         <p className="flex items-center gap-1.5 text-xs text-muted tabular-nums">
                           <IconClock size={12} />
-                          <time dateTime={item.createdAt}>
-                            {new Date(item.createdAt).toLocaleString(ar ? 'ar-EG' : 'en-GB')}
-                          </time>
+                          <bdi>
+                            <time dateTime={item.createdAt}>
+                              {new Date(item.createdAt).toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </time>
+                          </bdi>
                         </p>
                       </div>
                       <a
                         href={deepHref}
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control bg-admin-accent px-4 py-2 text-sm font-extrabold text-admin-accent-ink no-underline shadow-rest transition-colors hover:bg-admin-hover"
+                        className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-control px-4 py-2 text-sm no-underline transition-colors sm:w-auto ${
+                          claimedByOther
+                            ? 'border border-border bg-field font-bold text-muted hover:border-border-strong hover:text-ink'
+                            : 'bg-admin-accent font-extrabold text-admin-accent-ink shadow-rest hover:bg-admin-hover'
+                        }`}
                       >
-                        <span>{ar ? 'مراجعة الحل' : 'Review submission'}</span>
+                        <span>
+                          {claimedByOther
+                            ? ar
+                              ? 'عرض التسليم'
+                              : 'Open anyway'
+                            : ar
+                              ? 'مراجعة الحل'
+                              : 'Review submission'}
+                        </span>
                         <IconArrowEnd size={16} />
                       </a>
                     </div>
