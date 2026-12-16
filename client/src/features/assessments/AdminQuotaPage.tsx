@@ -88,11 +88,11 @@ export function AdminQuotaPage(): JSX.Element {
       setSuccess(
         action === 'RESET'
           ? label(
-              'تم تجديد الرصيد. بتبدأ دلوقتي فترة تجديد متكررة كل ٢٤ ساعة.',
+              'تم تجديد الرصيد. تبدأ الآن فترة تجديد متكررة كل 24 ساعة.',
               'Allowance reset. Recurring 24-hour windows start now.',
             )
           : amount === null
-            ? label('تمت استعادة الحد الافتراضي (٥٠).', 'Default limit of 50 restored.')
+            ? label('تمت استعادة الحد الافتراضي (50).', 'Default limit of 50 restored.')
             : label('تم حفظ الرصيد اليومي للطالب.', 'Student limit saved.'),
       );
     } catch (e) {
@@ -118,7 +118,9 @@ export function AdminQuotaPage(): JSX.Element {
 
           {user?.role !== 'ADMIN' ? (
             <div className="mt-4">
-              <Notice kind="error">{label('متاح لحسابات الإدارة فقط', 'ADMIN only')}</Notice>
+              <Notice kind="error" inline>
+                {label('متاح لحسابات الإدارة فقط', 'Administrators only')}
+              </Notice>
             </div>
           ) : (
             <div className="mt-5 space-y-5">
@@ -176,23 +178,28 @@ export function AdminQuotaPage(): JSX.Element {
                 </ul>
 
                 {quota ? (
-                  <Card tone="admin" className="rounded-2xl !p-5">
+                  <Card tone="admin" className="rounded-2xl !p-5 md:sticky md:top-24">
                     <h2 className="mb-3 break-words text-lg font-extrabold text-ink">{selectedName}</h2>
                     <dl className="mb-4 grid gap-2 rounded-xl border border-border bg-field/60 p-3.5 text-sm tabular-nums sm:grid-cols-2">
                       <div>
                         <dt className="text-xs font-semibold text-muted">{label('المتبقي', 'Remaining')}</dt>
-                        <dd className="mt-0.5 text-lg font-extrabold text-admin">
+                        <dd className="mt-0.5 text-lg font-extrabold text-admin" dir="ltr">
                           {quota.remaining}/{quota.limit}
                         </dd>
                       </div>
                       <div>
                         <dt className="text-xs font-semibold text-muted">{label('موعد التجديد', 'Reset time')}</dt>
-                        <dd className="mt-0.5 inline-flex items-center gap-1 font-semibold text-ink">
-                          <IconClock size={13} />
-                          <span>
-                            {new Date(quota.nextResetAt).toLocaleString(ar ? 'ar-EG' : 'en', {
+                        <dd className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-ink">
+                          <IconClock size={13} className="shrink-0" />
+                          <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                            {new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
                               timeZone: 'Africa/Cairo',
-                            })}
+                            }).format(new Date(quota.nextResetAt))}
+                          </span>
+                          <span className="text-xs font-normal text-muted">
+                            {label('(القاهرة)', '(Cairo)')}
                           </span>
                         </dd>
                       </div>
@@ -205,6 +212,7 @@ export function AdminQuotaPage(): JSX.Element {
                       <input
                         id="quota-limit"
                         type="number"
+                        dir="ltr"
                         min="0"
                         max="2147483647"
                         className={`${textInputClassName(false)} tabular-nums`}
@@ -212,7 +220,7 @@ export function AdminQuotaPage(): JSX.Element {
                         onChange={(e) => setLimit(e.target.value)}
                       />
                     </Field>
-                    <FormActions className="mt-4">
+                    <FormActions className="mt-3">
                       <Button
                         variant="admin"
                         disabled={
@@ -226,7 +234,7 @@ export function AdminQuotaPage(): JSX.Element {
                           busy
                             ? undefined
                             : {
-                                ar: 'اكتب رقم صحيح من ٠ إلى ٢١٤٧٤٨٣٦٤٧ عشان تحفظ الرصيد.',
+                                ar: 'أدخل رقمًا صحيحًا من 0 إلى 2147483647 لحفظ الرصيد.',
                                 en: 'Enter a whole number from 0 to 2147483647 to save the allowance.',
                               }
                         }
@@ -242,34 +250,43 @@ export function AdminQuotaPage(): JSX.Element {
                       >
                         {label('استعادة الافتراضي (50)', 'Restore default (50)')}
                       </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => void adjust('RESET', null)}
-                      >
-                        {label('تجديد الرصيد الآن', 'Reset allowance now')}
-                      </Button>
                     </FormActions>
-                    <p className="mt-3 text-xs leading-relaxed text-muted sm:text-sm">
-                      {label(
-                        'التجديد اليدوي بيبدأ فترات متكررة كل 24 ساعة، ومش بيغيّر اشتراك الطالب.',
-                        'A manual reset starts recurring 24-hour windows. It does not change the student’s subscription.',
-                      )}
-                    </p>
+
+                    <div className="mt-5 rounded-xl border border-pending-fg/35 bg-pending-bg/25 p-3.5">
+                      <p className="text-xs font-semibold leading-relaxed text-ink/85 sm:text-sm">
+                        {label(
+                          'التجديد اليدوي يبدأ فترات متكررة كل 24 ساعة فورًا، ولا يغيّر اشتراك الطالب.',
+                          'A manual reset starts recurring 24-hour windows immediately. It does not change the student’s subscription.',
+                        )}
+                      </p>
+                      <div className="mt-3">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="!border-pending-fg/50 !text-pending-fg hover:!bg-pending-bg"
+                          disabled={busy}
+                          onClick={() => void adjust('RESET', null)}
+                        >
+                          {label('تجديد الرصيد الآن', 'Reset allowance now')}
+                        </Button>
+                      </div>
+                    </div>
                   </Card>
                 ) : null}
               </div>
 
-              <Pagination
-                {...pagination}
-                id="practice-students"
-                disabled={busy}
-                onPage={setPage}
-                onSize={(size) => {
-                  setPageSize(size);
-                  setPage(1);
-                }}
-              />
+              {pagination.total > pagination.pageSize ? (
+                <Pagination
+                  {...pagination}
+                  id="practice-students"
+                  disabled={busy}
+                  onPage={setPage}
+                  onSize={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                />
+              ) : null}
             </div>
           )}
         </Container>
