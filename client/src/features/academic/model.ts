@@ -49,7 +49,7 @@ export function moneyInput(value: string, allowFree = false): number {
   return amount;
 }
 export function displayDeadline(iso: string, lang: string): string {
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', {
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     timeZone: 'Africa/Cairo',
     dateStyle: 'medium',
     timeStyle: 'short',

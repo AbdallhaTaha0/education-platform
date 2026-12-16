@@ -17,9 +17,20 @@ import {
   IconUsers,
   IconWallet,
 } from '../../components/ui/Icons';
-import { formatEgp } from '../catalog/types/models';
 import { displayDeadline } from './model';
 import { useRealtimeTick } from '../notifications/context';
+
+function formatCount(n: number): string {
+  return n.toLocaleString('en-US');
+}
+
+function formatWalletEgp(piastres: number, ar: boolean): string {
+  const formatted = (piastres / 100).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return ar ? `${formatted} ج.م` : `${formatted} EGP`;
+}
 
 type Summary = {
   asOf: string;
@@ -182,12 +193,6 @@ export function AdminSummaryPage({
             </div>
           ) : (
             <>
-              <p className="mt-4 text-sm leading-relaxed text-muted">
-                {ar
-                  ? 'الملخص ده للمتابعة بس. اختار القسم اللي عايز تعدّله من التبويبات فوق؛ وكل قسم ليه زر حفظ مستقل.'
-                  : 'This summary is for monitoring. Choose a tab above to open the section you want to edit; each form has its own Save action.'}
-              </p>
-
               {loading ? (
                 <div className="mt-4">
                   <Loading text={t.loading} />
@@ -209,53 +214,64 @@ export function AdminSummaryPage({
                       {displayDeadline(data.asOf, lang)}
                     </span>
                   </p>
-                  <a
-                    href="#/admin/recharge"
-                    className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 font-extrabold no-underline transition-colors ${
-                      data.pendingRecharges > 0
-                        ? 'border-pending-fg/70 bg-pending-bg text-pending-fg hover:border-pending-fg'
-                        : 'border-border bg-surface text-ink hover:border-admin-border'
-                    }`}
-                  >
-                    <span className="flex flex-wrap items-center gap-2.5 tabular-nums">
-                      {data.pendingRecharges > 0 ? (
-                        <StatusBadge
-                          tone="pending"
-                          text={ar ? 'بانتظار المراجعة' : 'Pending review'}
-                        />
-                      ) : (
-                        <IconClock size={18} className="text-muted" />
-                      )}
-                      <span>
-                        {ar
-                          ? data.pendingRecharges > 0
-                            ? `عندك ${data.pendingRecharges} طلب شحن بانتظار المراجعة — افتح قائمة الطلبات`
-                            : 'مفيش طلبات شحن بانتظار المراجعة دلوقتي — افتح قائمة الطلبات'
-                          : `${data.pendingRecharges} recharge requests need review — open the queue`}
-                      </span>
-                    </span>
-                    <IconArrowEnd size={18} />
-                  </a>
-                  {(data.pendingEssayReviews ?? 0) > 0 ? (
-                    <a
-                      href="#/admin/reviews"
-                      data-testid="pending-essays-banner"
-                      className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pending-fg/70 bg-pending-bg p-4 font-extrabold text-pending-fg no-underline transition-colors hover:border-pending-fg"
-                    >
-                      <span className="flex flex-wrap items-center gap-2.5 tabular-nums">
-                        <StatusBadge
-                          tone="pending"
-                          text={ar ? 'بانتظار التصحيح' : 'Pending review'}
-                        />
-                        <span>
-                          {ar
-                            ? `عندك ${data.pendingEssayReviews} واجب مقالي بانتظار المراجعة — افتح قائمة المراجعة`
-                            : `${data.pendingEssayReviews} essay submissions awaiting review — open review queue`}
+                  <div className="mb-5 grid gap-3 md:grid-cols-2">
+                    {data.pendingRecharges > 0 ? (
+                      <a
+                        href="#/admin/recharge"
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-pending-fg/70 bg-pending-bg p-4 font-extrabold text-pending-fg no-underline transition-colors hover:border-pending-fg"
+                      >
+                        <span className="flex flex-wrap items-center gap-2.5 tabular-nums">
+                          <StatusBadge
+                            tone="pending"
+                            text={ar ? 'بانتظار المراجعة' : 'Pending review'}
+                          />
+                          <span>
+                            {ar
+                              ? `${formatCount(data.pendingRecharges)} طلب شحن بانتظار المراجعة — مراجعة الشحن`
+                              : `${formatCount(data.pendingRecharges)} recharge requests pending — Review recharges`}
+                          </span>
                         </span>
-                      </span>
-                      <IconArrowEnd size={18} />
-                    </a>
-                  ) : null}
+                        <IconArrowEnd size={18} className="shrink-0" />
+                      </a>
+                    ) : (
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-border bg-field/40 p-4 text-sm font-bold text-muted">
+                        <IconCheck size={18} className="shrink-0 text-admin" />
+                        <span>
+                          {ar ? 'لا توجد طلبات شحن بانتظار المراجعة' : 'No pending recharge requests'}
+                        </span>
+                      </div>
+                    )}
+                    {(data.pendingEssayReviews ?? 0) > 0 ? (
+                      <a
+                        href="#/admin/reviews"
+                        data-testid="pending-essays-banner"
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-pending-fg/70 bg-pending-bg p-4 font-extrabold text-pending-fg no-underline transition-colors hover:border-pending-fg"
+                      >
+                        <span className="flex flex-wrap items-center gap-2.5 tabular-nums">
+                          <StatusBadge
+                            tone="pending"
+                            text={ar ? 'بانتظار التصحيح' : 'Pending review'}
+                          />
+                          <span>
+                            {ar
+                              ? `${formatCount(data.pendingEssayReviews ?? 0)} واجب مقالي بانتظار التصحيح — تصحيح الواجبات`
+                              : `${formatCount(data.pendingEssayReviews ?? 0)} essay submissions pending — Review essays`}
+                          </span>
+                        </span>
+                        <IconArrowEnd size={18} className="shrink-0" />
+                      </a>
+                    ) : (
+                      <div
+                        data-testid="pending-essays-banner"
+                        className="flex items-center gap-2.5 rounded-2xl border border-border bg-field/40 p-4 text-sm font-bold text-muted"
+                      >
+                        <IconCheck size={18} className="shrink-0 text-admin" />
+                        <span>
+                          {ar ? 'لا توجد واجبات مقالية بانتظار التصحيح' : 'No pending essay reviews'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                   <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 tabular-nums">
                     {metrics.map(([key, label]) => {
                       const metricVal = data[key] ?? 0;
@@ -286,8 +302,8 @@ export function AdminSummaryPage({
                           </dt>
                           <dd className="mt-2.5 text-2xl font-extrabold text-ink sm:text-3xl">
                             {key === 'walletBalancePiastres'
-                              ? formatEgp(metricVal, lang)
-                              : metricVal.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
+                              ? formatWalletEgp(metricVal, ar)
+                              : formatCount(metricVal)}
                           </dd>
                           {[
                             'students',
@@ -321,7 +337,7 @@ export function AdminSummaryPage({
                   </dl>
                   <p className="mt-5 text-xs leading-relaxed text-muted sm:text-sm">
                     {ar
-                      ? 'العدد الساري بيشمل الكورسات غير المنشورة، بس المشاهدة بتحتاج إن الكورس يكون منشور. أرصدة المحافظ مش إيرادات فعلية. الأرقام دي من السجلات الحالية للمنصة.'
+                      ? 'يشمل الاشتراك النشط الكورسات غير المنشورة، لكن المشاهدة تتطلب نشر الكورس. أرصدة المحافظ لا تُعد إيرادات فعلية، وتعكس الأرقام السجلات الحالية للمنصة.'
                       : 'Active access includes unpublished courses; viewing requires publication. Wallet balances are not revenue. Counts reflect current platform records.'}
                   </p>
                 </>
