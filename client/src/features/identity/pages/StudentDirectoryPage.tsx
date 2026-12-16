@@ -89,7 +89,7 @@ export function StudentDirectoryPage(): JSX.Element {
     }
   }
   const cursor = cursors[cursors.length - 1];
-  const number = (value: number): string => new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB').format(value);
+  const number = (value: number): string => new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB').format(value);
 
   function exportCsv(): void {
     if (!data?.students.length) return;
@@ -103,7 +103,7 @@ export function StudentDirectoryPage(): JSX.Element {
     const rows = data.students.map((s) => [
       escape(s.displayName),
       escape(s.email),
-      escape(new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-GB')),
+      escape(new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB')),
     ]);
     const csv = '\uFEFF' + [header.map(escape).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -262,7 +262,30 @@ export function StudentDirectoryPage(): JSX.Element {
                   {!data.students.length ? (
                     <div className="mt-4">
                       <EmptyState
-                        text={ar ? 'مفيش طلاب مطابقين للبحث ده. جرّب اسم أو بريد تاني.' : 'No matching students. Change the search.'}
+                        text={
+                          search.trim()
+                            ? ar
+                              ? 'لا يوجد طلاب مطابقون لهذا البحث. جرّب اسمًا أو بريدًا إلكترونيًا آخر.'
+                              : 'No students match this search. Try another name or email.'
+                            : ar
+                              ? 'لا يوجد طلاب مسجلون بعد.'
+                              : 'No students are registered yet.'
+                        }
+                        action={
+                          search.trim() ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setSearch('');
+                                setCursors([null]);
+                              }}
+                            >
+                              <span>{ar ? 'مسح البحث' : 'Clear search'}</span>
+                            </Button>
+                          ) : undefined
+                        }
                       />
                     </div>
                   ) : (
@@ -282,21 +305,21 @@ export function StudentDirectoryPage(): JSX.Element {
                               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                                 <div className="min-w-0 flex-1">
                                   <h2 className="text-lg font-extrabold text-ink">{s.displayName}</h2>
-                                  <p dir="ltr" className="mt-0.5 break-all text-start font-mono text-xs text-muted sm:text-sm">
-                                    {s.email}
+                                  <p className="mt-0.5 text-start font-mono text-xs text-muted sm:text-sm">
+                                    <span dir="ltr" className="break-all">{s.email}</span>
                                   </p>
                                 </div>
                                 <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
                                   <IconClock size={13} />
-                                  <span>{new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-GB')}</span>
+                                  <span>{new Date(s.createdAt).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB')}</span>
                                 </span>
                               </div>
 
-                              <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
+                              <div className="mt-auto grid grid-cols-2 gap-2 border-t border-border/70 pt-3 sm:flex sm:flex-wrap sm:items-center">
                                 <Button
                                   type="button"
                                   size="sm"
-                                  variant={profileOpen ? 'admin' : 'secondary'}
+                                  variant={profileOpen ? 'admin' : 'primary'}
                                   aria-expanded={profileOpen}
                                   onClick={() => {
                                     if (document.querySelector('[data-testid=student-profile-form][data-dirty=true]')) {
@@ -343,7 +366,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                 <Button
                                   type="button"
                                   size="sm"
-                                  variant="secondary"
+                                  variant="danger"
                                   data-testid={`student-reset-password-${s.id}`}
                                   onClick={() => setResetStudent(s)}
                                 >
@@ -440,6 +463,7 @@ export function StudentDirectoryPage(): JSX.Element {
                     </ul>
                   )}
 
+                  {data.students.length && (cursors.length > 1 || data.nextCursor) ? (
                   <nav
                     aria-label={ar ? 'صفحات دليل الطلاب' : 'Student directory pages'}
                     className="mt-4 flex flex-wrap items-center gap-3 tabular-nums"
@@ -471,6 +495,7 @@ export function StudentDirectoryPage(): JSX.Element {
                       <IconArrowEnd size={16} />
                     </Button>
                   </nav>
+                  ) : null}
                 </>
               )}
             </>
