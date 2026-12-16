@@ -124,8 +124,6 @@ export function Header({
             'account-profile',
             'login',
             'register',
-            'purchases',
-            'notifications',
           ].includes(route as string),
         },
       ];

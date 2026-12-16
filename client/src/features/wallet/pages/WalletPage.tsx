@@ -110,15 +110,15 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
         text:
           code === 'COUPON_CHECKOUT_ONLY'
             ? ar
-              ? 'ده كوبون خصم للكورسات — استخدمه في صفحة شراء الكورس أو الباقة.'
+              ? 'هذا كوبون خصم للدورات — استخدمه في صفحة شراء الدورة أو الباقة.'
               : 'This is a discount coupon. Apply it at course or package checkout.'
             : code === 'COUPON_ALREADY_USED'
               ? ar
-                ? 'استخدمت كود الشحن ده قبل كده.'
+                ? 'لقد استخدمت كود الشحن هذا مسبقًا.'
                 : 'You have already redeemed this voucher.'
               : code === 'COUPON_EXHAUSTED'
                 ? ar
-                  ? 'كود الشحن وصل للحد الأقصى للاستخدام.'
+                  ? 'بلغ كود الشحن الحد الأقصى للاستخدام.'
                   : 'This voucher has reached its usage limit.'
                 : ar
                   ? 'كود الشحن غير صحيح أو منتهي الصلاحية.'
@@ -160,24 +160,24 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
 
   const rechargeSteps = [
     [
-      ar ? '١' : '1',
+      '1',
       ar ? 'حوّل المبلغ' : 'Transfer funds',
       ar
-        ? 'اختار طريقة التحويل المناسبة من تحت وحوّل المبلغ اللي عايزه.'
+        ? 'اختر إحدى طرق التحويل المتاحة أدناه وحوّل المبلغ المطلوب.'
         : 'Pick a configured transfer method below and send the amount.',
     ],
     [
-      ar ? '٢' : '2',
-      ar ? 'ارفع صورة الإيصال' : 'Upload receipt proof',
+      '2',
+      ar ? 'أرفق صورة الإيصال' : 'Upload receipt proof',
       ar
-        ? 'قدّم طلب الشحن واكتب رقم العملية وارفع صورة واضحة للإيصال.'
+        ? 'قدّم طلب الشحن وأدخل رقم العملية وأرفق صورة واضحة للإيصال.'
         : 'Submit the recharge form with the reference and receipt screenshot.',
     ],
     [
-      ar ? '٣' : '3',
+      '3',
       ar ? 'مراجعة وإضافة الرصيد' : 'Admin verifies & credits',
       ar
-        ? 'الإدارة بتراجع الإيصال وتنزّل الرصيد في محفظتك، وبعدها تقدر تشترك في الكورس اللي تختاره.'
+        ? 'تراجع الإدارة الإيصال وتضيف الرصيد إلى محفظتك، ثم يمكنك الاشتراك في الدورة التي تختارها.'
         : 'An admin verifies your receipt and credits your wallet so you can enroll.',
     ],
   ] as const;
@@ -237,7 +237,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <IconShield size={14} className="text-primary-strong" />
                   <span>
                     {ar
-                      ? 'بنراجع الطلبات يدويًا قبل ما الرصيد ينزل'
+                      ? 'تُراجع الطلبات يدويًا قبل إضافة الرصيد'
                       : 'Requests verified manually before credit'}
                   </span>
                 </span>
@@ -246,29 +246,31 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                 <div className="rounded-control border border-border bg-field/60 px-3 py-2.5">
                   <dt className="text-xs font-bold text-muted">{t.rechargeHistory}</dt>
                   <dd className="mt-0.5 text-base font-extrabold text-ink">
-                    {pagination.total.toLocaleString(ar ? 'ar-EG' : 'en-GB')}
+                    {pagination.total.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-GB')}
                   </dd>
                 </div>
                 <div className="rounded-control border border-border bg-field/60 px-3 py-2.5">
                   <dt className="text-xs font-bold text-muted">{ar ? 'آخر تحديث' : 'Last update'}</dt>
-                  <dd className="mt-0.5 text-base font-extrabold text-ink">
-                    {displayDeadline(wallet.updatedAt, lang)}
+                  <dd className="mt-0.5 text-sm font-extrabold text-ink">
+                    <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                      {displayDeadline(wallet.updatedAt, lang)}
+                    </span>
                   </dd>
                 </div>
               </dl>
-              <FormActions className="mt-6">
+              <div className="mt-6 flex flex-wrap items-center gap-4">
                 <Button
                   disabled={!instructions?.length}
                   disabledReason={
                     instructionsError
                       ? {
-                          ar: 'ما قدرناش نحمّل طرق التحويل. جرّب تاني.',
+                          ar: 'تعذّر تحميل طرق التحويل. يرجى المحاولة مرة أخرى.',
                           en: 'Transfer methods could not load. Please retry.',
                         }
                       : instructions === null
                         ? { ar: 'جاري التحميل…', en: 'Loading…' }
                         : {
-                            ar: 'الشحن متوقف مؤقتًا دلوقتي.',
+                            ar: 'الشحن متوقف مؤقتًا حاليًا.',
                             en: 'Recharge is temporarily unavailable.',
                           }
                   }
@@ -277,10 +279,6 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <IconPlus size={17} />
                   <span>{t.rechargeNew}</span>
                 </Button>
-                <Button variant="secondary" onClick={() => go('#/courses')}>
-                  <IconBook size={16} />
-                  <span>{ar ? 'اختار كورسك بعد الشحن' : 'Choose your course after recharge'}</span>
-                </Button>
                 {returnPurchaseHash ? (
                   <Button
                     variant="secondary"
@@ -288,14 +286,21 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                     onClick={() => go(returnPurchaseHash)}
                   >
                     <IconArrowEnd size={16} />
-                    <span>{ar ? 'ارجع اشتري الكورس دلوقتي' : 'Return to buy course now'}</span>
+                    <span>{ar ? 'العودة لإتمام الاشتراك' : 'Return to buy course now'}</span>
                   </Button>
                 ) : null}
-                <Button variant="secondary" onClick={() => go('#/purchases')}>
+                <a
+                  href="#/purchases"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    go('#/purchases');
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-primary-strong no-underline hover:underline"
+                >
                   <IconReceipt size={16} />
                   <span>{t.purchaseHistory}</span>
-                </Button>
-              </FormActions>
+                </a>
+              </div>
 
               {user?.role === 'STUDENT' ? (
                 <form
@@ -304,7 +309,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   data-testid="wallet-voucher-form"
                 >
                   <label htmlFor="wallet-voucher-input" className="block text-xs font-extrabold text-ink">
-                    {ar ? 'عندك كود شحن رصيد فوري؟' : 'Have a wallet top-up voucher?'}
+                    {ar ? 'هل لديك كود شحن رصيد فوري؟' : 'Have a wallet top-up voucher?'}
                   </label>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <input
@@ -313,7 +318,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                       dir="ltr"
                       value={voucherCode}
                       onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                      placeholder={ar ? 'مثال: GIFT100' : 'e.g. GIFT100'}
+                      placeholder="GIFT100"
                       data-testid="wallet-voucher-input"
                       className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[180px] flex-1`}
                     />
@@ -386,34 +391,60 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             ))}
           </ol>
 
-          <details className="wallet-collapsible group mt-8" data-testid="wallet-payment-methods">
-            <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 text-base font-extrabold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus md:hidden [&::-webkit-details-marker]:hidden">
+          {/* Desktop: always visible configured transfer methods directly below the 3-step guide */}
+          <section className="mt-8 hidden md:block" data-testid="wallet-payment-methods-desktop">
+            <h2 className="section-title text-ink">{t.instructionsTitle}</h2>
+            {instructions?.length === 0 ? (
+              <div className="mt-3">
+                <Notice kind="info">
+                  {ar
+                    ? 'الشحن متوقف مؤقتًا حاليًا. يرجى التواصل مع فريق الدعم.'
+                    : 'Recharge is temporarily unavailable. Contact support.'}
+                </Notice>
+              </div>
+            ) : null}
+            {instructionsError !== null ? (
+              <div className="mt-3">
+                <Notice kind="error">{localizeCode(t, instructionsError)}</Notice>
+              </div>
+            ) : null}
+            {instructions !== null && instructions.length > 0 ? (
+              <div className="mt-3 grid gap-4 lg:grid-cols-2" data-testid="payment-methods">
+                {instructions.map((channel) => (
+                  <PaymentDetails key={channel.channel} receiving={channel} stacked />
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          {/* Mobile: collapsible transfer methods to keep request list reachable */}
+          <details className="wallet-collapsible group mt-8 rounded-2xl border border-border bg-surface px-4 py-2 md:hidden" data-testid="wallet-payment-methods">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 text-base font-extrabold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
               <span>{ar ? 'طرق التحويل المتاحة' : 'Available transfer methods'}</span>
               <IconChevronDown size={18} className="shrink-0 text-muted transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-180" />
             </summary>
-            <div className="wallet-collapsible__body">
-          <h2 className="section-title text-ink max-md:hidden">{t.instructionsTitle}</h2>
-          {instructions?.length === 0 ? (
-            <div className="mt-3">
-              <Notice kind="info">
-                {ar
-                  ? 'الشحن متوقف مؤقتًا دلوقتي. تواصل مع فريق الدعم.'
-                  : 'Recharge is temporarily unavailable. Contact support.'}
-              </Notice>
-            </div>
-          ) : null}
-          {instructionsError !== null ? (
-            <div className="mt-3">
-              <Notice kind="error">{localizeCode(t, instructionsError)}</Notice>
-            </div>
-          ) : null}
-          {instructions !== null && instructions.length > 0 ? (
-            <div className="mt-3 grid gap-4 lg:grid-cols-2" data-testid="payment-methods">
-              {instructions.map((channel) => (
-                <PaymentDetails key={channel.channel} receiving={channel} stacked />
-              ))}
-            </div>
-          ) : null}
+            <div className="wallet-collapsible__body pb-3">
+              {instructions?.length === 0 ? (
+                <div className="mt-3">
+                  <Notice kind="info">
+                    {ar
+                      ? 'الشحن متوقف مؤقتًا حاليًا. يرجى التواصل مع فريق الدعم.'
+                      : 'Recharge is temporarily unavailable. Contact support.'}
+                  </Notice>
+                </div>
+              ) : null}
+              {instructionsError !== null ? (
+                <div className="mt-3">
+                  <Notice kind="error">{localizeCode(t, instructionsError)}</Notice>
+                </div>
+              ) : null}
+              {instructions !== null && instructions.length > 0 ? (
+                <div className="mt-3 grid gap-4">
+                  {instructions.map((channel) => (
+                    <PaymentDetails key={channel.channel} receiving={channel} stacked />
+                  ))}
+                </div>
+              ) : null}
             </div>
           </details>
 
@@ -477,12 +508,14 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                     <p className="text-lg font-extrabold text-ink">
                       <Money piastres={request.amountPiastres} />
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-muted sm:text-sm">
-                      {request.proofFilename}
+                    <p className="mt-0.5 truncate text-sm text-ink/80">
+                      <span dir="ltr" className="inline-block">{request.proofFilename}</span>
                     </p>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-muted tabular-nums">
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-ink/70 tabular-nums">
                       <IconClock size={13} />
-                      <span>{displayDeadline(request.createdAt, lang)}</span>
+                      <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                        {displayDeadline(request.createdAt, lang)}
+                      </span>
                     </p>
                     {request.status === 'REJECTED' ? (
                       <div className="mt-2 space-y-2">
@@ -501,7 +534,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                               )
                             }
                           >
-                            {ar ? 'ابعت طلب جديد' : 'Submit new request'}
+                            {ar ? 'إرسال طلب جديد' : 'Submit new request'}
                           </Button>
                           <Button
                             size="sm"
@@ -520,13 +553,15 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
               </li>
             ))}
           </ul>
-          <Pagination
-            {...pagination}
-            id="wallet-requests"
-            onPage={setPage}
-            onSize={setPageSize}
-            disabled={loading}
-          />
+          {pagination.total > pagination.pageSize || pagination.page > 1 ? (
+            <Pagination
+              {...pagination}
+              id="wallet-requests"
+              onPage={setPage}
+              onSize={setPageSize}
+              disabled={loading}
+            />
+          ) : null}
           </div>
 
           <div
@@ -552,7 +587,9 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                         </p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted tabular-nums">
                           <IconClock size={13} />
-                          <span>{displayDeadline(row.createdAt, lang)}</span>
+                          <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                            {displayDeadline(row.createdAt, lang)}
+                          </span>
                         </p>
                       </div>
                       <p className="shrink-0 text-base font-extrabold text-ink tabular-nums">
@@ -565,7 +602,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             ) : txRows !== null ? (
               <div className="mt-4">
                 <EmptyState
-                  text={ar ? 'لسه مفيش معاملات مشتريات.' : 'No purchase transactions yet.'}
+                  text={ar ? 'لا توجد معاملات شراء بعد.' : 'No purchase transactions yet.'}
                   action={
                     <Button
                       size="sm"
@@ -573,7 +610,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                       onClick={() => go('#/courses')}
                     >
                       <IconBook size={15} />
-                      <span>{ar ? 'تصفح الكورسات' : 'Browse courses'}</span>
+                      <span>{ar ? 'تصفّح الدورات' : 'Browse courses'}</span>
                     </Button>
                   }
                 />

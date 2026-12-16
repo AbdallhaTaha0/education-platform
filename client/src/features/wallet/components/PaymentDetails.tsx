@@ -89,7 +89,7 @@ export function PaymentDetails({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-bold text-muted">
-            {label('الرقم أو العنوان اللي هتحوّل عليه', 'Receiving number or address')}
+            {label('رقم الحساب أو عنوان التحويل', 'Receiving number or address')}
           </p>
           <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-bold text-muted">
             {label('تحويل يدوي', 'Manual transfer')}
@@ -134,16 +134,16 @@ export function PaymentDetails({
         <p role="status" className="text-xs leading-relaxed text-muted">
           {copyError
             ? label(
-                'ما قدرناش ننسخ تلقائي. تقدر تحدّد الرقم وتنسخه يدوي.',
+                'تعذّر النسخ التلقائي. يمكنك تحديد الرقم ونسخه يدويًا.',
                 'Could not copy automatically. Select and copy the number.',
               )
             : copied === number
               ? label(
-                  'تم النسخ! اتأكد من اسم المستلم قبل ما تحوّل.',
+                  'تم النسخ. تحقّق من اسم المستلم قبل إتمام التحويل.',
                   'Details copied; check the recipient name before transferring.',
                 )
               : label(
-                  'اتأكد من بيانات المستلم جوه التطبيق قبل ما تأكّد التحويل.',
+                  'تحقّق من بيانات المستلم داخل تطبيق الدفع قبل تأكيد التحويل.',
                   'Check the recipient details in your payment app before transferring.',
                 )}
         </p>
@@ -154,7 +154,7 @@ export function PaymentDetails({
             <img
               src={receiving.qrUrl}
               alt={label(
-                'رمز QR لحساب إنستاباي؛ اتأكد من اسم المستلم جوه التطبيق',
+                'رمز QR لحساب إنستاباي؛ تحقّق من اسم المستلم داخل التطبيق',
                 'InstaPay account QR; verify the recipient in the payment app',
               )}
               className="mx-auto h-auto max-h-52 max-w-full rounded-control bg-white object-contain p-2"
@@ -162,7 +162,7 @@ export function PaymentDetails({
             />
             <figcaption className="mt-2.5 text-center text-xs leading-relaxed text-muted">
               {label(
-                'امسح الكود جوه إنستاباي واتأكد من اسم المستلم والمبلغ قبل التحويل.',
+                'امسح الرمز داخل إنستاباي وتحقّق من اسم المستلم والمبلغ قبل التحويل.',
                 'Scan in InstaPay and verify the recipient and amount before transferring.',
               )}
             </figcaption>
@@ -226,7 +226,7 @@ export function PaymentDetails({
       <div className={`grid min-w-0 gap-5 ${stacked ? '' : 'md:grid-cols-2'}`}>
         <div className="min-w-0 rounded-control border border-border bg-elevated p-4">
           <p className="text-sm font-semibold text-muted">
-            {label('الرقم أو العنوان اللي هتحوّل عليه', 'Receiving number or address')}
+            {label('رقم الحساب أو عنوان التحويل', 'Receiving number or address')}
           </p>
           <p
             dir="ltr"
@@ -252,16 +252,16 @@ export function PaymentDetails({
           <p role="status" className="mt-2.5 text-sm text-muted">
             {copyError
               ? label(
-                  'ما قدرناش ننسخ تلقائي. تقدر تحدّد الرقم وتنسخه يدوي.',
+                  'تعذّر النسخ التلقائي. يمكنك تحديد الرقم ونسخه يدويًا.',
                   'Could not copy automatically. Select and copy the number.',
                 )
               : copied === number
                 ? label(
-                    'تم النسخ! اتأكد من اسم المستلم قبل ما تحوّل.',
+                    'تم النسخ. تحقّق من اسم المستلم قبل إتمام التحويل.',
                     'Details copied; check the recipient name before transferring.',
                   )
                 : label(
-                    'اتأكد من بيانات المستلم جوه التطبيق قبل ما تأكّد التحويل.',
+                    'تحقّق من بيانات المستلم داخل تطبيق الدفع قبل تأكيد التحويل.',
                     'Check the recipient details in your payment app.',
                   )}
           </p>
@@ -273,7 +273,7 @@ export function PaymentDetails({
               <img
                 src={receiving.qrUrl}
                 alt={label(
-                  'رمز QR لحساب إنستاباي؛ اتأكد من اسم المستلم جوه التطبيق',
+                  'رمز QR لحساب إنستاباي؛ تحقّق من اسم المستلم داخل التطبيق',
                   'InstaPay account QR; verify the recipient in the payment app',
                 )}
                 className="mx-auto h-auto max-h-64 max-w-full rounded-control bg-white object-contain p-2"
@@ -281,7 +281,7 @@ export function PaymentDetails({
               />
               <figcaption className="mt-3 text-sm leading-relaxed text-muted">
                 {label(
-                  'امسح الكود جوه إنستاباي واتأكد من اسم المستلم والمبلغ قبل التحويل. والرصيد بينزل بعد مراجعة الإدارة.',
+                  'امسح الرمز داخل إنستاباي وتحقّق من اسم المستلم والمبلغ قبل التحويل. يُضاف الرصيد بعد مراجعة الإدارة.',
                   'Scan in InstaPay and verify the recipient and amount before transferring. Recharge still requires admin approval.',
                 )}
               </figcaption>
