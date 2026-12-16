@@ -16,10 +16,12 @@ export function Notice({
   kind,
   children,
   inline = false,
+  icon,
 }: {
   kind: Kind;
   children: ReactNode;
   inline?: boolean;
+  icon?: ReactNode;
 }): JSX.Element | null {
   if (children === null || children === undefined || children === '') return null;
   if (kind === 'error' && !inline) return <ErrorFeedback>{children}</ErrorFeedback>;
@@ -33,13 +35,14 @@ export function Notice({
         aria-hidden="true"
         className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 bg-canvas/30"
       >
-        {kind === 'success' ? (
-          <AnimatedCheck size={14} />
-        ) : kind === 'pending' ? (
-          <IconClock size={14} />
-        ) : (
-          <IconInfo size={14} />
-        )}
+        {icon ??
+          (kind === 'success' ? (
+            <AnimatedCheck size={14} />
+          ) : kind === 'pending' ? (
+            <IconClock size={14} />
+          ) : (
+            <IconInfo size={14} />
+          ))}
       </span>
       <span className="min-w-0 flex-1">{children}</span>
     </div>
