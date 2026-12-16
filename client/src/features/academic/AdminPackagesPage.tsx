@@ -270,7 +270,7 @@ export function AdminPackagesPage(): JSX.Element {
                   <h1 className="section-title text-ink">{ar ? 'باقات الشهور' : 'Monthly packages'}</h1>
                   <p className="mt-1 text-sm text-ink/75">
                     {ar
-                      ? 'اختار ٣ كورسات شرح شهرية محددة بسعر واحد وموعد انتهاء موحّد بتوقيت القاهرة. أي تعديل هنا بيأثر على الاشتراكات الجديدة بس.'
+                      ? 'اختر ٣ كورسات شرح شهرية محددة بسعر واحد وموعد انتهاء موحّد بتوقيت القاهرة. أي تعديل هنا يؤثر على الاشتراكات الجديدة فقط.'
                       : 'Choose three specific monthly courses, one price and one Cairo deadline. Changes apply to new purchases only.'}
                   </p>
                 </div>
@@ -297,7 +297,7 @@ export function AdminPackagesPage(): JSX.Element {
                   <IconPlus size={16} />
                   <span>{ar ? 'إنشاء باقة' : 'Create package'}</span>
                 </Button>
-                <Button variant="secondary" size="sm" onClick={() => void load()} disabled={busy}>
+                <Button variant="ghost" size="sm" onClick={() => void load()} disabled={busy}>
                   {error ? t.retryLabel : ar ? 'تحديث الباقات' : 'Refresh packages'}
                 </Button>
               </div>
@@ -690,6 +690,19 @@ export function AdminPackagesPage(): JSX.Element {
                         })
                       : null;
                   const isDraft = p.status !== 'PUBLISHED' && p.status !== 'ARCHIVED';
+                  const isIncomplete = memberCourses.length < 3;
+                  const metaLabels = memberCourses.map((mc) =>
+                    [
+                      mc.subject ? (ar ? mc.subject.nameAr : mc.subject.nameEn) : null,
+                      mc.teacher ? (ar ? mc.teacher.nameAr : mc.teacher.nameEn) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  );
+                  const sharedMeta =
+                    metaLabels.length > 0 && metaLabels[0] !== '' && metaLabels.every((m) => m === metaLabels[0])
+                      ? metaLabels[0]
+                      : null;
                   return (
                     <li key={p.id}>
                       <Card className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-colors hover:border-admin-border">
@@ -714,23 +727,27 @@ export function AdminPackagesPage(): JSX.Element {
                             }
                           />
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm tabular-nums">
-                          <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap font-extrabold text-ink">
-                            <span dir="ltr">{bundlePriceFormatted}</span>
-                            <span className="text-xs font-bold text-ink/75">
-                              {ar ? 'ج.م' : 'EGP'}
+                        <div className="space-y-1 text-sm tabular-nums">
+                          <div className="flex flex-wrap items-baseline gap-2.5">
+                            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap text-base font-extrabold text-ink">
+                              <span dir="ltr">{bundlePriceFormatted}</span>
+                              <span className="text-xs font-bold text-ink/75">
+                                {ar ? 'ج.م' : 'EGP'}
+                              </span>
                             </span>
-                          </span>
-                          {originalPriceFormatted ? (
-                            <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-xs font-semibold text-ink/60 line-through">
-                              <span dir="ltr">{originalPriceFormatted}</span>
-                              <span>{ar ? 'ج.م' : 'EGP'}</span>
+                            {originalPriceFormatted ? (
+                              <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-xs font-semibold text-ink/60 line-through">
+                                <span dir="ltr">{originalPriceFormatted}</span>
+                                <span>{ar ? 'ج.م' : 'EGP'}</span>
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="inline-flex items-center gap-1.5 text-xs text-ink/75">
+                            <IconClock size={13} className="shrink-0" />
+                            <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                              {displayDeadline(p.endsAt, lang)}
                             </span>
-                          ) : null}
-                          <span className="inline-flex items-center gap-1.5 text-ink/75" dir="auto">
-                            <IconClock size={14} className="shrink-0" />
-                            <span>{displayDeadline(p.endsAt, lang)}</span>
-                          </span>
+                          </p>
                         </div>
                         {memberCourses.length > 0 ? (
                           <div className="rounded-xl border border-border/70 bg-field/40 p-3">
@@ -739,15 +756,18 @@ export function AdminPackagesPage(): JSX.Element {
                                 {ar
                                   ? `الكورسات المشمولة (${memberCourses.length}/3)`
                                   : `Included courses (${memberCourses.length}/3)`}
+                                {sharedMeta ? (
+                                  <span className="font-semibold text-ink/60"> · {sharedMeta}</span>
+                                ) : null}
                               </p>
-                              {memberCourses.length < 3 ? (
+                              {isIncomplete ? (
                                 <span className="inline-flex rounded-full border border-pending-fg/40 bg-pending-bg px-2 py-0.5 text-[11px] font-bold text-pending-fg">
                                   {ar ? 'غير مكتملة' : 'Incomplete (<3)'}
                                 </span>
                               ) : null}
                             </div>
                             <ul className="space-y-1.5 text-xs text-ink sm:text-sm">
-                              {memberCourses.map((mc) => (
+                              {memberCourses.map((mc, idx) => (
                                 <li
                                   key={mc.id}
                                   className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2"
@@ -755,24 +775,26 @@ export function AdminPackagesPage(): JSX.Element {
                                   <span className="min-w-0 font-semibold leading-snug">
                                     {ar ? mc.titleAr : mc.titleEn}
                                   </span>
-                                  {mc.subject || mc.teacher ? (
+                                  {!sharedMeta && metaLabels[idx] ? (
                                     <span className="shrink-0 text-xs text-ink/70">
-                                      {[
-                                        mc.subject ? (ar ? mc.subject.nameAr : mc.subject.nameEn) : null,
-                                        mc.teacher ? (ar ? mc.teacher.nameAr : mc.teacher.nameEn) : null,
-                                      ]
-                                        .filter(Boolean)
-                                        .join(' · ')}
+                                      {metaLabels[idx]}
                                     </span>
                                   ) : null}
                                 </li>
                               ))}
+                              {isIncomplete ? (
+                                <li className="rounded-lg border border-dashed border-border/80 px-2.5 py-1.5 text-xs font-medium text-muted">
+                                  {ar
+                                    ? `تحتاج ${3 - memberCourses.length} كورس إضافي لإكمال الباقة`
+                                    : `${3 - memberCourses.length} more course(s) needed to complete bundle`}
+                                </li>
+                              ) : null}
                             </ul>
                           </div>
                         ) : null}
                         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                           <Button
-                            variant={isDraft ? 'admin' : 'secondary'}
+                            variant={isDraft && !isIncomplete ? 'admin' : 'secondary'}
                             size="sm"
                             onClick={() => edit(p)}
                             disabled={busy}
@@ -780,9 +802,13 @@ export function AdminPackagesPage(): JSX.Element {
                             <IconEdit size={15} />
                             <span>
                               {isDraft
-                                ? ar
-                                  ? 'تعديل ونشر'
-                                  : 'Edit & publish'
+                                ? isIncomplete
+                                  ? ar
+                                    ? 'تعديل لإكمال الباقة'
+                                    : 'Edit to complete'
+                                  : ar
+                                    ? 'تعديل ونشر'
+                                    : 'Edit & publish'
                                 : ar
                                   ? 'تعديل'
                                   : 'Edit'}
