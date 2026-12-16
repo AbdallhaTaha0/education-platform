@@ -9,6 +9,7 @@ import { useCodingIde } from '../../../features';
 import { Card, Container } from '../../../components/ui/Card';
 import {
   IconArrowEnd,
+  IconArrowStart,
   IconInfo,
   IconLock,
   IconShield,
@@ -303,13 +304,13 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
               href="#/dashboard"
               className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 font-bold underline underline-offset-4"
             >
+              <IconArrowStart size={16} />
               <span>{ar ? 'العودة إلى حسابي' : 'Back to my account'}</span>
-              <IconArrowEnd size={16} />
             </a>
           </Notice>
         ) : (
           <>
-            <Notice kind="pending">
+            <Notice kind="pending" icon={<IconInfo size={14} />}>
               {ar
                 ? 'لم يعتمد المالك السياسات بعد. هذه الصفحات ليست شروطًا نافذة ولا سياسة استرداد معتمدة.'
                 : 'The owner has not adopted the policies yet. These pages are not effective terms or an approved refund policy.'}
@@ -320,8 +321,17 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
                 const marker = ar ? 'ما زال مطلوبًا من المالك' : 'Owner input required';
                 const splitAt = body.indexOf(marker);
                 const intro = splitAt >= 0 ? body.slice(0, splitAt).trim() : body;
-                const ownerItems =
+                const ownerRaw =
                   splitAt >= 0 ? body.slice(splitAt + marker.length).trim().replace(/^:/, '').trim() : '';
+                const ownerItems =
+                  !ar && ownerRaw ? ownerRaw.charAt(0).toUpperCase() + ownerRaw.slice(1) : ownerRaw;
+                const ownerList = ownerItems
+                  ? ownerItems
+                      .replace(/\.$/, '')
+                      .split(/،\s*|,\s+/)
+                      .map((item) => item.trim())
+                      .filter(Boolean)
+                  : [];
                 return (
                   <Card key={p.key} className="rounded-2xl !p-5 sm:!p-6">
                     <h2 className="text-xl font-bold text-ink">
@@ -333,7 +343,15 @@ export function PolicyPage({ kind, review = false }: { kind: string; review?: bo
                     {ownerItems ? (
                       <div className="mt-4 rounded-control border border-border bg-field px-4 py-3">
                         <h3 className="text-sm font-bold text-ink">{marker}</h3>
-                        <p className="mt-1.5 text-sm leading-relaxed text-muted sm:text-base">{ownerItems}</p>
+                        {ownerList.length > 1 ? (
+                          <ul className="mt-1.5 list-disc space-y-1 ps-5 text-sm leading-relaxed text-muted sm:text-base">
+                            {ownerList.map((item) => (
+                              <li key={item}>{item}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-1.5 text-sm leading-relaxed text-muted sm:text-base">{ownerItems}</p>
+                        )}
                       </div>
                     ) : null}
                   </Card>
