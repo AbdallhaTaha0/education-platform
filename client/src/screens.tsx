@@ -3,7 +3,6 @@ import { ApiError, apiFetch, useAuth, type SafeUser } from './auth';
 import { Button } from './components/ui/Button';
 import { Card, Container } from './components/ui/Card';
 import { Field, adornedInputClassName, textInputClassName } from './components/ui/Field';
-import { FormActions } from './components/ui/FormActions';
 import { IconEye, IconEyeOff, IconPlus, IconShield } from './components/ui/Icons';
 import { Loading, Notice } from './components/ui/Notice';
 import { useLang } from './i18n';
@@ -52,11 +51,11 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
           <div className="mt-4">
             <Notice kind="info">{t.adminLoginRequired}</Notice>
           </div>
-          <FormActions>
+          <div className="mt-4 flex justify-start">
             <Button variant="secondary" onClick={() => go('#/login')}>
               {t.navLogin}
             </Button>
-          </FormActions>
+          </div>
         </Card>
       </Container>
     );
@@ -70,7 +69,21 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
             {t.forbiddenTitle}
           </h1>
           <div className="mt-4">
-            <Notice kind="error">{t.forbiddenBody}</Notice>
+            <Notice kind="error" inline>
+              <div>
+                <p>
+                  {ar
+                    ? 'حسابك الحالي لا يملك صلاحية فتح هذه الصفحة.'
+                    : t.forbiddenBody}
+                </p>
+                <a
+                  href="#/account"
+                  className="mt-2 inline-flex items-center gap-1.5 font-bold underline underline-offset-4"
+                >
+                  {ar ? '→ العودة إلى حسابي' : '← Back to my account'}
+                </a>
+              </div>
+            </Notice>
           </div>
         </Card>
       </Container>
@@ -129,7 +142,9 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
             <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
               {ar ? 'إضافة مشرف جديد' : 'Create an admin account'}
             </h1>
-            <p className="mt-1 text-sm text-muted">{t.adminBody}</p>
+            <p className="mt-1 text-sm text-muted">
+              {ar ? 'إنشاء حساب إدارة جديد. هذه الصفحة متاحة لحسابات الإدارة فقط.' : t.adminBody}
+            </p>
           </div>
         </div>
 
@@ -145,7 +160,7 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
             error={
               fieldError === 'name'
                 ? ar
-                  ? 'راجع الاسم بالكامل وحاول تاني.'
+                  ? 'راجع الاسم بالكامل وحاول مرة أخرى.'
                   : 'Check the display name and try again.'
                 : undefined
             }
@@ -168,21 +183,22 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
           <Field
             id="adm-email"
             label={t.fieldEmail}
-            dir="ltr"
             error={
               fieldError === 'email'
                 ? errorCode === 'EMAIL_TAKEN'
                   ? ar
-                    ? 'البريد الإلكتروني ده متسجّل بالفعل.'
+                    ? 'هذا البريد الإلكتروني مسجل بالفعل.'
                     : 'This email is already registered.'
                   : ar
-                    ? 'راجع البريد الإلكتروني وحاول تاني.'
+                    ? 'راجع البريد الإلكتروني وحاول مرة أخرى.'
                     : 'Check the email and try again.'
                 : undefined
             }
           >
             <input
               id="adm-email"
+              dir="ltr"
+              placeholder="name@example.com"
               aria-invalid={fieldError === 'email' || undefined}
               aria-describedby={fieldError === 'email' ? 'adm-email-error' : undefined}
               name="email"
@@ -198,21 +214,22 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
           <Field
             id="adm-phone"
             label={t.fieldPhone}
-            dir="ltr"
             error={
               fieldError === 'phone'
                 ? errorCode === 'PHONE_TAKEN'
                   ? ar
-                    ? 'رقم الموبايل ده متسجّل بالفعل.'
+                    ? 'هذا الرقم مسجل بالفعل.'
                     : 'This phone number is already registered.'
                   : ar
-                    ? 'راجع رقم الموبايل وحاول تاني.'
+                    ? 'راجع رقم الموبايل وحاول مرة أخرى.'
                     : 'Check the phone number and try again.'
                 : undefined
             }
           >
             <input
               id="adm-phone"
+              dir="ltr"
+              placeholder="010xxxxxxxx"
               aria-invalid={fieldError === 'phone' || undefined}
               aria-describedby={fieldError === 'phone' ? 'adm-phone-error' : undefined}
               name="phone"
@@ -229,12 +246,11 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
           <Field
             id="adm-password"
             label={t.fieldPassword}
-            dir="ltr"
             hint={t.passwordHint}
             error={
               fieldError === 'password'
                 ? ar
-                  ? 'راجع كلمة المرور وحاول تاني.'
+                  ? 'راجع كلمة المرور وحاول مرة أخرى.'
                   : 'Check the password and try again.'
                 : undefined
             }
@@ -260,6 +276,7 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
           >
             <input
               id="adm-password"
+              dir="ltr"
               aria-invalid={fieldError === 'password' || undefined}
               name="new-password"
               type={showPassword ? 'text' : 'password'}
@@ -276,12 +293,12 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
             />
           </Field>
 
-          <FormActions>
-            <Button type="submit" variant="admin" disabled={busy}>
+          <div className="mt-6 flex justify-start">
+            <Button type="submit" variant="admin" className="w-full sm:w-auto" disabled={busy}>
               <IconPlus size={17} />
               <span>{t.submitAdminCreate}</span>
             </Button>
-          </FormActions>
+          </div>
         </form>
       </Card>
     </Container>
