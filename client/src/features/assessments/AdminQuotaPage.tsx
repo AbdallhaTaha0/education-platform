@@ -21,8 +21,10 @@ export function AdminQuotaPage(): JSX.Element {
   const label = (a: string, e: string): string => (ar ? a : e);
   const [success, setSuccess] = useState('');
   const [selectedName, setSelectedName] = useState('');
+  const [selectedEmail, setSelectedEmail] = useState('');
   const [search, setSearch] = useState('');
   const [students, setStudents] = useState<Array<{ id: string; displayName: string; email: string }>>([]);
+  const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState('');
   const [quota, setQuota] = useState<Quota | null>(null);
   const [limit, setLimit] = useState('50');
@@ -41,10 +43,14 @@ export function AdminQuotaPage(): JSX.Element {
             setStudents(r.students);
             setPagination(r.pagination);
             setPage(r.pagination.page);
+            setLoaded(true);
           }
         })
         .catch((e) => {
-          if (active) setError(errorLabel(e, ar));
+          if (active) {
+            setError(errorLabel(e, ar));
+            setLoaded(true);
+          }
         });
     }, 250);
     return () => {
@@ -137,6 +143,7 @@ export function AdminQuotaPage(): JSX.Element {
                   <input
                     id="student-search"
                     className={adornedInputClassName()}
+                    placeholder={label('ابحث بالاسم أو البريد الإلكتروني', 'Search by name or email')}
                     value={search}
                     maxLength={100}
                     onChange={(e) => {
@@ -147,46 +154,88 @@ export function AdminQuotaPage(): JSX.Element {
                 </Field>
               </div>
 
-              <div className="grid items-start gap-5 md:grid-cols-2">
-                <ul className="space-y-2">
-                  {students.map((s) => {
-                    const active = selected === s.id;
-                    return (
-                      <li key={s.id}>
-                        <Button
-                          unstyled
-                          className={`min-h-[48px] w-full rounded-control border p-3.5 text-start transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
-                            active
-                              ? 'border-admin bg-admin-selected text-ink'
-                              : 'border-border bg-surface text-ink hover:border-admin-border'
-                          }`}
-                          disabled={busy}
-                          onClick={() => {
-                            setSelected(s.id);
-                            setSelectedName(s.displayName + ' · ' + s.email);
-                            setSuccess('');
-                          }}
-                        >
-                          <span className="block font-bold text-ink">{s.displayName}</span>
-                          <span dir="ltr" className="block font-mono text-xs text-muted">
-                            {s.email}
-                          </span>
-                        </Button>
-                      </li>
-                    );
-                  })}
-                </ul>
+              {loaded && students.length === 0 ? (
+                <Card className="rounded-2xl border-dashed border-border bg-surface/60 !p-6 text-center">
+                  <p className="text-base font-bold text-ink">
+                    {search.trim()
+                      ? label('لا يوجد طلاب مطابقون للبحث.', 'No matching students found.')
+                      : label('لا يوجد طلاب بعد.', 'No students yet.')}
+                  </p>
+                  <p className="mt-1.5 text-sm text-muted">
+                    {search.trim()
+                      ? label(
+                          'جرّب البحث باسم آخر أو بريد إلكتروني مختلف، أو امسح البحث.',
+                          'Try searching by another name or email, or clear the search.',
+                        )
+                      : label(
+                          'سيظهر الطلاب هنا بمجرد تسجيلهم في المنصة.',
+                          'Students will appear here once they register on the platform.',
+                        )}
+                  </p>
+                  {search.trim() ? (
+                    <div className="mt-4 flex justify-center">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setSearch('');
+                          setPage(1);
+                        }}
+                      >
+                        {label('مسح البحث', 'Clear search')}
+                      </Button>
+                    </div>
+                  ) : null}
+                </Card>
+              ) : (
+                <div className="grid items-start gap-5 md:grid-cols-2">
+                  <ul className="space-y-2">
+                    {students.map((s) => {
+                      const active = selected === s.id;
+                      return (
+                        <li key={s.id}>
+                          <Button
+                            unstyled
+                            className={`min-h-[48px] w-full rounded-control border p-3.5 text-start transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
+                              active
+                                ? 'border-admin bg-admin-selected text-ink'
+                                : 'border-border bg-surface text-ink hover:border-admin-border'
+                            }`}
+                            disabled={busy}
+                            onClick={() => {
+                              setSelected(s.id);
+                              setSelectedName(s.displayName);
+                              setSelectedEmail(s.email);
+                              setSuccess('');
+                            }}
+                          >
+                            <span className="block font-bold text-ink">{s.displayName}</span>
+                            <span dir="ltr" className="block font-mono text-xs text-muted">
+                              {s.email}
+                            </span>
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
 
-                {quota ? (
-                  <Card tone="admin" className="rounded-2xl !p-5 md:sticky md:top-24">
-                    <h2 className="mb-3 break-words text-lg font-extrabold text-ink">{selectedName}</h2>
-                    <dl className="mb-4 grid gap-2 rounded-xl border border-border bg-field/60 p-3.5 text-sm tabular-nums sm:grid-cols-2">
-                      <div>
-                        <dt className="text-xs font-semibold text-muted">{label('المتبقي', 'Remaining')}</dt>
-                        <dd className="mt-0.5 text-lg font-extrabold text-admin" dir="ltr">
-                          {quota.remaining}/{quota.limit}
-                        </dd>
-                      </div>
+                  {quota ? (
+                    <Card tone="admin" className="rounded-2xl !p-5 md:sticky md:top-24">
+                      <h2 className="break-words text-lg font-extrabold text-ink">{selectedName}</h2>
+                      {selectedEmail ? (
+                        <p dir="ltr" className="mb-3 break-all font-mono text-xs text-muted">
+                          {selectedEmail}
+                        </p>
+                      ) : null}
+                      <dl className="mb-4 grid gap-2 rounded-xl border border-border bg-field/60 p-3.5 text-sm tabular-nums sm:grid-cols-2">
+                        <div>
+                          <dt className="text-xs font-semibold text-muted">{label('المتبقي', 'Remaining')}</dt>
+                          <dd className="mt-0.5 text-lg font-extrabold text-admin">
+                            <span dir="ltr" className="inline-block">
+                              {quota.remaining}/{quota.limit}
+                            </span>
+                          </dd>
+                        </div>
                       <div>
                         <dt className="text-xs font-semibold text-muted">{label('موعد التجديد', 'Reset time')}</dt>
                         <dd className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-ink">
@@ -274,6 +323,7 @@ export function AdminQuotaPage(): JSX.Element {
                   </Card>
                 ) : null}
               </div>
+              )}
 
               {pagination.total > pagination.pageSize ? (
                 <Pagination
