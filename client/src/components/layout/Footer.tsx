@@ -3,9 +3,33 @@ import { Container } from '../ui/Card';
 import { publicHref } from '../../seo/paths';
 import { Wordmark } from '../ui/Wordmark';
 
-export function Footer(): JSX.Element {
+export function Footer({ compact = false }: { compact?: boolean } = {}): JSX.Element {
   const { lang, t } = useLang();
   const label = (ar: string, en: string): string => lang === 'ar' ? ar : en;
+  if (compact) {
+    return (
+      <footer className="mt-auto border-t border-border/70 bg-surface py-4 text-xs text-muted sm:text-sm">
+        <Container>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-semibold text-ink/80">
+              {label('لوحة إدارة منصة FAYQ', 'FAYQ Admin workspace')}
+            </p>
+            <div className="flex items-center gap-4">
+              <a
+                href="#/admin/support"
+                className="inline-flex min-h-[44px] items-center font-semibold text-admin underline underline-offset-4"
+              >
+                {label('بيانات الدعم', 'Support settings')}
+              </a>
+              <p dir="ltr" className="tabular-nums text-muted">
+                © {new Date().getFullYear()} FAYQ
+              </p>
+            </div>
+          </div>
+        </Container>
+      </footer>
+    );
+  }
   return (
     <footer className="mt-auto border-t border-border bg-surface pb-6 pt-10 text-sm text-muted max-md:pb-[calc(7.25rem+env(safe-area-inset-bottom))]">
       <Container>
