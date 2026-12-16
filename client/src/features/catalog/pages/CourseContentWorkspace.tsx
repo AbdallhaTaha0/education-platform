@@ -154,8 +154,8 @@ export function CourseContentWorkspace({
               );
             })}
           </PaginatedCollection>
-          {!sections.length ? (
-            <p className="mt-3 text-sm text-muted">{ar ? 'مفيش أقسام مطابقة للبحث.' : 'No matching sections.'}</p>
+          {search.trim() && !sections.length ? (
+            <p className="mt-3 text-sm text-muted">{ar ? 'لا توجد أقسام مطابقة للبحث.' : 'No matching sections.'}</p>
           ) : null}
         </nav>
 
@@ -202,7 +202,7 @@ export function CourseContentWorkspace({
               ) : null}
             </>
           ) : (
-            <p className="text-sm text-muted">{ar ? 'أضف أول قسم عشان تبدأ.' : 'Add the first section to begin.'}</p>
+            <p className="text-sm text-muted">{ar ? 'أضف أول قسم للبدء.' : 'Add the first section to begin.'}</p>
           )}
         </section>
       </div>

@@ -90,6 +90,7 @@ export function MediaUploader({
   const { t, lang } = useLang();
   const ar = lang === 'ar';
   const fileRef = useRef<HTMLInputElement>(null);
+  const [selectedFileName, setSelectedFileName] = useState('');
   const [phase, setPhase] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +139,7 @@ export function MediaUploader({
       setPhase(null);
       setConfirmRemove(false);
       if (fileRef.current) fileRef.current.value = '';
+      setSelectedFileName('');
       await onChanged();
     } catch (e) {
       setError(e instanceof ApiError ? e.code : 'SERVICE_ERROR');
@@ -223,6 +225,7 @@ export function MediaUploader({
   async function onFileSelected(file: File | null): Promise<void> {
     setError(null);
     setProbe(null);
+    setSelectedFileName(file?.name ?? '');
     if (!file) return;
     if (!isSupportedVideoMime(mimeFor(file))) {
       setError('VALIDATION_ERROR');
@@ -335,8 +338,23 @@ export function MediaUploader({
           aria-describedby={registrationReason ? `video-registration-reason-${lessonId}` : undefined}
           accept="video/mp4,video/webm,video/quicktime,.mov"
           onChange={(e) => void onFileSelected(e.target.files?.[0] ?? null)}
-          className="min-h-[44px] w-full max-w-full cursor-pointer rounded-xl border border-dashed border-border-strong bg-field px-3 py-2 text-xs text-ink file:me-3 file:rounded-lg file:border-0 file:bg-elevated file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-ink"
+          className="sr-only"
         />
+        <div className="flex min-h-[44px] w-full flex-col gap-1.5 rounded-xl border border-dashed border-border-strong bg-field px-3 py-2 sm:flex-row sm:items-center sm:gap-3">
+          <label
+            htmlFor={`file-${lessonId}`}
+            className={`inline-flex shrink-0 items-center justify-center rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs font-bold text-ink transition-colors ${
+              busy || !!blockedReason || registrationBlocked
+                ? 'cursor-not-allowed opacity-60'
+                : 'cursor-pointer hover:border-admin-border'
+            }`}
+          >
+            {ar ? 'اختر ملف فيديو' : 'Choose video file'}
+          </label>
+          <span className="min-w-0 break-words text-xs font-medium text-muted">
+            {selectedFileName || (ar ? 'لم يتم اختيار ملف' : 'No file chosen')}
+          </span>
+        </div>
       </Field>
 
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
@@ -441,11 +459,11 @@ export function MediaUploader({
           {phase === 'uploading' && progress !== undefined ? ` ${progress}%` : ''}
           {mediaStatus !== null ? ` (${businessState(mediaStatus, ar)})` : ''}
         </span>
-      ) : (
+      ) : mediaStatus !== 'READY' ? (
         <span className="basis-full text-xs text-muted">
           {t.mediaStatusLabel}: ({mediaStatus ? businessState(mediaStatus, ar) : '—'})
         </span>
-      )}
+      ) : null}
 
       {phase && phase !== 'failed' ? (
         <ProgressBar
