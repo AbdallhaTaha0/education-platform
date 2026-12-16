@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
-import { BrandMark } from '../../../components/ui/BrandMark';
 import { Card, Container } from '../../../components/ui/Card';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import { IconEye, IconEyeOff } from '../../../components/ui/Icons';
@@ -32,11 +31,11 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
     const nextErrors: { identifier?: string; password?: string } = {};
     if (!identifier.trim()) {
       nextErrors.identifier = ar
-        ? 'اكتب البريد الإلكتروني أو رقم الموبايل.'
+        ? 'أدخل البريد الإلكتروني أو رقم الهاتف.'
         : 'Enter your email or mobile number.';
     }
     if (!password) {
-      nextErrors.password = ar ? 'اكتب كلمة المرور.' : 'Enter your password.';
+      nextErrors.password = ar ? 'أدخل كلمة المرور.' : 'Enter your password.';
     }
     if (nextErrors.identifier || nextErrors.password) {
       setFieldErrors(nextErrors);
@@ -69,9 +68,6 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
         className="form-card mx-auto my-6 w-full max-w-[540px] rounded-2xl !p-6 text-start sm:my-10 sm:!p-8"
       >
         <div className="auth-form-header mb-6">
-          <div className="mb-4 flex justify-center">
-            <BrandMark size="md" />
-          </div>
           <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
             {t.loginTitle}
           </h1>
@@ -80,7 +76,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
         {expiredNotice && errorCode === null ? (
           <Notice kind="info" inline>
             {ar
-              ? 'انتهت جلستك لحماية حسابك — سجّل دخولك وهنرجّعك نفس المكان اللي كنت فيه.'
+              ? 'انتهت جلستك لحماية حسابك — سجّل الدخول لتعود إلى الصفحة التي كنت فيها.'
               : 'Your session ended for your account safety — sign in to return right where you left off.'}
           </Notice>
         ) : null}
@@ -101,7 +97,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               name="username"
               dir="ltr"
               autoComplete="username"
-              placeholder="student@example.com / +2010…"
+              placeholder={ar ? 'البريد الإلكتروني أو رقم الهاتف' : 'Email or mobile number'}
               required
               aria-invalid={Boolean(fieldErrors.identifier) || errorCode !== null || undefined}
               aria-describedby={
@@ -181,8 +177,28 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
             />
           </Field>
 
-          <FormActions className="mt-6">
-            <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
+          {!identifier.trim() || !password ? (
+            <p className="mt-3 text-center text-sm text-ink/80">
+              {ar
+                ? 'أدخل البريد الإلكتروني أو رقم الهاتف وكلمة المرور لتفعيل تسجيل الدخول.'
+                : 'Enter your email or mobile number and password to enable sign in.'}
+            </p>
+          ) : null}
+
+          <FormActions className="mt-5">
+            <Button
+              type="submit"
+              disabled={busy || !identifier.trim() || !password}
+              disabledReason={
+                busy
+                  ? undefined
+                  : {
+                      ar: 'أدخل البريد الإلكتروني أو رقم الهاتف وكلمة المرور للمتابعة.',
+                      en: 'Enter your email or mobile number and password to continue.',
+                    }
+              }
+              className="w-full sm:w-auto sm:min-w-[200px]"
+            >
               <span key={busy ? 'busy' : 'idle'} className="fayq-label-swap">{busy ? t.loading : t.submitLogin}</span>
             </Button>
           </FormActions>
@@ -191,7 +207,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
         <div className="mt-6 border-t border-border/70 pt-5 text-center" data-testid="login-help">
           <p className="text-sm">
             <a href="#/register" className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
-              {ar ? 'معندكش حساب لسه؟ اعمل حساب طالب' : 'New here? Create a student account'}
+              {ar ? 'ليس لديك حساب بعد؟ أنشئ حساب طالب' : 'New here? Create a student account'}
             </a>
           </p>
         </div>
