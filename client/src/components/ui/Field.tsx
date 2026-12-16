@@ -6,7 +6,7 @@ interface FieldProps {
   error?: string;
   shake?: boolean;
   dir?: 'ltr' | 'rtl';
-  hint?: string;
+  hint?: ReactNode;
   hintDir?: 'ltr' | 'rtl';
   labelAside?: ReactNode;
   startAdornment?: ReactNode;
