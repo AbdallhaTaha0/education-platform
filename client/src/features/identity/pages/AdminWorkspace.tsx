@@ -144,12 +144,11 @@ export function AdminWorkspace({
   const current =
     visibleGroups.find((group) => group.links.some((link) => link.routes.includes(route))) ??
     visibleGroups[0];
-  const compact = route === 'admin-course';
 
   return (
     <div className="mx-auto w-full max-w-[1360px] px-4 pb-6 sm:px-6" data-testid="admin-workspace">
       <header className="mt-4 rounded-2xl border border-admin-border bg-admin-surface p-3.5 text-start sm:px-5 sm:py-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:hidden">
           <div className="flex items-center gap-2.5">
             <span
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-admin-border bg-admin-selected text-admin"
@@ -157,25 +156,19 @@ export function AdminWorkspace({
             >
               <IconShield size={18} />
             </span>
-            <p className="text-base font-extrabold text-ink sm:text-lg">
+            <p className="text-base font-extrabold text-ink">
               {ar ? 'لوحة الإدارة' : 'Admin dashboard'}
             </p>
           </div>
           <Button
             variant="secondary"
             size="sm"
-            className="md:hidden"
             data-testid="admin-logout-mobile"
             disabled={signingOut}
             onClick={() => void signOut()}
           >
             {signingOut ? t.loading : t.logout}
           </Button>
-          {!compact ? (
-            <p className="hidden truncate text-xs text-muted md:block sm:text-sm">
-              {ar ? current.descriptionAr : current.descriptionEn}
-            </p>
-          ) : null}
         </div>
 
         <div className="mt-3 block text-xs font-bold text-muted sm:hidden">
@@ -200,7 +193,7 @@ export function AdminWorkspace({
 
         <nav
           aria-label={ar ? 'تبويبات لوحة الإدارة' : 'Admin dashboard tabs'}
-          className="mt-3.5 hidden gap-1.5 rounded-xl border border-admin-border/60 bg-field p-1.5 sm:grid sm:grid-cols-3 lg:grid-cols-6"
+          className="hidden gap-1.5 rounded-xl border border-admin-border/60 bg-field p-1.5 sm:grid sm:grid-cols-3 lg:grid-cols-6"
           data-testid="admin-dashboard-tabs"
         >
           {visibleGroups.map((group) => {
