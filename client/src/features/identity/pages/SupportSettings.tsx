@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
@@ -19,7 +19,7 @@ export function SupportSettings(): JSX.Element {
   const { user, status } = useAuth();
   const { lang } = useLang();
   const ar = lang === 'ar';
-  const label = (a: string, e: string): string => (ar ? a : e);
+  const label = <T,>(a: T, e: T): T => (ar ? a : e);
   const [contact, setContact] = useState<PublicContact | null>(null);
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -98,7 +98,7 @@ export function SupportSettings(): JSX.Element {
                   </h1>
                   <p className="mt-1 text-sm text-muted">
                     {label(
-                      'البيانات دي بتظهر لكل المستخدمين في صفحة المساعدة. تقدر تحدّثها هنا فورًا من غير ما تعيد بناء الموقع.',
+                      'تظهر هذه البيانات لجميع المستخدمين في صفحة المساعدة. يمكنك تحديثها هنا فورًا دون إعادة بناء الموقع.',
                       'These details appear publicly on the help page. Change them here without rebuilding the website.',
                     )}
                   </p>
@@ -144,6 +144,14 @@ export function SupportSettings(): JSX.Element {
                 {saved ? (
                   <Notice kind="success">{label('تم حفظ بيانات الدعم بنجاح.', 'Support details saved.')}</Notice>
                 ) : null}
+                {!saved && contact && !contact.email && !contact.phone ? (
+                  <Notice kind="info">
+                    {label(
+                      'لا توجد بيانات تواصل محفوظة بعد. ستظهر أول بيانات تحفظها في صفحة المساعدة.',
+                      'No public support contacts are saved yet. The first details you save will appear on the help page.',
+                    )}
+                  </Notice>
+                ) : null}
 
                 {loading ? (
                   <Loading text={label('جاري التحميل…', 'Loading…')} />
@@ -157,6 +165,7 @@ export function SupportSettings(): JSX.Element {
                           required
                           maxLength={254}
                           dir="ltr"
+                          placeholder="name@example.com"
                           value={email}
                           onChange={(e) => {
                             setEmail(e.target.value);
@@ -169,7 +178,9 @@ export function SupportSettings(): JSX.Element {
                         id="support-phone"
                         label={label('رقم موبايل الدعم', 'Support phone')}
                         hint={label(
-                          'تقدر تكتب الرقم المصري بالصيغة المحلية (زي 010...) أو بكود الدولة (+20...).',
+                          <>
+                            يمكنك إدخال الرقم المصري بالصيغة المحلية (<bdi>010…</bdi>) أو بصيغة كود الدولة (<bdi>+20…</bdi>).
+                          </> as ReactNode,
                           'Egyptian numbers accept local or international format.',
                         )}
                       >
@@ -179,6 +190,7 @@ export function SupportSettings(): JSX.Element {
                           required
                           maxLength={40}
                           dir="ltr"
+                          placeholder="010xxxxxxxx"
                           value={phone}
                           onChange={(e) => {
                             setPhone(e.target.value);
@@ -188,12 +200,13 @@ export function SupportSettings(): JSX.Element {
                         />
                       </Field>
                       <FormActions>
-                        <Button type="submit" variant="admin" disabled={busy}>
+                        <Button type="submit" variant="admin" disabled={busy} className="w-full sm:w-auto">
                           {label('حفظ بيانات الدعم', 'Save support details')}
                         </Button>
                         <Button
                           type="button"
                           variant="secondary"
+                          className="w-full sm:w-auto"
                           disabled={busy || loading}
                           onClick={() => {
                             if (confirmLeave()) {
@@ -211,6 +224,7 @@ export function SupportSettings(): JSX.Element {
                   <FormActions>
                     <Button
                       variant="secondary"
+                      className="w-full sm:w-auto"
                       disabled={busy || loading}
                       onClick={() => {
                         if (confirmLeave()) {
