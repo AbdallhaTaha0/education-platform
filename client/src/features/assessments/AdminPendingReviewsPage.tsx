@@ -118,10 +118,15 @@ export function AdminPendingReviewsPage(): JSX.Element {
                 {ar ? 'واجبات بانتظار المراجعة' : 'Pending homework reviews'}
               </h1>
               {reviews !== null ? (
-                <p className="mt-1 text-sm text-muted tabular-nums">
-                  {ar
-                    ? `${reviews.length} تسليم بانتظار التصحيح مرتبة من الأقدم للأحدث`
-                    : `${reviews.length} submissions awaiting grading, oldest first`}
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
+                  <span className="inline-flex items-center rounded-full border border-pending-fg/50 bg-pending-bg px-2.5 py-0.5 text-xs font-bold text-pending-fg">
+                    {reviews.length}
+                  </span>
+                  <span>
+                    {ar
+                      ? 'تسليم بانتظار التصحيح، مرتبة من الأقدم للأحدث'
+                      : 'submissions awaiting grading, oldest first'}
+                  </span>
                 </p>
               ) : null}
             </div>
@@ -171,7 +176,7 @@ export function AdminPendingReviewsPage(): JSX.Element {
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Filter by student, course, or assessment…'}
+                  placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Search student, course, or task…'}
                   className="min-h-[44px] w-full rounded-control border border-border-strong bg-field py-2 pe-3.5 ps-10 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
                 />
               </div>
@@ -243,13 +248,13 @@ export function AdminPendingReviewsPage(): JSX.Element {
                         className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-control px-4 py-2 text-sm no-underline transition-colors sm:w-auto ${
                           claimedByOther
                             ? 'border border-border bg-field font-bold text-muted hover:border-border-strong hover:text-ink'
-                            : 'bg-admin-accent font-extrabold text-admin-accent-ink shadow-rest hover:bg-admin-hover'
+                            : 'border border-admin-border bg-admin font-extrabold text-admin-ink shadow-rest hover:bg-admin-hover'
                         }`}
                       >
                         <span>
                           {claimedByOther
                             ? ar
-                              ? 'عرض التسليم'
+                              ? 'فتح على أي حال'
                               : 'Open anyway'
                             : ar
                               ? 'مراجعة الحل'
