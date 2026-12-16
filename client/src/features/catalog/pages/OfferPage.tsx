@@ -10,17 +10,18 @@ import {
   IconArrowStart,
   IconBook,
   IconCheck,
+  IconPlay,
   IconSpark,
   IconUser,
 } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { PriceDisplay } from '../components/PriceDisplay';
-import type { PublicCourse } from '../types/models';
+import { formatEgp, type PublicCourse, type PublicPlan } from '../types/models';
 import { CoursePlan } from '../../learning/components/CoursePlan';
 import { useOutline } from '../../learning/hooks/useLearning';
 import { ErrorBlock } from '../../learning/components/Learning';
 import { CourseCover } from '../components/CourseCover';
-import { gradeLabel } from '../../academic/model';
+import { displayDeadline, gradeLabel, localizeTeachingMonth } from '../../academic/model';
 
 export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.Element {
   const { t, lang } = useLang();
@@ -32,6 +33,8 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
   const [owned, setOwned] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
+  const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previews, setPreviews] = useState<
     Array<{ lessonId: string; titleAr: string; titleEn: string; streamUrl: string }>
   >([]);
@@ -109,8 +112,25 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
       ? ar
         ? 'مراجعة'
         : 'Revision'
-      : course.academic?.teachingMonth ?? null
+      : localizeTeachingMonth(course.academic?.teachingMonth, lang)
     : null;
+  const activePlan: PublicPlan | null =
+    course && course.plans.length > 0
+      ? course.plans.find((p) => p.id === selectedPlanId) ?? course.plans[0]!
+      : null;
+
+  function planTitle(p: PublicPlan): string {
+    if (p.accessMode === 'UNTIL_REMOVAL') {
+      return ar ? 'وصول مفتوح دون تاريخ انتهاء' : 'Open access (no expiry)';
+    }
+    if (p.durationDays !== null) {
+      return ar ? `اشتراك لمدة ${p.durationDays} يومًا من وقت الشراء` : `${p.durationDays} days from enrollment`;
+    }
+    if (p.accessEndsAt) {
+      return ar ? 'وصول حتى موعد الانتهاء المحدد' : 'Access until fixed end date';
+    }
+    return ar ? 'خطة اشتراك' : 'Enrollment plan';
+  }
 
   return (
     <main id="main">
@@ -118,20 +138,15 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
         <Container>
           <nav
             aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'}
-            className="mb-5 flex flex-wrap items-center gap-2 text-sm text-muted"
+            className="mb-4 flex items-center text-sm text-muted"
           >
             <a
               href={publicHref('#/courses', lang)}
-              className="footer-discovery inline-flex items-center gap-1.5 hover:text-primary-strong"
+              className="footer-discovery inline-flex min-h-[44px] items-center gap-1.5 font-semibold hover:text-primary-strong"
             >
               <IconArrowStart size={16} />
               <span>{t.courseDetailBack}</span>
             </a>
-            {course ? (
-              <span aria-current="page" className="font-semibold text-ink">
-                / {title}
-              </span>
-            ) : null}
           </nav>
 
           {loading ? <Loading text={t.loading} /> : null}
@@ -141,20 +156,30 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
             <div className="grid items-start gap-7 lg:grid-cols-[1.35fr_0.85fr] lg:gap-8">
               <div className="min-w-0 space-y-6">
                 <Card className="rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6">
-                  <div className="relative overflow-hidden rounded-xl">
-                    <CourseCover path={course.coverUrl} title={title} priority />
-                    {course.academic?.grade ? (
-                      <span className="pointer-events-none absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-3 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md">
-                        {gradeLabel(course.academic.grade, lang)}
-                        {course.academic.term
-                          ? ` · ${ar ? 'ترم' : 'Term'} ${course.academic.term}`
-                          : ''}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="mt-5 space-y-3.5">
-                    {course.subject || course.teacher || kindOrMonth || course.academic?.academicYear ? (
+                  {course.coverUrl ? (
+                    <div className="relative mb-5 overflow-hidden rounded-xl">
+                      <CourseCover path={course.coverUrl} title={title} priority />
+                      {course.academic?.grade ? (
+                        <span className="pointer-events-none absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-3 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md">
+                          {gradeLabel(course.academic.grade, lang)}
+                          {course.academic.term
+                            ? ` · ${ar ? 'ترم' : 'Term'} ${course.academic.term}`
+                            : ''}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="space-y-3.5">
+                    {course.academic?.grade || course.subject || course.teacher || kindOrMonth || course.academic?.academicYear ? (
                       <div className="flex flex-wrap items-center gap-2">
+                        {!course.coverUrl && course.academic?.grade ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-elevated px-3 py-1 text-xs font-bold tabular-nums text-ink">
+                            {gradeLabel(course.academic.grade, lang)}
+                            {course.academic.term
+                              ? ` · ${ar ? 'ترم' : 'Term'} ${course.academic.term}`
+                              : ''}
+                          </span>
+                        ) : null}
                         {course.subject ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-strong/30 bg-selected px-3 py-1 text-xs font-bold text-primary-strong">
                             <IconBook size={13} />
@@ -197,6 +222,52 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                   </div>
                 </Card>
 
+                {previews.length > 0 && !owned ? (
+                  <Card
+                    data-testid="course-free-preview"
+                    className="rounded-2xl border-primary/40 bg-surface !p-5 text-start sm:!p-6"
+                  >
+                    <h2 className="text-base font-extrabold text-ink">
+                      {ar
+                        ? `معاينة مجانية: ${previews[0]!.titleAr}`
+                        : `Free preview: ${previews[0]!.titleEn}`}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted">
+                      {ar
+                        ? 'شاهد الدرس الأول مجانًا للتعرّف على أسلوب الشرح قبل الاشتراك.'
+                        : 'Watch the first lesson free to experience the teaching style before enrolling.'}
+                    </p>
+                    {previewPlaying ? (
+                      <video
+                        controls
+                        autoPlay
+                        playsInline
+                        preload="metadata"
+                        controlsList="nodownload"
+                        aria-label={ar ? previews[0]!.titleAr : previews[0]!.titleEn}
+                        src={previews[0]!.streamUrl}
+                        className="mt-4 aspect-video w-full rounded-xl border border-border bg-black"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewPlaying(true)}
+                        className="group mt-4 flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-border bg-[radial-gradient(circle_at_center,rgba(0,229,245,0.16),transparent_68%),linear-gradient(135deg,var(--color-elevated),var(--color-canvas))] p-5 text-center transition-colors hover:border-primary-strong"
+                      >
+                        <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-ink shadow-lift transition-transform group-hover:scale-105">
+                          <IconPlay size={24} />
+                        </span>
+                        <span className="text-sm font-extrabold text-ink">
+                          {ar ? 'تشغيل المعاينة المجانية' : 'Play free preview'}
+                        </span>
+                        <span className="max-w-[44ch] text-xs text-muted">
+                          {ar ? previews[0]!.titleAr : previews[0]!.titleEn}
+                        </span>
+                      </button>
+                    )}
+                  </Card>
+                ) : null}
+
                 {owned ? <OwnedCurriculum key={course.id} slug={course.slug} /> : null}
               </div>
 
@@ -225,116 +296,119 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                     <div className="mt-4 space-y-4">
                       <p className="text-sm leading-relaxed text-muted">
                         {ar
-                          ? 'اشتراكك في الكورس ده نشط دلوقتي. تقدر تفتح قائمة الدروس وتكمّل مذاكرة على طول.'
+                          ? 'اشتراكك في هذه الدورة نشط الآن. يمكنك فتح قائمة الدروس ومتابعة التعلّم مباشرة.'
                           : 'You have active access to this course. Open the curriculum and continue learning.'}
                       </p>
                       <a
                         href={`#/learn/${encodeURIComponent(course.slug)}`}
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                       >
-                        <span>{ar ? 'كمّل مذاكرة' : 'Continue learning'}</span>
+                        <span>{ar ? 'متابعة التعلّم' : 'Continue learning'}</span>
                         <IconArrowEnd size={18} />
                       </a>
                     </div>
                   ) : course.plans.length === 0 ? (
-                    <div className="mt-4">
+                    <div className="mt-4 space-y-4">
                       <Notice kind="info">{t.planUnavailable}</Notice>
+                      <a
+                        href={publicHref('#/courses', lang)}
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                      >
+                        <span>{ar ? 'تصفّح الدورات المتاحة' : 'Browse available courses'}</span>
+                        <IconArrowEnd size={18} />
+                      </a>
                     </div>
                   ) : (
-                    <div className="mt-4 divide-y divide-border">
-                      {course.plans.map((p, index) => {
-                        const isPrimary = index === 0;
-                        return (
-                          <div
-                            key={p.id}
-                            className={`space-y-4 ${index > 0 ? 'pt-4' : ''} ${index < course.plans.length - 1 ? 'pb-4' : ''}`.trim()}
-                          >
-                            <PriceDisplay
-                              current={p.currentPricePiastres}
-                              previous={p.previousPricePiastres}
-                              durationDays={p.durationDays}
-                              accessMode={p.accessMode}
-                              accessEndsAt={p.accessEndsAt}
-                            />
-                            <a
-                              className={
-                                isPrimary
-                                  ? 'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed'
-                                  : 'inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-elevated px-5 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive'
-                              }
-                              href={`#/purchase/${encodeURIComponent(p.id)}`}
-                            >
-                              <span>{t.subscribeAction}</span>
-                              <IconArrowEnd size={isPrimary ? 18 : 16} />
-                            </a>
-                          </div>
-                        );
-                      })}
-                      <p className="pt-3 text-xs leading-relaxed text-muted">
+                    <div className="mt-4 space-y-4">
+                      {course.plans.length === 1 && activePlan ? (
+                        <PriceDisplay
+                          current={activePlan.currentPricePiastres}
+                          previous={activePlan.previousPricePiastres}
+                          durationDays={activePlan.durationDays}
+                          accessMode={activePlan.accessMode}
+                          accessEndsAt={activePlan.accessEndsAt}
+                        />
+                      ) : (
+                        <div
+                          role="radiogroup"
+                          aria-label={ar ? 'اختر خطة الاشتراك' : 'Choose an enrollment plan'}
+                          className="space-y-2.5"
+                        >
+                          {course.plans.map((p) => {
+                            const selected = activePlan?.id === p.id;
+                            const priceLabel =
+                              p.currentPricePiastres === 0
+                                ? ar
+                                  ? 'مجاني'
+                                  : 'Free'
+                                : formatEgp(p.currentPricePiastres, lang);
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                onClick={() => setSelectedPlanId(p.id)}
+                                className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-start transition-colors ${
+                                  selected
+                                    ? 'border-primary-strong bg-selected'
+                                    : 'border-border bg-field hover:border-border-strong'
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                                    selected ? 'border-primary-strong bg-primary' : 'border-border-strong'
+                                  }`}
+                                >
+                                  {selected ? <span className="h-2 w-2 rounded-full bg-primary-ink" /> : null}
+                                </span>
+                                <span className="min-w-0 flex-1 space-y-1">
+                                  <span className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="text-sm font-extrabold text-ink">{planTitle(p)}</span>
+                                    <span className="inline-flex items-baseline gap-2 tabular-nums">
+                                      {p.previousPricePiastres !== null ? (
+                                        <s className="text-sm font-medium text-muted">
+                                          {formatEgp(p.previousPricePiastres, lang)}
+                                        </s>
+                                      ) : null}
+                                      <span className="text-base font-extrabold text-primary-strong">
+                                        {priceLabel}
+                                      </span>
+                                    </span>
+                                  </span>
+                                  {p.accessEndsAt ? (
+                                    <span className="block text-xs font-semibold text-muted">
+                                      {t.validUntil}:{' '}
+                                      <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                                        {displayDeadline(p.accessEndsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
+                                      </span>
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {activePlan ? (
+                        <a
+                          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                          href={`#/purchase/${encodeURIComponent(activePlan.id)}`}
+                        >
+                          <span>{t.subscribeAction}</span>
+                          <IconArrowEnd size={18} />
+                        </a>
+                      ) : null}
+                      <p className="border-t border-border pt-3 text-sm leading-relaxed text-ink/80">
                         {ar
-                          ? 'دروس مسجّلة بالكامل · المنهج والملفات بتفتح فور تأكيد الاشتراك · الدفع بالمحفظة (فودافون كاش / إنستاباي).'
+                          ? 'دروس مسجّلة بالكامل · يُفتح المنهج والملفات فور تأكيد الاشتراك · الدفع عبر المحفظة (فودافون كاش / إنستاباي).'
                           : 'Recorded lessons · Full curriculum unlocks on enrollment · Pay via wallet (Vodafone Cash / InstaPay).'}
                       </p>
                     </div>
                   )}
                 </Card>
-                {previews.length > 0 && !owned ? (
-                  <Card
-                    data-testid="course-free-preview"
-                    className="mt-5 rounded-2xl border-primary/40 bg-surface !p-5 text-start"
-                  >
-                    <h2 className="text-base font-extrabold text-ink">
-                      {ar
-                        ? `معاينة مجانية: ${previews[0]!.titleAr}`
-                        : `Free preview: ${previews[0]!.titleEn}`}
-                    </h2>
-                    <video
-                      controls
-                      playsInline
-                      preload="metadata"
-                      controlsList="nodownload"
-                      aria-label={ar ? previews[0]!.titleAr : previews[0]!.titleEn}
-                      src={previews[0]!.streamUrl}
-                      className="mt-3 aspect-video w-full rounded-xl border border-border bg-black"
-                    />
-                  </Card>
-                ) : null}
               </aside>
-            </div>
-          ) : null}
-          {course !== null && (owned || course.plans[0]) ? (
-            <div className="fixed inset-x-3 bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] z-30 rounded-2xl border border-border-strong bg-surface/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:inset-x-0 md:bottom-0 md:rounded-none md:border-x-0 md:border-b-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] lg:hidden">
-              <div className="mx-auto flex max-w-content items-center justify-between gap-3">
-                <div className="min-w-0 text-start tabular-nums">
-                  {owned ? (
-                    <span className="text-sm font-extrabold text-success-fg">
-                      {ar ? 'اشتراكك نشط' : 'Active subscription'}
-                    </span>
-                  ) : course.plans[0] ? (
-                    <>
-                      <p className="text-base font-extrabold text-ink">
-                        {course.plans[0].currentPricePiastres === 0
-                          ? ar ? 'مجاني' : 'Free'
-                          : ar
-                            ? `${(course.plans[0].currentPricePiastres / 100).toFixed(2)} ج.م`
-                            : `${(course.plans[0].currentPricePiastres / 100).toFixed(2)} EGP`}
-                      </p>
-                      <p className="truncate text-xs text-muted">{title}</p>
-                    </>
-                  ) : null}
-                </div>
-                <a
-                  href={
-                    owned
-                      ? `#/learn/${encodeURIComponent(course.slug)}`
-                      : `#/purchase/${encodeURIComponent(course.plans[0]!.id)}`
-                  }
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:scale-[0.97]"
-                >
-                  <span>{owned ? (ar ? 'كمّل مذاكرة' : 'Continue') : t.subscribeAction}</span>
-                  <IconArrowEnd size={16} />
-                </a>
-              </div>
             </div>
           ) : null}
         </Container>
@@ -353,7 +427,7 @@ function OwnedCurriculum({ slug }: { slug: string }): JSX.Element {
       <ErrorBlock
         message={
           lang === 'ar'
-            ? 'ما قدرناش نحمّل محتوى الكورس دلوقتي. اتأكد من اشتراكك وجرّب تاني.'
+            ? 'تعذّر تحميل محتوى الدورة حاليًا. تحقّق من اشتراكك وحاول مرة أخرى.'
             : 'Could not load the course plan. Check your subscription and try again.'
         }
         retryLabel={t.retry}

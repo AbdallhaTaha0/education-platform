@@ -158,15 +158,15 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
   const message =
     error === 'OFFER_CHANGED'
       ? ar
-        ? 'تفاصيل الباقة اتغيّرت. راجع السعر وموعد الانتهاء الجداد قبل ما تأكّد الشراء.'
+        ? 'تغيّرت تفاصيل الباقة. راجع السعر وموعد الانتهاء الجديدين قبل تأكيد الشراء.'
         : 'The offer changed. Review the new price and terms before purchase.'
       : error === 'INSUFFICIENT_FUNDS'
         ? ar
-          ? 'رصيد محفظتك مش مكفّي. اشحن المحفظة الأول وبعدين كمّل.'
+          ? 'رصيد محفظتك غير كافٍ. اشحن المحفظة أولًا ثم أعد المحاولة.'
           : 'Your balance is insufficient. Recharge your wallet first.'
         : error
           ? ar
-            ? 'ما قدرناش نكمّل الطلب دلوقتي. جرّب تاني.'
+            ? 'تعذّر إتمام الطلب حاليًا. يرجى المحاولة مرة أخرى.'
             : 'Could not complete the request. Please retry.'
           : '';
 
@@ -253,15 +253,17 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   {ar ? pkg.titleAr : pkg.titleEn}
                 </h1>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-3 py-1 font-bold tabular-nums text-ink">
-                    <IconPackage size={13} className="text-primary-strong" />
-                    <span>
-                      {ar
-                        ? `${pkg.courses.length} كورسات · عملية شراء واحدة`
-                        : `${pkg.courses.length} courses · One purchase`}
+                  {pkg.courses.length > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-3 py-1 font-bold tabular-nums text-ink">
+                      <IconPackage size={13} className="text-primary-strong" />
+                      <span>
+                        {ar
+                          ? `${pkg.courses.length === 1 ? 'دورة واحدة' : pkg.courses.length === 2 ? 'دورتان' : `${pkg.courses.length} دورات`} · عملية شراء واحدة`
+                          : `${pkg.courses.length} ${pkg.courses.length === 1 ? 'course' : 'courses'} · One purchase`}
+                      </span>
                     </span>
-                  </span>
-                  {savingsPiastres > 0 ? (
+                  ) : null}
+                  {savingsPiastres > 0 && pkg.available && pkg.courses.length > 0 ? (
                     <span
                       data-testid="package-savings-badge"
                       className="inline-flex items-center gap-1 rounded-full border border-success-fg/45 bg-success-bg px-3 py-1 font-extrabold tabular-nums text-success-fg"
@@ -286,7 +288,13 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   ) : null}
                 </div>
                 <p className="mt-4 max-w-[65ch] text-base leading-relaxed text-muted">
-                  {ar ? pkg.descriptionAr : pkg.descriptionEn}
+                  {!pkg.available || pkg.courses.length === 0
+                    ? ar
+                      ? 'هذه الباقة قيد الإعداد ولا تضم دورات متاحة للاشتراك حاليًا.'
+                      : 'This package is currently being prepared and has no available courses for enrollment yet.'
+                    : ar
+                      ? pkg.descriptionAr
+                      : pkg.descriptionEn}
                 </p>
                 {pkg.teacher && (ar ? pkg.teacher.bioAr : pkg.teacher.bioEn) ? (
                   <div className="mt-5 border-t border-border pt-4 text-sm leading-relaxed text-muted">
@@ -300,49 +308,76 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
 
                 <div className="mt-6 border-t border-border pt-5">
                   <h2 className="text-base font-extrabold text-ink">
-                    {ar ? 'الكورسات الموجودة في الباقة' : 'Included courses in this package'}
+                    {ar ? 'الدورات المدرجة في الباقة' : 'Included courses in this package'}
                   </h2>
-                  <ol className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-field">
-                    {pkg.courses.map((c, idx) => (
-                      <li key={c.id} className="p-3.5 text-sm">
-                        <div className="flex items-start gap-3">
-                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary-strong/30 bg-selected text-xs font-extrabold tabular-nums text-primary-strong">
-                            {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            {c.published ? (
-                              <a
-                                className="font-bold text-ink underline underline-offset-4 hover:text-primary-strong"
-                                href={publicHref('#/courses/' + encodeURIComponent(c.slug), lang)}
-                              >
-                                {ar ? c.titleAr : c.titleEn}
-                              </a>
-                            ) : (
-                              <span className="font-bold text-ink">
-                                {ar ? c.titleAr : c.titleEn}
-                              </span>
-                            )}
-                            {!c.published ? (
-                              <div className="mt-2">
-                                <Notice kind="info">
-                                  {ar
-                                    ? 'الكورس ده لسه ما اتنشرش، ومش هتقدر تشوفه غير لما ينزل. وخلي بالك إن موعد انتهاء الباقة ثابت ومش بيتغيّر.'
-                                    : 'This course is not published and cannot be watched until publication. The package end date stays the same.'}
-                                </Notice>
+                  {pkg.courses.length === 0 ? (
+                    <div className="mt-3">
+                      <Notice kind="info">
+                        {ar
+                          ? 'لا توجد دورات مدرجة في هذه الباقة حاليًا.'
+                          : 'No courses are currently included in this package.'}
+                      </Notice>
+                    </div>
+                  ) : (
+                    <ol className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-field">
+                      {pkg.courses.map((c, idx) => (
+                        <li key={c.id} className="p-3.5 text-sm">
+                          <div className="flex items-start gap-3">
+                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary-strong/30 bg-selected text-xs font-extrabold tabular-nums text-primary-strong">
+                              {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                {c.published ? (
+                                  <a
+                                    className="font-bold text-ink no-underline transition-colors hover:text-primary-strong"
+                                    href={publicHref('#/courses/' + encodeURIComponent(c.slug), lang)}
+                                  >
+                                    {ar ? c.titleAr : c.titleEn}
+                                  </a>
+                                ) : (
+                                  <span className="font-bold text-ink">
+                                    {ar ? c.titleAr : c.titleEn}
+                                  </span>
+                                )}
+                                <span
+                                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                    c.published
+                                      ? 'border-success-fg/35 bg-success-bg text-success-fg'
+                                      : 'border-pending-fg/35 bg-pending-bg text-pending-fg'
+                                  }`}
+                                >
+                                  {c.published
+                                    ? ar
+                                      ? 'متاحة الآن'
+                                      : 'Available'
+                                    : ar
+                                      ? 'قريبًا'
+                                      : 'Coming soon'}
+                                </span>
                               </div>
-                            ) : null}
+                              {!c.published ? (
+                                <div className="mt-2">
+                                  <Notice kind="info">
+                                    {ar
+                                      ? 'لم تُنشر هذه الدورة بعد، ولا يمكن مشاهدتها قبل النشر. يبقى موعد انتهاء الباقة ثابتًا دون تغيير.'
+                                      : 'This course is not published yet and cannot be watched until publication. The package end date stays the same.'}
+                                  </Notice>
+                                </div>
+                              ) : null}
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </div>
 
                 {review?.warnings.length ? (
                   <div className="mt-5">
                     <Notice kind="info">
                       {ar
-                        ? 'عندك اشتراك نشط بالفعل في كورس أو أكتر من كورسات الباقة دي. تقدر تشتري الباقة بالسعر الموضّح، وأي مدة اشتراك أطول عندك هتفضل محفوظة زي ما هي.'
+                        ? 'لديك اشتراك نشط بالفعل في دورة أو أكثر ضمن هذه الباقة. يمكنك شراء الباقة بالسعر الموضّح، مع الاحتفاظ بأي مدة وصول أطول لديك.'
                         : 'You already have access to some included courses. You may buy at the displayed price; existing longer access is preserved.'}
                     </Notice>
                   </div>
@@ -358,6 +393,23 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     <IconPackage size={17} className="text-primary-strong" />
                     <span>{ar ? 'ملخص الباقة والاشتراك' : 'Package summary'}</span>
                   </h2>
+                  {!pkg.available || pkg.courses.length === 0 ? (
+                    <div className="mt-4 space-y-4">
+                      <Notice kind="info">
+                        {ar
+                          ? 'هذه الباقة غير متاحة للشراء حاليًا.'
+                          : 'This package is not currently available for purchase.'}
+                      </Notice>
+                      <a
+                        href={publicHref('#/courses', lang)}
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                      >
+                        <span>{ar ? 'تصفّح الدورات' : 'Browse courses'}</span>
+                        <IconArrowEnd size={18} />
+                      </a>
+                    </div>
+                  ) : (
+                    <>
                   <dl className="mt-4 divide-y divide-border tabular-nums">
                     <div className="pb-3">
                       <dt className="text-xs font-semibold text-muted">{t.priceLabel}</dt>
@@ -379,6 +431,19 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                           formatEgp(pkg.pricePiastres, lang)
                         )}
                       </dd>
+                      {savingsPiastres > 0 && !appliedCoupon ? (
+                        <p className="mt-1.5 text-xs font-bold tabular-nums text-success-fg">
+                          {ar
+                            ? `إجمالي الدورات منفردة ${formatEgp(pkg.pricePiastres + savingsPiastres, 'ar')} — وفّر ${formatEgp(savingsPiastres, 'ar')}`
+                            : `Separate total ${formatEgp(pkg.pricePiastres + savingsPiastres, 'en')} — Save ${formatEgp(savingsPiastres, 'en')}`}
+                        </p>
+                      ) : !appliedCoupon ? (
+                        <p className="mt-1.5 text-xs font-semibold text-muted">
+                          {ar
+                            ? `تضم ${pkg.courses.length === 1 ? 'دورة واحدة' : pkg.courses.length === 2 ? 'دورتين' : `${pkg.courses.length} دورات`} بسعر موحّد وموعد انتهاء مشترك.`
+                            : `Includes ${pkg.courses.length} specified ${pkg.courses.length === 1 ? 'course' : 'courses'} for one price and one shared end date.`}
+                        </p>
+                      ) : null}
                     </div>
                     {appliedCoupon ? (
                       <div className="py-3">
@@ -396,11 +461,11 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     ) : null}
                     <div className="py-3">
                       <dt className="text-xs font-semibold text-muted">
-                        {ar ? 'موعد انتهاء كل كورسات الباقة' : 'All included courses end together'}
+                        {ar ? 'موعد انتهاء جميع دورات الباقة' : 'All included courses end together'}
                       </dt>
                       <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-ink">
                         <IconClock size={14} className="shrink-0 text-muted" />
-                        <span>
+                        <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
                           {displayDeadline(pkg.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
                         </span>
                       </dd>
@@ -488,34 +553,39 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
 
                   <div className="mt-5">
                     {status === 'anonymous' ? (
-                      <a
-                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                        href="#/login"
-                        onClick={() => {
-                          try {
-                            window.sessionStorage.setItem(
-                              'fayq_return_purchase_hash',
-                              `#/package/${encodeURIComponent(pkg.id)}`,
-                            );
-                          } catch {
-                            /* ignore */
-                          }
-                        }}
-                      >
-                        <span>{t.needLogin}</span>
-                        <IconArrowEnd size={18} />
-                      </a>
+                      <div className="space-y-3">
+                        <a
+                          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                          href="#/login"
+                          onClick={() => {
+                            try {
+                              window.sessionStorage.setItem(
+                                'fayq_return_purchase_hash',
+                                `#/package/${encodeURIComponent(pkg.id)}`,
+                              );
+                            } catch {
+                              /* ignore */
+                            }
+                          }}
+                        >
+                          <span>
+                            {ar
+                              ? `سجّل الدخول للاشتراك — ${formatEgp(pkg.pricePiastres, 'ar')}`
+                              : `Sign in to subscribe — ${formatEgp(pkg.pricePiastres, 'en')}`}
+                          </span>
+                          <IconArrowEnd size={18} />
+                        </a>
+                        <p className="text-xs leading-relaxed text-muted">
+                          {ar
+                            ? 'يُؤكّد الاشتراك من محفظتك بعد مراجعة الإدارة لطلب الشحن (فودافون كاش / إنستاباي).'
+                            : 'Enrollment is confirmed from your wallet after manual recharge approval (Vodafone Cash / InstaPay).'}
+                        </p>
+                      </div>
                     ) : user?.role === 'ADMIN' ? (
                       <Notice kind="info">
                         {ar
-                          ? 'شراء الباقات متاح لحسابات الطلاب بس.'
+                          ? 'شراء الباقات متاح لحسابات الطلاب فقط.'
                           : 'Package purchases are available to student accounts.'}
-                      </Notice>
-                    ) : !pkg.available ? (
-                      <Notice kind="info">
-                        {ar
-                          ? 'الباقة دي مش متاحة للشراء دلوقتي.'
-                          : 'This package cannot currently be purchased.'}
                       </Notice>
                     ) : balance !== null &&
                       balance < (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) ? (
@@ -578,28 +648,10 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       </div>
                     )}
                   </div>
+                    </>
+                  )}
                 </Card>
               </aside>
-            </div>
-          ) : null}
-          {!loading && pkg && !receipt ? (
-            <div className="fixed inset-x-3 bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] z-30 rounded-2xl border border-border-strong bg-surface/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:inset-x-0 md:bottom-0 md:rounded-none md:border-x-0 md:border-b-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] lg:hidden">
-              <div className="mx-auto flex max-w-content items-center justify-between gap-3">
-                <div className="min-w-0 text-start tabular-nums">
-                  <p className="text-base font-extrabold text-ink">
-                    {formatEgp(appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres, lang)}
-                  </p>
-                  <p className="truncate text-xs text-muted">{ar ? pkg.titleAr : pkg.titleEn}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => document.getElementById('package-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-extrabold text-primary-ink transition-colors hover:bg-primary-hover active:scale-[0.97]"
-                >
-                  <span>{ar ? 'تفاصيل الشراء' : 'Go to checkout'}</span>
-                  <IconArrowEnd size={16} />
-                </button>
-              </div>
             </div>
           ) : null}
         </section>

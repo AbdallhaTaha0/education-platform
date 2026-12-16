@@ -1,7 +1,7 @@
 import { publicHref } from '../../../seo/paths';
 import { Card } from '../../../components/ui/Card';
 import { IconArrowEnd, IconUser } from '../../../components/ui/Icons';
-import { gradeLabel } from '../../academic/model';
+import { gradeLabel, localizeTeachingMonth } from '../../academic/model';
 import type { Lang } from '../../../i18n';
 import type { PublicCourse } from '../types/models';
 import { CourseCover } from './CourseCover';
@@ -25,13 +25,13 @@ export function CourseCard({
       ? lang === 'ar'
         ? 'مراجعة'
         : 'Revision'
-      : course.academic?.teachingMonth ?? null;
+      : localizeTeachingMonth(course.academic?.teachingMonth, lang);
 
   return (
     <article className="h-full">
       <Card className="group relative flex h-full flex-col gap-3 overflow-hidden rounded-2xl border-border bg-surface !p-3.5 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60">
         <div className="relative overflow-hidden rounded-xl">
-          <CourseCover path={course.coverUrl} title={title} />
+          <CourseCover path={course.coverUrl} title={title} subtitle={subjectName} />
           {course.academic?.grade ? (
             <span className="pointer-events-none absolute start-2.5 top-2.5 hidden items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink shadow-rest backdrop-blur-md sm:inline-flex">
               {gradeLabel(course.academic.grade, lang)}
@@ -43,11 +43,16 @@ export function CourseCard({
           {[course.academic?.grade ? gradeLabel(course.academic.grade, lang) : null, subjectName, teacherName, kindOrMonth]
             .filter(Boolean)
             .length > 0 ? (
-            <p className="truncate text-xs font-semibold text-muted tabular-nums sm:hidden">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-muted tabular-nums sm:hidden">
               {[course.academic?.grade ? gradeLabel(course.academic.grade, lang) : null, subjectName, teacherName, kindOrMonth]
                 .filter(Boolean)
-                .join(' · ')}
-            </p>
+                .map((item, idx) => (
+                  <span key={`${item}-${idx}`} className="inline-flex items-center gap-1.5">
+                    {idx > 0 ? <span aria-hidden="true">·</span> : null}
+                    <span>{item}</span>
+                  </span>
+                ))}
+            </div>
           ) : null}
           {subjectName || teacherName || kindOrMonth ? (
             <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
@@ -70,7 +75,7 @@ export function CourseCard({
             </div>
           ) : null}
           <h3 className="m-0 text-balance text-base font-extrabold leading-snug text-ink sm:text-lg">{title}</h3>
-          <p className="line-clamp-2 text-pretty text-sm leading-relaxed text-muted">{description}</p>
+          <p className="text-pretty text-sm leading-relaxed text-muted">{description}</p>
           <div className="mt-auto flex flex-col items-stretch gap-3 border-t border-border pt-3 tabular-nums">
             {course.plans[0] !== undefined ? (
               <PriceDisplay

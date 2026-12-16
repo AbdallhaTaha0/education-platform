@@ -49,11 +49,55 @@ export function moneyInput(value: string, allowFree = false): number {
   return amount;
 }
 export function displayDeadline(iso: string, lang: string): string {
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+  const date = new Date(iso);
+  if (lang === 'ar') {
+    const datePart = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+      timeZone: 'Africa/Cairo',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(date);
+    const timePart = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+      timeZone: 'Africa/Cairo',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(date);
+    return `${datePart}، ${timePart}`;
+  }
+  return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Cairo',
     dateStyle: 'medium',
     timeStyle: 'short',
-  }).format(new Date(iso));
+  }).format(date);
+}
+const MONTH_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['يناير', 'January'],
+  ['فبراير', 'February'],
+  ['مارس', 'March'],
+  ['أبريل', 'April'],
+  ['ابريل', 'April'],
+  ['مايو', 'May'],
+  ['يونيو', 'June'],
+  ['يوليو', 'July'],
+  ['أغسطس', 'August'],
+  ['اغسطس', 'August'],
+  ['سبتمبر', 'September'],
+  ['أكتوبر', 'October'],
+  ['اكتوبر', 'October'],
+  ['نوفمبر', 'November'],
+  ['ديسمبر', 'December'],
+];
+export function localizeTeachingMonth(month: string | null | undefined, lang: string): string | null {
+  if (!month) return null;
+  const trimmed = month.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  for (const [arName, enName] of MONTH_PAIRS) {
+    if (trimmed === arName || lower === enName.toLowerCase()) {
+      return lang === 'ar' ? arName : enName;
+    }
+  }
+  return trimmed;
 }
 export function gradeLabel(grade: string | null | undefined, lang: string): string {
   if (grade === 'FIRST_SECONDARY') return lang === 'ar' ? 'أولى ثانوي' : 'First secondary';

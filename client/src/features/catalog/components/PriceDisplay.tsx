@@ -44,17 +44,24 @@ export function PriceDisplay({
         </span>
       ) : null}
       <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-3 py-1 text-xs font-bold text-ink tabular-nums sm:text-sm">
-        <IconClock size={14} className="text-muted" />
+        <IconClock size={14} className="shrink-0 text-muted" />
         <span>
           {accessMode === 'UNTIL_REMOVAL'
             ? lang === 'ar'
-              ? 'مفتوح بدون انتهاء • لحد الحذف النهائي'
+              ? 'مفتوح دون تاريخ انتهاء • حتى الحذف النهائي'
               : 'No expiry • until permanent removal'
             : durationDays !== null
               ? `${durationDays} ${t.daysUnit}`
-              : accessEndsAt
-                ? `${t.validUntil}: ${displayDeadline(accessEndsAt, lang)} (${lang === 'ar' ? 'بتوقيت القاهرة' : 'Cairo'})`
-                : t.planUnavailable}
+              : accessEndsAt ? (
+                <>
+                  {t.validUntil}:{' '}
+                  <span dir={lang === 'ar' ? 'rtl' : 'ltr'} className="inline-block">
+                    {displayDeadline(accessEndsAt, lang)} ({lang === 'ar' ? 'بتوقيت القاهرة' : 'Cairo'})
+                  </span>
+                </>
+              ) : (
+                t.planUnavailable
+              )}
         </span>
       </span>
     </div>

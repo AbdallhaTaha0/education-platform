@@ -71,7 +71,7 @@ export function CatalogFilterBar({
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_auto] lg:items-end">
             <Field
               id="catalog-search"
-              label={ar ? 'ابحث عن كورسك' : 'Find your course'}
+              label={ar ? 'ابحث عن دورتك' : 'Find your course'}
               className="!mb-0"
               startAdornment={<IconSearch size={17} />}
               endAdornment={
@@ -120,7 +120,7 @@ export function CatalogFilterBar({
 
           {subjects.length > 0 ? (
             <div
-              className="mt-3.5 flex items-center gap-2 overflow-x-auto pb-1"
+              className="mt-3.5 flex flex-wrap items-center gap-2"
               role="group"
               aria-label={ar ? 'تصفية سريعة حسب المادة' : 'Quick filter by subject'}
             >

@@ -52,21 +52,21 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
     [
       c('دروس مسجّلة بوضوح', 'Clear recorded lessons'),
       c(
-        'اتفرج في الوقت اللي يناسبك، وارجع لأي شرح تاني طول فترة اشتراكك في الكورس.',
+        'شاهد الدروس في الوقت الذي يناسبك، وعُد إلى أي شرح طوال فترة اشتراكك في الدورة.',
         'Watch on your own schedule and revisit any explanation throughout your access period.',
       ),
     ],
     [
       c('تقدّمك محفوظ تلقائيًا', 'Saved learning progress'),
       c(
-        'تابع الدروس اللي خلّصتها واللي فاضلك من صفحة «كورساتي» وكمّل من آخر نقطة وقفت عندها.',
+        'تابع الدروس المكتملة والمتبقية من صفحة «دوراتي» وأكمل من آخر نقطة توقّفت عندها.',
         'Track completed and remaining lessons in My Learning and resume right where you left off.',
       ),
     ],
     [
       c('تفاصيل سعر ومدة واضحة', 'Transparent price & access'),
       c(
-        'السعر بالجنيه المصري ومدة الاشتراك مكتوبين بوضوح في صفحة كل كورس قبل ما تشترك.',
+        'السعر بالجنيه المصري ومدة الاشتراك موضّحان بدقة في صفحة كل دورة قبل الاشتراك.',
         'Every course clearly states its EGP price and exact access terms before you enroll.',
       ),
     ],
@@ -74,23 +74,23 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
 
   const steps: TextPair[] = [
     [
-      c('اختار الصف والكورس', 'Choose your grade & course'),
+      c('اختر الصف والدورة', 'Choose your grade & course'),
       c(
-        'راجع الصف الدراسي والترم ووصف الكورس، وشوف السعر ومدة الاشتراك قبل ما تبدأ.',
+        'راجع الصف الدراسي والفصل ووصف الدورة، وتعرّف على السعر ومدة الاشتراك قبل البدء.',
         'Review the grade, term, syllabus overview, price in EGP, and access duration before starting.',
       ),
     ],
     [
-      c('اشحن المحفظة لو الكورس مدفوع', 'Recharge wallet for paid courses'),
+      c('اشحن المحفظة للدورات المدفوعة', 'Recharge wallet for paid courses'),
       c(
-        'للكورسات المدفوعة، ابعت طلب شحن بصورة إيصال التحويل (فودافون كاش أو إنستاباي). الإدارة بتراجع الإيصال وتتأكد منه قبل إضافة الرصيد.',
+        'للدورات المدفوعة، أرسل طلب شحن مرفقًا بإيصال التحويل (فودافون كاش أو إنستاباي). تراجع الإدارة الإيصال وتتحقّق منه قبل إضافة الرصيد.',
         'For paid courses, submit a recharge request with transfer proof (Vodafone Cash or InstaPay). An admin verifies it before crediting your wallet.',
       ),
     ],
     [
-      c('أكّد اشتراكك وابدأ مذاكرة', 'Confirm enrollment & start'),
+      c('أكّد اشتراكك وابدأ التعلّم', 'Confirm enrollment & start'),
       c(
-        'ادخل على صفحة الكورس وأكّد الاشتراك بنفسك، وبعدها افتح دروسك من «كورساتي». الموافقة على الشحن بتضيف الرصيد فقط ولا تشترك تلقائيًا.',
+        'انتقل إلى صفحة الدورة وأكّد الاشتراك بنفسك، ثم افتح دروسك من «دوراتي». الموافقة على الشحن تضيف الرصيد فقط ولا تشترك تلقائيًا.',
         'Confirm enrollment yourself on the course page, then open your lessons in My Learning. Wallet approval credits funds only and never auto-enrolls.',
       ),
     ],
@@ -103,11 +103,11 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
       key: 'saif',
       image: saifBanner1280,
       srcSet: `${saifBanner640} 640w, ${saifBanner1280} 1280w`,
-      alt: c('سيف في مشهد إبداعي لتجهيز محتوى FAYQ.', 'Saif in a creative FAYQ content production scene.'),
+      alt: c('سيف في مشهد إبداعي لإعداد محتوى FAYQ.', 'Saif in a creative FAYQ content production scene.'),
       name: 'SAIF',
       title: c('المؤسس وقائد التسويق والهوية الإبداعية', 'Founder & Marketing Lead'),
       description: c(
-        'صاحب الفكرة اللي انطلقت منها FAYQ، وبيقود التوجّه التسويقي والهوية الإبداعية للمنصة، مع الإشراف على صناعة المحتوى والإنتاج المرئي والحملات الإعلانية.',
+        'صاحب الفكرة التي انطلقت منها FAYQ، ويقود التوجّه التسويقي والهوية الإبداعية للمنصة، مع الإشراف على صناعة المحتوى والإنتاج المرئي والحملات الإعلانية.',
         'Originator of the FAYQ vision, leading marketing strategy, creative identity, content production, visual direction, and advertising campaigns.',
       ),
     },
@@ -115,11 +115,11 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
       key: 'ali-taha',
       image: aliTahaBanner1280,
       srcSet: `${aliTahaBanner640} 640w, ${aliTahaBanner1280} 1280w`,
-      alt: c('علي وطه بيشتغلوا سوا في البرمجة والتعلّم في مشهد لـ FAYQ.', 'Ali and Taha collaborating on programming and learning in a FAYQ scene.'),
+      alt: c('علي وطه يتعاونان في البرمجة والتعلّم ضمن مشهد لمنصة FAYQ.', 'Ali and Taha collaborating on programming and learning in a FAYQ scene.'),
       name: 'ALI · TAHA',
       title: c('المؤسسان وقائدا التطوير التقني والمحتوى التعليمي', 'Founders & Technology and Education Leads'),
       description: c(
-        'علي وطه بيطوّروا منصة FAYQ وتجربتها التعليمية سوا، وبيجمعوا بين تطوير المنصة تقنيًا وتجهيز كورسات بتبسّط البرمجة لطلاب المرحلة الثانوية خطوة بخطوة.',
+        'يعمل علي وطه معًا على تطوير منصة FAYQ وتجربتها التعليمية، ويجمعان بين الهندسة البرمجية وإعداد دورات تبسّط البرمجة لطلاب المرحلة الثانوية خطوة بخطوة.',
         'Ali and Taha build the FAYQ platform and its learning experience together, combining software engineering with step-by-step programming courses tailored for high school students.',
       ),
     },
@@ -132,23 +132,23 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
         <div className="hl-wrap">
           <div className="hl-hero__copy">
             <h1 id="hero-title" className="hl-hero__title">
-              {c('افهم البرمجة صح.', 'Understand programming.')}{' '}
-              <em>{c('وكمّل مذاكرتك بثقة.', 'Study with confidence.')}</em>
+              {c('افهم البرمجة بوضوح.', 'Understand programming.')}{' '}
+              <em>{c('وأكمل دراستك بثقة.', 'Study with confidence.')}</em>
             </h1>
             <p className="hl-hero__lead">
               {c(
-                'كورسات Programming & AI مسجّلة لأولى وتانية ثانوي (عربي ولغات). افهم الفكرة واكتب الكود بإيدك، وحل اختبارات وواجبات بتصحيح فعلي في الوقت اللي يناسبك.',
+                'دورات البرمجة والذكاء الاصطناعي مسجّلة لطلاب الصفين الأول والثاني الثانوي (عربي ولغات). افهم كل فكرة واكتب الكود بنفسك، وتدرّب باختبارات وواجبات مصحّحة في الوقت الذي يناسبك.',
                 'Recorded Programming & AI courses for first and second secondary students (Arabic & Languages). Understand every concept, practice with real quizzes and graded homework, and learn on your schedule.',
               )}
             </p>
             <div className="hl-hero__actions">
               <a className="hl-btn-pill" href={publicHref('#/courses', lang)}>
-                <span>{c('تصفّح الكورسات', 'Browse courses')}</span>
+                <span>{c('تصفّح الدورات', 'Browse courses')}</span>
                 <IconArrowEnd size={18} />
               </a>
               {user ? (
                 <a className="hl-btn-ghost-pill" href={workspaceHref}>
-                  {user.role === 'ADMIN' ? c('لوحة الإدارة', 'My workspace') : c('كورساتي', 'My workspace')}
+                  {user.role === 'ADMIN' ? c('لوحة الإدارة', 'My workspace') : c('دوراتي', 'My workspace')}
                 </a>
               ) : (
                 <a className="hl-btn-ghost-pill" href="#/register">
@@ -158,7 +158,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
             </div>
             <p className="hl-hero__reassure">
               {c(
-                'كورس تجريبي مجاني · معاينة لأول درس · بدون فيزا',
+                'دورة تمهيدية مجانية · معاينة للدرس الأول · دون بطاقة بنكية',
                 'Free starter course · Free first-lesson preview · No credit card needed',
               )}
             </p>
@@ -173,7 +173,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               srcSet={homeHeroImageSrcSet}
               sizes={homeHeroImageSizes}
               alt={c(
-                'علي وطه وسيف بيشتغلوا سوا على لابتوب في مشهد تعليمي وتقني لـ FAYQ.',
+                'علي وطه وسيف يتعاونون حول حاسوب محمول في مشهد تعليمي وتقني لمنصة FAYQ.',
                 'Ali, Taha and Saif collaborating around a laptop in a FAYQ learning and technology scene.',
               )}
               className="hl-showcase__img"
@@ -183,7 +183,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
             />
             <figcaption className="hl-showcase__bar">
               <span className="hl-showcase__meta">
-                {c('ابدأ صح · شرح Programming & AI للغات والعربي', 'Start right · Programming & AI for Arabic & Languages')}
+                {c('ابدأ بثقة · شرح البرمجة والذكاء الاصطناعي (عربي ولغات)', 'Start right · Programming & AI for Arabic & Languages')}
               </span>
               <div className="hl-grade-pills" role="group" aria-label={c('اختر صفّك الدراسي', 'Which grade are you in?')}>
                 {[
@@ -237,10 +237,10 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
           <div className="hl-section__head">
             <div>
               <h2 id="how-title" tabIndex={-1} className="hl-section__title">
-                {c('إزاي فايق بتشتغل في 3 خطوات؟', 'Enroll in three steps')}
+                {c('كيف تعمل FAYQ في ٣ خطوات؟', 'Enroll in three steps')}
               </h2>
               <p className="hl-section__sub">
-                {c('من اختيار الكورس لحد أول درس', 'From choosing a course to your first lesson')}
+                {c('من اختيار الدورة حتى الدرس الأول', 'From choosing a course to your first lesson')}
               </p>
             </div>
           </div>
@@ -288,7 +288,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               </h2>
               <p className="hl-section__sub">
                 {c(
-                  'إحنا التلاتة مؤسسين وبنبني FAYQ سوا بهدف واحد.',
+                  'نحن المؤسسون الثلاثة، نبني FAYQ معًا لهدف واحد.',
                   'All three of us are founders, building FAYQ together around one shared goal.',
                 )}
               </p>
@@ -305,8 +305,8 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
                   alt={story.alt}
                   width={1280}
                   height={512}
-                  loading="lazy"
-                  decoding="async"
+                  loading="eager"
+                  decoding="sync"
                 />
                 <div className="hl-founder-card__body">
                   <h3><bdi dir="ltr">{story.name}</bdi></h3>
@@ -325,11 +325,11 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
           <div className="hl-section__head">
             <div>
               <h2 id="faq-title" className="hl-section__title">
-                {c('أسئلة ممكن تخطر على بالك', 'Useful answers')}
+                {c('أسئلة شائعة', 'Useful answers')}
               </h2>
               <p className="hl-section__sub">
                 {c(
-                  'محتاج مساعدة في اختيار الكورس أو شحن المحفظة؟',
+                  'هل تحتاج إلى مساعدة في اختيار الدورة أو شحن المحفظة؟',
                   'Need help choosing a course or adding funds?',
                 )}
               </p>
@@ -354,21 +354,21 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
       </section>
 
       {/* 7. Closing CTA */}
-      <section className="hl-section" style={{ paddingTop: 12 }} aria-label={c('اختار كورسك', 'Choose your course')}>
+      <section className="hl-section" style={{ paddingTop: 12 }} aria-label={c('اختر دورتك', 'Choose your course')}>
         <div className="hl-wrap">
           <div className="hl-closing-box">
             <div>
-              <h2>{c('بلاش حفظ… افهم البرمجة واكتب الكود بإيدك.', 'Find the right course for your studies.')}</h2>
+              <h2>{c('ابدأ رحلتك في البرمجة بفهم عميق وتطبيق عملي.', 'Find the right course for your studies.')}</h2>
               <p>
                 {c(
-                  'كورس تجريبي مجاني · معاينة لأول درس · بدون فيزا — ابدأ الآن على فايق.',
+                  'دورة تمهيدية مجانية · معاينة للدرس الأول · دون بطاقة بنكية — ابدأ الآن على FAYQ.',
                   'Free starter course · Free first-lesson preview · No credit card needed.',
                 )}
               </p>
             </div>
             <div className="hl-closing-actions">
               <a className="hl-btn-cyan-light" href={publicHref('#/courses', lang)}>
-                <span>{c('تصفّح كل الكورسات', 'View all courses')}</span>
+                <span>{c('تصفّح جميع الدورات', 'View all courses')}</span>
                 <IconArrowEnd size={18} />
               </a>
               {!user ? (
