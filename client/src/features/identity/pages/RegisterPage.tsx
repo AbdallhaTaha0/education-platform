@@ -2,10 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
-import { BrandMark } from '../../../components/ui/BrandMark';
 import { Card, Container } from '../../../components/ui/Card';
 import { Field, textInputClassName } from '../../../components/ui/Field';
-import { IconCheck, IconLock } from '../../../components/ui/Icons';
+import { IconCheck, IconLock, IconUser } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { fieldError, localize, useTitleFocus } from '../components/IdentityForm';
@@ -176,12 +175,12 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         className="form-card mx-auto my-6 w-full max-w-2xl rounded-2xl !p-6 text-start sm:my-10 sm:!p-8"
       >
         <div className="auth-form-header mb-6">
-          <div className="mb-4 flex justify-center">
-            <BrandMark size="md" />
-          </div>
           <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
             {t.registerTitle}
           </h1>
+          <p className="mt-1.5 text-sm font-medium text-ink/80">
+            {ar ? 'الحقول المعلّمة بـ * مطلوبة لإنشاء الحساب.' : 'Fields marked with * are required.'}
+          </p>
         </div>
 
         <Notice kind="error">
@@ -197,7 +196,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   : 'Email must match your verified Google account.'
                 : errorCode === 'GOOGLE_AUTH_FAILED'
                   ? ar
-                    ? 'ما قدرناش نأكد حساب جوجل. جرّب تاني.'
+                    ? 'تعذّر تأكيد حساب جوجل. يرجى المحاولة مرة أخرى.'
                     : 'Could not verify your Google account. Please try again.'
                   : errorCode
                     ? [
@@ -212,21 +211,18 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         </Notice>
 
         {googleEnabled ? (
-          <div className="mb-6 rounded-card border border-border bg-field/60 p-4 text-center sm:p-5">
+          <div className="mb-6 rounded-xl border border-border bg-field/60 px-4 py-3">
             {googleVerifiedEmail ? (
-              <div className="flex flex-col items-center justify-center gap-3">
-                <div className="inline-flex flex-wrap items-center justify-center gap-2 text-sm font-bold text-success-fg">
-                  <IconCheck size={16} />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex flex-wrap items-center gap-2 text-sm font-bold text-success-fg">
+                  <IconCheck size={16} className="shrink-0" />
                   <span>
-                    {ar ? 'تم تأكيد حساب جوجل:' : 'Google account verified:'}{' '}
-                    <bdi dir="ltr" className="font-mono text-ink">
-                      {googleVerifiedEmail}
-                    </bdi>
+                    {ar ? 'تم تأكيد حساب جوجل' : 'Google account verified'}
                   </span>
                 </div>
                 <a
                   href="/api/auth/google/start"
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-border bg-surface px-4 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-border bg-surface px-3.5 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
                 >
                   {ar ? 'تغيير حساب جوجل' : 'Change Google account'}
                 </a>
@@ -257,98 +253,104 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         ) : null}
 
         <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
-          <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-            <Field
-              id="reg-first-name"
-              label={ar ? 'الاسم الأول' : 'First name'}
-              error={firstNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
-            >
-              <input
+          <div>
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink">
+              <IconUser size={16} className="text-primary-strong" />
+              <span>{ar ? 'بيانات الحساب' : 'Account details'}</span>
+            </h2>
+            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+              <Field
                 id="reg-first-name"
-                name="firstName"
-                autoComplete="given-name"
-                required
-                minLength={1}
-                maxLength={50}
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                aria-invalid={firstNameInvalid}
-                aria-describedby={firstNameInvalid ? 'reg-first-name-error' : undefined}
-                className={textInputClassName(firstNameInvalid)}
-              />
-            </Field>
+                label={ar ? 'الاسم الأول *' : 'First name *'}
+                error={firstNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+              >
+                <input
+                  id="reg-first-name"
+                  name="firstName"
+                  autoComplete="given-name"
+                  required
+                  minLength={1}
+                  maxLength={50}
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  aria-invalid={firstNameInvalid}
+                  aria-describedby={firstNameInvalid ? 'reg-first-name-error' : undefined}
+                  className={textInputClassName(firstNameInvalid)}
+                />
+              </Field>
 
-            <Field
-              id="reg-last-name"
-              label={ar ? 'الاسم الأخير' : 'Last name'}
-              error={lastNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
-            >
-              <input
+              <Field
                 id="reg-last-name"
-                name="lastName"
-                autoComplete="family-name"
-                required
-                minLength={1}
-                maxLength={50}
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                aria-invalid={lastNameInvalid}
-                aria-describedby={lastNameInvalid ? 'reg-last-name-error' : undefined}
-                className={textInputClassName(lastNameInvalid)}
-              />
-            </Field>
+                label={ar ? 'الاسم الأخير *' : 'Last name *'}
+                error={lastNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+              >
+                <input
+                  id="reg-last-name"
+                  name="lastName"
+                  autoComplete="family-name"
+                  required
+                  minLength={1}
+                  maxLength={50}
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  aria-invalid={lastNameInvalid}
+                  aria-describedby={lastNameInvalid ? 'reg-last-name-error' : undefined}
+                  className={textInputClassName(lastNameInvalid)}
+                />
+              </Field>
 
-            <Field
-              id="reg-email"
-              label={t.fieldEmail}
-              error={emailInvalid ? fieldError(t, errorCode ?? undefined, 'email') : undefined}
-            >
-              <input
+              <Field
                 id="reg-email"
-                name="email"
-                dir="ltr"
-                type="email"
-                placeholder={
-                  googleEnabled && !googleVerifiedEmail
-                    ? ar
-                      ? 'أكّد حساب جوجل بالأعلى أولاً'
-                      : 'Verify with Google above first'
-                    : 'student@example.com'
-                }
-                autoComplete="email"
-                required
-                readOnly={googleEnabled}
-                value={email}
-                onChange={(e) => {
-                  if (!googleEnabled) setEmail(e.target.value);
-                }}
-                aria-invalid={emailInvalid}
-                aria-describedby={emailInvalid ? 'reg-email-error' : undefined}
-                className={textInputClassName(emailInvalid)}
-              />
-            </Field>
+                label={`${t.fieldEmail} *`}
+                error={emailInvalid ? fieldError(t, errorCode ?? undefined, 'email') : undefined}
+              >
+                <input
+                  id="reg-email"
+                  name="email"
+                  dir="ltr"
+                  type="email"
+                  placeholder={
+                    googleEnabled && !googleVerifiedEmail
+                      ? ar
+                        ? 'أكّد حساب جوجل بالأعلى أولًا'
+                        : 'Verify with Google above first'
+                      : 'student@example.com'
+                  }
+                  autoComplete="email"
+                  required
+                  readOnly={googleEnabled}
+                  value={email}
+                  onChange={(e) => {
+                    if (!googleEnabled) setEmail(e.target.value);
+                  }}
+                  aria-invalid={emailInvalid}
+                  aria-describedby={emailInvalid ? 'reg-email-error' : undefined}
+                  className={textInputClassName(emailInvalid)}
+                />
+              </Field>
 
-            <Field
-              id="reg-phone"
-              label={t.fieldPhone}
-              error={phoneInvalid ? fieldError(t, errorCode ?? undefined, 'phone') : undefined}
-            >
-              <input
+              <Field
                 id="reg-phone"
-                name="phone"
-                dir="ltr"
-                type="tel"
-                placeholder="+201012345678"
-                inputMode="tel"
-                autoComplete="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                aria-invalid={phoneInvalid}
-                aria-describedby={phoneInvalid ? 'reg-phone-error' : undefined}
-                className={textInputClassName(phoneInvalid)}
-              />
-            </Field>
+                label={`${ar ? 'رقم الهاتف' : t.fieldPhone} *`}
+                error={phoneInvalid ? fieldError(t, errorCode ?? undefined, 'phone') : undefined}
+              >
+                <input
+                  id="reg-phone"
+                  name="phone"
+                  dir="ltr"
+                  type="tel"
+                  placeholder="+20 1xxxxxxxxx"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  aria-invalid={phoneInvalid}
+                  aria-describedby={phoneInvalid ? 'reg-phone-error' : undefined}
+                  className={textInputClassName(phoneInvalid)}
+                />
+              </Field>
+            </div>
           </div>
 
           <div className="border-t border-border/70 pt-5">
@@ -373,8 +375,8 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
               confirm={confirm}
               onPasswordChange={setPassword}
               onConfirmChange={setConfirm}
-              passwordLabel={t.fieldPassword}
-              confirmLabel={t.fieldPasswordConfirm}
+              passwordLabel={`${t.fieldPassword} *`}
+              confirmLabel={`${t.fieldPasswordConfirm} *`}
               ar={ar}
               submitted={submitted}
               serverPasswordError={
@@ -386,8 +388,47 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
             />
           </div>
 
+          {(!firstName.trim() ||
+            !lastName.trim() ||
+            !email.trim() ||
+            !phone.trim() ||
+            !details.parentPhone.trim() ||
+            !details.schoolYear ||
+            !details.governorate ||
+            !password ||
+            !confirm) ? (
+            <p className="text-center text-sm text-ink/80">
+              {ar
+                ? 'أكمل جميع الحقول المطلوبة (*) وكلمة المرور لتفعيل زر إنشاء الحساب.'
+                : 'Complete all required fields (*) and password to enable account creation.'}
+            </p>
+          ) : null}
+
           <FormActions>
-            <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[220px]">
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                !firstName.trim() ||
+                !lastName.trim() ||
+                !email.trim() ||
+                !phone.trim() ||
+                !details.parentPhone.trim() ||
+                !details.schoolYear ||
+                !details.governorate ||
+                !password ||
+                !confirm
+              }
+              disabledReason={
+                busy
+                  ? undefined
+                  : {
+                      ar: 'أكمل جميع الحقول المطلوبة (*) وكلمة المرور لإنشاء الحساب.',
+                      en: 'Complete all required fields (*) and password to create your account.',
+                    }
+              }
+              className="w-full sm:w-auto sm:min-w-[220px]"
+            >
               {busy ? t.loading : t.submitRegister}
             </Button>
           </FormActions>
@@ -395,7 +436,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
 
         <p className="mt-6 border-t border-border/70 pt-5 text-center text-sm">
           <a href="#/login" className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
-            {ar ? 'عندك حساب بالفعل؟ سجّل دخولك' : 'Already have an account? Sign in'}
+            {ar ? 'لديك حساب بالفعل؟ سجّل الدخول' : 'Already have an account? Sign in'}
           </a>
         </p>
       </Card>
