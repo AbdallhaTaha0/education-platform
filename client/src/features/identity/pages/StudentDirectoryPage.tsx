@@ -229,6 +229,7 @@ export function StudentDirectoryPage(): JSX.Element {
                   <input
                     id="student-directory-search"
                     maxLength={100}
+                    placeholder={ar ? 'مثال: أحمد أو student@example.com' : 'e.g. Ahmed or student@example.com'}
                     className={adornedInputClassName()}
                     value={search}
                     onChange={(e) => {
@@ -341,6 +342,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                   type="button"
                                   size="sm"
                                   variant={devicesOpen ? 'admin' : 'secondary'}
+                                  className="max-sm:px-2.5 max-sm:text-[13px] max-sm:whitespace-nowrap"
                                   aria-expanded={devicesOpen}
                                   onClick={() => {
                                     setSelected((v) => (v === s.id ? null : s.id));
@@ -354,6 +356,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                   type="button"
                                   size="sm"
                                   variant={grantStudent === s.id ? 'admin' : 'secondary'}
+                                  className="max-sm:px-2.5 max-sm:text-[13px] max-sm:whitespace-nowrap"
                                   data-testid={`student-grant-btn-${s.id}`}
                                   onClick={() => {
                                     setGrantCourseId('');
@@ -370,6 +373,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                   type="button"
                                   size="sm"
                                   variant="secondary"
+                                  className="max-sm:px-2.5 max-sm:text-[13px] max-sm:whitespace-nowrap"
                                   data-testid={`student-parent-wa-${s.id}`}
                                   disabled={parentBusy === s.id}
                                   onClick={() => void openParentWhatsApp(s)}
@@ -381,6 +385,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                   type="button"
                                   size="sm"
                                   variant="danger"
+                                  className="max-sm:px-2.5 max-sm:text-[13px] max-sm:whitespace-nowrap"
                                   data-testid={`student-reset-password-${s.id}`}
                                   onClick={() => setResetStudent(s)}
                                 >
