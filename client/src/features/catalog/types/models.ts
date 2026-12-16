@@ -137,6 +137,10 @@ export function isSupportedVideoMime(mime: string): mime is SupportedVideoMime {
 }
 
 export function formatEgp(piastres: number, lang: string): string {
-  const egp = (piastres / 100).toFixed(2);
+  // Western digits with comma grouping in both languages; the Arabic label keeps the unit readable.
+  const egp = (piastres / 100).toLocaleString('en-GB', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
   return lang === 'ar' ? `${egp} ج.م` : `${egp} EGP`;
 }

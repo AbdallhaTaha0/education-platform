@@ -141,7 +141,7 @@ export function FayqDatePicker({
         month: 'long',
         year: 'numeric',
       }).format(new Date(parsed.year, parsed.monthIndex, parsed.day))
-    : placeholder ?? (ar ? 'اختار التاريخ…' : 'Select date…');
+    : placeholder ?? (ar ? 'اختر التاريخ…' : 'Select date…');
 
   // Saturday-first in Arabic (Sat=0..Fri=6), Sunday-first in English (Sun=0..Sat=6)
   const dayHeaders = ar

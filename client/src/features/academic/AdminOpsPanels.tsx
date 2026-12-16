@@ -9,6 +9,7 @@ import { FayqDatePicker } from '../../components/ui/FayqDatePicker';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { ConfirmDialog } from '../../components/ui/Dialog';
 import { formatEgp } from '../catalog/types/models';
+import { IconArrowEnd, IconInfo } from '../../components/ui/Icons';
 
 export type OpsSection = 'analytics' | 'coupons' | 'announcements' | 'audit';
 
@@ -183,6 +184,27 @@ interface AnalyticsPayload {
   }>;
 }
 
+function groupedCount(n: number, ar: boolean): string {
+  return new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB').format(n);
+}
+
+function compactEgp(piastres: number, ar: boolean): string {
+  const egp = piastres / 100;
+  if (egp === 0) return '0';
+  if (egp >= 1000) {
+    const thousands = (egp / 1000).toFixed(1).replace(/\.0$/, '');
+    return ar ? `${thousands} ألف` : `${thousands}k`;
+  }
+  return `${Math.round(egp)}`;
+}
+
+function formatAuditTime(iso: string, ar: boolean): string {
+  return new Date(iso).toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+}
+
 function formatMonthLabel(ym: string, ar: boolean): string {
   const parts = ym.split('-');
   if (parts.length !== 2) return ym;
@@ -190,7 +212,7 @@ function formatMonthLabel(ym: string, ar: boolean): string {
   const month = Number(parts[1]);
   if (!Number.isFinite(year) || !Number.isFinite(month)) return ym;
   const date = new Date(Date.UTC(year, month - 1, 1));
-  return new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', {
+  return new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
     month: 'short',
     year: '2-digit',
     timeZone: 'UTC',
@@ -240,7 +262,7 @@ const SECTION_META: Record<OpsSection, { titleAr: string; titleEn: string; descA
   announcements: {
     titleAr: 'إعلان جماعي للطلاب',
     titleEn: 'Bulk student announcements',
-    descAr: 'ابعت إشعار فوري داخل المنصة لكل الطلاب أو لصف دراسي أو لمشتركي كورس محدد.',
+    descAr: 'أرسل إشعارًا فوريًا داخل المنصة إلى كل الطلاب أو لصف دراسي أو لمشتركي كورس محدد.',
     descEn: 'Send an instant in-app notification to all students, a grade, or a specific course.',
   },
   audit: {
@@ -308,7 +330,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
         if (reqId !== auditRequestSeq.current) return;
         setMsg({
           kind: 'error',
-          text: ar ? 'تعذر تحميل البيانات دلوقتي. جرّب تاني.' : 'Could not load data right now. Please retry.',
+          text: ar ? 'تعذر تحميل البيانات حاليًا. حاول مرة أخرى.' : 'Could not load data right now. Please retry.',
         });
       } finally {
         if (reqId === auditRequestSeq.current) {
@@ -345,7 +367,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
       } catch {
         setMsg({
           kind: 'error',
-          text: ar ? 'تعذر تحميل البيانات دلوقتي. جرّب تاني.' : 'Could not load data right now. Please retry.',
+          text: ar ? 'تعذر تحميل البيانات حاليًا. حاول مرة أخرى.' : 'Could not load data right now. Please retry.',
         });
       } finally {
         setLoading(false);
@@ -495,9 +517,21 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
           </header>
 
           {user?.role !== 'ADMIN' ? (
-            <Notice kind="error">
-              {ar ? 'الصفحة دي متاحة لحسابات الإدارة فقط.' : 'This section is available to administrator accounts only.'}
-            </Notice>
+            <div className="max-w-2xl">
+              <Notice kind="error" inline>
+                <span className="block">
+                  {ar
+                    ? 'هذه الصفحة متاحة لحسابات الإدارة فقط.'
+                    : 'This section is available to administrator accounts only.'}
+                </span>
+                <a
+                  href="#/dashboard"
+                  className="mt-1 inline-flex font-bold underline underline-offset-2"
+                >
+                  {ar ? 'العودة إلى لوحة حسابي' : 'Back to my dashboard'}
+                </a>
+              </Notice>
+            </div>
           ) : (
             <>
               {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null}
@@ -569,13 +603,13 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Card className="rounded-2xl border-border bg-surface !p-4">
                 <p className="text-xs font-bold text-muted">
-                  {ar ? 'إجمالي الإيرادات (٦ شهور)' : '6-month revenue'}
+                  {ar ? 'إجمالي الإيرادات (6 شهور)' : '6-month revenue'}
                 </p>
                 <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-primary-strong">
                   {formatEgp(analytics.totalRevenue6MonthsPiastres, lang)}
                 </p>
                 <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
-                  {ar ? `${totalApprovedCount} عملية شحن معتمدة` : `${totalApprovedCount} approved recharges`}
+                  {ar ? `${groupedCount(totalApprovedCount, ar)} عملية شحن معتمدة` : `${groupedCount(totalApprovedCount, ar)} approved recharges`}
                 </p>
               </Card>
 
@@ -615,14 +649,15 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold tabular-nums text-muted">
-                    {ar ? `قيد المراجعة: ${pendingRecharges}` : `Pending review: ${pendingRecharges}`}
+                    {ar ? `قيد المراجعة: ${groupedCount(pendingRecharges, ar)}` : `Pending review: ${groupedCount(pendingRecharges, ar)}`}
                   </span>
                   {pendingRecharges > 0 ? (
                     <a
                       href="#/admin/recharge"
-                      className="font-bold text-primary-strong underline-offset-2 hover:underline"
+                      className="inline-flex items-center gap-1 font-bold text-primary-strong underline-offset-2 hover:underline"
                     >
-                      {ar ? 'مراجعة' : 'Review'}
+                      <span>{ar ? 'مراجعة طلبات الشحن' : 'Review pending recharges'}</span>
+                      <IconArrowEnd size={13} />
                     </a>
                   ) : null}
                 </div>
@@ -630,13 +665,13 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
 
               <Card className="rounded-2xl border-border bg-surface !p-4">
                 <p className="text-xs font-bold text-muted">
-                  {ar ? 'الطلاب النشطون (٧ أيام)' : 'Weekly active learners'}
+                  {ar ? 'الطلاب النشطون (7 أيام)' : 'Weekly active learners'}
                 </p>
                 <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
-                  {analytics.weeklyActiveLearners}
+                  {groupedCount(analytics.weeklyActiveLearners, ar)}
                 </p>
                 <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
-                  {ar ? `إجمالي الاشتراكات النشطة: ${totalSubs}` : `Active subscriptions: ${totalSubs}`}
+                  {ar ? `إجمالي الاشتراكات النشطة: ${groupedCount(totalSubs, ar)}` : `Active subscriptions: ${groupedCount(totalSubs, ar)}`}
                 </p>
               </Card>
             </div>
@@ -649,7 +684,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                     {ar ? 'تطور الإيرادات الشهرية' : 'Monthly revenue trend'}
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    {ar ? 'مقارنة آخر ٦ شهور بالجنيه المصري وعدد عمليات الشحن المعتمدة' : 'Last 6 months approved EGP revenue and recharge count'}
+                    {ar ? 'مقارنة آخر 6 شهور بالجنيه المصري وعدد عمليات الشحن المعتمدة' : 'Last 6 months approved EGP revenue and recharge count'}
                   </p>
                 </div>
               </div>
@@ -659,8 +694,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   const pct = m.totalPiastres > 0 ? Math.max(8, Math.round((m.totalPiastres / maxMonth) * 100)) : 2;
                   return (
                     <div key={m.month} className="flex flex-col items-center gap-2 text-center">
-                      <span className="text-[11px] font-bold tabular-nums text-ink sm:text-xs">
-                        {m.totalPiastres > 0 ? formatEgp(m.totalPiastres, lang) : '0'}
+                      <span className="whitespace-nowrap text-[11px] font-bold tabular-nums text-ink sm:text-xs">
+                        <span className="sm:hidden">{m.totalPiastres > 0 ? compactEgp(m.totalPiastres, ar) : '0'}</span>
+                        <span className="hidden sm:inline">{m.totalPiastres > 0 ? formatEgp(m.totalPiastres, lang) : '0'}</span>
                       </span>
                       <div className="flex h-36 w-full max-w-[56px] items-end justify-center rounded-xl bg-field/80 p-1">
                         <div
@@ -671,12 +707,12 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                           title={`${formatMonthLabel(m.month, ar)}: ${formatEgp(m.totalPiastres, lang)} (${m.count})`}
                         />
                       </div>
-                      <div className="space-y-0.5">
-                        <p className={`text-xs font-bold ${isCurrent ? 'text-primary-strong' : 'text-ink'}`}>
+                      <div className="h-9 w-full space-y-0.5 overflow-hidden">
+                        <p className={`truncate text-xs font-bold ${isCurrent ? 'text-primary-strong' : 'text-ink'}`}>
                           {formatMonthLabel(m.month, ar)}
                         </p>
-                        <p className="text-[11px] tabular-nums text-muted">
-                          {ar ? `${m.count} عملية` : `${m.count} tx`}
+                        <p className="truncate text-[11px] tabular-nums text-muted">
+                          {ar ? `${groupedCount(m.count, ar)} عملية` : `${groupedCount(m.count, ar)} tx`}
                         </p>
                       </div>
                     </div>
@@ -686,8 +722,8 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
             </Card>
 
             {/* Bottom 2-Column Breakdown: Channels + Top Courses */}
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Card className="rounded-2xl border-border bg-surface !p-5">
+            <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+              <Card className="min-w-0 rounded-2xl border-border bg-surface !p-5">
                 <h2 className="text-base font-extrabold text-ink">
                   {ar ? 'توزيع الإيرادات حسب وسيلة الدفع' : 'Revenue by payment channel'}
                 </h2>
@@ -698,10 +734,10 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                         ? Math.round((ch.piastres / analytics.totalRevenue6MonthsPiastres) * 100)
                         : 0;
                     return (
-                      <div key={ch.key} className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
-                          <span className="font-bold text-ink">{ch.label}</span>
-                          <span className="font-extrabold tabular-nums text-ink">
+                      <div key={ch.key} className="min-w-0 space-y-1.5">
+                        <div className="flex min-w-0 flex-col gap-0.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:text-sm">
+                          <span className="min-w-0 font-bold text-ink">{ch.label}</span>
+                          <span className="shrink-0 font-extrabold tabular-nums text-ink">
                             {formatEgp(ch.piastres, lang)}{' '}
                             <span className="font-semibold text-muted">({share}%)</span>
                           </span>
@@ -718,7 +754,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 </div>
               </Card>
 
-              <Card className="rounded-2xl border-border bg-surface !p-5">
+              <Card className="min-w-0 rounded-2xl border-border bg-surface !p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-extrabold text-ink">
                     {ar ? 'أكثر الكورسات اشتراكًا' : 'Top courses by active students'}
@@ -732,7 +768,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 </div>
                 {analytics.topCourses.length === 0 ? (
                   <p className="mt-4 text-sm text-muted">
-                    {ar ? 'مفيش اشتراكات نشطة حاليًا.' : 'No active enrollments yet.'}
+                    {ar ? 'لا توجد اشتراكات نشطة حاليًا.' : 'No active enrollments yet.'}
                   </p>
                 ) : (
                   <ul className="mt-4 space-y-3">
@@ -750,7 +786,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                               </span>
                             </div>
                             <span className="shrink-0 rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-admin">
-                              {c.activeStudents} {ar ? 'طالب' : 'students'}
+                              {groupedCount(c.activeStudents, ar)} {ar ? 'طالب' : 'students'}
                             </span>
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-field">
@@ -776,7 +812,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
             <h2 className="mb-3 text-base font-extrabold text-ink">
               {ar ? 'إنشاء كوبون خصم جديد' : 'Create new promo coupon'}
             </h2>
-            <form onSubmit={(e) => void createCoupon(e)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <form onSubmit={(e) => void createCoupon(e)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Field id="coupon-code" label={ar ? 'كود الخصم' : 'Code'} className="!mb-0">
                 <input
                   id="coupon-code"
@@ -796,11 +832,11 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                     setDiscountType(val as 'PERCENT' | 'FIXED_PIASTRES' | 'WALLET_CREDIT_PIASTRES')
                   }
                   options={[
-                    { value: 'PERCENT', label: ar ? 'خصم بنسبة مئوية (%)' : 'Percentage discount (%)' },
-                    { value: 'FIXED_PIASTRES', label: ar ? 'خصم مبلغ ثابت (ج.م)' : 'Fixed discount (EGP)' },
+                    { value: 'PERCENT', label: ar ? 'نسبة مئوية (%)' : 'Percentage (%)' },
+                    { value: 'FIXED_PIASTRES', label: ar ? 'مبلغ ثابت (ج.م)' : 'Fixed amount (EGP)' },
                     {
                       value: 'WALLET_CREDIT_PIASTRES',
-                      label: ar ? 'كود شحن محفظة فوري (ج.م)' : 'Wallet top-up voucher (EGP)',
+                      label: ar ? 'شحن محفظة (ج.م)' : 'Wallet credit (EGP)',
                     },
                   ]}
                 />
@@ -839,7 +875,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   onChange={setExpiresAt}
                 />
               </Field>
-              <div className="sm:col-span-2 lg:col-span-5">
+              <div className="sm:col-span-2 lg:col-span-3">
                 <Button type="submit" variant="admin" size="sm" disabled={couponBusy}>
                   {couponBusy ? (ar ? 'جاري الحفظ…' : 'Saving…') : ar ? 'إنشاء الكوبون' : 'Create coupon'}
                 </Button>
@@ -852,36 +888,64 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
               {ar ? 'الكوبونات الحالية' : 'Existing coupons'}
             </h3>
             {coupons.length === 0 ? (
-              <p className="text-sm text-muted">{ar ? 'مفيش كوبونات لحد دلوقتي.' : 'No coupons yet.'}</p>
+              <p className="text-sm text-muted">{ar ? 'لا توجد كوبونات حتى الآن.' : 'No coupons yet.'}</p>
             ) : (
               <ul className="divide-y divide-border/70">
-                {coupons.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                    <div className="space-y-0.5">
-                      <p className="font-mono text-base font-extrabold text-ink" dir="ltr">{c.code}</p>
-                      <p className="text-xs text-muted tabular-nums">
-                        {c.discountType === 'PERCENT'
-                          ? `${c.discountValue}%`
-                          : c.discountType === 'WALLET_CREDIT_PIASTRES'
-                            ? `${ar ? 'شحن محفظة:' : 'Wallet credit:'} ${formatEgp(c.discountValue, lang)}`
-                            : formatEgp(c.discountValue, lang)}{' '}
-                        · {ar ? 'مستخدم:' : 'Used:'} {c.redeemedCount}
-                        {c.maxRedemptions ? `/${c.maxRedemptions}` : ''}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={c.active ? 'secondary' : 'admin'}
-                      disabled={togglingCouponId === c.id}
-                      onClick={() => void toggleCoupon(c)}
+                {coupons.map((c) => {
+                  const exhausted = c.maxRedemptions !== null && c.redeemedCount >= c.maxRedemptions;
+                  const status = exhausted
+                    ? {
+                        label: ar ? 'انتهى الحد' : 'Limit reached',
+                        cls: 'border-pending-fg/40 bg-pending-bg text-pending-fg',
+                      }
+                    : c.active
+                      ? {
+                          label: ar ? 'نشط' : 'Active',
+                          cls: 'border-success-fg/40 bg-success-bg text-success-fg',
+                        }
+                      : {
+                          label: ar ? 'معطّل' : 'Disabled',
+                          cls: 'border-border bg-field text-muted',
+                        };
+                  return (
+                    <li
+                      key={c.id}
+                      className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3"
                     >
-                      {togglingCouponId === c.id
-                        ? ar ? 'جاري التحديث…' : 'Updating…'
-                        : c.active ? (ar ? 'تعطيل' : 'Disable') : ar ? 'تفعيل' : 'Enable'}
-                    </Button>
-                  </li>
-                ))}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-mono text-base font-extrabold text-ink">
+                            <span dir="ltr" className="inline-block">{c.code}</span>
+                          </p>
+                          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${status.cls}`}>
+                            {status.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted tabular-nums">
+                          {c.discountType === 'PERCENT'
+                            ? `${c.discountValue}%`
+                            : c.discountType === 'WALLET_CREDIT_PIASTRES'
+                              ? `${ar ? 'شحن محفظة:' : 'Wallet credit:'} ${formatEgp(c.discountValue, lang)}`
+                              : formatEgp(c.discountValue, lang)}{' '}
+                          · {ar ? 'مستخدم:' : 'Used:'} {groupedCount(c.redeemedCount, ar)}
+                          {c.maxRedemptions ? `/${groupedCount(c.maxRedemptions, ar)}` : ''}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="w-full sm:w-auto"
+                        disabled={togglingCouponId === c.id}
+                        onClick={() => void toggleCoupon(c)}
+                      >
+                        {togglingCouponId === c.id
+                          ? ar ? 'جاري التحديث…' : 'Updating…'
+                          : c.active ? (ar ? 'تعطيل' : 'Disable') : ar ? 'تفعيل' : 'Enable'}
+                      </Button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>
@@ -889,9 +953,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
       ) : null}
 
       {tab === 'announcements' ? (
-        <Card className="rounded-2xl border-border bg-surface !p-5">
+        <Card className="mx-auto max-w-3xl rounded-2xl border-border bg-surface !p-5">
           <h2 className="mb-3 text-base font-extrabold text-ink">
-            {ar ? 'إرسال إشعار جماعي للطلاب' : 'Send bulk in-app announcement'}
+            {ar ? 'تفاصيل الإعلان' : 'Announcement details'}
           </h2>
           <form onSubmit={requestAnnouncementConfirm} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -906,21 +970,21 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   }
                   options={[
                     { value: 'ALL', label: ar ? 'كل الطلاب' : 'All students' },
-                    { value: 'FIRST_SECONDARY', label: ar ? 'أولى ثانوي فقط' : '1st Secondary only' },
-                    { value: 'SECOND_SECONDARY', label: ar ? 'تانية ثانوي فقط' : '2nd Secondary only' },
-                    { value: 'COURSE', label: ar ? 'المشتركين في كورس محدد' : 'Enrolled in a specific course' },
+                    { value: 'FIRST_SECONDARY', label: ar ? 'الصف الأول الثانوي فقط' : '1st Secondary only' },
+                    { value: 'SECOND_SECONDARY', label: ar ? 'الصف الثاني الثانوي فقط' : '2nd Secondary only' },
+                    { value: 'COURSE', label: ar ? 'المشتركون في كورس محدد' : 'Enrolled in a specific course' },
                   ]}
                 />
               </Field>
               {annAudience === 'COURSE' ? (
-                <Field id="ann-course" label={ar ? 'اختار الكورس' : 'Select course'} className="!mb-0">
+                <Field id="ann-course" label={ar ? 'الكورس *' : 'Course *'} className="!mb-0">
                   <FayqSelect
                     id="ann-course"
                     required
                     value={annCourseId}
                     onChange={setAnnCourseId}
                     options={[
-                      { value: '', label: ar ? 'اختار…' : 'Choose…' },
+                      { value: '', label: ar ? 'اختر…' : 'Choose…' },
                       ...courses.map((c) => ({
                         value: c.id,
                         label: ar ? c.titleAr : c.titleEn,
@@ -931,12 +995,13 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
               ) : null}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="ann-title-ar" label={ar ? 'عنوان الإعلان (عربي)' : 'Title (Arabic)'} className="!mb-0">
+              <Field id="ann-title-ar" label={ar ? 'عنوان الإعلان (عربي) *' : 'Title (Arabic) *'} className="!mb-0">
                 <input
                   id="ann-title-ar"
                   required
                   value={annTitleAr}
                   onChange={(e) => setAnnTitleAr(e.target.value)}
+                  placeholder={ar ? 'مثال: فتح باب حجز مراجعة ديسمبر' : 'e.g. December revision booking is open'}
                   className={textInputClassName(false)}
                 />
               </Field>
@@ -945,23 +1010,43 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   id="ann-title-en"
                   value={annTitleEn}
                   onChange={(e) => setAnnTitleEn(e.target.value)}
+                  placeholder="e.g. December revision booking is open"
                   className={textInputClassName(false)}
                 />
               </Field>
             </div>
-            <Field id="ann-body-ar" label={ar ? 'نص الرسالة (عربي)' : 'Message body (Arabic)'} className="!mb-0">
+            <Field id="ann-body-ar" label={ar ? 'نص الرسالة (عربي) *' : 'Message body (Arabic) *'} className="!mb-0">
               <textarea
                 id="ann-body-ar"
                 required
                 rows={3}
                 value={annBodyAr}
                 onChange={(e) => setAnnBodyAr(e.target.value)}
+                placeholder={ar ? 'اكتب نص الإعلان الذي سيصل للطلاب…' : 'Write the message students will receive…'}
                 className={`${textInputClassName(false)} py-2`}
               />
             </Field>
-            <Button type="submit" variant="admin" size="sm" disabled={annBusy}>
-              {annBusy ? (ar ? 'جاري الإرسال…' : 'Sending…') : ar ? 'إرسال الإعلان الآن' : 'Send announcement now'}
-            </Button>
+            <Field id="ann-body-en" label={ar ? 'نص الرسالة (إنجليزي - اختياري)' : 'Message body (English - optional)'} className="!mb-0">
+              <textarea
+                id="ann-body-en"
+                rows={3}
+                value={annBodyEn}
+                onChange={(e) => setAnnBodyEn(e.target.value)}
+                placeholder="Write the English message students will receive…"
+                className={`${textInputClassName(false)} py-2`}
+              />
+            </Field>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+              <Button type="submit" variant="admin" size="sm" className="w-full sm:w-auto" disabled={annBusy}>
+                {annBusy ? (ar ? 'جاري الإرسال…' : 'Sending…') : ar ? 'إرسال الإعلان الآن' : 'Send announcement now'}
+              </Button>
+              <p className="flex items-start gap-1.5 text-xs font-semibold text-muted sm:items-center">
+                <IconInfo size={14} className="mt-0.5 shrink-0 sm:mt-0" />
+                {ar
+                  ? 'يُرسل الإعلان فورًا بعد التأكيد، ولا توجد مسودة أو إمكانية تراجع.'
+                  : 'The announcement is sent immediately after confirmation, with no draft or undo.'}
+              </p>
+            </div>
           </form>
           <ConfirmDialog
             open={annConfirmOpen}
@@ -972,9 +1057,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                     annAudience === 'ALL'
                       ? 'كل الطلاب المسجلين في المنصة'
                       : annAudience === 'FIRST_SECONDARY'
-                        ? 'طلاب أولى ثانوي'
+                        ? 'طلاب الصف الأول الثانوي'
                         : annAudience === 'SECOND_SECONDARY'
-                          ? 'طلاب تانية ثانوي'
+                          ? 'طلاب الصف الثاني الثانوي'
                           : 'المشتركين في الكورس المحدد'
                   }. هل تريد المتابعة؟`
                 : `This will immediately send "${(annTitleEn || annTitleAr).trim()}" to ${
@@ -1001,11 +1086,11 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-extrabold text-ink">
-                  {ar ? 'سجل العمليات الإدارية' : 'Admin audit log'}
+                  {ar ? 'العمليات المسجلة' : 'Recorded events'}
                 </h2>
                 {auditLoaded ? (
                   <span className="rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-bold tabular-nums text-muted">
-                    {auditEvents.length}
+                    {groupedCount(auditEvents.length, ar)}
                   </span>
                 ) : null}
               </div>
@@ -1018,7 +1103,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   aria-label={ar ? 'تصفية سجل العمليات' : 'Filter audit log'}
                   value={auditQuery}
                   onChange={(e) => setAuditQuery(e.target.value)}
-                  placeholder={ar ? 'ابحث (مثل: شحن، واجب، درس)…' : 'Search (e.g. recharge, lesson)…'}
+                  placeholder={ar ? 'ابحث في السجل…' : 'Search the log…'}
                   className={`${textInputClassName(false)} min-w-0 flex-1 sm:w-[240px]`}
                 />
                 <Button type="submit" size="sm" variant="admin" disabled={auditBusy}>
@@ -1052,10 +1137,43 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
             <Loading text={ar ? 'جاري تحميل السجل…' : 'Loading audit log…'} />
           ) : auditEvents.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted">
-              {ar ? 'مفيش عمليات مطابقة للتصفية دي.' : 'No matching audit events.'}
+              {ar ? 'لا توجد عمليات مطابقة للتصفية المحددة.' : 'No matching audit events.'}
             </p>
           ) : (
-            <div className="-mx-2 overflow-x-auto px-2">
+            <>
+              <ul className="space-y-2 sm:hidden">
+                {auditEvents.map((ev) => {
+                  const actionInfo = formatAuditAction(ev.action, ar);
+                  const isAdminActor = ev.actor.role === 'ADMIN';
+                  return (
+                    <li key={ev.id} className="rounded-xl border border-border bg-field/40 p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <span
+                          title={ev.action}
+                          className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${auditBadgeClass(actionInfo.tone)}`}
+                        >
+                          {actionInfo.label}
+                        </span>
+                        <span className="text-[11px] tabular-nums text-muted">
+                          {formatAuditTime(ev.createdAt, ar)}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                        <span className="font-semibold text-ink">{ev.actor.displayName}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            isAdminActor ? 'bg-admin-selected text-admin' : 'bg-field text-muted'
+                          }`}
+                        >
+                          {isAdminActor ? (ar ? 'إدارة' : 'Admin') : ar ? 'طالب' : 'Student'}
+                        </span>
+                        <span className="text-muted">· {formatAuditEntity(ev.entityType, ar)}</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="-mx-2 hidden overflow-x-auto px-2 sm:block">
               <table className="w-full min-w-[600px] text-start text-xs sm:text-sm">
                 <thead className="border-b border-border bg-field text-muted">
                   <tr>
@@ -1111,17 +1229,15 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                           {formatAuditEntity(ev.entityType, ar)}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-muted">
-                          {new Date(ev.createdAt).toLocaleString(ar ? 'ar-EG' : 'en-GB', {
-                            dateStyle: 'short',
-                            timeStyle: 'short',
-                          })}
+                          {formatAuditTime(ev.createdAt, ar)}
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </Card>
       ) : null}
