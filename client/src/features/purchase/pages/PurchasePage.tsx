@@ -44,19 +44,19 @@ function SnapshotBadges({
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
       {subjectName ? (
-        <span className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary-strong">
-          <IconBook size={12} />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary-strong sm:text-sm">
+          <IconBook size={13} />
           <span>{subjectName}</span>
         </span>
       ) : null}
       {teacherName ? (
-        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
-          <IconUser size={12} />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-ink sm:text-sm">
+          <IconUser size={13} />
           <span>{teacherName}</span>
         </span>
       ) : null}
-      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-semibold text-muted">
-        <IconClock size={12} />
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-field px-3 py-1 text-xs font-semibold text-ink/80 sm:text-sm">
+        <IconClock size={13} />
         <span>{accessModeLabel(accessMode, durationDays, ar)}</span>
       </span>
     </div>
@@ -217,15 +217,15 @@ export function PurchasePage({
       setCouponError(
         code === 'COUPON_WALLET_ONLY'
           ? ar
-            ? 'ده كود شحن رصيد للمحفظة — استخدمه في صفحة المحفظة.'
+            ? 'هذا كود شحن رصيد للمحفظة — استخدمه في صفحة المحفظة.'
             : 'This is a wallet top-up voucher. Redeem it on your Wallet page.'
           : code === 'COUPON_ALREADY_USED'
             ? ar
-              ? 'استخدمت الكوبون ده قبل كده.'
+              ? 'لقد استخدمت هذا الكوبون مسبقًا.'
               : 'You have already used this coupon.'
             : code === 'COUPON_EXHAUSTED'
               ? ar
-                ? 'الكوبون وصل للحد الأقصى للاستخدام.'
+                ? 'بلغ هذا الكوبون الحد الأقصى للاستخدام.'
                 : 'This coupon has reached its limit.'
               : ar
                 ? 'كود الخصم غير صحيح أو منتهي الصلاحية.'
@@ -351,7 +351,7 @@ export function PurchasePage({
               <FormActions>
                 <Button onClick={() => go(`#/learn/${receipt.courseId}`)}>
                   <IconPlay size={16} />
-                  <span>{ar ? 'كمّل مذاكرة' : 'Continue learning'}</span>
+                  <span>{ar ? 'متابعة التعلّم' : 'Continue learning'}</span>
                 </Button>
                 <Button variant="secondary" onClick={() => go('#/courses')}>
                   {t.backToCourses}
@@ -380,18 +380,18 @@ export function PurchasePage({
                   className="my-4 inline-flex min-h-[48px] items-center gap-2 rounded-control bg-primary px-5 py-3 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
                 >
                   <IconPlay size={16} />
-                  <span>{ar ? 'كمّل مذاكرة' : 'Continue learning'}</span>
+                  <span>{ar ? 'متابعة التعلّم' : 'Continue learning'}</span>
                 </a>
               ) : null}
               <div className="mt-4">
                 <Notice kind="error">
                   {errorCode === 'COURSE_ALREADY_SUBSCRIBED'
                     ? ar
-                      ? 'أنت مشترك في الكورس ده بالفعل، وما اتخصمش منك أي مبلغ. تقدر تجدّد الاشتراك بعد ما مدته تخلص.'
+                      ? 'أنت مشترك في هذه الدورة بالفعل، ولم يُخصم أي مبلغ. يمكنك تجديد الاشتراك بعد انتهاء مدته.'
                       : 'You already have access to this course. No payment was taken. You can renew after access expires.'
                     : errorCode === 'NO_ACCESS_EXTENSION'
                       ? ar
-                        ? 'اشتراكك الحالي بيغطي العرض ده بالفعل، وما اتخصمش منك أي مبلغ.'
+                        ? 'اشتراكك الحالي يغطي هذا العرض بالفعل، ولم يُخصم أي مبلغ.'
                         : 'Your existing access already covers this offer. No payment was taken.'
                       : localizeCode(t, errorCode ?? 'SERVICE_ERROR')}
                 </Notice>
@@ -434,23 +434,30 @@ export function PurchasePage({
   const short = balance !== null && balance < finalPrice;
   const needsRecharge = short || errorCode === 'INSUFFICIENT_FUNDS';
   const shortfall = short && balance !== null ? finalPrice - balance : null;
+  const pendingTotal = pendingRecharges.reduce((sum, r) => sum + r.amountPiastres, 0);
+  const pendingCoversShortfall =
+    pendingRecharges.length > 0 && shortfall !== null && pendingTotal >= shortfall;
+  const estimatedEndIso =
+    mode === 'DURATION' && duration !== null
+      ? new Date(Date.now() + duration * 24 * 60 * 60 * 1000).toISOString()
+      : null;
 
   return (
     <main id="main">
-      <section className="py-8">
+      <section className="py-4 sm:py-8">
         <Container>
           <Card
             tone="elevated"
             elevated
-            className="mx-auto max-w-[640px] rounded-2xl border-primary/35 !p-6 text-start tabular-nums"
+            className="mx-auto max-w-2xl rounded-2xl border-primary/35 !p-4 text-start tabular-nums sm:!p-7"
           >
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-primary/30 bg-primary/15 text-primary-strong">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-primary/30 bg-primary/15 text-primary-strong sm:h-9 sm:w-9">
                 <IconReceipt size={18} />
               </span>
-              <h1 className="text-2xl font-extrabold text-ink">{t.purchaseTitle}</h1>
+              <h1 className="text-xl font-extrabold text-ink sm:text-2xl">{t.purchaseTitle}</h1>
             </div>
-            <p className="mt-3 text-lg font-extrabold text-ink">{courseTitle}</p>
+            <p className="mt-2 text-base font-extrabold text-ink sm:mt-3 sm:text-lg">{courseTitle}</p>
             <SnapshotBadges
               subjectName={subjectName}
               teacherName={teacherName}
@@ -459,8 +466,8 @@ export function PurchasePage({
               ar={ar}
             />
 
-            <dl className="mt-5 divide-y divide-border/70 rounded-control border border-border bg-field px-4">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+            <dl className="mt-3.5 divide-y divide-border/70 rounded-control border border-border bg-field px-3.5 sm:mt-5 sm:px-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:py-3">
                 <dt className="shrink-0 text-sm text-muted">{t.priceLabel}</dt>
                 <dd className="text-lg font-extrabold text-ink">
                   {price === 0 ? (
@@ -497,22 +504,40 @@ export function PurchasePage({
                   </dd>
                 </div>
               ) : null}
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:py-3">
                 <dt className="shrink-0 text-sm text-muted">{t.durationLabel}</dt>
                 <dd className="text-end text-sm font-bold text-ink">
                   {mode === 'UNTIL_REMOVAL'
                     ? ar
-                      ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للكورس'
+                      ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للدورة'
                       : 'No expiry, until permanent course removal'
                     : duration !== null
                       ? `${duration} ${t.daysUnit}`
                       : deadline
-                        ? `${displayDeadline(deadline, lang)} (${ar ? 'القاهرة' : 'Cairo'})`
+                        ? (
+                          <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                            {displayDeadline(deadline, lang)} ({ar ? 'القاهرة' : 'Cairo'})
+                          </span>
+                        )
                         : t.planUnavailable}
                 </dd>
               </div>
+              {estimatedEndIso ? (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:py-3">
+                  <dt className="shrink-0 text-sm text-muted">
+                    {ar ? 'بداية ونهاية الوصول' : 'Access window'}
+                  </dt>
+                  <dd className="text-end text-xs font-semibold text-ink/90 sm:text-sm">
+                    <span>{ar ? 'يبدأ فور التأكيد · حتى ' : 'Starts on confirmation · until '}</span>
+                    <span dir={ar ? 'rtl' : 'ltr'} className="inline-block font-bold text-ink">
+                      {displayDeadline(estimatedEndIso, lang)}
+                    </span>
+                    <span className="text-muted"> ({ar ? 'القاهرة' : 'Cairo'})</span>
+                  </dd>
+                </div>
+              ) : null}
               {price > 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:py-3">
                   <dt className="shrink-0 text-sm text-muted">{t.walletBalance}</dt>
                   <dd className={`font-bold ${short ? 'text-error-fg' : 'text-ink'}`}>
                     {balance !== null ? <Money piastres={balance} /> : '…'}
@@ -520,7 +545,7 @@ export function PurchasePage({
                 </div>
               ) : null}
               {price > 0 && balance !== null && !short ? (
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:py-3">
                   <dt className="shrink-0 text-sm text-muted">{t.balanceAfter}</dt>
                   <dd className="font-extrabold text-primary-strong">
                     <Money piastres={balance - finalPrice} />
@@ -529,10 +554,10 @@ export function PurchasePage({
               ) : null}
             </dl>
 
-            {price > 0 ? (
-              <div className="mt-4 rounded-control border border-border bg-field/60 p-3.5">
+            {price > 0 && !needsRecharge ? (
+              <div className="mt-3 rounded-control border border-border bg-field/60 p-3 sm:mt-4 sm:p-3.5">
                 <label htmlFor="purchase-coupon-input" className="block text-xs font-bold text-ink">
-                  {ar ? 'عندك كود خصم؟' : 'Have a promo coupon?'}
+                  {ar ? 'هل لديك كود خصم؟' : 'Have a promo coupon?'}
                 </label>
                 {appliedCoupon ? (
                   <div
@@ -576,12 +601,12 @@ export function PurchasePage({
                     <input
                       id="purchase-coupon-input"
                       type="text"
-                      dir="ltr"
+                      dir={couponInput ? 'ltr' : undefined}
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                      placeholder={ar ? 'مثال: FAYQ20' : 'e.g. FAYQ20'}
+                      placeholder={ar ? 'أدخل كود الخصم' : 'Enter promo code'}
                       data-testid="purchase-coupon-input"
-                      className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[160px] flex-1`}
+                      className={`${textInputClassName(false, couponInput ? 'font-mono uppercase' : '')} min-w-[160px] flex-1`}
                     />
                     <Button
                       type="submit"
@@ -612,35 +637,25 @@ export function PurchasePage({
                   >
                     <p className="font-bold text-primary-strong">
                       {ar
-                        ? 'عندك طلب شحن قيد المراجعة بالفعل'
+                        ? 'يوجد طلب شحن قيد المراجعة بالفعل'
                         : 'You already have a pending recharge request'}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">
                       {ar ? (
                         <>
-                          في طلب شحن بمبلغ{' '}
+                          يوجد طلب شحن بمبلغ{' '}
                           <strong className="text-ink">
-                            <Money
-                              piastres={pendingRecharges.reduce(
-                                (sum, r) => sum + r.amountPiastres,
-                                0,
-                              )}
-                            />
+                            <Money piastres={pendingTotal} />
                           </strong>{' '}
-                          الإدارة بتراجعه دلوقتي — مش محتاج تحوّل تاني. أول ما يتوافق عليه هيوصلك إشعار وتقدر تشتري الكورس على طول.
+                          قيد المراجعة حاليًا — لا حاجة لإجراء تحويل جديد. فور اعتماده سيصلك إشعار ويمكنك إتمام الاشتراك مباشرة.
                         </>
                       ) : (
                         <>
                           A recharge of{' '}
                           <strong className="text-ink">
-                            <Money
-                              piastres={pendingRecharges.reduce(
-                                (sum, r) => sum + r.amountPiastres,
-                                0,
-                              )}
-                            />
+                            <Money piastres={pendingTotal} />
                           </strong>{' '}
-                          is already under admin review — no need to transfer again. Once approved, you can enroll right away.
+                          is already under admin review — no need to transfer again. Once approved, enrollment unlocks right away.
                         </>
                       )}
                     </p>
@@ -652,7 +667,7 @@ export function PurchasePage({
                       <IconWallet size={17} />
                       <span>
                         {ar
-                          ? 'رصيدك غير كافي — المبلغ الناقص لتأكيد الاشتراك'
+                          ? 'رصيدك غير كافٍ — المبلغ المطلوب لإتمام الاشتراك'
                           : 'Insufficient balance — amount needed to enroll'}
                       </span>
                     </span>
@@ -664,27 +679,37 @@ export function PurchasePage({
                   </Notice>
                 )}
                 <FormActions className="mt-3">
-                  <Button
-                    data-testid="purchase-go-recharge"
-                    onClick={() => {
-                      try {
-                        window.sessionStorage.setItem(
-                          'fayq_return_purchase_hash',
-                          window.location.hash,
+                  {pendingCoversShortfall ? (
+                    <Button
+                      data-testid="purchase-view-recharge-status"
+                      onClick={() => go('#/wallet')}
+                    >
+                      <IconWallet size={16} />
+                      <span>{ar ? 'متابعة حالة طلب الشحن' : 'View recharge status'}</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      data-testid="purchase-go-recharge"
+                      onClick={() => {
+                        try {
+                          window.sessionStorage.setItem(
+                            'fayq_return_purchase_hash',
+                            window.location.hash,
+                          );
+                        } catch {
+                          /* ignore */
+                        }
+                        go(
+                          shortfall !== null && shortfall > 0
+                            ? `#/wallet/recharge?amount=${Math.ceil(shortfall / 100)}`
+                            : '#/wallet/recharge',
                         );
-                      } catch {
-                        /* ignore */
-                      }
-                      go(
-                        shortfall !== null && shortfall > 0
-                          ? `#/wallet/recharge?amount=${Math.ceil(shortfall / 100)}`
-                          : '#/wallet/recharge',
-                      );
-                    }}
-                  >
-                    <IconWallet size={16} />
-                    <span>{t.goRecharge}</span>
-                  </Button>
+                      }}
+                    >
+                      <IconWallet size={16} />
+                      <span>{t.goRecharge}</span>
+                    </Button>
+                  )}
                   <Button variant="secondary" onClick={() => go('#/courses')}>
                     {t.cancel}
                   </Button>
@@ -699,7 +724,7 @@ export function PurchasePage({
             ) : null}
 
             {!needsRecharge ? (
-              <FormActions>
+              <FormActions className="mt-4">
                 <Button onClick={() => void confirm()} disabled={phase === 'confirming'}>
                   {phase === 'confirming' ? (
                     <Loading text={t.confirming} />
