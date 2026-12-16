@@ -647,19 +647,25 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
                   {formatEgp(avgTicket, lang)}
                 </p>
-                <div className="mt-1 flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold tabular-nums text-muted">
-                    {ar ? `قيد المراجعة: ${groupedCount(pendingRecharges, ar)}` : `Pending review: ${groupedCount(pendingRecharges, ar)}`}
-                  </span>
+                <div className="mt-1 text-xs">
                   {pendingRecharges > 0 ? (
                     <a
                       href="#/admin/recharge"
-                      className="inline-flex items-center gap-1 font-bold text-primary-strong underline-offset-2 hover:underline"
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap font-bold text-primary-strong underline-offset-2 hover:underline"
                     >
-                      <span>{ar ? 'مراجعة طلبات الشحن' : 'Review pending recharges'}</span>
+                      <span>
+                        {ar
+                          ? `مراجعة ${groupedCount(pendingRecharges, ar)} طلب شحن معلق`
+                          : `Review ${groupedCount(pendingRecharges, ar)} pending recharges`}
+                      </span>
                       <IconArrowEnd size={13} />
                     </a>
-                  ) : null}
+                  ) : (
+                    <span className="font-semibold tabular-nums text-muted">
+                      {ar ? 'قيد المراجعة: ' : 'Pending review: '}
+                      <span dir="ltr" className="inline-block">{groupedCount(0, ar)}</span>
+                    </span>
+                  )}
                 </div>
               </Card>
 
@@ -671,7 +677,8 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   {groupedCount(analytics.weeklyActiveLearners, ar)}
                 </p>
                 <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
-                  {ar ? `إجمالي الاشتراكات النشطة: ${groupedCount(totalSubs, ar)}` : `Active subscriptions: ${groupedCount(totalSubs, ar)}`}
+                  {ar ? 'إجمالي الاشتراكات النشطة: ' : 'Active subscriptions: '}
+                  <span dir="ltr" className="inline-block">{groupedCount(totalSubs, ar)}</span>
                 </p>
               </Card>
             </div>
@@ -686,9 +693,42 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   <p className="mt-0.5 text-xs text-muted">
                     {ar ? 'مقارنة آخر 6 شهور بالجنيه المصري وعدد عمليات الشحن المعتمدة' : 'Last 6 months approved EGP revenue and recharge count'}
                   </p>
+                  {totalApprovedCount === 0 ? (
+                    <p className="mt-1.5 text-xs font-semibold text-muted">
+                      {ar ? 'لا توجد عمليات شحن معتمدة خلال آخر 6 شهور.' : 'No approved recharges in the last 6 months.'}
+                    </p>
+                  ) : null}
                 </div>
               </div>
-              <div className="grid grid-cols-6 items-end gap-2 pt-2 sm:gap-4" style={{ minHeight: 200 }}>
+              <ul className="space-y-2.5 sm:hidden">
+                {analytics.monthlyRevenue.map((m, idx) => {
+                  const isCurrent = idx === analytics.monthlyRevenue.length - 1;
+                  const pct = m.totalPiastres > 0 ? Math.max(4, Math.round((m.totalPiastres / maxMonth) * 100)) : 0;
+                  return (
+                    <li key={m.month} className="space-y-1">
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className={`font-bold ${isCurrent ? 'text-primary-strong' : 'text-ink'}`}>
+                          {formatMonthLabel(m.month, ar)}
+                        </span>
+                        <span className="tabular-nums text-muted">
+                          <span className="font-bold text-ink">
+                            {m.totalPiastres > 0 ? formatEgp(m.totalPiastres, lang) : '0'}
+                          </span>
+                          {' · '}
+                          {ar ? `${groupedCount(m.count, ar)} عملية` : `${groupedCount(m.count, ar)} tx`}
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-field">
+                        <div
+                          className={`h-full rounded-full ${isCurrent ? 'bg-primary-strong' : 'bg-primary/70'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden grid-cols-6 items-end gap-2 pt-2 sm:grid sm:gap-4" style={{ minHeight: 200 }}>
                 {analytics.monthlyRevenue.map((m, idx) => {
                   const isCurrent = idx === analytics.monthlyRevenue.length - 1;
                   const pct = m.totalPiastres > 0 ? Math.max(8, Math.round((m.totalPiastres / maxMonth) * 100)) : 2;
@@ -781,7 +821,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                               <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-field text-xs font-extrabold tabular-nums text-muted">
                                 {idx + 1}
                               </span>
-                              <span className="truncate font-bold text-ink">
+                              <span className="line-clamp-2 font-bold text-ink sm:truncate">
                                 {ar ? c.titleAr : c.titleEn}
                               </span>
                             </div>
@@ -998,49 +1038,53 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
               <Field id="ann-title-ar" label={ar ? 'عنوان الإعلان (عربي) *' : 'Title (Arabic) *'} className="!mb-0">
                 <input
                   id="ann-title-ar"
+                  dir="rtl"
                   required
                   value={annTitleAr}
                   onChange={(e) => setAnnTitleAr(e.target.value)}
-                  placeholder={ar ? 'مثال: فتح باب حجز مراجعة ديسمبر' : 'e.g. December revision booking is open'}
-                  className={textInputClassName(false)}
+                  placeholder="مثال: فتح باب حجز مراجعة ديسمبر"
+                  className={textInputClassName(false, 'text-right')}
                 />
               </Field>
               <Field id="ann-title-en" label={ar ? 'عنوان الإعلان (إنجليزي - اختياري)' : 'Title (English - optional)'} className="!mb-0">
                 <input
                   id="ann-title-en"
+                  dir="ltr"
                   value={annTitleEn}
                   onChange={(e) => setAnnTitleEn(e.target.value)}
                   placeholder="e.g. December revision booking is open"
-                  className={textInputClassName(false)}
+                  className={textInputClassName(false, 'text-left')}
                 />
               </Field>
             </div>
             <Field id="ann-body-ar" label={ar ? 'نص الرسالة (عربي) *' : 'Message body (Arabic) *'} className="!mb-0">
               <textarea
                 id="ann-body-ar"
+                dir="rtl"
                 required
                 rows={3}
                 value={annBodyAr}
                 onChange={(e) => setAnnBodyAr(e.target.value)}
-                placeholder={ar ? 'اكتب نص الإعلان الذي سيصل للطلاب…' : 'Write the message students will receive…'}
-                className={`${textInputClassName(false)} py-2`}
+                placeholder="اكتب نص الإعلان بالعربية…"
+                className={`${textInputClassName(false, 'text-right')} py-2`}
               />
             </Field>
             <Field id="ann-body-en" label={ar ? 'نص الرسالة (إنجليزي - اختياري)' : 'Message body (English - optional)'} className="!mb-0">
               <textarea
                 id="ann-body-en"
+                dir="ltr"
                 rows={3}
                 value={annBodyEn}
                 onChange={(e) => setAnnBodyEn(e.target.value)}
                 placeholder="Write the English message students will receive…"
-                className={`${textInputClassName(false)} py-2`}
+                className={`${textInputClassName(false, 'text-left')} py-2`}
               />
             </Field>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
               <Button type="submit" variant="admin" size="sm" className="w-full sm:w-auto" disabled={annBusy}>
                 {annBusy ? (ar ? 'جاري الإرسال…' : 'Sending…') : ar ? 'إرسال الإعلان الآن' : 'Send announcement now'}
               </Button>
-              <p className="flex items-start gap-1.5 text-xs font-semibold text-muted sm:items-center">
+              <p className="flex items-start gap-1.5 text-xs font-semibold text-pending-fg sm:items-center">
                 <IconInfo size={14} className="mt-0.5 shrink-0 sm:mt-0" />
                 {ar
                   ? 'يُرسل الإعلان فورًا بعد التأكيد، ولا توجد مسودة أو إمكانية تراجع.'
