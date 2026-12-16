@@ -292,16 +292,14 @@ export function AdminRechargePage(): JSX.Element {
             {paymentTab === 'vodafone' ? <InstaPaySettings method="vodafone-cash" expanded /> : null}
           </SectionPanel>
           <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={paymentTab === 'review'}>
-            <p className="mt-2 hidden text-sm text-muted sm:block sm:text-base">{t.adminRechargeBody}</p>
-
             <div className="my-4 rounded-2xl border border-border bg-field/40 p-4">
               <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
                 <Field
                   id="recharge-request-search"
                   label={
                     ar
-                      ? 'ابحث في التصفية الحالية بالاسم أو المرجع'
-                      : 'Search within current filter by name or reference'
+                      ? 'ابحث بالاسم أو المرجع'
+                      : 'Search by name or reference'
                   }
                   startAdornment={<IconSearch size={16} />}
                   className="!mb-0"
@@ -388,13 +386,16 @@ export function AdminRechargePage(): JSX.Element {
                     );
                   })}
                 </div>
+                <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-bold tabular-nums text-muted">
+                  {ar ? `${pagination.total} طلب` : `${pagination.total} requests`}
+                </span>
               </div>
               <div
                 className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3"
                 role="group"
                 aria-label={ar ? 'تصفية بطريقة الدفع' : 'Filter by payment channel'}
               >
-                <span className="text-xs font-bold text-muted">
+                <span className="w-full text-xs font-bold text-muted sm:w-auto">
                   {ar ? 'طريقة الدفع:' : 'Channel:'}
                 </span>
                 {(['', 'INSTAPAY', 'MOBILE_WALLET', 'BANK_TRANSFER'] as const).map((ch) => {
@@ -487,14 +488,15 @@ export function AdminRechargePage(): JSX.Element {
                           {row.senderName}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs tabular-nums text-ink/85">
+                      <div className="grid gap-1.5 text-xs tabular-nums text-ink/85 sm:grid-cols-2 sm:gap-x-4">
                         {row.senderPhone ? (
-                          <div className="w-full sm:w-auto">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-muted">{ar ? 'الهاتف:' : 'Phone:'}</span>
                             <button
                               type="button"
                               data-testid={`admin-copy-phone-${row.id}`}
                               onClick={() => void copyPhone(row.id, row.senderPhone ?? '')}
-                              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 font-mono text-xs font-semibold text-ink/90 transition-colors hover:border-admin-border hover:text-ink"
+                              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-full border border-border bg-field px-2.5 py-0.5 font-mono text-xs font-semibold text-ink/90 transition-colors hover:border-admin-border hover:text-ink"
                               title={ar ? 'انسخ رقم المحوِّل' : 'Copy sender phone'}
                               dir="ltr"
                             >
@@ -511,45 +513,63 @@ export function AdminRechargePage(): JSX.Element {
                             </button>
                           </div>
                         ) : null}
-                        <span className="font-mono font-semibold text-ink/90" dir="ltr">
-                          {row.referenceNorm}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1">
-                          <IconClock size={12} />
-                          <span>
-                            {new Date(row.transferDate).toLocaleDateString(
-                              ar ? 'ar-EG-u-nu-latn' : 'en-GB',
-                              { timeZone: 'Africa/Cairo' },
-                            )}
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-muted">{ar ? 'المرجع:' : 'Reference:'}</span>
+                          <span className="font-mono font-semibold text-ink/90" dir="ltr">
+                            {row.referenceNorm}
                           </span>
-                        </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-muted">{ar ? 'التاريخ:' : 'Date:'}</span>
+                          <span className="inline-flex items-center gap-1">
+                            <IconClock size={12} />
+                            <span>
+                              {new Date(row.transferDate).toLocaleDateString(
+                                ar ? 'ar-EG-u-nu-latn' : 'en-GB',
+                                { timeZone: 'Africa/Cairo' },
+                              )}
+                            </span>
+                          </span>
+                        </div>
                         {row.proofFilename ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="min-w-0 max-w-full truncate">{row.proofFilename}</span>
-                          </>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="shrink-0 font-semibold text-muted">
+                              {ar ? 'الإيصال:' : 'Receipt:'}
+                            </span>
+                            <span className="min-w-0 truncate">{row.proofFilename}</span>
+                          </div>
                         ) : null}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
                       <RequestStatus status={row.status} />
-                      <Button
-                        variant={row.status === 'PENDING' ? 'admin' : 'secondary'}
-                        size="sm"
-                        onClick={() => open(row)}
-                      >
-                        <IconReceipt size={15} />
-                        <span>
-                          {row.status === 'PENDING'
-                            ? ar
-                              ? 'مراجعة والبت'
-                              : 'Review & decide'
-                            : ar
-                              ? 'عرض التفاصيل'
-                              : 'View details'}
-                        </span>
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {row.proofFilename ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => open(row)}
+                          >
+                            <span>{ar ? 'عرض الإيصال' : 'View receipt'}</span>
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant={row.status === 'PENDING' ? 'admin' : 'secondary'}
+                          size="sm"
+                          onClick={() => open(row)}
+                        >
+                          <IconReceipt size={15} />
+                          <span>
+                            {row.status === 'PENDING'
+                              ? ar
+                                ? 'مراجعة والبت'
+                                : 'Review & decide'
+                              : ar
+                                ? 'عرض التفاصيل'
+                                : 'View details'}
+                          </span>
+                        </Button>
+                      </div>
                     </div>
                   </Card>
                 </li>
