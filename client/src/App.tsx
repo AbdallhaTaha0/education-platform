@@ -265,7 +265,7 @@ function Shell(): JSX.Element {
       )}
       </Suspense>
       </PageErrorBoundary>
-      <Footer />
+      <Footer compact={route.startsWith('admin')} />
     </div>
   );
 }

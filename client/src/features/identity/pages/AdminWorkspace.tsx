@@ -4,7 +4,6 @@ import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import type { Route } from '../../../routes';
 import { useCodingIde } from '../../../features';
-import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { useConfirmNavigation } from '../../../components/ui/UnsavedChanges';
 import {
   IconCourses,
@@ -171,29 +170,9 @@ export function AdminWorkspace({
           </Button>
         </div>
 
-        <div className="mt-3 block text-xs font-bold text-muted sm:hidden">
-          <label htmlFor="admin-mobile-destination" className="mb-1.5 block">
-            {ar ? 'الانتقال إلى' : 'Go to'}
-          </label>
-          <FayqSelect
-            id="admin-mobile-destination"
-            ariaLabel={ar ? 'الانتقال إلى' : 'Go to'}
-            value={(current.links.find((link) => link.routes.includes(route)) ?? current.links[0]).href}
-            onChange={(nextHash) => {
-              if (confirmLeave()) window.location.hash = nextHash;
-            }}
-            options={visibleGroups.flatMap((group) =>
-              group.links.map((link) => ({
-                value: link.href,
-                label: `${ar ? group.ar : group.en} — ${ar ? link.ar : link.en}`,
-              })),
-            )}
-          />
-        </div>
-
         <nav
           aria-label={ar ? 'تبويبات لوحة الإدارة' : 'Admin dashboard tabs'}
-          className="hidden gap-1.5 rounded-xl border border-admin-border/60 bg-field p-1.5 sm:grid sm:grid-cols-3 lg:grid-cols-6"
+          className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-admin-border/60 bg-field p-1.5 sm:mt-0 sm:grid-cols-3 lg:grid-cols-6"
           data-testid="admin-dashboard-tabs"
         >
           {visibleGroups.map((group) => {
@@ -203,7 +182,7 @@ export function AdminWorkspace({
                 key={group.id}
                 href={group.links[0].href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-center text-xs font-bold no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm ${
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-center text-xs font-bold no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:gap-2 sm:px-2.5 sm:text-sm ${
                   active
                     ? 'bg-admin text-admin-ink'
                     : 'text-muted hover:bg-elevated hover:text-ink'
@@ -218,7 +197,7 @@ export function AdminWorkspace({
 
         <nav
           aria-label={ar ? 'أقسام لوحة الإدارة' : 'Management sections'}
-          className="mt-3 hidden flex-wrap items-center gap-2 sm:flex"
+          className="mt-2.5 flex flex-wrap items-center gap-2 sm:mt-3"
           data-testid="admin-section-links"
         >
           {current.links.map((link) => (
