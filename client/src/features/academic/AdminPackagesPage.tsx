@@ -250,7 +250,7 @@ export function AdminPackagesPage(): JSX.Element {
     <main id="main">
       <Container>
         <section className="py-6 text-start md:py-8">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-5">
+          <div className="flex flex-col gap-4 border-b border-border/70 pb-5 text-start sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1 space-y-2 text-start">
               <a
                 className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-admin no-underline hover:underline"
@@ -734,15 +734,25 @@ export function AdminPackagesPage(): JSX.Element {
                         </div>
                         {memberCourses.length > 0 ? (
                           <div className="rounded-xl border border-border/70 bg-field/40 p-3">
-                            <p className="mb-1.5 text-xs font-bold text-ink/75">
-                              {ar
-                                ? `الكورسات المشمولة (${memberCourses.length})`
-                                : `Included courses (${memberCourses.length})`}
-                            </p>
-                            <ul className="space-y-1 text-xs text-ink sm:text-sm">
+                            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-bold text-ink/75">
+                                {ar
+                                  ? `الكورسات المشمولة (${memberCourses.length}/3)`
+                                  : `Included courses (${memberCourses.length}/3)`}
+                              </p>
+                              {memberCourses.length < 3 ? (
+                                <span className="inline-flex rounded-full border border-pending-fg/40 bg-pending-bg px-2 py-0.5 text-[11px] font-bold text-pending-fg">
+                                  {ar ? 'غير مكتملة' : 'Incomplete (<3)'}
+                                </span>
+                              ) : null}
+                            </div>
+                            <ul className="space-y-1.5 text-xs text-ink sm:text-sm">
                               {memberCourses.map((mc) => (
-                                <li key={mc.id} className="flex items-center justify-between gap-2">
-                                  <span className="min-w-0 truncate font-semibold">
+                                <li
+                                  key={mc.id}
+                                  className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2"
+                                >
+                                  <span className="min-w-0 font-semibold leading-snug">
                                     {ar ? mc.titleAr : mc.titleEn}
                                   </span>
                                   {mc.subject || mc.teacher ? (
