@@ -80,11 +80,7 @@ export function SubscriptionCard({
 }): JSX.Element {
   const title = lang === 'ar' ? item.titleAr : item.titleEn;
   const isActive = item.state === 'ACTIVE';
-  const expiryLabel = item.expiresAt
-    ? `${labels.expiresOn} ${formatDate(item.expiresAt, lang)} (${lang === 'ar' ? 'القاهرة' : 'Cairo'})`
-    : lang === 'ar'
-      ? 'مفتوح من غير مدة انتهاء — لحد الحذف النهائي'
-      : 'No expiry, until permanent removal';
+  const expiryDateText = item.expiresAt ? formatDate(item.expiresAt, lang) : null;
   const reqTotal = item.requiredAssessmentsTotal ?? 0;
   const reqPassed = item.requiredAssessmentsPassed ?? 0;
   const pendingReview = item.pendingReviewAssessments ?? 0;
@@ -109,14 +105,27 @@ export function SubscriptionCard({
         <div className="min-w-0 flex-1">
           <h3 className="break-words text-lg font-extrabold leading-snug text-ink">{title}</h3>
           <p
-            className={`mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums ${
+            className={`mt-2 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums ${
               isActive
-                ? 'border-border bg-field text-muted'
+                ? 'border-border bg-field text-ink/80'
                 : 'border-error-fg/40 bg-error-bg/40 text-error-fg'
             }`}
           >
             {isActive ? <IconClock size={14} className="shrink-0" /> : <IconAlert size={14} className="shrink-0" />}
-            <span className="truncate">{expiryLabel}</span>
+            {expiryDateText ? (
+              <span>
+                {labels.expiresOn}{' '}
+                <span dir={lang === 'ar' ? 'rtl' : 'ltr'} className="inline-block">
+                  {expiryDateText} ({lang === 'ar' ? 'القاهرة' : 'Cairo'})
+                </span>
+              </span>
+            ) : (
+              <span>
+                {lang === 'ar'
+                  ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للدورة'
+                  : 'No expiry, until permanent removal'}
+              </span>
+            )}
           </p>
         </div>
         <StatusBadge
@@ -143,13 +152,13 @@ export function SubscriptionCard({
           className="mt-2.5"
         />
         {reqTotal > 0 || remainingText || paceText || pendingReview > 0 || needsRetry > 0 ? (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
             {reqTotal > 0 ? (
               <span
                 data-testid="course-assessments-progress"
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-muted"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-ink/85"
               >
-                <IconCheck size={11} className={reqPassed >= reqTotal ? 'text-success-fg' : 'text-muted'} />
+                <IconCheck size={12} className={reqPassed >= reqTotal ? 'text-success-fg' : 'text-muted'} />
                 <span>
                   {lang === 'ar'
                     ? `الاختبارات: ${reqPassed}/${reqTotal}`
@@ -160,9 +169,9 @@ export function SubscriptionCard({
             {remainingText ? (
               <span
                 data-testid="course-remaining-time"
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-muted"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-ink/85"
               >
-                <IconClock size={11} />
+                <IconClock size={12} />
                 <span>
                   {lang === 'ar' ? `متبقي ${remainingText}` : `${remainingText} left`}
                 </span>
@@ -171,7 +180,7 @@ export function SubscriptionCard({
             {paceText ? (
               <span
                 data-testid="course-pace-hint"
-                className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-primary-strong"
+                className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-primary-strong"
               >
                 <span>{paceText}</span>
               </span>
@@ -210,7 +219,7 @@ export function SubscriptionCard({
             <IconClock size={16} className="mt-0.5 shrink-0" />
             <span>
               {lang === 'ar'
-                ? 'المشاهدة مش متاحة دلوقتي — الكورس هيفتح أول ما يتنشر.'
+                ? 'المشاهدة غير متاحة حاليًا؛ ستُفتح الدورة فور نشرها.'
                 : 'Viewing is currently unavailable; it opens when the course is published.'}
             </span>
           </p>
@@ -245,11 +254,11 @@ export function SubscriptionCard({
               <span>
                 {next?.kind === 'RESUME_LESSON'
                   ? lang === 'ar'
-                    ? `كمّل من ${formatResumeClock(next.positionSeconds)}`
+                    ? `استئناف من ${formatResumeClock(next.positionSeconds)}`
                     : `Resume at ${formatResumeClock(next.positionSeconds)}`
                   : next?.kind === 'COMPLETED'
                     ? lang === 'ar'
-                      ? 'مراجعة الكورس'
+                      ? 'مراجعة الدورة'
                       : 'Review course'
                     : item.lastLessonId
                       ? labels.resume
@@ -300,7 +309,7 @@ export function CourseOutline({
     <div className="space-y-3.5" data-testid="course-outline">
       {sections.length === 0 ? (
         <p className="text-sm text-muted">
-          {lang === 'ar' ? 'مفيش دروس في الكورس ده لسه.' : labels.notStarted}
+          {lang === 'ar' ? 'لم تُنشر دروس في هذه الدورة بعد.' : 'No lessons published yet.'}
         </p>
       ) : null}
       {sections.map((section) => {
@@ -350,23 +359,23 @@ export function CourseOutline({
                 const durationLabel = formatDuration(lesson.durationSeconds ?? null);
                 const statusText = disabled
                   ? lang === 'ar'
-                    ? 'استنّى لحد ما الفيديو يجهز…'
+                    ? 'انتظر حتى يجهز الفيديو…'
                     : 'Wait for the playback request to finish.'
                   : lesson.locked
                     ? lang === 'ar'
-                      ? 'مقفول — خلّص الاختبار المطلوب الأول'
+                      ? 'مغلق — أتمّ الاختبار المطلوب أولًا'
                       : 'Pass required assessments'
                     : !lesson.playable
                       ? lang === 'ar'
-                        ? 'الفيديو مش متاح دلوقتي'
+                        ? 'الفيديو غير متاح حاليًا'
                         : 'Video currently unavailable'
                       : state === 'completed'
                         ? labels.completed
                         : lang === 'ar'
                           ? selected
-                            ? 'شغّال دلوقتي'
+                            ? 'قيد المشاهدة'
                             : state === 'current'
-                              ? 'كمّل من مكان ما وقفت'
+                              ? 'استئناف من حيث توقفت'
                               : labels.notStarted
                           : state === 'current'
                             ? labels.resume
@@ -512,21 +521,23 @@ export function CourseOutline({
                     ) : null}
                     </div>
                     {lesson.locked && !disabled ? (
-                      <ul className="mt-2 space-y-1.5 ps-2">
+                      <ul className="mt-2 space-y-1.5">
                         {lesson.blockingAssessmentIds?.map((id, i) => (
                           <li key={id}>
                             <a
                               href={`#/assessment/${id}`}
-                              className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-pending-fg/40 bg-pending-bg/40 px-3 py-1.5 text-xs font-bold text-pending-fg no-underline transition-colors hover:bg-pending-bg/70"
+                              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-control border border-pending-fg/40 bg-pending-bg/40 px-3 py-2 text-xs font-bold leading-snug text-pending-fg no-underline transition-colors hover:bg-pending-bg/70"
                             >
-                              <IconLock size={13} />
-                              <span>
-                                {lang === 'ar'
-                                  ? 'خلّص الاختبار المطلوب عشان تفتح الدرس · رقم'
-                                  : 'Solve the required assessment to unlock this lesson'}{' '}
-                                <span className="tabular-nums">{i + 1}</span>
+                              <span className="flex min-w-0 items-center gap-2">
+                                <IconLock size={13} className="shrink-0" />
+                                <span>
+                                  {lang === 'ar'
+                                    ? 'أتمّ الاختبار المطلوب لفتح الدرس · رقم'
+                                    : 'Solve the required assessment to unlock this lesson'}{' '}
+                                  <span className="tabular-nums">{i + 1}</span>
+                                </span>
                               </span>
-                              <IconArrowEnd size={13} />
+                              <IconArrowEnd size={13} className="shrink-0" />
                             </a>
                           </li>
                         ))}
@@ -596,7 +607,7 @@ export function SignInRequired({ lang }: { lang: 'ar' | 'en' }): JSX.Element {
       <ErrorBlock
         message={
           lang === 'ar'
-            ? 'انتهت جلسة الدخول لحماية حسابك. سجّل دخولك تاني وهنرجّعك لنفس الدرس.'
+            ? 'انتهت جلسة الدخول لحماية حسابك. سجّل الدخول مرة أخرى للعودة إلى الدرس نفسه.'
             : 'Your sign-in session has ended for security. Sign in again to return right where you left off.'
         }
       />
@@ -655,7 +666,7 @@ export function ErrorBlock({
 export function formatDate(value: string, lang: 'ar' | 'en'): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
