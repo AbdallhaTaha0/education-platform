@@ -508,6 +508,113 @@ function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | null {
           ],
         };
   }
+  if (kind === 'privacy') {
+    return ar
+      ? {
+          title: 'سياسة الخصوصية',
+          updated: '17 ديسمبر 2026',
+          intro:
+            'تلتزم منصة FAYQ (منصة تعليمية إلكترونية تعمل عبر الإنترنت في جمهورية مصر العربية دون مقر لاستقبال الزوار) بحماية خصوصية الطلاب وأولياء الأمور. توضّح هذه السياسة البيانات التي نجمعها وكيفية استخدامها وحمايتها:',
+          sections: [
+            {
+              heading: '1. البيانات التي نجمعها',
+              items: [
+                'بيانات الحساب: الاسم، البريد الإلكتروني، رقم الهاتف المحمول، والبيانات الدراسية التي يختار الطالب إضافتها في ملفه.',
+                'بيانات الدفع والاشتراكات: سجلات الشحن والشراء والاشتراكات، وإيصالات التحويل اليدوي إن وُجدت. لا نقوم بتخزين أرقام البطاقات البنكية على خوادمنا؛ وتتم معالجة المدفوعات الإلكترونية عبر بوابات دفع مرخّصة.',
+                'بيانات التعلّم: الدورات المشترك بها، تقدّم مشاهدة الدروس، إجابات التقييمات والاختبارات، والإشعارات داخل المنصة.',
+                'بيانات تقنية وأمنية: بيانات الجلسات لحماية الحساب، ومعرّفات تقنية لازمة لتشغيل وحماية الفيديوهات عبر نظام حماية المحتوى (DRM).',
+              ],
+            },
+            {
+              heading: '2. كيف نستخدم بياناتك',
+              items: [
+                'تقديم الدورات المسجّلة، ومتابعة تقدّم الطالب، وتفعيل الاشتراكات والتحقّق من صلاحيتها.',
+                'مراجعة عمليات الدفع وشحن المحفظة، وإرسال رسائل استعادة كلمة المرور والتنبيهات المهمة.',
+                'حماية المنصة والمحتوى من مشاركة الحسابات أو الاستخدام غير المصرّح به، وتقديم الدعم الفني.',
+              ],
+            },
+            {
+              heading: '3. ملفات تعريف الارتباط (Cookies) وتخزين المتصفح',
+              items: [
+                'تُحفظ بيانات جلسة تسجيل الدخول حصريًا داخل ملفات تعريف ارتباط آمنة (HttpOnly Cookies) ولا تُحفظ في التخزين المحلي للمتصفح (Local Storage).',
+                'يُستخدم تخزين المتصفح فقط لحفظ التفضيلات غير الحساسة مثل اللغة المختارة والمظهر (الوضع الداكن أو الفاتح).',
+              ],
+            },
+            {
+              heading: '4. مشاركة البيانات ومزوّدو الخدمة',
+              items: [
+                'لا نبيع أو نؤجّر بيانات الطلاب لأي طرف ثالث.',
+                'تُعالج البيانات فقط عبر مزوّدي البنية التحتية الأساسيين اللازمين لتشغيل المنصة (الاستضافة السحابية وتخزين الملفات، خدمة إرسال البريد الإلكتروني لاستعادة كلمة المرور، خدمة حماية الفيديو المستقلة DRM، وبوابات الدفع المرخّصة عند الدفع الإلكتروني).',
+              ],
+            },
+            {
+              heading: '5. خصوصية الطلاب دون سن الرشد',
+              items: [
+                'المنصة موجّهة لطلاب المرحلة الثانوية؛ ويُشترط استخدام المنصة وإتمام عمليات الدفع بعلم وموافقة ولي الأمر عند اللزوم وفقًا للقانون المصري.',
+              ],
+            },
+            {
+              heading: '6. حماية البيانات والاحتفاظ بها وحقوقك',
+              items: [
+                'تُحفظ كلمات المرور بصورة مشفّرة، وتُحذف ملفات إيصالات التحويل اليدوي تلقائيًا بعد 180 يومًا من مراجعتها مع الاحتفاظ بسجلات التدقيق الأساسية فقط.',
+                'يحق لك أو لولي أمرك طلب تحديث بيانات الحساب أو حذفها أو الاستفسار عن أي أمر يتعلق بالخصوصية عبر التواصل معنا من خلال صفحة المساعدة والدعم.',
+              ],
+            },
+          ],
+        }
+      : {
+          title: 'Privacy Policy',
+          updated: 'December 17, 2026',
+          intro:
+            'FAYQ (an online educational platform operating in Egypt with no physical walk-in office) is committed to protecting the privacy of students and parents. This policy explains what data we collect, how we use it, and how we protect it:',
+          sections: [
+            {
+              heading: '1. Data We Collect',
+              items: [
+                'Account details: display name, email address, mobile phone number, and any academic profile information you choose to provide.',
+                'Payment & subscription records: wallet top-up requests, purchase receipts, subscription records, and manual transfer proofs when uploaded. We never store bank card numbers on our servers; online payments are processed by licensed payment gateways.',
+                'Learning activity: enrolled courses, lesson viewing progress, quiz/assessment submissions, and in-app notifications.',
+                'Technical & security data: session records to keep accounts secure and technical playback identifiers required for DRM video protection.',
+              ],
+            },
+            {
+              heading: '2. How We Use Your Data',
+              items: [
+                'Delivering recorded courses, tracking student progress, and managing active course/package access.',
+                'Verifying payments and wallet top-ups, and sending password-recovery emails and essential account notices.',
+                'Preventing unauthorized account sharing or content piracy, and providing customer support.',
+              ],
+            },
+            {
+              heading: '3. Cookies & Browser Storage',
+              items: [
+                'Authentication and session tokens are stored strictly in secure HttpOnly cookies and never in browser local storage.',
+                'Browser storage is used only for non-sensitive preferences such as selected language and light/dark theme.',
+              ],
+            },
+            {
+              heading: '4. Data Sharing & Service Providers',
+              items: [
+                'We never sell or rent student personal data to third parties.',
+                'Data is processed only by essential infrastructure providers needed to operate the platform (cloud hosting and storage, email delivery for password recovery, our independent external video DRM service, and licensed Egyptian payment gateways when you pay online).',
+              ],
+            },
+            {
+              heading: '5. Students Under 18 (Minors)',
+              items: [
+                'FAYQ serves secondary-school students. Where required by Egyptian law, account registration and paid purchases by minors require the awareness and consent of a parent or legal guardian.',
+              ],
+            },
+            {
+              heading: '6. Security, Retention & Your Rights',
+              items: [
+                'Passwords are stored securely using cryptographic hashing, and manual transfer proof files are automatically deleted 180 days after review while retaining minimal audit records.',
+                'You or your parent/guardian may contact us via the Help & Support page to request updating or deleting your account data or to ask any privacy-related question.',
+              ],
+            },
+          ],
+        };
+  }
   return null;
 }
 
