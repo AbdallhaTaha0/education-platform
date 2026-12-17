@@ -291,14 +291,14 @@ export function StudentDirectoryPage(): JSX.Element {
                       />
                     </div>
                   ) : (
-                    <ul className="my-4 grid gap-4 md:grid-cols-2">
+                    <ul className="my-4 grid items-start gap-4 md:grid-cols-2">
                       {data.students.map((s) => {
                         const devicesOpen = selected === s.id;
                         const profileOpen = profileStudent === s.id;
                         return (
                           <li key={s.id}>
                             <Card
-                              className={`flex h-full flex-col gap-3 rounded-2xl !p-5 transition-colors ${
+                              className={`flex flex-col gap-3 rounded-2xl !p-5 transition-colors ${
                                 devicesOpen || profileOpen
                                   ? 'border-admin-border bg-admin-surface'
                                   : 'border-border bg-surface hover:border-border-strong'
@@ -318,7 +318,7 @@ export function StudentDirectoryPage(): JSX.Element {
                                 </span>
                               </div>
 
-                              <div className="mt-auto grid grid-cols-2 gap-2 border-t border-border/70 pt-3 sm:flex sm:flex-wrap sm:items-center">
+                              <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-3 sm:flex sm:flex-wrap sm:items-center">
                                 <Button
                                   type="button"
                                   size="sm"
