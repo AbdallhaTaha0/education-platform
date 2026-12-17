@@ -14,7 +14,7 @@ export function unreadCountLabel(
   formatted: string,
 ): string {
   if (lang !== 'ar') return `${formatted} ${fallbackUnit}`;
-  if (count === 0) return 'مفيش إشعارات غير مقروءة';
+  if (count === 0) return 'لا توجد إشعارات غير مقروءة';
   if (count === 1) return 'إشعار واحد غير مقروء';
   if (count === 2) return 'إشعارين غير مقروءين';
   const mod100 = count % 100;
@@ -50,7 +50,7 @@ function itemActionLabel(item: NotificationItem, lang: 'ar' | 'en'): string {
   if (item.target?.kind === 'STUDENT_ASSESSMENT') {
     return lang === 'ar' ? 'راجع الملاحظة وأعد الحل' : 'Review feedback & retry';
   }
-  if (item.target?.kind === 'COURSE_LEARN') return lang === 'ar' ? 'العودة للكورس' : 'Open course';
+  if (item.target?.kind === 'COURSE_LEARN') return lang === 'ar' ? 'العودة إلى الدورة' : 'Open course';
   return lang === 'ar' ? 'عرض التفاصيل' : 'View details';
 }
 
@@ -88,7 +88,7 @@ export function NotificationEntry({
   const { store, state } = useNotifications();
   const count = state.unreadCount;
   const hasUnread = count !== null && count > 0;
-  const number = new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB');
+  const number = new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB');
   const description = state.countError
     ? t.notificationsCountError
     : count === null
@@ -255,7 +255,7 @@ export function NotificationEntry({
       ) : isEmpty ? (
         <div className="fayq-fade-in px-4 py-6 text-center">
           <p className="text-base font-semibold text-ink sm:text-sm">
-            {ar ? 'مفيش إشعارات جديدة دلوقتي' : 'No new notifications right now'}
+            {ar ? 'لا توجد إشعارات جديدة حاليًا' : 'No new notifications right now'}
           </p>
         </div>
       ) : null}

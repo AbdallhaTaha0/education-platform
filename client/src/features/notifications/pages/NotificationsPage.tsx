@@ -84,10 +84,11 @@ export function NotificationsPage(): JSX.Element {
       window.removeEventListener('offline', update);
     };
   }, []);
-  const number = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-GB');
-  const date = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', {
+  const number = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
+  const date = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     dateStyle: 'medium',
     timeStyle: 'short',
+    hour12: false,
   });
   const busy = state.busy !== null;
   return (
@@ -108,7 +109,7 @@ export function NotificationsPage(): JSX.Element {
               <p className="mt-2 text-muted">
                 {user?.role === 'ADMIN'
                   ? lang === 'ar'
-                    ? 'كل تنبيهات إدارة المنصة اللي محتاجة متابعتك في مكان واحد.'
+                    ? 'جميع تنبيهات إدارة المنصة التي تحتاج إلى متابعتك في مكان واحد.'
                     : 'Platform administration updates that need your attention, in one place.'
                   : t.notificationsSubtitle}
               </p>
@@ -166,27 +167,28 @@ export function NotificationsPage(): JSX.Element {
                         ? t.notificationsRefreshing
                         : t.notificationsRefresh}
                     </Button>
-                    <Button
-                      disabled={
-                        !state.loaded ||
-                        busy ||
-                        state.loading ||
-                        state.unreadCount === 0 ||
-                        state.unreadCount === null
-                      }
-                      disabledReason={
-                        busy || state.loading || !state.loaded
-                          ? undefined
-                          : {
-                              ar: 'مفيش إشعارات غير مقروءة.',
-                              en: 'There are no unread notifications.',
-                            }
-                      }
-                      onClick={() => void store.readAll()}
-                    >
-                      <IconCheck size={16} />
-                      <span>{state.busy === 'all' ? t.notificationsSaving : t.notificationsMarkAll}</span>
-                    </Button>
+                    {state.unreadCount !== 0 ? (
+                      <Button
+                        disabled={
+                          !state.loaded ||
+                          busy ||
+                          state.loading ||
+                          state.unreadCount === null
+                        }
+                        disabledReason={
+                          busy || state.loading || !state.loaded
+                            ? undefined
+                            : {
+                                ar: 'لا توجد إشعارات غير مقروءة.',
+                                en: 'There are no unread notifications.',
+                              }
+                        }
+                        onClick={() => void store.readAll()}
+                      >
+                        <IconCheck size={16} />
+                        <span>{state.busy === 'all' ? t.notificationsSaving : t.notificationsMarkAll}</span>
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
                 <div
@@ -309,9 +311,9 @@ export function NotificationsPage(): JSX.Element {
                   ) : null}
                 </div>
               </Card>
-              {state.actionError ? <Notice kind="error">{t.notificationsSaveError}</Notice> : null}
+              {state.actionError ? <Notice kind="error" inline>{t.notificationsSaveError}</Notice> : null}
               {state.error || state.countError ? (
-                <Notice kind="error">
+                <Notice kind="error" inline>
                   <div>
                     <p>{t.notificationsLoadError}</p>
                     <Button
@@ -351,7 +353,7 @@ export function NotificationsPage(): JSX.Element {
                   <h2 className="section-title text-ink">
                     {category !== 'all'
                       ? lang === 'ar'
-                        ? 'مفيش إشعارات في التصنيف ده حالياً'
+                        ? 'لا توجد إشعارات في هذا التصنيف حاليًا'
                         : 'No notifications in this category right now'
                       : state.unreadOnly
                         ? t.notificationsEmptyUnread
@@ -360,10 +362,10 @@ export function NotificationsPage(): JSX.Element {
                   <p className="mt-2 text-muted">
                     {category !== 'all'
                       ? lang === 'ar'
-                        ? 'تقدر ترجع لعرض كل الإشعارات من الفلتر فوق.'
+                        ? 'يمكنك العودة لعرض جميع الإشعارات من عامل التصفية أعلاه.'
                         : 'You can switch back to All notifications using the filter above.'
                       : state.unreadOnly && lang === 'ar'
-                        ? 'كل إشعاراتك اتقرأت خلاص. تقدر تعرض الكل من الفلتر فوق.'
+                        ? 'تمت قراءة جميع إشعاراتك. يمكنك عرض الكل من عامل التصفية أعلاه.'
                         : t.notificationsEmptyBody}
                   </p>
                   <div className="mt-5 flex flex-wrap justify-center gap-2.5">
@@ -377,20 +379,24 @@ export function NotificationsPage(): JSX.Element {
                           if (state.unreadOnly) store.setFilter(false);
                         }}
                       >
-                        {lang === 'ar' ? 'عرض كل الإشعارات' : 'Show all notifications'}
+                        {lang === 'ar' ? 'عرض جميع الإشعارات' : 'Show all notifications'}
                       </Button>
                     ) : null}
                     <a
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive"
+                      className={
+                        category === 'all' && !state.unreadOnly
+                          ? 'inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover'
+                          : 'inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive'
+                      }
                       href={user?.role === 'ADMIN' ? '#/admin/summary' : '#/dashboard'}
                     >
                       <IconArrowStart size={16} />
                       <span>
                         {lang === 'ar'
                           ? user?.role === 'ADMIN'
-                            ? 'رجوع للوحة الإدارة'
-                            : 'رجوع لكورساتي'
-                          : 'Return to your tasks'}
+                            ? 'العودة إلى لوحة الإدارة'
+                            : 'العودة إلى دوراتي'
+                          : 'Return to My learning'}
                       </span>
                     </a>
                   </div>
@@ -467,25 +473,25 @@ export function NotificationsPage(): JSX.Element {
                               </span>
                             </div>
                             <p className="mt-2 leading-relaxed text-muted">{body}</p>
-                            <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                            <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-ink/80">
                               <IconClock size={14} className="shrink-0" />
                               <span>
                                 {item.type === 'SUBSCRIPTION_EXPIRED'
                                   ? t.notificationsExpiredOn
                                   : t.notificationsDate}
                               </span>{' '}
-                              <bdi className="tabular-nums">
+                              <span dir={lang === 'ar' ? 'rtl' : 'ltr'} className="inline-block tabular-nums">
                                 <time dateTime={item.occurredAt}>
                                   {date.format(new Date(item.occurredAt))}
                                 </time>
-                              </bdi>
+                              </span>
                             </p>
-                            <div className="mt-4 flex flex-wrap items-center gap-3">
+                            <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-3">
                               {href ? (
                                 <a
                                   href={href}
                                   onClick={() => { if (!read) void store.setRead(item.id, true); }}
-                                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-primary-strong/35 bg-surface/80 px-3.5 text-sm font-bold text-primary-strong no-underline transition-colors hover:bg-interactive"
+                                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-primary-strong/35 bg-surface/80 px-3 text-xs font-bold text-primary-strong no-underline transition-colors hover:bg-interactive sm:gap-2 sm:px-3.5 sm:text-sm"
                                 >
                                   <span>
                                     {item.target?.kind === 'WALLET'
@@ -503,15 +509,27 @@ export function NotificationsPage(): JSX.Element {
                                             ? 'مراجعة الحلول'
                                             : 'Review submissions'
                                           : item.target?.kind === 'STUDENT_ASSESSMENT'
-                                            ? lang === 'ar'
-                                              ? 'راجع الملاحظة وأعد الحل'
-                                              : 'Review feedback & resubmit'
+                                            ? item.type === 'ASSESSMENT_APPROVED'
+                                              ? lang === 'ar'
+                                                ? 'عرض نتيجة التقييم'
+                                                : 'View assessment result'
+                                              : lang === 'ar'
+                                                ? 'مراجعة الملاحظة وإعادة الحل'
+                                                : 'Review feedback & resubmit'
                                             : item.target?.kind === 'COURSE_LEARN'
                                               ? lang === 'ar'
-                                                ? 'العودة للكورس'
+                                                ? 'العودة إلى الدورة'
                                                 : 'Open course'
                                               : t.notificationsOpenCourse}
                                   </span>
+                                  <IconArrowEnd size={16} />
+                                </a>
+                              ) : item.type === 'ADMIN_ANNOUNCEMENT' ? (
+                                <a
+                                  href={isAdmin ? '#/admin/summary' : '#/dashboard'}
+                                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border-strong bg-surface/80 px-3 text-xs font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:text-primary-strong sm:gap-2 sm:px-3.5 sm:text-sm"
+                                >
+                                  <span>{lang === 'ar' ? 'فتح دوراتي' : 'Open My learning'}</span>
                                   <IconArrowEnd size={16} />
                                 </a>
                               ) : (
