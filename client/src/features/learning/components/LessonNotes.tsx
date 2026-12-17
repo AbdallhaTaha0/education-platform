@@ -125,7 +125,7 @@ export function LessonNotes({
               ? `${notes.length} ملاحظة محفوظة`
               : `${notes.length} saved`
             : ar
-              ? 'بتتحفظ على جهازك مع توقيت الفيديو'
+              ? 'تُحفظ على جهازك مع توقيت الفيديو'
               : 'Saved on this device with video timestamp'}
         </span>
       </div>

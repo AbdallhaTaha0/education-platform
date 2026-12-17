@@ -31,7 +31,9 @@ export function LessonAssessments({ lessonId }: { lessonId: string }): JSX.Eleme
     };
   }, [lessonId, ar]);
 
-  const visibleItems = items.filter((a) => !codingEnabled || (a.ide ?? 'javascript') === mode);
+  const distinctModes = Array.from(new Set(items.map((a) => a.ide).filter((m): m is IDEMode => Boolean(m))));
+  const showModeTabs = codingEnabled && distinctModes.length > 1;
+  const visibleItems = showModeTabs ? items.filter((a) => (a.ide ?? 'javascript') === mode) : items;
 
   return (
     <section className="mt-5 rounded-card border border-border bg-surface p-4 sm:p-5">
@@ -47,7 +49,7 @@ export function LessonAssessments({ lessonId }: { lessonId: string }): JSX.Eleme
         ) : null}
       </div>
 
-      {codingEnabled ? (
+      {showModeTabs ? (
         <ModeTabs value={mode} onChange={setMode} label={ar ? 'نوع الاختبار' : 'Assessment IDE type'} />
       ) : null}
 
@@ -55,7 +57,7 @@ export function LessonAssessments({ lessonId }: { lessonId: string }): JSX.Eleme
 
       {visibleItems.length === 0 && !error ? (
         <p className="rounded-control border border-dashed border-border bg-field/40 px-3.5 py-4 text-sm text-muted">
-          {ar ? 'مفيش واجبات أو اختبارات منشورة للدرس ده دلوقتي.' : 'No published assessments for this lesson.'}
+          {ar ? 'لا توجد واجبات أو اختبارات منشورة لهذا الدرس حاليًا.' : 'No published assessments for this lesson.'}
         </p>
       ) : (
         <ul className="space-y-2.5">
@@ -82,7 +84,7 @@ export function LessonAssessments({ lessonId }: { lessonId: string }): JSX.Eleme
                   {a.passed ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-success-fg/40 bg-success-bg px-2.5 py-0.5 text-xs font-bold text-success-fg">
                       <IconCheck size={12} />
-                      <span>{ar ? 'نجحت فيه' : 'Passed'}</span>
+                      <span>{ar ? 'تم الاجتياز' : 'Passed'}</span>
                     </span>
                   ) : null}
                 </div>

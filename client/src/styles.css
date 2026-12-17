@@ -1319,10 +1319,11 @@ html[data-virtual-keyboard='open'] .mobile-dock,
     top: 5.5rem;
   }
   .course-plan-sidebar .course-plan__sections {
-    max-height: calc(100dvh - 18rem);
+    max-height: calc(100dvh - 9rem);
     min-height: 12rem;
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding-bottom: 0.75rem;
   }
 }
 

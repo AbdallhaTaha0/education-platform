@@ -49,7 +49,7 @@ describe('learning access recovery presentation (mocked hooks, no browser/playba
       state.playbackError = 'SUBSCRIPTION_EXPIRED';
       const html = markup(lang);
       expect(html).not.toContain('href="#/login"');
-      expect(html).toContain(lang === 'ar' ? 'اشتراكك في الكورس انتهى' : 'Your subscription has expired');
+      expect(html).toContain(lang === 'ar' ? 'انتهى اشتراكك في هذه الدورة' : 'Your subscription has expired');
     });
     it(`${lang}: unrelated load failures retain Retry`, () => {
       state.outlineError = 'UNKNOWN';
