@@ -1,6 +1,5 @@
 const CONSENT_COOKIE_NAME = 'fayq_legal_consent';
 export const CONSENT_VERSION = 'v1';
-const CONSENT_PENDING_KEY = 'fayq_consent_pending';
 const ONE_YEAR_SECONDS = 31536000;
 
 export function hasConsentCookie(cookieString: string): boolean {
@@ -17,28 +16,4 @@ export function saveLegalConsentCookie(): void {
   if (typeof document === 'undefined') return;
   const secure = typeof window !== 'undefined' && window.location.protocol === 'https:';
   document.cookie = formatConsentCookie(secure);
-  try {
-    window.sessionStorage.removeItem(CONSENT_PENDING_KEY);
-  } catch {
-    // Ignore restricted storage contexts.
-  }
-}
-
-export function markPostSignupConsentPending(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage.setItem(CONSENT_PENDING_KEY, CONSENT_VERSION);
-  } catch {
-    // Ignore restricted storage contexts.
-  }
-}
-
-export function isPostSignupConsentPending(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  if (hasConsentCookie(document.cookie)) return false;
-  try {
-    return window.sessionStorage.getItem(CONSENT_PENDING_KEY) === CONSENT_VERSION;
-  } catch {
-    return false;
-  }
 }

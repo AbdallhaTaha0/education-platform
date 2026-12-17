@@ -420,6 +420,10 @@ const routes = [
     "/auth/me"
   ],
   [
+    "post",
+    "/auth/accept-legal"
+  ],
+  [
     "patch",
     "/auth/profile"
   ],

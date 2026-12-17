@@ -144,6 +144,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
         role: check.user.role,
         createdAt: check.user.createdAt,
         mustChangePassword: Boolean(check.user.mustChangePassword),
+        legalConsentAt: check.user.legalConsentAt ?? null,
       },
     };
     next();

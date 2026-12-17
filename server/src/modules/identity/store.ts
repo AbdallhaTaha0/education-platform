@@ -11,7 +11,7 @@ import {
 
 export type SafeUser = Pick<
   User,
-  'id' | 'email' | 'phone' | 'displayName' | 'role' | 'createdAt' | 'mustChangePassword'
+  'id' | 'email' | 'phone' | 'displayName' | 'role' | 'createdAt' | 'mustChangePassword' | 'legalConsentAt'
 >;
 
 export function toSafeUser(user: User): SafeUser {
@@ -23,6 +23,7 @@ export function toSafeUser(user: User): SafeUser {
     role: user.role,
     createdAt: user.createdAt,
     mustChangePassword: Boolean(user.mustChangePassword),
+    legalConsentAt: user.legalConsentAt ?? null,
   };
 }
 
