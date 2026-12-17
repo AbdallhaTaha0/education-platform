@@ -29,7 +29,7 @@ import {
   readVerifiedGoogleEmail,
   resolveOAuthOrigin,
 } from './google-oauth.js';
-import { bindSessionCsrf, getActiveSession } from './store.js';
+import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
 import { verifyAccessToken } from './tokens.js';
 import { updateProfile, studentDirectory } from './profile.js';
 import { readStudentProfile, editStudentProfile } from './student-profile.js';
@@ -307,6 +307,23 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     requireAuth,
     asyncRoute(async (req, res) => {
       res.status(200).json(ok({ user: req.auth?.user ?? null }));
+    }),
+  );
+  router.post(
+    '/accept-legal',
+    requireOrigin,
+    requireAuth,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      const now = new Date(ctx.clock ? ctx.clock() : Date.now());
+      const updated = await ctx.prisma.user.update({
+        where: { id: req.auth!.userId },
+        data: { legalConsentAt: now },
+      });
+      const consentCookie = `fayq_legal_consent=v1; Path=/; Max-Age=31536000; SameSite=Lax${ctx.auth.cookieSecure ? '; Secure' : ''}`;
+      setCookies(res, [consentCookie]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(ok({ user: toSafeUser(updated) }));
     }),
   );
   router.patch('/profile',limit('profile-edit',LOGIN_LIMIT),requireOrigin,requireAuth,requireSessionCsrf,asyncRoute(async(req,res)=>{

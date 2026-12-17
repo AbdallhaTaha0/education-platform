@@ -8,7 +8,6 @@ import { IconCheck, IconLock, IconUser } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { fieldError, localize, useTitleFocus } from '../components/IdentityForm';
-import { markPostSignupConsentPending } from '../consent';
 import { PasswordFields } from '../components/PasswordFields';
 import {
   confirmPasswordErrorMessage,
@@ -143,7 +142,6 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         retryOnAuth: false,
         body: { firstName, lastName, displayName, email, phone, password, ...details },
       });
-      markPostSignupConsentPending();
       await reload();
       onDone();
     } catch (err) {

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { apiFetch } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { IconShield } from '../../../components/ui/Icons';
+import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { publicHref } from '../../../seo/paths';
 import { publishedPolicy } from '../pages/HelpPages';
@@ -8,7 +10,7 @@ import { saveLegalConsentCookie } from '../consent';
 
 interface LegalConsentModalProps {
   open: boolean;
-  onAccepted: () => void;
+  onAccepted: () => Promise<void> | void;
 }
 
 export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps): JSX.Element | null {
@@ -17,6 +19,8 @@ export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps):
   const [privacyChecked, setPrivacyChecked] = useState(false);
   const [termsChecked, setTermsChecked] = useState(false);
   const [refundsChecked, setRefundsChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
 
   const allChecked = privacyChecked && termsChecked && refundsChecked;
   const policy = publishedPolicy('privacy', ar);
@@ -38,10 +42,19 @@ export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps):
     setRefundsChecked(checked);
   }
 
-  function handleAccept(): void {
-    if (!allChecked) return;
-    saveLegalConsentCookie();
-    onAccepted();
+  async function handleAccept(): Promise<void> {
+    if (!allChecked || busy) return;
+    setBusy(true);
+    setError(false);
+    try {
+      await apiFetch('/auth/accept-legal', { method: 'POST' });
+      saveLegalConsentCookie();
+      await onAccepted();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -162,19 +175,32 @@ export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps):
 
           <p className="text-xs leading-relaxed text-muted">
             {ar
-              ? 'بالموافقة يتم حفظ ملف تعريف ارتباط (Cookie) على متصفحك لتوثيق موافقتك على سياسة الخصوصية والشروط والأحكام.'
-              : 'By accepting, a cookie is saved in your browser to record your agreement to our Privacy Policy and Terms & Conditions.'}
+              ? 'بالموافقة يتم حفظ موافقتك على حسابك وحفظ ملف تعريف ارتباط (Cookie) على متصفحك لتوثيق موافقتك على سياسة الخصوصية والشروط والأحكام.'
+              : 'By accepting, your consent is saved on your account and a cookie is stored in your browser to record your agreement.'}
           </p>
+          {error ? (
+            <Notice kind="error">
+              {ar
+                ? 'تعذّر حفظ الموافقة حاليًا. يرجى المحاولة مرة أخرى.'
+                : 'Could not save your consent right now. Please try again.'}
+            </Notice>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 py-3.5 sm:px-6">
           {!allChecked ? (
-            <Button type="button" variant="secondary" onClick={() => toggleAll(true)}>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => toggleAll(true)}>
               {ar ? 'تحديد الكل' : 'Select all'}
             </Button>
           ) : null}
-          <Button type="button" variant="primary" disabled={!allChecked} onClick={handleAccept}>
-            {ar ? 'موافقة ومتابعة' : 'Accept & Continue'}
+          <Button type="button" variant="primary" disabled={!allChecked || busy} onClick={() => void handleAccept()}>
+            {busy
+              ? ar
+                ? 'جاري الحفظ…'
+                : 'Saving…'
+              : ar
+                ? 'موافقة ومتابعة'
+                : 'Accept & Continue'}
           </Button>
         </div>
       </div>

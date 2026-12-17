@@ -21,6 +21,7 @@ export interface SafeUser {
   role: 'STUDENT' | 'ADMIN';
   createdAt: string;
   mustChangePassword?: boolean;
+  legalConsentAt?: string | null;
 }
 
 export interface ApiFailure {
