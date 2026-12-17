@@ -31,7 +31,7 @@ import {
 } from './google-oauth.js';
 import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
 import { verifyAccessToken } from './tokens.js';
-import { updateProfile, studentDirectory } from './profile.js';
+import { updateProfile, studentDirectory, setStudentAccountStatus } from './profile.js';
 import { readStudentProfile, editStudentProfile } from './student-profile.js';
 import {
   adminResetStudentPassword,
@@ -356,6 +356,19 @@ export function createAdminRouter(ctx: IdentityContext): Router {
   router.patch('/students/:studentId/profile',limit('admin-student-profile-edit',LOGIN_LIMIT),requireOrigin,requireAuth,requireAdmin,requireSessionCsrf,asyncRoute(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');res.json(ok(await editStudentProfile(ctx,String(req.params.studentId),req.auth!.userId,req.auth!.sessionId,req.body,true)));
   }));
+
+  router.patch(
+    '/students/:studentId/status',
+    limit('admin-student-status', LOGIN_LIMIT),
+    requireOrigin,
+    requireAuth,
+    requireAdmin,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(ok(await setStudentAccountStatus(ctx, req.auth!.userId, String(req.params.studentId), req.body)));
+    }),
+  );
 
   router.post(
     '/students/:studentId/password-reset',

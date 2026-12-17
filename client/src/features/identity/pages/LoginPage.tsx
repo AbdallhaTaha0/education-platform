@@ -73,7 +73,11 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
           </h1>
         </div>
 
-        {expiredNotice && errorCode === null ? (
+        {lastAuthCode === 'ACCOUNT_DISABLED' && errorCode === null ? (
+          <Notice kind="error" inline>
+            {localize(t, 'ACCOUNT_DISABLED')}
+          </Notice>
+        ) : expiredNotice && errorCode === null ? (
           <Notice kind="info" inline>
             {ar
               ? 'انتهت جلستك لحماية حسابك — سجّل الدخول لتعود إلى الصفحة التي كنت فيها.'

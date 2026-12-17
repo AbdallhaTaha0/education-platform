@@ -12,6 +12,7 @@ import {
   IconArrowStart,
   IconClock,
   IconExternalLink,
+  IconLock,
   IconSearch,
   IconUser,
   IconUsers,
@@ -21,8 +22,17 @@ import { AdminPasswordResetDialog } from '../components/AdminPasswordResetDialog
 import { StudentProfileForm } from '../components/StudentProfileForm';
 import { useCodingIde } from '../../../features';
 
+interface StudentRow {
+  id: string;
+  displayName: string;
+  email: string;
+  createdAt: string;
+  disabledAt?: string | null;
+  disabledReason?: string | null;
+}
+
 interface Page {
-  students: Array<{ id: string; displayName: string; email: string; createdAt: string }>;
+  students: StudentRow[];
   nextCursor: string | null;
 }
 
@@ -32,6 +42,7 @@ export function StudentDirectoryPage(): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled'>('all');
   const [cursors, setCursors] = useState<Array<string | null>>([null]);
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState(false);
@@ -49,6 +60,65 @@ export function StudentDirectoryPage(): JSX.Element {
   const [parentBusy, setParentBusy] = useState<string | null>(null);
   const [resetStudent, setResetStudent] = useState<{ id: string; displayName: string; email: string } | null>(null);
   const [confirmSwitchStudentId, setConfirmSwitchStudentId] = useState<string | null>(null);
+  const [statusStudent, setStatusStudent] = useState<string | null>(null);
+  const [statusReason, setStatusReason] = useState('');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<Record<string, string>>({});
+
+  async function submitAccountStatus(studentId: string, disabled: boolean): Promise<void> {
+    if (statusBusy) return;
+    setStatusBusy(true);
+    setStatusNotice((old) => ({ ...old, [studentId]: '' }));
+    try {
+      const res = await apiFetch<{
+        data: { student: { id: string; disabledAt: string | null; disabledReason: string | null } };
+      }>(`/admin/students/${studentId}/status`, {
+        method: 'PATCH',
+        retryOnAuth: true,
+        body: {
+          disabled,
+          ...(disabled && statusReason.trim() ? { reason: statusReason.trim() } : {}),
+        },
+      });
+      setData((old) =>
+        old
+          ? {
+              ...old,
+              students: old.students.map((st) =>
+                st.id === studentId
+                  ? {
+                      ...st,
+                      disabledAt: res.data.student.disabledAt,
+                      disabledReason: res.data.student.disabledReason,
+                    }
+                  : st,
+              ),
+            }
+          : old,
+      );
+      setStatusStudent(null);
+      setStatusReason('');
+      setStatusNotice((old) => ({
+        ...old,
+        [studentId]: disabled
+          ? ar
+            ? 'تم تجميد حساب الطالب وإنهاء جلساته النشطة فورًا.'
+            : 'Student account frozen and active sessions terminated.'
+          : ar
+            ? 'تمت إعادة تفعيل حساب الطالب بنجاح.'
+            : 'Student account re-enabled.',
+      }));
+    } catch {
+      setStatusNotice((old) => ({
+        ...old,
+        [studentId]: ar
+          ? 'تعذّر تحديث حالة الحساب حاليًا. حاول مرة أخرى.'
+          : 'Could not update account status right now. Please retry.',
+      }));
+    } finally {
+      setStatusBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!grantStudent || grantCourses.length > 0) return;
@@ -160,7 +230,7 @@ export function StudentDirectoryPage(): JSX.Element {
     setError(false);
     const timer = setTimeout(() => {
       void apiFetch<{ data: Page }>(
-        `/admin/students?limit=10&q=${encodeURIComponent(search)}${
+        `/admin/students?limit=10&q=${encodeURIComponent(search)}&status=${statusFilter}${
           cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
         }`,
       )
@@ -175,7 +245,7 @@ export function StudentDirectoryPage(): JSX.Element {
       active = false;
       clearTimeout(timer);
     };
-  }, [search, cursor, retry, user?.role]);
+  }, [search, statusFilter, cursor, retry, user?.role]);
 
   return (
     <main id="main">
@@ -238,6 +308,33 @@ export function StudentDirectoryPage(): JSX.Element {
                     }}
                   />
                 </Field>
+                <div
+                  className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3"
+                  role="group"
+                  aria-label={ar ? 'تصفية حسب حالة الحساب' : 'Filter by account status'}
+                >
+                  {(
+                    [
+                      ['all', ar ? 'الكل' : 'All'],
+                      ['active', ar ? 'الحسابات النشطة' : 'Active'],
+                      ['disabled', ar ? 'الحسابات المجمّدة' : 'Frozen'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <Button
+                      key={value}
+                      type="button"
+                      size="sm"
+                      variant={statusFilter === value ? 'admin' : 'secondary'}
+                      aria-pressed={statusFilter === value}
+                      onClick={() => {
+                        setStatusFilter(value);
+                        setCursors([null]);
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
               </div>
 
               {error ? (
@@ -295,21 +392,41 @@ export function StudentDirectoryPage(): JSX.Element {
                       {data.students.map((s) => {
                         const devicesOpen = selected === s.id;
                         const profileOpen = profileStudent === s.id;
+                        const statusOpen = statusStudent === s.id;
+                        const isFrozen = Boolean(s.disabledAt);
                         return (
                           <li key={s.id}>
                             <Card
                               className={`flex flex-col gap-3 rounded-2xl !p-5 transition-colors ${
-                                devicesOpen || profileOpen
-                                  ? 'border-admin-border bg-admin-surface'
-                                  : 'border-border bg-surface hover:border-border-strong'
+                                isFrozen
+                                  ? 'border-error-fg/50 bg-error-bg/20'
+                                  : devicesOpen || profileOpen || statusOpen
+                                    ? 'border-admin-border bg-admin-surface'
+                                    : 'border-border bg-surface hover:border-border-strong'
                               }`}
                             >
                               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                                 <div className="min-w-0 flex-1">
-                                  <h2 className="text-lg font-extrabold text-ink">{s.displayName}</h2>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <h2 className="text-lg font-extrabold text-ink">{s.displayName}</h2>
+                                    {isFrozen ? (
+                                      <span
+                                        data-testid={`student-frozen-badge-${s.id}`}
+                                        className="inline-flex items-center gap-1 rounded-full border border-error-fg/50 bg-error-bg px-2.5 py-0.5 text-xs font-bold text-error-fg"
+                                      >
+                                        <IconLock size={12} />
+                                        <span>{ar ? 'حساب مجمّد' : 'Frozen'}</span>
+                                      </span>
+                                    ) : null}
+                                  </div>
                                   <p className="mt-0.5 text-start font-mono text-xs text-muted sm:text-sm">
                                     <span dir="ltr" className="break-all">{s.email}</span>
                                   </p>
+                                  {isFrozen && s.disabledReason ? (
+                                    <p className="mt-1.5 text-xs font-semibold text-error-fg">
+                                      {ar ? `السبب: ${s.disabledReason}` : `Reason: ${s.disabledReason}`}
+                                    </p>
+                                  ) : null}
                                 </div>
                                 <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
                                   <IconClock size={13} />
@@ -387,6 +504,31 @@ export function StudentDirectoryPage(): JSX.Element {
                                 >
                                   <span>{ar ? 'إعادة تعيين كلمة المرور' : 'Reset password'}</span>
                                 </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={isFrozen ? 'primary' : 'danger'}
+                                  data-testid={`student-status-btn-${s.id}`}
+                                  aria-expanded={statusOpen}
+                                  onClick={() => {
+                                    setStatusReason('');
+                                    setProfileStudent(null);
+                                    setSelected(null);
+                                    setGrantStudent(null);
+                                    setStatusStudent((v) => (v === s.id ? null : s.id));
+                                  }}
+                                >
+                                  <IconLock size={14} />
+                                  <span>
+                                    {isFrozen
+                                      ? ar
+                                        ? 'إعادة تفعيل الحساب'
+                                        : 'Re-enable account'
+                                      : ar
+                                        ? 'تجميد الحساب'
+                                        : 'Freeze account'}
+                                  </span>
+                                </Button>
                                 {codingEnabled ? (
                                   <a
                                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border bg-field px-3 text-xs font-bold text-ink no-underline transition-colors hover:border-admin-border hover:bg-admin-selected hover:text-admin"
@@ -401,6 +543,84 @@ export function StudentDirectoryPage(): JSX.Element {
                                 <p role="status" className="text-xs font-semibold text-pending-fg">
                                   {parentStatus[s.id]}
                                 </p>
+                              ) : null}
+
+                              {statusNotice[s.id] ? (
+                                <p role="status" className="text-xs font-semibold text-primary-strong">
+                                  {statusNotice[s.id]}
+                                </p>
+                              ) : null}
+
+                              {statusOpen ? (
+                                <div className="mt-2 space-y-2.5 border-t border-border/70 pt-3 text-sm">
+                                  <p className="font-bold text-ink">
+                                    {isFrozen
+                                      ? ar
+                                        ? 'تأكيد إعادة تفعيل حساب الطالب'
+                                        : 'Confirm re-enabling student account'
+                                      : ar
+                                        ? 'تجميد حساب الطالب مؤقتًا'
+                                        : 'Freeze student account'}
+                                  </p>
+                                  <p className="text-xs leading-relaxed text-muted">
+                                    {isFrozen
+                                      ? ar
+                                        ? 'سيتمكن الطالب من تسجيل الدخول والوصول إلى دوراته مرة أخرى فور إعادة التفعيل.'
+                                        : 'The student will be able to sign in and access their courses again immediately.'
+                                      : ar
+                                        ? 'سيتم إنهاء جميع جلسات الطالب النشطة فورًا ومنعه من تسجيل الدخول حتى تعيد تفعيل الحساب.'
+                                        : 'All active sessions will be revoked immediately and sign-in will be blocked until re-enabled.'}
+                                  </p>
+                                  {!isFrozen ? (
+                                    <input
+                                      type="text"
+                                      maxLength={300}
+                                      aria-label={ar ? 'سبب التجميد (اختياري)' : 'Freeze reason (optional)'}
+                                      value={statusReason}
+                                      onChange={(e) => setStatusReason(e.target.value)}
+                                      placeholder={
+                                        ar
+                                          ? 'سبب التجميد (اختياري، مثال: مشاركة الحساب)…'
+                                          : 'Reason (optional, e.g. account sharing)…'
+                                      }
+                                      className={textInputClassName(false)}
+                                    />
+                                  ) : null}
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={isFrozen ? 'primary' : 'danger'}
+                                      disabled={statusBusy}
+                                      data-testid={`student-status-confirm-${s.id}`}
+                                      onClick={() => void submitAccountStatus(s.id, !isFrozen)}
+                                    >
+                                      {statusBusy
+                                        ? ar
+                                          ? 'جاري التنفيذ…'
+                                          : 'Saving…'
+                                        : isFrozen
+                                          ? ar
+                                            ? 'تأكيد إعادة التفعيل'
+                                            : 'Confirm re-enable'
+                                          : ar
+                                            ? 'تأكيد التجميد'
+                                            : 'Confirm freeze'}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={statusBusy}
+                                      onClick={() => {
+                                        setStatusStudent(null);
+                                        setStatusReason('');
+                                      }}
+                                    >
+                                      {ar ? 'إلغاء' : 'Cancel'}
+                                    </Button>
+                                  </div>
+                                </div>
                               ) : null}
 
                               {grantStudent === s.id ? (

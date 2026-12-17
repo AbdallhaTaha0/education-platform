@@ -1,9 +1,11 @@
 import type { IdentityContext } from './service.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
+import { ensureRedis } from '../../infra/redis.js';
+import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { ApiError } from './errors.js';
 import { normalizeDisplayName, rejectPrivilegeFields, validatePassword } from './validation.js';
 import { hashPassword, verifyPassword } from './password.js';
-import { toSafeUser } from './store.js';
+import { SESSION_TOMBSTONE_TTL_SEC, tombstoneKey, toSafeUser } from './store.js';
 
 export async function updateProfile(ctx: IdentityContext, userId: string, sessionId: string, raw: unknown) {
   rejectPrivilegeFields(raw);
@@ -45,9 +47,119 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
 
 export async function studentDirectory(ctx: IdentityContext, query: Record<string, unknown>) {
   const search = typeof query.q === 'string' ? query.q.trim() : ''; const after = typeof query.cursor === 'string' ? query.cursor : '';
+  const status = typeof query.status === 'string' ? query.status.trim() : 'all';
+  if (!['all', 'active', 'disabled'].includes(status)) throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid status filter.');
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   if (typeof query.limit !== 'undefined' && (typeof query.limit !== 'string' || !/^[1-9]\d*$/.test(query.limit) || limit > 50)) throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid page size.');
   if (search.length > 100 || (after && !/^[0-9a-f-]{36}$/i.test(after))) throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid search or cursor.');
-  const students = await ctx.prisma.user.findMany({ where: { role: 'STUDENT', ...(after ? { id: { gt: after } } : {}), ...(search ? { OR: [{ displayName: { contains: search } }, { email: { contains: search } }] } : {}) }, orderBy: { id: 'asc' }, take: limit + 1, select: { id: true, displayName: true, email: true, createdAt: true } });
+  const students = await ctx.prisma.user.findMany({
+    where: {
+      role: 'STUDENT',
+      ...(status === 'active' ? { disabledAt: null } : status === 'disabled' ? { disabledAt: { not: null } } : {}),
+      ...(after ? { id: { gt: after } } : {}),
+      ...(search ? { OR: [{ displayName: { contains: search } }, { email: { contains: search } }] } : {}),
+    },
+    orderBy: { id: 'asc' },
+    take: limit + 1,
+    select: { id: true, displayName: true, email: true, createdAt: true, disabledAt: true, disabledReason: true },
+  });
   return { students: students.slice(0, limit), nextCursor: students.length > limit ? students[limit - 1]!.id : null };
+}
+
+export async function setStudentAccountStatus(
+  ctx: IdentityContext,
+  adminUserId: string,
+  studentId: string,
+  raw: unknown,
+): Promise<{ student: { id: string; disabledAt: Date | null; disabledReason: string | null }; revokedSessions: number }> {
+  rejectPrivilegeFields(raw);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(studentId)) {
+    throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid account status payload.');
+  }
+  const body = raw as Record<string, unknown>;
+  if (Object.keys(body).some((k) => !['disabled', 'reason'].includes(k))) {
+    throw new ApiError(400, 'INVALID_FIELD', 'Only disabled and reason are permitted.');
+  }
+  if (typeof body.disabled !== 'boolean') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'disabled must be a boolean.', { field: 'disabled' });
+  }
+  let reason: string | null = null;
+  if (body.reason !== undefined && body.reason !== null) {
+    if (typeof body.reason !== 'string') {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Reason must be text.', { field: 'reason' });
+    }
+    const trimmed = body.reason.trim();
+    if (trimmed.length > 300) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Reason is too long (max 300 characters).', { field: 'reason' });
+    }
+    reason = trimmed.length > 0 ? trimmed : null;
+  }
+  const now = new Date(ctx.clock ? ctx.clock() : Date.now());
+  const disabled = body.disabled;
+  const { student, revokedIds } = await withEntityLocks([`user:${studentId}`], async () =>
+    ctx.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: studentId },
+        select: { id: true, role: true },
+      });
+      if (!target || target.role !== 'STUDENT') {
+        throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+      }
+      const updated = await tx.user.update({
+        where: { id: studentId },
+        data: {
+          disabledAt: disabled ? now : null,
+          disabledReason: disabled ? reason : null,
+        },
+        select: { id: true, disabledAt: true, disabledReason: true },
+      });
+      let revokedSessionIds: string[] = [];
+      if (disabled) {
+        const active = await tx.authSession.findMany({
+          where: { userId: studentId, revokedAt: null },
+          select: { id: true },
+        });
+        revokedSessionIds = active.map((s) => s.id);
+        if (revokedSessionIds.length > 0) {
+          await tx.authSession.updateMany({
+            where: { id: { in: revokedSessionIds } },
+            data: { revokedAt: now, revokeReason: 'account-disabled' },
+          });
+          await tx.refreshToken.updateMany({
+            where: { sessionId: { in: revokedSessionIds }, consumed: false },
+            data: { consumed: true, consumedAt: now },
+          });
+        }
+      }
+      await tx.auditEvent.create({
+        data: {
+          actorUserId: adminUserId,
+          action: disabled ? 'STUDENT_ACCOUNT_DISABLED' : 'STUDENT_ACCOUNT_ENABLED',
+          entityType: 'User',
+          entityId: studentId,
+          metadata: { disabled, ...(reason ? { reason } : {}), revokedSessions: revokedSessionIds.length },
+        },
+      });
+      return { student: updated, revokedIds: revokedSessionIds };
+    }),
+  );
+  if (revokedIds.length > 0 && ctx.redis) {
+    try {
+      await ensureRedis(ctx.redis);
+      for (const sid of revokedIds) {
+        if (typeof ctx.redis.setTombstone === 'function') {
+          await ctx.redis.setTombstone(sid, SESSION_TOMBSTONE_TTL_SEC);
+        } else {
+          await ctx.redis.set(tombstoneKey(sid), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+        }
+        await pushSessionRevoked(studentId, sid);
+      }
+    } catch {
+      // Best-effort cross-replica accelerator; DB revocation + disabledAt are authoritative.
+    }
+  }
+  return { student, revokedSessions: revokedIds.length };
 }
