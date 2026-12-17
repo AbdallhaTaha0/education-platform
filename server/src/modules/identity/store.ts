@@ -179,6 +179,7 @@ export type RotationOutcome =
     }
   | { status: 'reused'; sessionId: string }
   | { status: 'revoked'; sessionId: string }
+  | { status: 'disabled'; sessionId: string }
   | { status: 'expired'; sessionId: string }
   | { status: 'invalid' };
 
@@ -235,6 +236,10 @@ export async function rotateRefreshCredential(
           data: { consumed: true, consumedAt: new Date(nowMs) },
         });
         return { status: 'revoked', sessionId: row.sessionId } as const;
+      }
+      if (session.user.disabledAt !== null && session.user.disabledAt !== undefined) {
+        await persistFamilyRevocation('account-disabled');
+        return { status: 'disabled', sessionId: row.sessionId } as const;
       }
       if (session.absoluteExpiresAt.getTime() <= nowMs) {
         await tx.refreshToken.update({

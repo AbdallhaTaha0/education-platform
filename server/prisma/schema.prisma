@@ -50,6 +50,8 @@ model User {
   mustChangePassword Boolean   @default(false)
   passwordChangedAt  DateTime?
   legalConsentAt     DateTime?
+  disabledAt         DateTime?
+  disabledReason     String?
   role               Role      @default(STUDENT)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt

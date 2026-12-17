@@ -19,6 +19,7 @@ export const IDENTITY_ERROR_CODES = [
   'NOT_FOUND',
   'PASSWORD_CHANGE_REQUIRED',
   'RESET_TOKEN_INVALID',
+  'ACCOUNT_DISABLED',
 ] as const;
 
 export type IdentityErrorCode = (typeof IDENTITY_ERROR_CODES)[number];

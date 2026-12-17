@@ -378,6 +378,13 @@ export async function login(
   if (user.role !== 'STUDENT' && user.role !== 'ADMIN') {
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email/phone or password is incorrect.');
   }
+  if (user.disabledAt !== null && user.disabledAt !== undefined) {
+    throw new ApiError(
+      403,
+      'ACCOUNT_DISABLED',
+      'Your account has been frozen by the administration. Please contact support.',
+    );
+  }
   let effectivePasswordHash = user.passwordHash;
   if (needsPasswordRehash(user.passwordHash, ctx.auth.argon2)) {
     try {
@@ -434,6 +441,14 @@ export async function refresh(ctx: IdentityContext, input: RefreshInput): Promis
     await tombstone(ctx, outcome.sessionId);
     getLogger().warn({ sessionId: outcome.sessionId }, 'refresh reuse revoked family');
     throw new ApiError(401, 'TOKEN_REUSED', 'Session is invalid.');
+  }
+  if (outcome.status === 'disabled') {
+    await tombstone(ctx, outcome.sessionId);
+    throw new ApiError(
+      403,
+      'ACCOUNT_DISABLED',
+      'Your account has been frozen by the administration. Please contact support.',
+    );
   }
   if (outcome.status === 'revoked') {
     throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');

@@ -93,6 +93,7 @@ export const en = {
   err_RATE_LIMITED: 'Too many attempts. Wait a little, then retry.',
   err_SESSION_EXPIRED: 'Session expired. Sign in again.',
   err_SESSION_REVOKED: 'Session was ended. Sign in again.',
+  err_ACCOUNT_DISABLED: 'Your account has been frozen by the administration. Please contact support for assistance.',
   err_TOKEN_INVALID: 'Invalid session. Sign in again.',
   err_FORBIDDEN: 'You may not perform this action.',
   err_CSRF_INVALID: 'Something went wrong. Refresh the page and try again.',

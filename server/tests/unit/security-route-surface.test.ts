@@ -16,6 +16,7 @@ const routes = [
   ['patch', '/admin/ops/coupons/11111111-1111-1111-1111-111111111111'],
   ['get', '/coupons/preview'],
   ['post', '/admin/ops/students/11111111-1111-1111-1111-111111111111/grant-access'],
+  ['patch', '/admin/students/11111111-1111-1111-1111-111111111111/status'],
   ['post', '/admin/ops/announcements'],
   ['patch', '/admin/ops/lessons/11111111-1111-1111-1111-111111111111/preview'],
   ['post', '/admin/ops/courses/11111111-1111-1111-1111-111111111111/reorder'],

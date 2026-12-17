@@ -119,6 +119,13 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     if (check.user.role !== 'STUDENT' && check.user.role !== 'ADMIN') {
       throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
     }
+    if (check.user.disabledAt !== null && check.user.disabledAt !== undefined) {
+      throw new ApiError(
+        403,
+        'ACCOUNT_DISABLED',
+        'Your account has been frozen by the administration. Please contact support.',
+      );
+    }
     const fullPath = `${req.baseUrl}${req.path}`;
     const allowedDuringForcedChange =
       (req.method === 'GET' && fullPath === '/auth/me') ||
