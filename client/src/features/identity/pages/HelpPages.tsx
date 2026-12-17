@@ -321,7 +321,7 @@ interface PublishedPolicy {
   sections: PolicySection[];
 }
 
-function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | null {
+export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | null {
   if (kind === 'terms') {
     return ar
       ? {

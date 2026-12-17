@@ -1,0 +1,183 @@
+import { useEffect, useState } from 'react';
+import { Button } from '../../../components/ui/Button';
+import { IconShield } from '../../../components/ui/Icons';
+import { useLang } from '../../../i18n';
+import { publicHref } from '../../../seo/paths';
+import { publishedPolicy } from '../pages/HelpPages';
+import { saveLegalConsentCookie } from '../consent';
+
+interface LegalConsentModalProps {
+  open: boolean;
+  onAccepted: () => void;
+}
+
+export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps): JSX.Element | null {
+  const { lang } = useLang();
+  const ar = lang === 'ar';
+  const [privacyChecked, setPrivacyChecked] = useState(false);
+  const [termsChecked, setTermsChecked] = useState(false);
+  const [refundsChecked, setRefundsChecked] = useState(false);
+
+  const allChecked = privacyChecked && termsChecked && refundsChecked;
+  const policy = publishedPolicy('privacy', ar);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  function toggleAll(checked: boolean): void {
+    setPrivacyChecked(checked);
+    setTermsChecked(checked);
+    setRefundsChecked(checked);
+  }
+
+  function handleAccept(): void {
+    if (!allChecked) return;
+    saveLegalConsentCookie();
+    onAccepted();
+  }
+
+  return (
+    <div
+      className="fayq-fade-in fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="legal-consent-title"
+    >
+      <div className="fayq-pop-in flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-card border border-border-strong bg-elevated text-start shadow-lift">
+        <div className="flex items-center gap-3 border-b border-border px-5 py-4 sm:px-6">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/15 text-primary-strong">
+            <IconShield size={20} />
+          </span>
+          <div>
+            <h2 id="legal-consent-title" className="text-lg font-extrabold text-ink sm:text-xl">
+              {ar ? 'سياسة الخصوصية والشروط والأحكام' : 'Privacy Policy & Terms'}
+            </h2>
+            <p className="text-xs text-muted sm:text-sm">
+              {ar
+                ? 'مرحبًا بك في FAYQ! للمتابعة إلى حسابك، يرجى مراجعة سياسة الخصوصية والموافقة على السياسات التالية.'
+                : 'Welcome to FAYQ! To continue to your account, please review our Privacy Policy and accept the terms below.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+          {policy ? (
+            <div className="max-h-56 space-y-3 overflow-y-auto rounded-control border border-border bg-field p-4 text-xs leading-relaxed text-muted sm:text-sm">
+              <p className="font-semibold text-ink">{policy.intro}</p>
+              {policy.sections.map((section) => (
+                <div key={section.heading} className="space-y-1">
+                  <h3 className="font-bold text-ink">{section.heading}</h3>
+                  <ul className="list-disc space-y-1 ps-5">
+                    {section.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="space-y-2.5">
+            <label className="flex cursor-pointer items-center gap-3 rounded-control border border-primary/35 bg-primary/10 px-3.5 py-2.5 text-sm font-extrabold text-ink">
+              <input
+                type="checkbox"
+                checked={allChecked}
+                onChange={(e) => toggleAll(e.target.checked)}
+                className="h-4 w-4 shrink-0 accent-primary"
+              />
+              <span>{ar ? 'تحديد الكل' : 'Select all'}</span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-control border border-border bg-surface px-3.5 py-2.5 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={privacyChecked}
+                onChange={(e) => setPrivacyChecked(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 accent-primary"
+              />
+              <span>
+                {ar ? 'أوافق على ' : 'I agree to the '}
+                <a
+                  href={publicHref('#/privacy', lang)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-primary-strong underline underline-offset-4"
+                >
+                  {ar ? 'سياسة الخصوصية' : 'Privacy Policy'}
+                </a>
+                .
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-control border border-border bg-surface px-3.5 py-2.5 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={termsChecked}
+                onChange={(e) => setTermsChecked(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 accent-primary"
+              />
+              <span>
+                {ar ? 'أوافق على ' : 'I agree to the '}
+                <a
+                  href={publicHref('#/terms', lang)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-primary-strong underline underline-offset-4"
+                >
+                  {ar ? 'الشروط والأحكام' : 'Terms & Conditions'}
+                </a>
+                .
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-control border border-border bg-surface px-3.5 py-2.5 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={refundsChecked}
+                onChange={(e) => setRefundsChecked(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 accent-primary"
+              />
+              <span>
+                {ar ? 'اطلعت على ' : 'I have read the '}
+                <a
+                  href={publicHref('#/refunds', lang)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-primary-strong underline underline-offset-4"
+                >
+                  {ar ? 'سياسة الاستبدال والاسترجاع' : 'Return & Refund Policy'}
+                </a>
+                .
+              </span>
+            </label>
+          </div>
+
+          <p className="text-xs leading-relaxed text-muted">
+            {ar
+              ? 'بالموافقة يتم حفظ ملف تعريف ارتباط (Cookie) على متصفحك لتوثيق موافقتك على سياسة الخصوصية والشروط والأحكام.'
+              : 'By accepting, a cookie is saved in your browser to record your agreement to our Privacy Policy and Terms & Conditions.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 py-3.5 sm:px-6">
+          {!allChecked ? (
+            <Button type="button" variant="secondary" onClick={() => toggleAll(true)}>
+              {ar ? 'تحديد الكل' : 'Select all'}
+            </Button>
+          ) : null}
+          <Button type="button" variant="primary" disabled={!allChecked} onClick={handleAccept}>
+            {ar ? 'موافقة ومتابعة' : 'Accept & Continue'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

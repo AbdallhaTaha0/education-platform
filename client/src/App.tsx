@@ -27,6 +27,8 @@ import {
 } from './routes';
 import { PackagePage } from './features/academic/PackagePage';
 import { afterLoginHash } from './features/identity/loginReturn';
+import { LegalConsentModal } from './features/identity/components/LegalConsentModal';
+import { isPostSignupConsentPending } from './features/identity/consent';
 const AdminPackagesPage = lazy(() => import('./features/academic/AdminPackagesPage').then(module => ({ default: module.AdminPackagesPage })));
 const AdminSummaryPage = lazy(() => import('./features/academic/AdminSummaryPage').then(module => ({ default: module.AdminSummaryPage })));
 const AdminOpsSectionPage = lazy(() => import('./features/academic/AdminOpsPanels').then(module => ({ default: module.AdminOpsSectionPage })));
@@ -74,6 +76,11 @@ function Shell(): JSX.Element {
   const publicData = usePublicData();
   const [route, setRoute] = useState<Route>(() => typeof window === "undefined" ? publicData?.page ?? "home" : routeFromHash());
   const [hash, setHash] = useState(() => typeof window === "undefined" ? "" : window.location.hash);
+  const [showLegalConsent, setShowLegalConsent] = useState(false);
+
+  useEffect(() => {
+    setShowLegalConsent(!!user && isPostSignupConsentPending());
+  }, [user, route]);
 
   useEffect(() => {
     const onHash = (): void => {
@@ -124,6 +131,7 @@ function Shell(): JSX.Element {
         {t.skipToContent}
       </a>
       <Header onSwitch={setLang} route={route} />
+      <LegalConsentModal open={showLegalConsent} onAccepted={() => setShowLegalConsent(false)} />
       <MobileExperienceBanners lang={lang} />
       <PageErrorBoundary key={`${route}:${lang}`} lang={lang} onReload={() => {
         if (confirmNavigation()) window.location.reload();
