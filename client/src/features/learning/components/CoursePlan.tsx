@@ -109,96 +109,107 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
   }
 
   return (
-    <nav aria-label={ar ? 'محتوى الكورس' : 'Course plan'} className="course-plan" data-testid="course-plan">
+    <nav aria-label={ar ? 'محتوى الدورة' : 'Course plan'} className="course-plan" data-testid="course-plan">
       <div className="rounded-card border border-border bg-surface p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-ink">{ar ? 'محتوى الكورس' : 'Course plan'}</h2>
-          <span className="rounded-full border border-border bg-elevated px-3 py-1 text-sm font-bold tabular-nums text-ink" dir="ltr">{percent}%</span>
+          <h2 className="text-xl font-bold text-ink">{ar ? 'محتوى الدورة' : 'Course plan'}</h2>
+          {lessons.length > 0 ? (
+            <span className="rounded-full border border-border bg-elevated px-3 py-1 text-sm font-bold tabular-nums text-ink" dir="ltr">{percent}%</span>
+          ) : null}
         </div>
-        <p className="mt-2 text-sm tabular-nums text-muted">
+        <p className="mt-2 text-sm tabular-nums text-ink/85">
           {ar
-            ? `خلّصت ${completed} من ${lessons.length} درس · ${sections.length} ${sections.length >= 2 && sections.length <= 10 ? 'أقسام' : 'قسم'}`
-            : `${completed} of ${lessons.length} lessons completed · ${sections.length} ${sections.length === 1 ? 'section' : 'sections'}`}
+            ? lessons.length === 0
+              ? '0 دروس · 0 أقسام'
+              : `أكملت ${completed} من ${lessons.length} دروس · ${sections.length} ${sections.length >= 2 && sections.length <= 10 ? 'أقسام' : 'قسم'}`
+            : lessons.length === 0
+              ? '0 lessons · 0 sections'
+              : `${completed} of ${lessons.length} lessons completed · ${sections.length} ${sections.length === 1 ? 'section' : 'sections'}`}
         </p>
-        <p data-testid="course-duration" dir="ltr" className="mt-1 inline-flex items-center gap-1.5 text-sm tabular-nums text-muted">
-          <IconClock className="h-4 w-4 shrink-0" />
-          <span>{formatDurationTotal(courseTotal, lang)}</span>
-        </p>
-        <ProgressBar value={percent} label={labels.progress} className="mt-3" />
-        <p className="mt-2 text-xs text-muted">{ar ? 'نسبة الدروس اللي خلّصتها — ولو وقفت في نص الدرس، هنحفظلك مكانك تلقائيًا.' : 'Percentage of completed lessons; partial viewing saves your resume position.'}</p>
-        <div className="mt-4">
-          <label htmlFor="course-plan-search" className="mb-2 block text-sm font-semibold text-ink">
-            {ar ? 'ابحث في دروس الكورس' : 'Search course lessons'}
-          </label>
-          <div className="flex items-center gap-2">
-            <div className="flex min-h-[44px] w-full items-center rounded-control border border-border-strong bg-field transition-colors focus-within:border-primary-strong focus-within:ring-2 focus-within:ring-primary/25">
-              <span className="pointer-events-none flex shrink-0 items-center ps-3 text-muted">
-                <IconSearch className="h-4 w-4" />
-              </span>
-              <input
-                id="course-plan-search"
-                data-testid="course-plan-search"
-                type="search"
-                autoComplete="off"
-                value={query}
-                onChange={(e) => handleQueryChange(e.target.value)}
-                placeholder={ar ? 'ابحث باسم الدرس أو القسم…' : 'Search lesson or section titles…'}
-                className="min-h-[44px] min-w-0 flex-1 border-0 bg-transparent px-3 py-2 text-start text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-transparent"
-              />
-            </div>
-            {filtering ? (
-              <button
-                type="button"
-                data-testid="course-plan-search-clear"
-                onClick={clearSearch}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 text-sm font-semibold text-ink transition-colors hover:border-primary-strong hover:bg-interactive"
-              >
-                <IconClose className="h-4 w-4" />
-                <span>{ar ? 'مسح البحث' : 'Clear search'}</span>
-              </button>
-            ) : null}
-          </div>
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <p data-testid="course-plan-search-count" role="status" aria-live="polite" className="text-sm tabular-nums text-muted">
-              {filtering
-                ? ar
-                  ? `${filtered.matchCount} نتيجة بحث`
-                  : `${filtered.matchCount} search results`
-                : ar
-                  ? `${lessons.length} درس`
-                  : `${lessons.length} lessons`}
+        {lessons.length > 0 ? (
+          <>
+            <p data-testid="course-duration" dir="ltr" className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium tabular-nums text-ink/75">
+              <IconClock className="h-4 w-4 shrink-0" />
+              <span>{formatDurationTotal(courseTotal, lang)}</span>
             </p>
-            <button
-              type="button"
-              data-testid="course-plan-bookmarks-filter"
-              aria-pressed={bookmarksOnly}
-              onClick={() => setBookmarksOnly((v) => !v)}
-              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
-                bookmarksOnly
-                  ? 'border-primary-strong bg-selected text-primary-strong'
-                  : 'border-border bg-field text-muted hover:border-border-strong hover:text-ink'
-              }`}
-            >
-              <span>{ar ? 'المحفوظة للمراجعة' : 'Bookmarked'}</span>
-              {courseBookmarkCount > 0 ? (
-                <span className="rounded-full bg-primary/20 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums text-primary-strong">
-                  {courseBookmarkCount}
-                </span>
-              ) : null}
-            </button>
-          </div>
-        </div>
-        <p className="mt-3 text-sm text-muted">{ar ? 'اختار الدرس اللي عايز تبدأه. ولو فيه اختبار مطلوب، حلّه عشان يتفتحلك الدرس اللي بعده.' : 'Choose a lesson to watch. Pass required assessments to unlock the following lessons.'}</p>
+            <ProgressBar value={percent} label={labels.progress} className="mt-3" />
+            <p className="mt-2 text-xs leading-relaxed text-ink/75">{ar ? 'تُحفظ نقطة التوقّف تلقائيًا لمتابعة المشاهدة لاحقًا.' : 'Your playback position is saved automatically for resuming.'}</p>
+            <div className="mt-4">
+              <label htmlFor="course-plan-search" className="mb-2 block text-sm font-semibold text-ink">
+                {ar ? 'ابحث في دروس الدورة' : 'Search course lessons'}
+              </label>
+              <div className="flex items-center gap-2">
+                <div className="flex min-h-[44px] w-full items-center rounded-control border border-border-strong bg-field transition-colors focus-within:border-primary-strong focus-within:ring-2 focus-within:ring-primary/25">
+                  <span className="pointer-events-none flex shrink-0 items-center ps-3 text-muted">
+                    <IconSearch className="h-4 w-4" />
+                  </span>
+                  <input
+                    id="course-plan-search"
+                    data-testid="course-plan-search"
+                    type="search"
+                    autoComplete="off"
+                    value={query}
+                    onChange={(e) => handleQueryChange(e.target.value)}
+                    placeholder={ar ? 'ابحث باسم الدرس أو القسم…' : 'Search lesson or section titles…'}
+                    className="min-h-[44px] min-w-0 flex-1 border-0 bg-transparent px-3 py-2 text-start text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-transparent"
+                  />
+                </div>
+                {filtering ? (
+                  <button
+                    type="button"
+                    data-testid="course-plan-search-clear"
+                    onClick={clearSearch}
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-control border border-border-strong bg-elevated px-3 text-sm font-semibold text-ink transition-colors hover:border-primary-strong hover:bg-interactive"
+                  >
+                    <IconClose className="h-4 w-4" />
+                    <span>{ar ? 'مسح البحث' : 'Clear search'}</span>
+                  </button>
+                ) : null}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p data-testid="course-plan-search-count" role="status" aria-live="polite" className="text-sm tabular-nums text-muted">
+                  {filtering
+                    ? ar
+                      ? `${filtered.matchCount} نتيجة بحث`
+                      : `${filtered.matchCount} search results`
+                    : ar
+                      ? `${lessons.length} دروس`
+                      : `${lessons.length} lessons`}
+                </p>
+                <button
+                  type="button"
+                  data-testid="course-plan-bookmarks-filter"
+                  aria-pressed={bookmarksOnly}
+                  onClick={() => setBookmarksOnly((v) => !v)}
+                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
+                    bookmarksOnly
+                      ? 'border-primary-strong bg-selected text-primary-strong'
+                      : 'border-border bg-field text-muted hover:border-border-strong hover:text-ink'
+                  }`}
+                >
+                  <span>{ar ? 'المحفوظة للمراجعة' : 'Bookmarked'}</span>
+                  {courseBookmarkCount > 0 ? (
+                    <span className="rounded-full bg-primary/20 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums text-primary-strong">
+                      {courseBookmarkCount}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
+            </div>
+            <p className="mt-3 text-sm text-ink/75">{ar ? 'اختر الدرس الذي تريد مشاهدته. عند وجود اختبار مطلوب، أتمّه لفتح الدروس التالية.' : 'Choose a lesson to watch. Pass required assessments to unlock the following lessons.'}</p>
+          </>
+        ) : null}
       </div>
+      {lessons.length > 0 ? (
       <div className="course-plan__sections mt-3">
         {(filtering || bookmarksOnly) && visibleSections.length === 0 ? (
           <p data-testid="course-plan-search-empty" role="status" className="rounded-card border border-border bg-surface p-4 text-sm text-muted">
             {bookmarksOnly
               ? ar
-                ? 'لسه ما حفظتش دروس للمراجعة. اضغط علامة الحفظ جنب أي درس.'
+                ? 'لم تحفظ أي دروس للمراجعة بعد. اضغط على علامة الحفظ بجانب أي درس.'
                 : 'No bookmarked lessons yet. Tap the bookmark icon next to any lesson.'
               : ar
-                ? 'مفيش دروس مطابقة لبحثك.'
+                ? 'لا توجد دروس مطابقة لبحثك.'
                 : 'No lessons match your search.'}
           </p>
         ) : (
@@ -219,6 +230,7 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
           />
         )}
       </div>
+      ) : null}
     </nav>
   );
 }

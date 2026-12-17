@@ -304,28 +304,31 @@ export function CourseLearningPage({
             className="inline-flex min-h-[44px] items-center gap-2 rounded-control px-2.5 text-sm font-bold text-primary-strong no-underline transition-colors hover:bg-interactive hover:underline underline-offset-4"
           >
             <IconArrowStart size={16} />
-            <span>{lang === 'ar' ? 'رجوع لكورساتي' : 'Back to my courses'}</span>
+            <span>{lang === 'ar' ? 'العودة إلى دوراتي' : 'Back to my courses'}</span>
           </a>
           {course.expiresAt !== null ? (
             <p
               data-testid="learning-expiry"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold tabular-nums text-muted"
+              className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold tabular-nums text-ink/80"
             >
-              <IconClock size={14} className="text-primary-strong" />
-              <span>
-                {labels.expiresOn} {formatDate(course.expiresAt, lang)} (
-                {lang === 'ar' ? 'القاهرة' : 'Cairo'})
+              <IconClock size={14} className="shrink-0 text-primary-strong" />
+              <span>{labels.expiresOn}</span>
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <bdi dir={lang === 'ar' ? 'rtl' : 'ltr'} className="inline-block">
+                  {formatDate(course.expiresAt, lang)}
+                </bdi>
+                <span>{lang === 'ar' ? 'بتوقيت القاهرة' : '(Cairo)'}</span>
               </span>
             </p>
           ) : (
             <p
               data-testid="learning-expiry"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-ink/80"
             >
-              <IconCheck size={14} className="text-success-fg" />
+              <IconCheck size={14} className="shrink-0 text-success-fg" />
               <span>
                 {lang === 'ar'
-                  ? 'مفتوح من غير مدة انتهاء — لحد الحذف النهائي للكورس'
+                  ? 'بدون تاريخ انتهاء، حتى الحذف النهائي للدورة'
                   : 'No expiry, until permanent course removal'}
               </span>
             </p>
@@ -350,7 +353,7 @@ export function CourseLearningPage({
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold tabular-nums">
                   <span className="text-ink">
                     {lang === 'ar'
-                      ? `خلصت ${doneCount} من ${lessons.length} دروس${remainingCount > 0 ? ` · متبقي ${remainingCount}` : ' · خلّصت الكورس!'}`
+                      ? `أكملت ${doneCount} من ${lessons.length} دروس${remainingCount > 0 ? ` · متبقي ${remainingCount}` : ' · أكملت الدورة!'}`
                       : `${doneCount} of ${lessons.length} lessons completed${remainingCount > 0 ? ` · ${remainingCount} remaining` : ' · Course complete!'}`}
                   </span>
                   <span className="text-primary-strong">{pct}%</span>
@@ -381,7 +384,7 @@ export function CourseLearningPage({
                 <IconAlert size={18} className="mt-0.5 shrink-0 text-pending-fg" />
                 <p className="font-bold text-ink">
                   {lang === 'ar'
-                    ? `اشتراكك في الكورس ده هيخلص خلال ${daysLeft === 1 ? 'يوم واحد' : `${daysLeft} أيام`}. جدّده بدري عشان ما تفوتش دروسك.`
+                    ? `ينتهي اشتراكك في هذه الدورة خلال ${daysLeft === 1 ? 'يوم واحد' : `${daysLeft} أيام`}. جدّده مبكرًا للحفاظ على الوصول.`
                     : `Your subscription expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. Renew early to keep access.`}
                 </p>
               </div>
@@ -402,12 +405,12 @@ export function CourseLearningPage({
               <IconAlert size={18} className="mt-0.5 shrink-0" />
               <p>
                 {lang === 'ar'
-                  ? 'ما قدرناش نحفظ مكانك الأخير في الدرس. تقدر تكمّل مشاهدة وتجرّب تحفظ تاني.'
+                  ? 'تعذّر حفظ آخر موضع للمشاهدة. يمكنك متابعة المشاهدة والمحاولة مرة أخرى.'
                   : 'Your latest progress could not be saved. You can keep watching and retry saving.'}
               </p>
             </div>
             <Button variant="secondary" size="sm" onClick={playback.retryProgress}>
-              {lang === 'ar' ? 'حفظ التقدم تاني' : 'Retry saving progress'}
+              {lang === 'ar' ? 'إعادة حفظ التقدّم' : 'Retry saving progress'}
             </Button>
           </div>
         ) : null}
@@ -458,7 +461,7 @@ export function CourseLearningPage({
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-3.5 text-sm font-bold text-ink transition-colors hover:border-primary-strong hover:bg-interactive lg:hidden"
                 >
                   <IconCourses size={16} />
-                  <span>{lang === 'ar' ? 'محتوى الكورس' : 'Course plan'}</span>
+                  <span>{lang === 'ar' ? 'عرض دروس الدورة' : 'View course lessons'}</span>
                 </button>
               </div>
             ) : null}
@@ -519,6 +522,35 @@ export function CourseLearningPage({
                   // The player already discards the transient credential itself.
                 }}
               />
+            ) : lessons.length === 0 ? (
+              <div
+                data-testid="player-placeholder"
+                className="flex flex-col items-center justify-center gap-3 rounded-card border border-border bg-surface px-6 py-10 text-center"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-elevated text-primary-strong"
+                >
+                  <IconBook size={22} />
+                </span>
+                <h2 className="text-lg font-extrabold text-ink">
+                  {lang === 'ar'
+                    ? 'لم تُنشر دروس في هذه الدورة بعد'
+                    : 'No lessons have been published yet'}
+                </h2>
+                <p className="max-w-md text-sm leading-relaxed text-ink/75">
+                  {lang === 'ar'
+                    ? 'ستظهر الدروس هنا فور نشرها. يمكنك العودة إلى دوراتك ومتابعة الدورات الأخرى في هذه الأثناء.'
+                    : 'Lessons will appear here as soon as they are published. You can return to your courses in the meantime.'}
+                </p>
+                <a
+                  href="#/dashboard"
+                  className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-extrabold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+                >
+                  <IconArrowStart size={16} />
+                  <span>{lang === 'ar' ? 'العودة إلى دوراتي' : 'Return to my courses'}</span>
+                </a>
+              </div>
             ) : (
               <div
                 data-testid="player-placeholder"
@@ -526,51 +558,77 @@ export function CourseLearningPage({
               >
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgb(201_242_77_/_0.14),transparent_60%)]"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgb(0_229_245_/_0.10),transparent_60%)]"
                 />
-                <span
-                  aria-hidden="true"
-                  className="relative flex h-14 w-14 items-center justify-center rounded-full border border-player-border bg-player-elevated/90 text-primary shadow-rest"
-                >
-                  <IconPlay size={24} />
-                </span>
-                <div className="relative max-w-lg space-y-1.5">
-                  <span className="block text-base font-bold text-player-text sm:text-lg">
-                    {selectedLesson
-                      ? lang === 'ar'
-                        ? selectedLesson.titleAr
-                        : selectedLesson.titleEn
-                      : t('learningSelectLesson')}
-                  </span>
-                  {selectedDuration ? (
-                    <span
-                      dir="ltr"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-player-border/70 bg-player-surface/90 px-3 py-0.5 text-xs font-semibold tabular-nums text-player-muted"
-                    >
-                      <IconClock size={12} />
-                      <span>{selectedDuration}</span>
-                    </span>
-                  ) : null}
-                </div>
                 {selectedLesson?.playable ? (
-                  <Button
-                    data-testid="learning-start-playback"
-                    disabled={playback.requesting}
-                    className="relative"
-                    onClick={() => void playback.start(selectedLesson.lessonId)}
-                  >
-                    <IconPlay size={17} />
-                    <span>
-                      {playback.requesting
-                        ? t('learningRequesting')
-                        : selectedLesson.resumePositionSeconds > 0
-                          ? lang === 'ar'
-                            ? 'كمّل الدرس'
-                            : labels.resume
-                          : t('learningStartLesson')}
+                  <div className="relative flex max-w-md flex-col items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-14 w-14 items-center justify-center rounded-full border border-primary/45 bg-primary/15 text-primary-strong shadow-lift"
+                    >
+                      <IconPlay size={24} />
                     </span>
-                  </Button>
-                ) : null}
+                    <div className="space-y-1">
+                      <p className="text-base font-extrabold text-player-text sm:text-lg">
+                        {lang === 'ar' ? selectedLesson.titleAr : selectedLesson.titleEn}
+                      </p>
+                      <p className="flex flex-wrap items-center justify-center gap-1.5 text-xs font-semibold tabular-nums text-player-muted sm:text-sm">
+                        {selectedLesson.resumePositionSeconds > 0 ? (
+                          lang === 'ar' ? (
+                            <>
+                              <span>متابعة من</span>
+                              <bdi dir="ltr" className="inline-block">
+                                {`${Math.floor(selectedLesson.resumePositionSeconds / 60)}:${String(Math.floor(selectedLesson.resumePositionSeconds % 60)).padStart(2, '0')}`}
+                              </bdi>
+                              {selectedDuration ? (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>المدة</span>
+                                  <bdi dir="ltr" className="inline-block">{selectedDuration}</bdi>
+                                </>
+                              ) : null}
+                            </>
+                          ) : (
+                            <>
+                              <span>
+                                {`Resume at ${Math.floor(selectedLesson.resumePositionSeconds / 60)}:${String(Math.floor(selectedLesson.resumePositionSeconds % 60)).padStart(2, '0')}`}
+                              </span>
+                              {selectedDuration ? (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{selectedDuration}</span>
+                                </>
+                              ) : null}
+                            </>
+                          )
+                        ) : selectedDuration ? (
+                          <bdi dir="ltr" className="inline-block">{selectedDuration}</bdi>
+                        ) : null}
+                      </p>
+                    </div>
+                    <Button
+                      data-testid="learning-start-playback"
+                      disabled={playback.requesting}
+                      className="mt-1 px-6 py-3 text-base"
+                      onClick={() => void playback.start(selectedLesson.lessonId)}
+                    >
+                      <IconPlay size={18} />
+                      <span>
+                        {playback.requesting
+                          ? t('learningRequesting')
+                          : selectedLesson.resumePositionSeconds > 0
+                            ? lang === 'ar'
+                              ? 'استئناف الدرس'
+                              : labels.resume
+                            : t('learningStartLesson')}
+                      </span>
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="relative max-w-md text-sm font-semibold text-player-muted sm:text-base">
+                    {t('learningSelectLesson')}
+                  </p>
+                )}
               </div>
             )}
             {playback.errorCode !== null ? (
@@ -616,17 +674,17 @@ export function CourseLearningPage({
                       ? undefined
                       : !previousLesson
                         ? {
-                            ar: 'ده أول درس — مفيش درس قبله.',
+                            ar: 'هذا هو الدرس الأول؛ لا يوجد درس سابق.',
                             en: 'You are at the first lesson; there is no previous lesson.',
                           }
                         : previousLesson.locked
                           ? {
-                              ar: 'خلّص الاختبارات المطلوبة الأول عشان الدرس ده يتفتح.',
+                              ar: 'أتمّ الاختبارات المطلوبة أولًا لفتح هذا الدرس.',
                               en: 'Pass the required assessments to unlock this lesson.',
                             }
                           : {
-                              ar: 'فيديو الدرس ده مش متاح دلوقتي.',
-                              en: 'This lessons video is currently unavailable.',
+                              ar: 'فيديو هذا الدرس غير متاح حاليًا.',
+                              en: 'This lesson video is currently unavailable.',
                             }
                   }
                   onClick={() => previousLesson && selectLesson(previousLesson.lessonId)}
@@ -638,28 +696,30 @@ export function CourseLearningPage({
                   variant="secondary"
                   size="sm"
                   data-testid="next-lesson"
-                  disabled={!nextLesson?.playable || playback.requesting}
+                  disabled={!nextLesson?.playable || nextLesson?.locked || playback.requesting}
+                  className={nextLesson?.locked ? 'opacity-55' : undefined}
                   disabledReason={
                     playback.requesting
                       ? undefined
                       : !nextLesson
                         ? {
-                            ar: 'ده آخر درس — مفيش درس بعده.',
+                            ar: 'هذا هو الدرس الأخير؛ لا يوجد درس تالٍ.',
                             en: 'You are at the last lesson; there is no next lesson.',
                           }
                         : nextLesson.locked
                           ? {
-                              ar: 'خلّص الاختبارات المطلوبة الأول عشان الدرس اللي بعده يتفتح.',
-                              en: 'Pass the required assessments to unlock this lesson.',
+                              ar: 'أتمّ الاختبارات المطلوبة أولًا لفتح الدرس التالي.',
+                              en: 'Pass the required assessments to unlock the next lesson.',
                             }
                           : {
-                              ar: 'فيديو الدرس ده مش متاح دلوقتي.',
-                              en: 'This lessons video is currently unavailable.',
+                              ar: 'فيديو هذا الدرس غير متاح حاليًا.',
+                              en: 'This lesson video is currently unavailable.',
                             }
                   }
-                  onClick={() => nextLesson && selectLesson(nextLesson.lessonId)}
+                  onClick={() => nextLesson && !nextLesson.locked && selectLesson(nextLesson.lessonId)}
                 >
-                  <span>{lang === 'ar' ? 'الدرس اللي بعده' : 'Next lesson'}</span>
+                  {nextLesson?.locked ? <IconLock size={14} /> : null}
+                  <span>{lang === 'ar' ? 'الدرس التالي' : 'Next lesson'}</span>
                   <IconArrowEnd size={16} />
                 </Button>
                 {nextLesson?.locked ? (
@@ -667,7 +727,7 @@ export function CourseLearningPage({
                     <IconLock size={15} className="shrink-0" />
                     <span>
                       {lang === 'ar'
-                        ? 'خلّص الاختبارات المطلوبة تحت الأول عشان يتفتحلك الدرس اللي بعده.'
+                        ? 'أتمّ الاختبارات المطلوبة أدناه أولًا لفتح الدرس التالي.'
                         : 'Pass the required assessments below before moving to the next lesson.'}
                     </span>
                   </p>

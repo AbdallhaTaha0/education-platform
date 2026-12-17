@@ -329,14 +329,14 @@ export function CourseOutline({
                 <span className="block break-words text-sm font-extrabold sm:text-base">
                   {lang === 'ar' ? section.titleAr : section.titleEn}
                 </span>
-                <span className="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-muted">
+                <span className="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-ink/75">
                   <span className="tabular-nums">
                     {completedCount}/{section.lessons.length} {labels.completed}
                   </span>
                   <span
                     data-testid="section-duration"
                     dir="ltr"
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-field px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted"
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-field px-2 py-0.5 text-xs font-semibold tabular-nums text-ink/80"
                   >
                     <IconClock size={12} />
                     <span>{formatDurationTotal(sectionTotal, lang)}</span>
@@ -348,7 +348,7 @@ export function CourseOutline({
                 className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
               />
             </summary>
-            <ol className="mt-3 space-y-2 border-t border-border/70 pt-3">
+            <ol className="mt-3 space-y-2.5 border-t border-border/70 pt-3">
               {section.lessons.map((lesson) => {
                 const selected = lesson.lessonId === selectedLessonId;
                 const state = lesson.completed
@@ -460,10 +460,10 @@ export function CourseOutline({
                           <span
                             data-testid="lesson-duration"
                             dir="ltr"
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
                               selected
                                 ? 'border-primary-strong/30 bg-surface/80 text-primary-strong'
-                                : 'border-border bg-surface text-muted'
+                                : 'border-border bg-surface text-ink/80'
                             }`}
                           >
                             <IconClock size={11} />
@@ -528,9 +528,9 @@ export function CourseOutline({
                               href={`#/assessment/${id}`}
                               className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-control border border-pending-fg/40 bg-pending-bg/40 px-3 py-2 text-xs font-bold leading-snug text-pending-fg no-underline transition-colors hover:bg-pending-bg/70"
                             >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <IconLock size={13} className="shrink-0" />
-                                <span>
+                              <span className="flex min-w-0 flex-1 items-start gap-2">
+                                <IconLock size={13} className="mt-0.5 shrink-0" />
+                                <span className="min-w-0 break-words">
                                   {lang === 'ar'
                                     ? 'أتمّ الاختبار المطلوب لفتح الدرس · رقم'
                                     : 'Solve the required assessment to unlock this lesson'}{' '}
@@ -672,6 +672,7 @@ export function formatDate(value: string, lang: 'ar' | 'en'): string {
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
     timeZone: 'Africa/Cairo',
   }).format(date);
 }

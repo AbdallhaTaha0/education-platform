@@ -141,7 +141,7 @@ export function ResourcesPanel({
             <IconAlert size={16} className="mt-0.5 shrink-0" />
             <span>
               {lang === "ar"
-                ? "ما قدرناش نحمّل الملفات دلوقتي. جرّب تاني."
+                ? "تعذّر تحميل الملفات حاليًا. حاول مرة أخرى."
                 : "Could not load files. Please retry."}
             </span>
           </p>
@@ -163,7 +163,7 @@ export function ResourcesPanel({
       {!loading && errorCode === null && resources.length === 0 ? (
         <p className="mt-3 rounded-control border border-dashed border-border bg-field/40 px-3.5 py-4 text-sm text-muted">
           {lang === "ar"
-            ? "مفيش ملفات مرفقة للدرس ده."
+            ? "لا توجد ملفات مرفقة لهذا الدرس."
             : "No files attached to this lesson."}
         </p>
       ) : null}

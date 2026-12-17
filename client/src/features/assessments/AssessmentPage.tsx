@@ -98,6 +98,55 @@ function fileToBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+function renderInlineCode(text: string, blockSnippets: boolean): JSX.Element {
+  const rawParts = text.split(/(`[^`]+`)/g);
+  const parts: Array<{ kind: 'text' | 'inline' | 'block'; value: string }> = [];
+  for (let i = 0; i < rawParts.length; i++) {
+    const part = rawParts[i];
+    if (!part) continue;
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      const code = part.slice(1, -1);
+      const isSnippet = blockSnippets && code.length > 14 && code.includes(' ');
+      if (isSnippet) {
+        const next = rawParts[i + 1];
+        if (next && /^[؟?.!]+$/.test(next.trim()) && parts.length > 0 && parts[parts.length - 1].kind === 'text') {
+          parts[parts.length - 1].value = `${parts[parts.length - 1].value.trimEnd()}${next.trim()}`;
+          i++;
+        }
+        parts.push({ kind: 'block', value: code });
+      } else {
+        parts.push({ kind: 'inline', value: code });
+      }
+    } else {
+      parts.push({ kind: 'text', value: part });
+    }
+  }
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.kind === 'block' ? (
+          <code
+            key={i}
+            dir="ltr"
+            className="my-1.5 block w-fit max-w-full overflow-x-auto rounded-control border border-border/70 bg-field px-2.5 py-1 font-mono text-[0.88em] text-primary-strong"
+          >
+            {part.value}
+          </code>
+        ) : part.kind === 'inline' ? (
+          <bdi
+            key={i}
+            dir="ltr"
+            className="mx-1 inline-block rounded bg-field px-1.5 py-0.5 font-mono text-[0.9em] text-primary-strong"
+          >
+            <code>{part.value}</code>
+          </bdi>
+        ) : (
+          <span key={i}>{part.value}</span>
+        ),
+      )}
+    </>
+  );
+}
 export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
@@ -327,7 +376,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setUploadErrors((prev) => ({
           ...prev,
           [questionId]: label(
-            'حجم الصورة أكبر من 5 ميجا. صغّرها أو صوّرها بدقة أقل وجرّب تاني.',
+            'حجم الصورة أكبر من 5 ميجا. يرجى اختيار صورة أصغر والمحاولة مرة أخرى.',
             'Image exceeds 5 MiB. Choose a smaller photo and retry.',
           ),
         }));
@@ -372,11 +421,11 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       setError(
         isEssay
           ? label(
-              `اكتب إجابة أو ارفع صورة الحل للسؤال ${index + 1} قبل ما تبعت.`,
+              `اكتب إجابة أو ارفع صورة الحل للسؤال ${index + 1} قبل الإرسال.`,
               `Write an answer or upload a photo for question ${index + 1} before submitting.`,
             )
           : label(
-              `اختار إجابة للسؤال ${index + 1} قبل ما تبعت الحل.`,
+              `اختر إجابة للسؤال ${index + 1} قبل إرسال الحل.`,
               `Choose an answer for question ${index + 1} before submitting.`,
             ),
       );
@@ -482,7 +531,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-ink">
                     {qIdx >= 0 ? `${qIdx + 1}. ` : ''}
-                    {q ? (ar ? q.titleAr : q.titleEn) : qr.questionId}
+                    {q ? renderInlineCode(ar ? q.titleAr : q.titleEn, ar) : qr.questionId}
                   </p>
                   {chosenChoice ? (
                     <p className="mt-0.5 text-xs text-muted">
@@ -516,7 +565,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
             href="#/dashboard"
             className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
           >
-            <span>{label('افتح كورساتي لتجديد الاشتراك', 'Open My learning to renew access')}</span>
+            <span>{label('افتح دوراتي لتجديد الاشتراك', 'Open My learning to renew access')}</span>
             <IconArrowEnd size={16} />
           </a>
         ) : null}
@@ -533,7 +582,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   href={`#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}`}
                 >
                   <IconArrowStart size={16} />
-                  <span>{label('رجوع لدروس الكورس', 'Return to course lessons')}</span>
+                  <span>{label('العودة إلى دروس الدورة', 'Return to course lessons')}</span>
                 </a>
                 <div className="flex flex-wrap items-center gap-2">
                   {assessment.content.questions.some((q) => q.type === 'CODING' || q.type === 'PROGRAM') ? (
@@ -561,7 +610,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   {assessment.passed ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-success-fg/45 bg-success-bg px-3 py-1 text-xs font-bold text-success-fg">
                       <IconCheck size={13} />
-                      <span>{label('نجحت فيه', 'Passed')}</span>
+                      <span>{label('تم الاجتياز', 'Passed')}</span>
                     </span>
                   ) : null}
                 </div>
@@ -592,11 +641,22 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               >
                 <p className="text-sm font-extrabold sm:text-base">
                   {assessment.latestSubmission.state === 'CORRECT'
-                    ? label('آخر مراجعة للمدرس: تم قبول حلك بنجاح.', 'Latest teacher review: Your submission was approved.')
+                    ? label('آخر مراجعة للمدرس: تم قبول إجابتك بنجاح.', 'Latest teacher review: Your submission was approved.')
                     : assessment.latestSubmission.state === 'PENDING_REVIEW'
-                      ? label('آخر محاولة ليك لسه في انتظار مراجعة المدرس.', 'Your latest submission is still pending teacher review.')
-                      : label('آخر مراجعة للمدرس: محتاج تعدّل حلك وتبعته تاني.', 'Latest teacher review: Please revise your answer and resubmit.')}
+                      ? label('محاولتك الأخيرة قيد مراجعة المدرس حاليًا.', 'Your latest submission is still pending teacher review.')
+                      : label('آخر مراجعة للمدرس: يرجى تعديل إجابتك وإعادة إرسالها.', 'Latest teacher review: Please revise your answer and resubmit.')}
                 </p>
+                {assessment.latestSubmission.state === 'CORRECT' ? (
+                  <div className="mt-3">
+                    <a
+                      href={`#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}`}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+                    >
+                      <span>{label('متابعة الدرس', 'Continue to lesson')}</span>
+                      <IconArrowEnd size={16} />
+                    </a>
+                  </div>
+                ) : null}
                 {assessment.latestSubmission.result?.feedback ? (
                   <p className="mt-2 whitespace-pre-wrap rounded-control border border-current/25 bg-canvas/20 px-3 py-2 text-sm font-medium">
                     <strong>{label('ملاحظة المدرس:', 'Teacher feedback:')}</strong>{' '}
@@ -609,6 +669,21 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   const essayCount = assessment.content.questions.filter((q) => q.type === 'ESSAY').length;
                   const showEssayPending = essayCount > 0 && assessment.latestSubmission?.state === 'PENDING_REVIEW';
                   if (!choiceBlock && !showEssayPending) return null;
+                  if (assessment.latestSubmission?.state === 'CORRECT' && choiceBlock && !showEssayPending) {
+                    const correctCount = (subQuestions ?? []).filter((qr) => qr.correct).length;
+                    const totalChoice = (subQuestions ?? []).length;
+                    return (
+                      <details className="mt-3 rounded-control border border-current/25 bg-surface/90 p-3 text-sm text-ink">
+                        <summary className="cursor-pointer font-extrabold text-ink">
+                          {label(
+                            `عرض تفاصيل النتيجة (${correctCount} من ${totalChoice} إجابة صحيحة)`,
+                            `View result breakdown (${correctCount} of ${totalChoice} correct)`,
+                          )}
+                        </summary>
+                        <div className="mt-2.5">{choiceBlock}</div>
+                      </details>
+                    );
+                  }
                   return (
                     <div className="mt-3 space-y-2 text-sm">
                       {choiceBlock}
@@ -634,7 +709,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       open={assessment.latestSubmission.state === 'INCORRECT'}
                     >
                       <summary className="cursor-pointer text-xs font-extrabold text-ink">
-                        {label('إجابتك السابقة اللي بعتّها', 'Your previous submitted answer')}
+                        {label('إجابتك السابقة المُرسَلة', 'Your previous submitted answer')}
                       </summary>
                       <div className="mt-2.5 space-y-3">
                         {prevEssays.map((prev) => {
@@ -675,22 +750,40 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               </div>
             ) : null}
 
-            <Notice kind="info">
-              {assessment.content.questions.some((q) => q.type === 'ESSAY')
-                ? label(
-                    'في الأسئلة المقالية تقدر تكتب إجابتك بالكيبورد أو تصوّر حلك في الكشكول وترفعه كصورة (JPG / PNG / WebP). المدرس هيراجع الحل ويديك النتيجة.',
-                    'For essay questions, you can type your answer or take a photo of your handwritten solution and upload it (JPG / PNG / WebP). Your teacher will review and grade it.',
-                  )
-                : assessment.content.questions.every((q) => q.type === 'CHOICE')
-                  ? label(
-                      'اختار إجابة لكل سؤال وبعدين ابعت الحل. تقدر تحاول تاني لو حبيت — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
-                      'Select an answer for each question, then submit. You can retry; passing a required quiz unlocks later lessons.',
-                    )
-                  : label(
-                      'زر «تشغيل» للتجربة بس ومش بيتحسب في الدرجة، أما «إرسال الحل» فهو التسليم الرسمي. تقدر تحاول تاني براحتك — ولو الاختبار مطلوب، نجاحك فيه هيفتحلك الدروس اللي بعده.',
-                      'Run is for experimenting and awards no grade. Submit is the official check. You can retry; passing a required assessment unlocks later lessons.',
-                    )}
-            </Notice>
+            {!assessment.passed && assessment.latestSubmission?.state !== 'CORRECT' ? (() => {
+              const totalQ = assessment.content.questions.length;
+              const clampedIdx = Math.min(activeQuestionIndex, Math.max(0, totalQ - 1));
+              const currentQ = assessment.content.questions[clampedIdx];
+              const showEssayHint =
+                (viewAllQuestions && assessment.content.questions.some((q) => q.type === 'ESSAY')) ||
+                (!viewAllQuestions && currentQ?.type === 'ESSAY');
+              const showCodingHint =
+                (viewAllQuestions && assessment.content.questions.some((q) => q.type === 'CODING' || q.type === 'PROGRAM')) ||
+                (!viewAllQuestions && (currentQ?.type === 'CODING' || currentQ?.type === 'PROGRAM'));
+              return (
+                <div
+                  role="status"
+                  className="mb-4 flex items-start gap-2.5 rounded-card border border-info-fg/45 bg-info-bg/85 px-4 py-3 text-sm font-medium leading-relaxed text-ink"
+                >
+                  <span className="min-w-0 flex-1">
+                    {showEssayHint
+                      ? label(
+                          'في الأسئلة المقالية يمكنك كتابة إجابتك بلوحة المفاتيح أو تصوير حلك وإرفاقه كصورة (JPG / PNG / WebP)، وسيراجع المدرس الإجابة ويمنحك النتيجة.',
+                          'For essay questions, you can type your answer or upload a photo of your handwritten solution (JPG / PNG / WebP). Your teacher will review and grade it.',
+                        )
+                      : showCodingHint
+                        ? label(
+                            'زر «تشغيل» للتجربة فقط ولا يُحتسب في الدرجة، أما «إرسال الحل» فهو التسليم الرسمي. يمكنك إعادة المحاولة، واجتياز الاختبار المطلوب يفتح الدروس التالية.',
+                            'Run is for experimenting and awards no grade. Submit is the official check. You can retry; passing a required assessment unlocks later lessons.',
+                          )
+                        : label(
+                            'اختر إجابة لكل سؤال ثم أرسل الحل. يمكنك إعادة المحاولة، واجتياز الاختبار المطلوب يفتح الدروس التالية.',
+                            'Select an answer for each question, then submit. You can retry; passing a required quiz unlocks later lessons.',
+                          )}
+                  </span>
+                </div>
+              );
+            })() : null}
 
             {(() => {
               const totalQ = assessment.content.questions.length;
@@ -703,13 +796,34 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               }).length;
               const saveFailed = saveStatus.includes('فشل') || saveStatus.toLowerCase().includes('fail') || saveStatus.toLowerCase().includes('error');
               return (
+                <>
+                {assessment.passed ? (
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-t border-border/70 pt-3">
+                    <h2 className="text-sm font-extrabold text-ink">
+                      {label('محاولة جديدة للتدريب (اختياري)', 'New practice attempt (optional)')}
+                    </h2>
+                    <p className="text-xs font-medium text-ink/75">
+                      {label(
+                        'الإجابات الجديدة للتدريب فقط ولا تلغي اجتيازك المعتمد.',
+                        'Practice answers will not overwrite your approved result.',
+                      )}
+                    </p>
+                  </div>
+                ) : null}
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface/95 px-4 py-2.5 shadow-rest backdrop-blur-md md:sticky md:top-[74px] md:z-20">
                   <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto">
                     <span className="text-xs font-extrabold tabular-nums text-ink sm:text-sm">
-                      {label(`أجبت ${answeredCount} من ${totalQ}`, `Answered ${answeredCount} of ${totalQ}`)}
+                      {ar ? (
+                        <>
+                          أجبت <bdi dir="ltr" className="inline-block">{answeredCount}</bdi> من{' '}
+                          <bdi dir="ltr" className="inline-block">{totalQ}</bdi>
+                        </>
+                      ) : (
+                        `Answered ${answeredCount} of ${totalQ}`
+                      )}
                     </span>
                     {totalQ > 1 ? (
-                      <div className="flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-1 md:w-auto md:flex-wrap md:overflow-visible md:pb-0" role="navigation" aria-label={label('التنقل بين الأسئلة', 'Question navigator')}>
+                      <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 md:w-auto md:flex-wrap md:overflow-visible md:pb-0" role="navigation" aria-label={label('التنقل بين الأسئلة', 'Question navigator')}>
                         {assessment.content.questions.map((q, idx) => {
                           const a = answers.find((item) => item.questionId === q.id);
                           const done =
@@ -732,7 +846,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                                   questionRefs.current.get(q.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                 }
                               }}
-                              className={`inline-flex h-8 min-w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-control border px-2 text-xs tabular-nums transition-colors ${
+                              className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-control border px-2 text-xs tabular-nums transition-colors sm:min-h-[36px] sm:min-w-[36px] ${
                                 isCurrent
                                   ? 'border-2 border-primary-strong bg-selected font-extrabold text-primary-strong'
                                   : isMissing
@@ -750,35 +864,38 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                           type="button"
                           data-testid="assessment-view-mode-toggle"
                           onClick={() => setViewAllQuestions((prev) => !prev)}
-                          className="ms-1 inline-flex h-8 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-control border border-border bg-elevated px-2.5 text-xs font-bold text-primary-strong transition-colors hover:border-primary-strong/50"
+                          className="ms-1 inline-flex min-h-[44px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-control border border-border bg-elevated px-3 text-xs font-bold text-primary-strong transition-colors hover:border-primary-strong/50 sm:min-h-[36px]"
                         >
                           {viewAllQuestions ? label('سؤال بسؤال', 'One by one') : label('عرض الكل', 'View all')}
                         </button>
                       </div>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-xs font-semibold ${saveFailed ? 'text-error-fg' : 'text-muted'}`}
-                      aria-live="polite"
-                    >
-                      <IconClock size={13} className="shrink-0" />
-                      <span>{saveStatus}</span>
-                    </span>
-                    {saveFailed ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDirty(true);
-                          setDraftRetryToken((n) => n + 1);
-                        }}
-                        className="min-h-[36px] rounded-control border border-error-fg/50 px-2.5 text-xs font-bold text-error-fg hover:bg-error-bg"
+                  {saveStatus ? (
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-semibold ${saveFailed ? 'text-error-fg' : 'text-muted'}`}
+                        aria-live="polite"
                       >
-                        {label('إعادة الحفظ', 'Retry save')}
-                      </button>
-                    ) : null}
-                  </div>
+                        <IconClock size={13} className="shrink-0" />
+                        <span>{saveStatus}</span>
+                      </span>
+                      {saveFailed ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDirty(true);
+                            setDraftRetryToken((n) => n + 1);
+                          }}
+                          className="min-h-[36px] rounded-control border border-error-fg/50 px-2.5 text-xs font-bold text-error-fg hover:bg-error-bg"
+                        >
+                          {label('إعادة الحفظ', 'Retry save')}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
+                </>
               );
             })()}
 
@@ -805,7 +922,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                 >
                   <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
                     <h2 className="text-lg font-extrabold leading-snug text-ink sm:text-xl">
-                      {ar ? q.titleAr : q.titleEn}
+                      {renderInlineCode(ar ? q.titleAr : q.titleEn, ar)}
                     </h2>
                     <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-field px-3 py-1 text-xs font-extrabold tabular-nums text-primary-strong">
                       {label(
@@ -1026,7 +1143,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                           className="flex items-center gap-2 rounded-control border border-error-fg/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error-fg"
                         >
                           <IconAlert size={16} className="shrink-0" />
-                          <span>{label('اختار إجابة للسؤال ده الأول.', 'Choose an answer for this question.')}</span>
+                          <span>{label('يرجى اختيار إجابة لهذا السؤال أولًا.', 'Choose an answer for this question.')}</span>
                         </p>
                       ) : null}
                       {q.choices?.map((c) => {
@@ -1068,81 +1185,129 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
             {!viewAllQuestions && assessment.content.questions.length > 1 ? (() => {
               const totalQ = assessment.content.questions.length;
               const clampedIndex = Math.min(activeQuestionIndex, totalQ - 1);
+              const currentQuestion = assessment.content.questions[clampedIndex];
+              const currentAnswer = currentQuestion ? answers.find((item) => item.questionId === currentQuestion.id) : undefined;
+              const currentAnswered = currentQuestion
+                ? currentQuestion.type === 'ESSAY'
+                  ? Boolean(currentAnswer?.text?.trim() || currentAnswer?.image)
+                  : currentQuestion.type === 'PROGRAM'
+                    ? Boolean(currentAnswer?.source)
+                    : Boolean(currentAnswer?.choiceId)
+                : false;
               return (
                 <div
                   data-testid="assessment-stepper"
-                  className="mb-4 flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3"
+                  className="mb-4 flex flex-col gap-3 rounded-card border border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={clampedIndex === 0}
-                    onClick={() => setActiveQuestionIndex((i) => Math.max(0, i - 1))}
-                  >
-                    <IconArrowStart size={16} />
-                    <span>{label('السؤال السابق', 'Previous')}</span>
-                  </Button>
-                  <span className="text-xs font-extrabold tabular-nums text-muted sm:text-sm">
-                    {label(`السؤال ${clampedIndex + 1} من ${totalQ}`, `Question ${clampedIndex + 1} of ${totalQ}`)}
-                  </span>
-                  {clampedIndex < totalQ - 1 ? (
+                  <div className="flex items-center justify-between gap-2 sm:contents">
                     <Button
                       type="button"
-                      variant="primary"
-                      onClick={() => setActiveQuestionIndex((i) => Math.min(totalQ - 1, i + 1))}
+                      variant="secondary"
+                      disabled={clampedIndex === 0}
+                      className="disabled:opacity-50"
+                      onClick={() => setActiveQuestionIndex((i) => Math.max(0, i - 1))}
                     >
-                      <span>{label('السؤال التالي', 'Next')}</span>
-                      <IconArrowEnd size={16} />
+                      <IconArrowStart size={16} />
+                      <span>{label('السؤال السابق', 'Previous')}</span>
                     </Button>
-                  ) : (
-                    <span className="text-xs font-bold text-primary-strong">
-                      {label('آخر سؤال', 'Last question')}
+                    <span className="hidden text-xs font-extrabold tabular-nums text-ink/80 sm:inline sm:text-sm">
+                      {label(`السؤال ${clampedIndex + 1} من ${totalQ}`, `Question ${clampedIndex + 1} of ${totalQ}`)}
                     </span>
-                  )}
+                    {clampedIndex < totalQ - 1 ? (
+                      <Button
+                        type="button"
+                        variant={!assessment.passed && currentAnswered ? 'primary' : 'secondary'}
+                        onClick={() => setActiveQuestionIndex((i) => Math.min(totalQ - 1, i + 1))}
+                      >
+                        <span>{label('السؤال التالي', 'Next')}</span>
+                        <IconArrowEnd size={16} />
+                      </Button>
+                    ) : (
+                      <span className="text-xs font-bold text-primary-strong">
+                        {label('آخر سؤال', 'Last question')}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-center text-xs font-extrabold tabular-nums text-ink/80 sm:hidden">
+                    {label(`السؤال ${clampedIndex + 1} من ${totalQ}`, `Question ${clampedIndex + 1} of ${totalQ}`)}
+                  </span>
                 </div>
               );
             })() : null}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3">
-              <p className="inline-flex items-center gap-2 text-sm font-medium text-muted" aria-live="polite">
-                <IconClock size={15} className="shrink-0 text-primary-strong" />
-                <span>{saveStatus}</span>
-              </p>
-              <Button
-                data-testid="assessment-submit"
-                className="w-full sm:w-auto"
-                disabled={busy || anyUploading || !!checking || result?.state === 'CORRECT'}
-                disabledReason={
-                  busy || anyUploading
-                    ? undefined
-                    : result?.state === 'CORRECT'
-                      ? label('نجحت في الاختبار خلاص.', 'Passed successfully.')
-                      : {
-                          ar: 'بنصحّح حلّك دلوقتي. استنّى النتيجة قبل ما تبعت محاولة تانية.',
-                          en: 'Your current submission is being graded. Wait for its result before submitting again.',
+            {(() => {
+              const totalAnswered = assessment.content.questions.filter((q) => {
+                const a = answers.find((item) => item.questionId === q.id);
+                if (q.type === 'ESSAY') return Boolean(a?.text?.trim() || a?.image);
+                if (q.type === 'PROGRAM') return Boolean(a?.source);
+                return Boolean(a?.choiceId);
+              }).length;
+              const noAnswersYet = totalAnswered === 0;
+              return (
+                <div className="space-y-2 rounded-card border border-border bg-surface px-4 py-3">
+                  {noAnswersYet ? (
+                    <p className="text-xs font-semibold text-ink/80 sm:text-sm">
+                      {label(
+                        'أجب عن سؤال واحد على الأقل لتفعيل زر إرسال الحل.',
+                        'Answer at least one question to enable submission.',
+                      )}
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    {saveStatus ? (
+                      <p className="inline-flex items-center gap-2 text-sm font-medium text-muted" aria-live="polite">
+                        <IconClock size={15} className="shrink-0 text-primary-strong" />
+                        <span>{saveStatus}</span>
+                      </p>
+                    ) : (
+                      <span />
+                    )}
+                    <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+                      <Button
+                        data-testid="assessment-submit"
+                        variant={assessment.passed ? 'secondary' : 'primary'}
+                        className="w-full whitespace-nowrap disabled:!border-primary/45 disabled:!bg-primary/20 disabled:!text-ink/80 sm:w-auto"
+                        disabled={busy || anyUploading || !!checking || result?.state === 'CORRECT' || noAnswersYet}
+                        disabledReason={
+                          busy || anyUploading
+                            ? undefined
+                            : noAnswersYet
+                              ? label('أجب عن سؤال واحد على الأقل أولًا.', 'Answer at least one question first.')
+                              : result?.state === 'CORRECT'
+                                ? label('تم اجتياز الاختبار بنجاح.', 'Passed successfully.')
+                                : {
+                                    ar: 'جارٍ تصحيح إجابتك حاليًا. انتظر النتيجة قبل إرسال محاولة جديدة.',
+                                    en: 'Your current submission is being graded. Wait for its result before submitting again.',
+                                  }
                         }
-                }
-                onClick={() => void submit()}
-              >
-                {anyUploading
-                  ? label('جاري رفع الصورة…', 'Uploading photo…')
-                  : checking
-                    ? label('جاري التصحيح…', 'Checking…')
-                    : label('إرسال الحل', 'Submit answer')}
-              </Button>
-              <Button
-                variant="secondary"
-                data-testid="assessment-return-course"
-                onClick={() => {
-                  window.location.hash = `#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}`;
-                }}
-              >
-                <IconArrowStart size={16} />
-                <span>{label('العودة للكورس', 'Return to course')}</span>
-              </Button>
-            </div>
+                        onClick={() => void submit()}
+                      >
+                        {anyUploading
+                          ? label('جاري رفع الصورة…', 'Uploading photo…')
+                          : checking
+                            ? label('جاري التصحيح…', 'Checking…')
+                            : assessment.passed
+                              ? label('إرسال محاولة جديدة', 'Submit new attempt')
+                              : label('إرسال الحل', 'Submit answer')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        data-testid="assessment-return-course"
+                        className="w-full whitespace-nowrap sm:w-auto"
+                        onClick={() => {
+                          window.location.hash = `#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}`;
+                        }}
+                      >
+                        <IconArrowStart size={16} />
+                        <span>{label('العودة إلى الدورة', 'Return to course')}</span>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
-            {result || persistedPass ? (
+            {result || (persistedPass && !(assessment.latestSubmission?.state === 'CORRECT' && assessment.latestSubmission?.result?.feedback)) ? (
               <div
                 ref={resultRef}
                 tabIndex={-1}
@@ -1171,23 +1336,23 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                     <p className="text-base font-extrabold leading-relaxed">
                       {persistedPass
                         ? label(
-                            'انت نجحت في الاختبار ده قبل كده. تقدر ترجع تكمّل الدرس، أو تبعت محاولة جديدة للتدريب.',
+                            'لقد اجتزت هذا الاختبار مسبقًا. يمكنك متابعة الدرس أو إرسال محاولة جديدة للتدريب.',
                             'You previously passed this assessment. You can continue to the lesson, or submit another attempt for practice.',
                           )
                         : result?.state === 'CORRECT'
-                          ? label('برافو! حلّك صح ونجحت في الاختبار.', 'Well done! You passed.')
+                          ? label('أحسنت! إجابتك صحيحة واجتزت الاختبار بنجاح.', 'Well done! You passed.')
                           : result?.state === 'PENDING_REVIEW'
                             ? label(
-                                'تم إرسال حلك بنجاح — في انتظار مراجعة المدرس.',
+                                'تم إرسال إجابتك بنجاح — في انتظار مراجعة المدرس.',
                                 'Your solution has been submitted — pending teacher review.',
                               )
                             : result?.state === 'ERROR'
                               ? label(
-                                  'حصلت مشكلة ومقدرناش نصحّح الحل دلوقتي. جرّب تاني.',
+                                  'تعذّر تصحيح الإجابة حاليًا. يرجى المحاولة مرة أخرى.',
                                   'Checking failed. You can retry.',
                                 )
                               : label(
-                                  'الإجابة لسه مش صح. راجع حلّك وعدّله وجرّب تاني.',
+                                  'الإجابة غير صحيحة بعد. راجع حلك وعدّله ثم حاول مرة أخرى.',
                                   'Not correct yet. Edit your answer and retry.',
                                 )}
                     </p>
