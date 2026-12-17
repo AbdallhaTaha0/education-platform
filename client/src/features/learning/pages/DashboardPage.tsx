@@ -61,7 +61,7 @@ export function DashboardPage({
     errorCode === null
       ? ''
       : lang === 'ar'
-        ? 'ما قدرناش نحمّل كورساتك دلوقتي. جرّب تاني.'
+        ? 'تعذّر تحميل دوراتك حاليًا. يرجى المحاولة مرة أخرى.'
         : t('learningLoadError');
   const signInLost = [
     'TOKEN_MISSING',
@@ -83,7 +83,7 @@ export function DashboardPage({
             </span>
             <div>
               <p className="text-xs font-extrabold text-primary-strong">
-                {lang === 'ar' ? 'متابعة دروسك' : 'Learning workspace'}
+                {lang === 'ar' ? 'مساحة التعلّم' : 'Learning workspace'}
               </p>
               <h1 className="page-title mt-1 text-ink">{t('learningDashboardTitle')}</h1>
               <p className="mt-1.5 text-sm text-muted sm:text-base">
@@ -91,20 +91,6 @@ export function DashboardPage({
               </p>
             </div>
           </div>
-          {!loading && errorCode === null && data !== null && (data.active.length > 0 || data.expired.length > 0) ? (
-            <div className="flex flex-wrap items-center gap-2 tabular-nums">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-success-fg/40 bg-success-bg px-3 py-1 text-xs font-bold text-success-fg">
-                <span>{labels.active}:</span>
-                <strong className="font-extrabold">{data.active.length}</strong>
-              </span>
-              {data.expired.length > 0 ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-error-fg/40 bg-error-bg px-3 py-1 text-xs font-bold text-error-fg">
-                  <span>{labels.expired}:</span>
-                  <strong className="font-extrabold">{data.expired.length}</strong>
-                </span>
-              ) : null}
-            </div>
-          ) : null}
         </header>
 
         {loading ? <LoadingBlock label={t('learningLoading')} /> : null}
@@ -145,12 +131,12 @@ export function DashboardPage({
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold text-ink sm:text-base">
                         {lang === 'ar'
-                          ? `اشتراكك في «${first.item.titleAr}» هيخلص خلال ${first.daysLeft === 1 ? 'يوم واحد' : `${first.daysLeft} أيام`}`
+                          ? `ينتهي اشتراكك في «${first.item.titleAr}» خلال ${first.daysLeft === 1 ? 'يوم واحد' : `${first.daysLeft} أيام`}`
                           : `Your access to "${first.item.titleEn}" expires in ${first.daysLeft} day${first.daysLeft === 1 ? '' : 's'}`}
                       </p>
                       <p className="mt-0.5 text-xs text-muted sm:text-sm">
                         {lang === 'ar'
-                          ? 'جدّد اشتراكك أو اشحن محفظتك بدري عشان ما تفوتش دروسك.'
+                          ? 'جدّد اشتراكك أو اشحن محفظتك مبكرًا لضمان استمرار وصولك إلى الدروس.'
                           : 'Renew or top up your wallet early so your lessons stay uninterrupted.'}
                       </p>
                     </div>
@@ -184,10 +170,7 @@ export function DashboardPage({
                     (c.completedLessons > 0 || c.lastLessonId !== null),
                 ) ??
                 data.active[0];
-              const pct =
-                featured.totalLessons > 0
-                  ? Math.min(100, Math.round((featured.completedLessons / featured.totalLessons) * 100))
-                  : 0;
+              const pct = featured.percentComplete;
               const next = featured.nextAction ?? null;
               const paceHint = formatDailyPace(featured.remainingDurationSeconds, featured.expiresAt, lang);
               const nextSubtitle =
@@ -207,13 +190,13 @@ export function DashboardPage({
               return (
                 <section
                   data-testid="dashboard-continue-watching"
-                  aria-label={lang === 'ar' ? 'كمّل من مكان ما وقفت' : 'Continue watching'}
+                  aria-label={lang === 'ar' ? 'استأنف التعلّم من حيث توقفت' : 'Continue watching'}
                   className="rounded-2xl border border-primary/45 bg-elevated p-5 shadow-rest sm:p-6"
                 >
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-extrabold uppercase tracking-wide text-primary-strong">
-                        {lang === 'ar' ? 'كمّل من مكان ما وقفت' : 'Continue watching'}
+                        {lang === 'ar' ? 'استأنف التعلّم من حيث توقفت' : 'Continue watching'}
                       </p>
                       <h2 className="mt-1 break-words text-lg font-extrabold text-ink sm:truncate sm:text-xl">
                         {lang === 'ar' ? featured.titleAr : featured.titleEn}
@@ -227,11 +210,11 @@ export function DashboardPage({
                         <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums text-muted">
                           <span>
                             {lang === 'ar'
-                              ? `خلصت ${featured.completedLessons} من ${featured.totalLessons} دروس`
+                              ? `أكملت ${featured.completedLessons} من ${featured.totalLessons} دروس`
                               : `${featured.completedLessons} of ${featured.totalLessons} lessons completed`}
                             {(featured.requiredAssessmentsTotal ?? 0) > 0
                               ? lang === 'ar'
-                                ? ` · اختبارات ${featured.requiredAssessmentsPassed ?? 0}/${featured.requiredAssessmentsTotal}`
+                                ? ` · الاختبارات ${featured.requiredAssessmentsPassed ?? 0}/${featured.requiredAssessmentsTotal}`
                                 : ` · ${featured.requiredAssessmentsPassed ?? 0}/${featured.requiredAssessmentsTotal} assessments`
                               : ''}
                           </span>
@@ -280,11 +263,9 @@ export function DashboardPage({
                         <span>
                           {next?.kind === 'COMPLETED'
                             ? lang === 'ar'
-                              ? 'مراجعة الكورس'
+                              ? 'مراجعة الدورة'
                               : 'Review course'
-                            : lang === 'ar'
-                              ? 'كمّل مذاكرة'
-                              : labels.continueLearning}
+                            : labels.continueLearning}
                         </span>
                       </Button>
                     )}
@@ -343,12 +324,12 @@ export function DashboardPage({
             {data.expired.length > 0 ? (
               <div
                 role="tablist"
-                aria-label={lang === 'ar' ? 'أقسام الكورسات' : 'Course sections'}
+                aria-label={lang === 'ar' ? 'أقسام الدورات' : 'Course sections'}
                 className="flex gap-1 rounded-xl border border-border bg-field p-1 md:hidden"
               >
                 {(
                   [
-                    ['active', lang === 'ar' ? 'الكورسات الحالية' : 'Current courses', data.active.length],
+                    ['active', lang === 'ar' ? 'الدورات الحالية' : 'Current courses', data.active.length],
                     ['expired', lang === 'ar' ? 'المنتهية' : 'Expired', data.expired.length],
                   ] as const
                 ).map(([id, label, tabCount]) => (
@@ -370,6 +351,7 @@ export function DashboardPage({
               </div>
             ) : null}
 
+            {data.active.length > 0 || data.expired.length > 0 ? (
             <section
               aria-labelledby="active-heading"
               id="dashboard-panel-active"
@@ -404,6 +386,7 @@ export function DashboardPage({
                 </PaginatedCollection>
               )}
             </section>
+            ) : null}
 
             {data.expired.length > 0 ? (
               <section

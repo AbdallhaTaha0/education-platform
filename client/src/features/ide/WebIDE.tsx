@@ -21,7 +21,7 @@ function IDEAction({ reason, ...props }: ComponentProps<typeof Button> & { reaso
   return <Button {...props} disabledReason={reason} />;
 }
 
-export function WebIDE({ value, onChange, beforeRun, disabled = false, disabledReason, starter, defaultInput = '', mode = 'javascript', assessmentId, onPythonQuota }: { value: SourceFiles; onChange: (source: SourceFiles) => void; beforeRun?: () => Promise<void>; disabled?: boolean; disabledReason?: string; starter?: SourceFiles; defaultInput?: string; mode?: IDEMode; assessmentId?: string; onPythonQuota?: (quota: Quota) => void }): JSX.Element {
+export function WebIDE({ value, onChange, beforeRun, disabled = false, disabledReason, starter, defaultInput = '', mode = 'javascript', assessmentId, onPythonQuota, hideLanguageBadge = false }: { value: SourceFiles; onChange: (source: SourceFiles) => void; beforeRun?: () => Promise<void>; disabled?: boolean; disabledReason?: string; starter?: SourceFiles; defaultInput?: string; mode?: IDEMode; assessmentId?: string; onPythonQuota?: (quota: Quota) => void; hideLanguageBadge?: boolean }): JSX.Element {
   const { lang } = useLang(); const label = (ar: string, en: string): string => lang === 'ar' ? ar : en;
   const [document, setDocument] = useState<string | null>(null);
   const [file, setFile] = useState<'html' | 'css' | 'javascript'>('javascript');
@@ -91,19 +91,31 @@ export function WebIDE({ value, onChange, beforeRun, disabled = false, disabledR
     finally { clearTimeout(timeout); worker?.terminate(); formatter.current = null; if (mounted.current) setFormatting(false); }
   }
   return <section data-testid="web-ide" data-ide-mode={mode} className="rounded-card border border-border bg-surface p-4" aria-label={label('محرر الويب', 'Web IDE')}>
-    <div className="mb-3 flex flex-wrap items-start gap-2">
-      <span dir="ltr" data-testid="ide-language" className="ide-language inline-flex items-center gap-2 rounded-control px-3 py-2 font-semibold">
-        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 32 32" className="shrink-0"><rect width="32" height="32" rx="3" fill="currentColor" /><text x="29" y="27" textAnchor="end" fontFamily="Arial, sans-serif" fontWeight="700" fontSize="21" fill="var(--ide-language-ink)">{mode === 'python' ? 'Py' : mode === 'web' ? '<>' : 'JS'}</text></svg>
-        {modeName(mode)}
-      </span>
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      {!hideLanguageBadge ? (
+        <span dir="ltr" data-testid="ide-language" className="ide-language inline-flex items-center gap-2 rounded-control px-3 py-2 font-semibold">
+          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 32 32" className="shrink-0"><rect width="32" height="32" rx="3" fill="currentColor" /><text x="29" y="27" textAnchor="end" fontFamily="Arial, sans-serif" fontWeight="700" fontSize="21" fill="var(--ide-language-ink)">{mode === 'python' ? 'Py' : mode === 'web' ? '<>' : 'JS'}</text></svg>
+          {modeName(mode)}
+        </span>
+      ) : null}
       <IDEAction data-testid="ide-run" className="ide-run" onClick={() => void run()} disabled={busy || disabled} reason={busy ? label('جارٍ بدء التشغيل؛ انتظر حتى ينتهي الطلب.', 'Starting execution; wait for the request to finish.') : disabledReason ?? label('التشغيل غير متاح حاليًا في هذا المحرر.', 'Run is currently unavailable in this editor.')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3.5v13l11-6.5z" /></svg>{busy ? label('جارٍ التشغيل…', 'Starting…') : label('تشغيل', 'Run')}</IDEAction>
-      <IDEAction data-testid="ide-stop" variant="secondary" onClick={() => { runId.current = ''; pythonController.current?.abort(); setDocument(null); }} disabled={!document && !busy} reason={label('لا يوجد تشغيل لإيقافه. شغّل الكود أولًا.', 'Nothing to stop. Run your code first.')}>{label('إيقاف', 'Stop')}</IDEAction>
+      <IDEAction data-testid="ide-stop" variant="secondary" className="disabled:opacity-45" onClick={() => { runId.current = ''; pythonController.current?.abort(); setDocument(null); }} disabled={!document && !busy} reason={label('لا يوجد تشغيل لإيقافه. شغّل الكود أولًا.', 'Nothing to stop. Run your code first.')}>{label('إيقاف', 'Stop')}</IDEAction>
       <IDEAction data-testid="ide-format" variant="secondary" onClick={() => void organize()} disabled={formatting} reason={label('يجري تنسيق الكود؛ انتظر حتى يكتمل.', 'Code formatting is in progress; wait until it finishes.')}>{formatting ? label('جارٍ التنسيق…', 'Formatting…') : label('تنسيق الكود', 'Format code')}</IDEAction>
       {starter ? <IDEAction data-testid="ide-reset" variant="secondary" onClick={() => setResetting(true)} disabled={formatting || busy} reason={formatting ? label('انتظر اكتمال التنسيق قبل استعادة الكود.', 'Wait for formatting to finish before resetting code.') : label('انتظر اكتمال طلب التشغيل قبل استعادة الكود.', 'Wait for the run request to finish before resetting code.')}>{label('استعادة الكود الابتدائي', 'Reset to starter')}</IDEAction> : null}
+      {disabled && disabledReason ? (
+        <p role="status" className="w-full rounded-control border border-pending-fg/40 bg-pending-bg/40 px-3 py-2 text-xs font-semibold text-pending-fg sm:w-auto sm:text-sm">
+          {disabledReason}
+        </p>
+      ) : null}
     </div>
     {resetting && starter ? <div role="alert" className="mb-3 rounded-control border border-border p-3"><p>{label('سيتم استبدال الكود الحالي بالكود الابتدائي لهذا السؤال. المحاولات والنتائج السابقة لن تتغير.', 'Replace your current code with this question’s starter code? Previous submissions and results will stay unchanged.')}</p><div className="mt-2 flex flex-wrap gap-2"><IDEAction data-testid="ide-reset-confirm" disabled={formatting || busy} reason={label('انتظر انتهاء التشغيل أو التنسيق قبل تأكيد الاستعادة.', 'Wait for execution setup or formatting to finish before confirming reset.')} onClick={() => { runId.current = ''; setDocument(null); setLines([]); setFormatError(''); callback.current({ ...starter }); setResetting(false); }}>{label('تأكيد الاستعادة', 'Confirm reset')}</IDEAction><Button variant="secondary" onClick={() => setResetting(false)}>{label('إلغاء', 'Cancel')}</Button></div></div> : null}
     {formatError ? <Notice kind="error">{formatError}</Notice> : null}
-    <label className="mb-3 block text-sm font-semibold">{label('المدخلات', 'Input')}<textarea data-testid="ide-input" dir="ltr" rows={3} maxLength={8192} value={input} onChange={(event) => setInput(event.target.value)} className="mt-2 w-full rounded-control border border-border bg-elevated p-3 font-mono text-ink" /></label>
+    <details className="mb-3 rounded-control border border-border bg-field/50 px-3.5 py-2" open={Boolean(defaultInput) || mode === 'python'}>
+      <summary className="cursor-pointer text-sm font-semibold text-ink/90">
+        {label('المدخلات القياسية (اختياري)', 'Standard input (optional)')}
+      </summary>
+      <textarea data-testid="ide-input" aria-label={label('المدخلات', 'Input')} dir="ltr" rows={3} maxLength={8192} value={input} onChange={(event) => setInput(event.target.value)} className="mt-2 w-full rounded-control border border-border bg-elevated p-3 font-mono text-ink" />
+    </details>
     {mode === 'web' ? <div role="tablist" aria-label={label('ملفات المشروع', 'Project files')} dir="ltr" className="mb-3 flex flex-wrap gap-2">{(['html', 'css', 'javascript'] as const).map((name) => <button type="button" role="tab" aria-selected={activeFile === name} key={name} className={`min-h-[44px] rounded-control border px-4 font-semibold ${activeFile === name ? 'border-primary bg-primary text-primary-ink' : 'border-border bg-surface text-ink'}`} onClick={() => setFile(name)}>{name === 'javascript' ? 'JavaScript' : name.toUpperCase()}</button>)}</div> : null}
     <div data-testid="ide-workspace" dir="ltr" className="grid min-w-0 gap-4 lg:grid-cols-2">
       <div ref={host} data-testid="ide-editor" data-ide-language={activeFile} dir="ltr" className="ide-editor min-h-[420px] min-w-0 overflow-hidden rounded-control border border-border bg-elevated text-ink" />
@@ -113,7 +125,35 @@ export function WebIDE({ value, onChange, beforeRun, disabled = false, disabledR
       </div>
     </div>
     <iframe key={runId.current} ref={frame} className={mode === 'web' ? 'mt-4 h-[420px] w-full rounded-control border border-border bg-white' : 'sr-only'} aria-hidden={mode !== 'web'} tabIndex={mode === 'web' ? 0 : -1} title={mode === 'web' ? 'Isolated web preview' : 'Isolated JavaScript execution'} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={document ?? '<!doctype html><html><body></body></html>'} />
-    <p className="mt-3 text-xs text-muted">{label('استخدم console.log في JavaScript أو input()/print() في Python. التقييم الرسمي يتم عند الإرسال؛ الموارد الخارجية غير متاحة.', 'Use console.log for JavaScript or input()/print() for Python. Official checking happens on Submit; external resources are unavailable.')}</p>
-    <p className="mt-1 text-xs text-muted">{label('Tab للمسافة البادئة، وShift+Tab لإزالتها. للخروج من المحرر اضغط Esc ثم Tab.', 'Tab indents; Shift+Tab unindents. Press Esc, then Tab to leave the editor.')}</p>
+    <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-ink/80 sm:text-sm">
+      <li>
+        {lang === 'ar' ? (
+          <>
+            لطباعة المخرجات استخدم <code dir="ltr" className="inline-block rounded bg-field px-1 font-mono text-primary-strong">console.log</code> في JavaScript أو <code dir="ltr" className="inline-block rounded bg-field px-1 font-mono text-primary-strong">input() / print()</code> في Python.
+          </>
+        ) : (
+          <>
+            Print output with <code className="rounded bg-field px-1 font-mono text-primary-strong">console.log</code> in JavaScript or <code className="rounded bg-field px-1 font-mono text-primary-strong">input() / print()</code> in Python.
+          </>
+        )}
+      </li>
+      <li>
+        {label(
+          'التقييم الرسمي يتم عند الإرسال؛ الموارد الخارجية غير متاحة داخل المحرر.',
+          'Official grading runs on Submit; external network resources are unavailable.',
+        )}
+      </li>
+      <li>
+        {lang === 'ar' ? (
+          <>
+            اختصارات المحرر: <kbd dir="ltr" className="inline-block rounded border border-border bg-field px-1.5 font-mono text-xs">Tab</kbd> للمسافة البادئة · <kbd dir="ltr" className="inline-block rounded border border-border bg-field px-1.5 font-mono text-xs">Shift+Tab</kbd> لإزالتها · <kbd dir="ltr" className="inline-block rounded border border-border bg-field px-1.5 font-mono text-xs">Esc</kbd> ثم <kbd dir="ltr" className="inline-block rounded border border-border bg-field px-1.5 font-mono text-xs">Tab</kbd> للخروج من المحرر.
+          </>
+        ) : (
+          <>
+            Editor keys: <kbd className="rounded border border-border bg-field px-1.5 font-mono text-xs">Tab</kbd> indents · <kbd className="rounded border border-border bg-field px-1.5 font-mono text-xs">Shift+Tab</kbd> unindents · <kbd className="rounded border border-border bg-field px-1.5 font-mono text-xs">Esc</kbd> then <kbd className="rounded border border-border bg-field px-1.5 font-mono text-xs">Tab</kbd> leaves the editor.
+          </>
+        )}
+      </li>
+    </ul>
   </section>;
 }

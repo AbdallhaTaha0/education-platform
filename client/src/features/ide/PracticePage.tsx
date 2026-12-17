@@ -21,7 +21,26 @@ export function PracticePage(): JSX.Element {
     {status !== 'authenticated' || user?.role !== 'STUDENT' ? <Notice kind="error">{ar ? 'سجل الدخول بحساب طالب لديه اشتراك نشط.' : 'Sign in as a student with an active subscription.'} <a href="#/login">{ar ? 'تسجيل الدخول' : 'Sign in'}</a></Notice> : <>
       <ModeTabs value={mode} onChange={setMode} label={ar ? 'نوع المحرر' : 'IDE type'} />
       <p className="mb-3 text-muted">{ar ? 'الحصة مشتركة بين المحررات الثلاثة. لكل محرر مسودته الخاصة؛ الواجبات والاختبارات خارج حصة التدريب.' : 'All three IDEs share your allowance. Each has its own draft; assignment and quiz Runs are exempt.'}</p>
-      {quota ? <div className="mb-4 flex flex-wrap justify-between gap-2 rounded-card border border-border bg-surface p-4"><p>{ar ? 'التشغيل المتبقي' : 'Runs remaining'}: <strong>{quota.remaining}/{quota.limit}</strong></p><p>{ar ? 'التجديد القادم' : 'Next reset'}: {new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(quota.nextResetAt))}</p></div> : null}
+      {quota ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface p-4 tabular-nums">
+          <p className="text-sm font-semibold text-ink">
+            {ar ? 'التشغيل المتبقي:' : 'Runs remaining:'}{' '}
+            <strong className={quota.remaining === 0 ? 'text-pending-fg' : 'text-primary-strong'}>
+              {quota.remaining}/{quota.limit}
+            </strong>
+          </p>
+          <p className="text-sm text-ink/80">
+            {ar ? 'التجديد القادم:' : 'Next reset:'}{' '}
+            <span dir={ar ? 'rtl' : 'ltr'} className="inline-block font-semibold text-ink">
+              {new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
+                timeZone: 'Africa/Cairo',
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              }).format(new Date(quota.nextResetAt))}
+            </span>
+          </p>
+        </div>
+      ) : null}
       {IDE_MODES.map((kind) => <div key={kind} role="tabpanel" hidden={mode !== kind} aria-label={kind}><PracticeWorkspace mode={kind} quota={quota} onQuota={setQuota} /></div>)}
     </>}
   </main></Container>;
@@ -42,5 +61,13 @@ function PracticeWorkspace({ mode, quota, onQuota }: { mode: IDEMode; quota: Quo
     try { onQuota(await assessmentApi<Quota>('/assessments/practice/run', 'POST', { idempotencyKey: crypto.randomUUID() })); setError(''); }
     catch (e) { const message = errorLabel(e, ar); setError(message); throw new Error(message); }
   }
-  return <>{error ? <Notice kind="error">{error}</Notice> : null}{loaded ? <><WebIDE mode={mode} value={source} onChange={(s) => { setSource(s); setDirty(true); }} beforeRun={beforeRun} onPythonQuota={onQuota} disabled={!!quota && quota.remaining === 0 && Date.now() < new Date(quota.nextResetAt).getTime()} disabledReason={ar ? 'استهلكت حصة التدريب. انتظر التجديد أو تواصل مع الإدارة.' : 'Practice allowance exhausted. Wait for reset or contact ADMIN.'} /><p className="mt-2 text-sm text-muted" aria-live="polite">{saveState}</p></> : !error ? <Loading text={ar ? 'جارٍ التحميل…' : 'Loading…'} /> : null}</>;
+  const resetLabel = quota
+    ? new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
+        timeZone: 'Africa/Cairo',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(quota.nextResetAt))
+    : '';
+  const exhausted = !!quota && quota.remaining === 0 && Date.now() < new Date(quota.nextResetAt).getTime();
+  return <>{error ? <Notice kind="error">{error}</Notice> : null}{loaded ? <><WebIDE mode={mode} hideLanguageBadge value={source} onChange={(s) => { setSource(s); setDirty(true); }} beforeRun={beforeRun} onPythonQuota={onQuota} disabled={exhausted} disabledReason={ar ? `استُنفدت حصة التشغيل اليومية. التجديد القادم: ${resetLabel}` : `Daily run allowance exhausted. Next reset: ${resetLabel}`} /><p className="mt-2 text-sm text-muted" aria-live="polite">{saveState}</p></> : !error ? <Loading text={ar ? 'جارٍ التحميل…' : 'Loading…'} /> : null}</>;
 }
