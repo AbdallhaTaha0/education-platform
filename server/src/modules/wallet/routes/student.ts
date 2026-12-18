@@ -9,6 +9,7 @@ import {
   requireSessionCsrf,
   requireStudent,
 } from '../../identity/middleware.js';
+import { withEntityLocks } from '../../../infra/locks-do.js';
 import { getOrCreateWallet, reconciledBalance } from '../ledger.js';
 import { authOf } from './auth.js';
 import { listMyPurchases, listMySubscriptions, purchaseCourse } from '../purchase/service.js';
@@ -79,10 +80,12 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
   router.get('/reconcile', ...authed, async (req, res, next) => {
     try {
       const { userId } = authOf(req);
-      const result = await deps.prisma.$transaction(async (tx) => {
-        const wallet = await getOrCreateWallet(tx, userId);
-        return { cached: wallet.balancePiastres, ledger: await reconciledBalance(tx, wallet.id) };
-      });
+      const result = await withEntityLocks([`wallet:${userId}`], () =>
+        deps.prisma.$transaction(async (tx) => {
+          const wallet = await getOrCreateWallet(tx, userId);
+          return { cached: wallet.balancePiastres, ledger: await reconciledBalance(tx, wallet.id) };
+        }),
+      );
       res.json(ok({ ...result, matches: result.cached === result.ledger }));
     } catch (err) {
       next(err);

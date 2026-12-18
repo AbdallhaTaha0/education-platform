@@ -151,8 +151,11 @@ export async function purchaseCourse(
     const lockKeys = couponCode
       ? [`wallet:${studentId}`, `course:${courseId}`, `coupon:${couponCode}`]
       : [`wallet:${studentId}`, `course:${courseId}`];
-    const result = await withEntityLocks(lockKeys, () =>
+    const result = await withEntityLocks(lockKeys, (signal) =>
       prisma.$transaction(async (tx) => {
+        if (signal.aborted) {
+          throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
+        }
         await lockCourseRowShared(tx, courseId);
       const replay = await tx.purchase.findUnique({
         where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
@@ -177,6 +180,7 @@ export async function purchaseCourse(
               id: true,
               slug: true,
               status: true,
+              deletionRequestedAt: true,
               subjectId: true,
               teacherId: true,
               subject: { select: { nameAr: true, nameEn: true } },
@@ -185,7 +189,7 @@ export async function purchaseCourse(
           },
         },
       });
-      if (!plan || plan.course.status !== 'PUBLISHED') {
+      if (!plan || plan.course.status !== 'PUBLISHED' || plan.course.deletionRequestedAt !== null) {
         throw new ApiError(404, 'NOT_FOUND', 'This plan is not available for purchase.');
       }
       const wallet = await lockWallet(tx, studentId);
@@ -284,16 +288,19 @@ export async function purchaseCourse(
         throw new ApiError(409, 'OFFER_EXPIRED', 'The access deadline has passed.');
       }
       // Deterministic write order safe under non-transactional D1 callbacks:
-      // detect prior debit (crash-resume) -> burn coupon -> debit wallet -> create purchase + subscription.
+      // detect prior debit (crash-resume) -> burn coupon -> debit wallet -> create purchase + couponRedemption + subscription.
       const purchaseId = deterministicPurchaseId('purchase', studentId, idempotencyKey);
-      const existingDebit =
-        effectivePrice > 0
-          ? await tx.walletLedgerEntry.findUnique({
-              where: { refType_refId: { refType: 'PURCHASE', refId: purchaseId } },
-              select: { id: true, amountPiastres: true },
-            })
-          : null;
-      const alreadyDebited = Boolean(existingDebit && existingDebit.amountPiastres === -effectivePrice);
+      const existingDebit = await tx.walletLedgerEntry.findUnique({
+        where: { refType_refId: { refType: 'PURCHASE', refId: purchaseId } },
+        select: { id: true, amountPiastres: true },
+      });
+      let alreadyDebited = Boolean(
+        effectivePrice > 0 && existingDebit && existingDebit.amountPiastres === -effectivePrice,
+      );
+      if (existingDebit && !alreadyDebited) {
+        await compensateEntry(tx, wallet.id, existingDebit.amountPiastres, 'PURCHASE', purchaseId);
+        alreadyDebited = false;
+      }
       let couponBurned = false;
       let debitedNow = false;
       if (!alreadyDebited) {
@@ -327,10 +334,22 @@ export async function purchaseCourse(
           }
         }
       }
+      if (signal.aborted) {
+        if (debitedNow && effectivePrice > 0) {
+          await compensateEntry(tx, wallet.id, -effectivePrice, 'PURCHASE', purchaseId).catch(() => undefined);
+        }
+        if (appliedCoupon && couponBurned) {
+          await tx.$executeRaw(
+            Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
+          ).catch(() => undefined);
+        }
+        throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
+      }
       // Once prior access has expired, a new purchase starts immediately.
       const base = now;
       let purchase;
       let subscription;
+      let redemptionCreated = false;
       try {
         purchase = await tx.purchase.create({
           data: {
@@ -351,6 +370,17 @@ export async function purchaseCourse(
             idempotencyKey,
           },
         });
+        if (appliedCoupon) {
+          await tx.couponRedemption.create({
+            data: {
+              couponId: appliedCoupon.id,
+              studentId,
+              purchaseId: purchase.id,
+              discountPiastres: appliedCoupon.discountPiastres,
+            },
+          });
+          redemptionCreated = true;
+        }
         subscription = await tx.subscription.create({
           data: {
             studentId,
@@ -364,31 +394,30 @@ export async function purchaseCourse(
           },
         });
       } catch (err) {
-        // Compensate if purchase or subscription creation failed after debit/coupon burn.
+        // Compensate ONLY if the purchase row is confirmed absent; if deleteMany failed
+        // transiently and purchase survived, do NOT refund wallet/coupon so retry repairs access cleanly.
         if (purchase && !subscription) {
           await tx.purchase.deleteMany({ where: { id: purchase.id } }).catch(() => undefined);
         }
-        if (debitedNow && effectivePrice > 0) {
-          await compensateEntry(tx, wallet.id, -effectivePrice, 'PURCHASE', purchaseId).catch(() => undefined);
-        }
-        if (appliedCoupon && couponBurned) {
-          await tx.$executeRaw(
-            Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
-          ).catch(() => undefined);
+        const survivingPurchase = await tx.purchase
+          .findUnique({ where: { id: purchaseId }, select: { id: true } })
+          .catch(() => ({ id: purchaseId }));
+        if (!survivingPurchase) {
+          if (appliedCoupon && redemptionCreated) {
+            await tx.couponRedemption
+              .deleteMany({ where: { couponId: appliedCoupon.id, studentId } })
+              .catch(() => undefined);
+          }
+          if (debitedNow && effectivePrice > 0) {
+            await compensateEntry(tx, wallet.id, -effectivePrice, 'PURCHASE', purchaseId).catch(() => undefined);
+          }
+          if (appliedCoupon && couponBurned) {
+            await tx.$executeRaw(
+              Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
+            ).catch(() => undefined);
+          }
         }
         throw err;
-      }
-      if (appliedCoupon) {
-        await tx.couponRedemption
-          .create({
-            data: {
-              couponId: appliedCoupon.id,
-              studentId,
-              purchaseId: purchase.id,
-              discountPiastres: appliedCoupon.discountPiastres,
-            },
-          })
-          .catch(() => undefined);
       }
       await audit(tx, {
         actorUserId: studentId,
