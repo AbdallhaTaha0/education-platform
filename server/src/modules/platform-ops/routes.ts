@@ -16,7 +16,8 @@ import { MAX_RECHARGE_PIASTRES } from '../wallet/errors.js';
 import { lockWallet, postEntry } from '../wallet/ledger.js';
 import { computeCouponDiscount } from '../wallet/purchase/service.js';
 import { requireStudent } from '../wallet/purchase/packages.js';
-import { materializeNotification, NOTIFICATION_RETENTION_MS } from '../notifications/store.js';
+import { materializeNotificationsBatch, NOTIFICATION_RETENTION_MS } from '../notifications/store.js';
+import { chunkForCreateMany } from '../../infra/d1-chunk.js';
 import { pushLiveSignal } from '../notifications/live-signal.js';
 import { recordSubscriptionGranted } from '../notifications/producers.js';
 
@@ -60,7 +61,10 @@ export function createPlatformOpsRouter(deps: {
         prisma.$queryRaw<
           Array<{ month: string; channel: string; totalPiastres: number | bigint; cnt: number | bigint }>
         >`
-          SELECT strftime('%Y-%m', "reviewedAt" / 1000, 'unixepoch') AS month,
+          SELECT CASE
+                   WHEN typeof("reviewedAt") = 'text' THEN substr("reviewedAt", 1, 7)
+                   ELSE strftime('%Y-%m', "reviewedAt" / 1000, 'unixepoch')
+                 END AS month,
                  "channel",
                  COALESCE(SUM("amountPiastres"), 0) AS totalPiastres,
                  COUNT(*) AS cnt
@@ -714,22 +718,15 @@ export function createPlatformOpsRouter(deps: {
         select: { id: true },
       });
 
-      // Batch audience inserts in chunks of 50 to avoid Worker subrequest timeouts.
-      // For <= 50 recipients, materialize + push immediately; for larger audiences,
-      // leave deliveryStatus = PENDING so the 5-min cron delivery worker fans out safely.
-      const CHUNK = 50;
-      for (let i = 0; i < recipientIds.length; i += CHUNK) {
-        const slice = recipientIds.slice(i, i + CHUNK);
-        await prisma.notificationAudience.createMany({
-          data: slice.map((recipientId) => ({ eventId: event.id, recipientId })),
-        });
+      // Batch audience inserts in D1-safe chunks (<=80 bound params per statement).
+      // For <= 40 recipients, materialize + push immediately via bulk batch; for larger
+      // audiences, leave deliveryStatus = PENDING so the cron delivery worker fans out safely.
+      const audienceRows = recipientIds.map((recipientId) => ({ eventId: event.id, recipientId }));
+      for (const slice of chunkForCreateMany(audienceRows, 2)) {
+        await prisma.notificationAudience.createMany({ data: slice });
       }
-      if (recipientIds.length <= CHUNK) {
-        await Promise.all(
-          recipientIds.map((recipientId) =>
-            materializeNotification(prisma, event.id, recipientId, () => now.getTime()),
-          ),
-        );
+      if (recipientIds.length <= 40) {
+        await materializeNotificationsBatch(prisma, event.id, recipientIds, () => now.getTime());
         await prisma.notificationEvent.update({
           where: { id: event.id },
           data: { deliveryStatus: 'COMPLETED' },
@@ -793,22 +790,25 @@ export function createPlatformOpsRouter(deps: {
         if (new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'VALIDATION_ERROR', 'Duplicate section IDs are not allowed.');
         }
-        await withEntityLocks([`course:${courseId}`], () =>
-          prisma.$transaction([
-            ...ids.map((id, i) =>
-              prisma.courseSection.updateMany({
-                where: { id, courseId },
-                data: { position: -(i + 1) },
-              }),
-            ),
-            ...ids.map((id, i) =>
-              prisma.courseSection.updateMany({
-                where: { id, courseId },
-                data: { position: i + 1 },
-              }),
-            ),
-          ]),
-        );
+        await withEntityLocks([`course:${courseId}`], async () => {
+          const existing = await prisma.courseSection.findMany({
+            where: { courseId },
+            select: { id: true },
+          });
+          const existingSet = new Set(existing.map((s) => s.id));
+          if (existingSet.size !== ids.length || ids.some((id) => !existingSet.has(id))) {
+            throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds must exactly match all sections in this course.');
+          }
+          await prisma.$executeRaw(
+            Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${courseId}`,
+          );
+          for (let i = 0; i < ids.length; i += 1) {
+            await prisma.courseSection.updateMany({
+              where: { id: ids[i]!, courseId },
+              data: { position: i + 1 },
+            });
+          }
+        });
       } else if (body.sectionId && Array.isArray(body.lessonIds) && body.lessonIds.length > 0) {
         const sectionId = body.sectionId;
         const ids = body.lessonIds;
@@ -823,20 +823,23 @@ export function createPlatformOpsRouter(deps: {
           if (!section) {
             throw new ApiError(404, 'SECTION_NOT_FOUND', 'Section not found.');
           }
-          await prisma.$transaction([
-            ...ids.map((id, i) =>
-              prisma.lesson.updateMany({
-                where: { id, sectionId },
-                data: { position: -(i + 1) },
-              }),
-            ),
-            ...ids.map((id, i) =>
-              prisma.lesson.updateMany({
-                where: { id, sectionId },
-                data: { position: i + 1 },
-              }),
-            ),
-          ]);
+          const existing = await prisma.lesson.findMany({
+            where: { sectionId },
+            select: { id: true },
+          });
+          const existingSet = new Set(existing.map((l) => l.id));
+          if (existingSet.size !== ids.length || ids.some((id) => !existingSet.has(id))) {
+            throw new ApiError(400, 'VALIDATION_ERROR', 'lessonIds must exactly match all lessons in this section.');
+          }
+          await prisma.$executeRaw(
+            Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${sectionId}`,
+          );
+          for (let i = 0; i < ids.length; i += 1) {
+            await prisma.lesson.updateMany({
+              where: { id: ids[i]!, sectionId },
+              data: { position: i + 1 },
+            });
+          }
         });
       } else {
         throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds or sectionId + lessonIds required.');

@@ -14,8 +14,10 @@ export const getInstaPay = (prisma: PrismaClient, channels: PaymentChannelConfig
 export const getVodafoneCash = (prisma: PrismaClient, channels: PaymentChannelConfig[]) => getSettings(prisma, channels, 'MOBILE_WALLET');
 
 export async function paymentChannels(prisma: PrismaClient, configured: PaymentChannelConfig[]): Promise<PaymentChannelConfig[]> {
-  const instapay = await getInstaPay(prisma, configured);
-  const vodafone = await getVodafoneCash(prisma, configured);
+  const [instapay, vodafone] = await Promise.all([
+    getInstaPay(prisma, configured),
+    getVodafoneCash(prisma, configured),
+  ]);
   return [...configured.filter(c => c.channel !== 'INSTAPAY' && c.channel !== 'MOBILE_WALLET'),
     ...([{ channel: 'INSTAPAY' as const, settings: instapay }, { channel: 'MOBILE_WALLET' as const, settings: vodafone }]
       .filter(c => c.settings.enabled).map(({ channel, settings }) => ({ channel, accountLabel: settings.accountLabel, instructionsAr: settings.instructionsAr, instructionsEn: settings.instructionsEn, ...(channel === 'INSTAPAY' && 'qrUrl' in settings && settings.qrUrl ? { qrUrl: `/api/wallet/payment-settings/instapay/qr?v=${settings.version}` } : {}) })))];
@@ -38,7 +40,10 @@ async function saveSettings(prisma: PrismaClient, body: unknown, channel: 'INSTA
       const update = { where: { id: 1, version: Number(input.version) }, data: { ...data, version: { increment: 1 } } };
       const result = await (channel === 'INSTAPAY' ? tx.instaPaySettings.updateMany(update) : tx.vodafoneCashSettings.updateMany(update));
       if (result.count !== 1) throw new ApiError(409, 'OFFER_CHANGED', 'Receiving details changed. Reload before saving.');
-      return channel === 'INSTAPAY' ? tx.instaPaySettings.findUniqueOrThrow({ where: { id: 1 } }) : tx.vodafoneCashSettings.findUniqueOrThrow({ where: { id: 1 } });
+      const savedSelect = { id: true, enabled: true, accountLabel: true, instructionsAr: true, instructionsEn: true, version: true, updatedAt: true } as const;
+      return channel === 'INSTAPAY'
+        ? tx.instaPaySettings.findUniqueOrThrow({ where: { id: 1 }, select: { ...savedSelect, qrMime: true } })
+        : tx.vodafoneCashSettings.findUniqueOrThrow({ where: { id: 1 }, select: savedSelect });
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ApiError(409, 'OFFER_CHANGED', 'Receiving details changed. Reload before saving.');

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { PlatformCache as Redis } from '../../../infra/cache.js';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { ApiError } from '../../identity/errors.js';
 import { courseIdForLesson, withCourseLock } from '../courseTx.js';
 import { ensureStructuralAllowed } from '../courses/service.js';
@@ -37,18 +38,36 @@ export async function reconcileRetiredMedia(db: PrismaClient, storage: StorageCl
     if (!m.lesson.section.course.historical) return;
     if (m.lesson.section.course.deletionRequestedAt) return;
     const inherited = await db.lesson.count({ where: { inheritedMediaId: m.id } });
-    const sessions = await db.playbackReference.findMany({ where: { externalAssetId: m.externalAssetId, OR: [{ status: { in: ['ACTIVE', 'TERMINATION_FAILED'] } }, { terminationStatus: { in: ['PENDING', 'FAILED'] } }, { terminationStatus: null }] } });
+    const sessions = await db.playbackReference.findMany({
+      where: {
+        externalAssetId: m.externalAssetId,
+        OR: [{ status: { in: ['ACTIVE', 'TERMINATION_FAILED'] } }, { terminationStatus: { in: ['PENDING', 'FAILED'] } }, { terminationStatus: null }],
+      },
+      select: { id: true, status: true, sessionExpiresAt: true },
+      take: 200,
+    });
     // A recorded absolute session expiry is required. Unknown expiry fails closed.
     if (inherited || sessions.some(s => s.status !== 'ENDED' && (!s.sessionExpiresAt || s.sessionExpiresAt > now))) {
       await db.mediaMapping.update({ where: { id: m.id }, data: { retirementNextAttempt: new Date(now.getTime() + 30000) } });
       return;
     }
     try {
-      for (const s of sessions) {
+      const endedIds = sessions.filter((s) => s.status === 'ENDED').map((s) => s.id);
+      const otherIds = sessions.filter((s) => s.status !== 'ENDED').map((s) => s.id);
+      for (const idChunk of chunkForIn(endedIds, 6)) {
         if (scope.lost) return;
-        await db.playbackReference.updateMany({ where: { id: s.id }, data: { status: s.status === 'ENDED' ? 'ENDED' : 'TERMINATED', endedAt: now, terminationStatus: 'COMPLETED', nextTerminationAt: null, pendingEndReason: null } });
+        await db.playbackReference.updateMany({ where: { id: { in: idChunk } }, data: { status: 'ENDED', endedAt: now, terminationStatus: 'COMPLETED', nextTerminationAt: null, pendingEndReason: null } });
+      }
+      for (const idChunk of chunkForIn(otherIds, 6)) {
+        if (scope.lost) return;
+        await db.playbackReference.updateMany({ where: { id: { in: idChunk } }, data: { status: 'TERMINATED', endedAt: now, terminationStatus: 'COMPLETED', nextTerminationAt: null, pendingEndReason: null } });
       }
       if (scope.lost) return;
+      // If page hit the 200 cap, re-enqueue quickly to drain remaining references before deleting R2 object.
+      if (sessions.length >= 200) {
+        await db.mediaMapping.update({ where: { id: m.id }, data: { retirementNextAttempt: new Date(now.getTime() + 1000) } });
+        return;
+      }
       await storage.deleteObject(`lesson-videos/${m.assetId}`);
       if (!scope.lost) await db.mediaMapping.deleteMany({ where: { id: m.id, retiredAt: { not: null } } });
     } catch (error) {

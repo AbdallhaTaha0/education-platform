@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../infra/locks-do.js';
-import { materializeNotification, lockInbox } from './store.js';
+import { chunkForIn } from '../../infra/d1-chunk.js';
+import { materializeNotificationsBatch } from './store.js';
 import type { Clock } from '../identity/tokens.js';
 import { scanExpiries } from './producers.js';
 import { getLogger } from '../../logger.js';
@@ -25,7 +26,7 @@ export async function fanoutOnce(
       const candidate = await tx.notificationEvent.findFirst({
         where: {
           expiresAt: { gt: now },
-          deliveryStatus: { not: 'COMPLETED' },
+          deliveryStatus: { in: ['PENDING', 'PROCESSING'] },
           nextAttemptAt: { lte: now },
           ...(eventId ? { id: eventId } : {}),
           OR: [{ leaseExpiresAt: null }, { leaseExpiresAt: { lte: now } }],
@@ -51,14 +52,20 @@ export async function fanoutOnce(
       where: { eventId: event.id, materializedAt: null },
       orderBy: { recipientId: 'asc' },
       take: batch,
+      select: { recipientId: true },
     });
-    for (const recipient of recipients) {
+    if (recipients.length > 0) {
       const owned = await prisma.notificationEvent.updateMany({
         where: { id: event.id, leaseToken: token, leaseExpiresAt: { gt: new Date(clock()) } },
         data: { leaseExpiresAt: new Date(clock() + LEASE_MS) },
       });
       if (!owned.count) return 0;
-      await materializeNotification(prisma, event.id, recipient.recipientId, clock);
+      await materializeNotificationsBatch(
+        prisma,
+        event.id,
+        recipients.map((r) => r.recipientId),
+        clock,
+      );
     }
     const pending = await prisma.notificationAudience.count({
       where: { eventId: event.id, materializedAt: null },
@@ -181,21 +188,23 @@ export async function cleanupNotifications(
     select: { id: true, recipientId: true },
   });
   let removed = 0;
-  for (const recipientId of new Set(due.map((row) => row.recipientId))) {
-    removed += await withEntityLocks([`inbox:${recipientId}`], () =>
-      prisma.$transaction(async (tx) => {
-        await lockInbox(tx, recipientId, now);
-        const result = await tx.notification.deleteMany({
-          where: { recipientId, id: { in: due.map((row) => row.id) }, expiresAt: { lte: now } },
+  if (due.length > 0) {
+    const dueIds = due.map((row) => row.id);
+    const affectedRecipients = [...new Set(due.map((row) => row.recipientId))];
+    for (const idChunk of chunkForIn(dueIds, 2)) {
+      const result = await prisma.notification.deleteMany({
+        where: { id: { in: idChunk }, expiresAt: { lte: now } },
+      });
+      removed += result.count;
+    }
+    if (removed > 0) {
+      for (const userChunk of chunkForIn(affectedRecipients, 2)) {
+        await prisma.notificationInboxState.updateMany({
+          where: { userId: { in: userChunk } },
+          data: { revision: { increment: 1n } },
         });
-        if (result.count)
-          await tx.notificationInboxState.update({
-            where: { userId: recipientId },
-            data: { revision: { increment: 1n } },
-          });
-        return result.count;
-      }),
-    );
+      }
+    }
   }
   await prisma.$executeRaw`DELETE FROM "NotificationEvent" WHERE id IN (
     SELECT e.id FROM "NotificationEvent" e WHERE e."expiresAt" <= ${now}
@@ -211,12 +220,89 @@ export async function runNotificationDeliveryPass(
   clock: Clock = Date.now,
 ): Promise<void> {
   await withEntityLocks(['cron:notifications'], async () => {
-    await fanoutOnce(prisma, clock);
-    for (let i = 0; i < 20; i++) {
-      if (!(await signalOnce(prisma, publish, clock))) break;
+    // Drain up to 10 batched fanout chunks (up to 1,000 recipients/pass) safely
+    // within Paid Worker subrequest limits now that fanout is bulk-batched.
+    for (let i = 0; i < 10; i += 1) {
+      const processed = await fanoutOnce(prisma, clock);
+      if (processed === 0) break;
     }
+    await signalBatch(prisma, publish, clock, 100);
     await scanExpiries(prisma, clock);
   });
+}
+
+/** Claim and deliver up to `batchLimit` due user signals in one DB claim + parallel publish. */
+export async function signalBatch(
+  prisma: PrismaClient,
+  publish: SignalPublisher,
+  clock: Clock = Date.now,
+  batchLimit = 20,
+): Promise<number> {
+  const now = new Date(clock());
+  const token = randomUUID();
+  const due = await withEntityLocks(['cron:notifications:signal'], async () => {
+    const candidates = await prisma.$queryRaw<Array<{ userId: string; revision: number | bigint; signalAttemptCount: number }>>`
+      SELECT "userId", "revision", "signalAttemptCount" FROM "NotificationInboxState"
+      WHERE "revision" > "deliveredRevision"
+        AND "signalNextAttemptAt" <= ${now}
+        AND ("signalLeaseExpiresAt" IS NULL OR "signalLeaseExpiresAt" <= ${now})
+      ORDER BY "signalNextAttemptAt" ASC, "userId" ASC
+      LIMIT ${batchLimit}`;
+    if (candidates.length === 0) return [];
+    const userIds = candidates.map((c) => c.userId);
+    for (const idChunk of chunkForIn(userIds, 4)) {
+      await prisma.notificationInboxState.updateMany({
+        where: { userId: { in: idChunk } },
+        data: {
+          signalLeaseToken: token,
+          signalLeaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+          signalAttemptCount: { increment: 1 },
+        },
+      });
+    }
+    return candidates;
+  });
+  if (due.length === 0) return 0;
+
+  const succeeded: Array<{ userId: string; revision: bigint }> = [];
+  const failed: Array<{ userId: string; attempts: number }> = [];
+  await Promise.all(
+    due.map(async (row) => {
+      try {
+        const rev = BigInt(row.revision);
+        await publish(row.userId, rev.toString());
+        succeeded.push({ userId: row.userId, revision: rev });
+      } catch {
+        failed.push({ userId: row.userId, attempts: row.signalAttemptCount + 1 });
+      }
+    }),
+  );
+
+  const doneNow = new Date(clock());
+  // Advance deliveredRevision only to each user's claimed revision (never current
+  // revision) so notifications arriving mid-publish still trigger a realtime wakeup.
+  for (const s of succeeded) {
+    await prisma.$executeRaw(
+      Prisma.sql`UPDATE "NotificationInboxState"
+        SET "deliveredRevision" = MAX("deliveredRevision", ${s.revision}),
+            "signalLeaseToken" = NULL,
+            "signalLeaseExpiresAt" = NULL,
+            "signalAttemptCount" = 0,
+            "signalNextAttemptAt" = ${doneNow}
+        WHERE "userId" = ${s.userId} AND "signalLeaseToken" = ${token}`,
+    );
+  }
+  for (const f of failed) {
+    await prisma.notificationInboxState.updateMany({
+      where: { userId: f.userId, signalLeaseToken: token },
+      data: {
+        signalLeaseToken: null,
+        signalLeaseExpiresAt: null,
+        signalNextAttemptAt: new Date(clock() + retryDelay(f.attempts)),
+      },
+    });
+  }
+  return succeeded.length;
 }
 
 export function startNotificationWorker(prisma: PrismaClient, publish: SignalPublisher) {

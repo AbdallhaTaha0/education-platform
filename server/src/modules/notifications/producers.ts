@@ -1,8 +1,14 @@
-import type { PrismaClient, NotificationType } from '@prisma/client';
+import { Prisma, type PrismaClient, type NotificationType } from '@prisma/client';
 import { withEntityLocks } from '../../infra/locks-do.js';
+import { chunkForCreateMany, chunkForIn } from '../../infra/d1-chunk.js';
 import type { Clock } from '../identity/tokens.js';
 import { lockCourseRowShared } from '../catalog/locks.js';
-import { NOTIFICATION_RETENTION_MS, materializeNotification, type NotificationTx } from './store.js';
+import {
+  NOTIFICATION_RETENTION_MS,
+  materializeNotification,
+  materializeNotificationsBatch,
+  type NotificationTx,
+} from './store.js';
 import { pushLiveSignal } from './live-signal.js';
 
 async function intent(
@@ -71,6 +77,47 @@ async function pushAndMarkDelivered(prisma: PrismaClient, recipientId: string): 
     SET "deliveredRevision" = "revision"
     WHERE "userId" = ${recipientId} AND "deliveredRevision" < "revision"
   `.catch(() => undefined);
+}
+
+async function pushAndMarkDeliveredBatch(prisma: PrismaClient, recipientIds: readonly string[]): Promise<void> {
+  const results = await Promise.all(
+    recipientIds.map(async (id) => ({ id, delivered: await pushLiveSignal(id) })),
+  );
+  const deliveredIds = results.filter((r) => r.delivered).map((r) => r.id);
+  for (const idChunk of chunkForIn(deliveredIds, 2)) {
+    await prisma
+      .$executeRaw(
+        Prisma.sql`UPDATE "NotificationInboxState"
+          SET "deliveredRevision" = "revision"
+          WHERE "userId" IN (${Prisma.join(idChunk)}) AND "deliveredRevision" < "revision"`,
+      )
+      .catch(() => undefined);
+  }
+}
+
+async function fanoutAdminEvent(
+  prisma: PrismaClient,
+  eventId: string,
+  adminIds: readonly string[],
+  now: Date,
+): Promise<void> {
+  const existing = await prisma.notificationAudience.findMany({
+    where: { eventId, recipientId: { in: [...adminIds] } },
+    select: { recipientId: true },
+  });
+  const existingSet = new Set(existing.map((r) => r.recipientId));
+  const missing = adminIds
+    .filter((id) => !existingSet.has(id))
+    .map((recipientId) => ({ eventId, recipientId }));
+  for (const chunk of chunkForCreateMany(missing, 2)) {
+    await prisma.notificationAudience.createMany({ data: chunk }).catch(() => undefined);
+  }
+  await materializeNotificationsBatch(prisma, eventId, adminIds, () => now.getTime());
+  await prisma.notificationEvent.update({
+    where: { id: eventId },
+    data: { deliveryStatus: 'COMPLETED' },
+  });
+  await pushAndMarkDeliveredBatch(prisma, adminIds);
 }
 
 /** Best-effort immediate inbox materialization after the recharge transaction commits.
@@ -152,19 +199,12 @@ export async function recordRechargeSubmitted(
     update: {},
     select: { id: true },
   });
-  for (const admin of admins) {
-    await prisma.notificationAudience.upsert({
-      where: { eventId_recipientId: { eventId: event.id, recipientId: admin.id } },
-      create: { eventId: event.id, recipientId: admin.id },
-      update: {},
-    });
-    await materializeNotification(prisma, event.id, admin.id, () => now.getTime());
-  }
-  await prisma.notificationEvent.update({
-    where: { id: event.id },
-    data: { deliveryStatus: 'COMPLETED' },
-  });
-  await Promise.all(admins.map((admin) => pushAndMarkDelivered(prisma, admin.id)));
+  await fanoutAdminEvent(
+    prisma,
+    event.id,
+    admins.map((a) => a.id),
+    now,
+  );
 }
 
 /** Notify a student immediately when an admin manually grants or extends course access. */
@@ -223,19 +263,12 @@ export async function recordAssessmentSubmitted(
     update: {},
     select: { id: true },
   });
-  for (const admin of admins) {
-    await prisma.notificationAudience.upsert({
-      where: { eventId_recipientId: { eventId: event.id, recipientId: admin.id } },
-      create: { eventId: event.id, recipientId: admin.id },
-      update: {},
-    });
-    await materializeNotification(prisma, event.id, admin.id, () => now.getTime());
-  }
-  await prisma.notificationEvent.update({
-    where: { id: event.id },
-    data: { deliveryStatus: 'COMPLETED' },
-  });
-  await Promise.all(admins.map((admin) => pushAndMarkDelivered(prisma, admin.id)));
+  await fanoutAdminEvent(
+    prisma,
+    event.id,
+    admins.map((a) => a.id),
+    now,
+  );
 }
 
 /** Notify the student immediately when an admin reviews their assignment submission. */
@@ -304,6 +337,7 @@ export async function recordExpiry(
   studentId: string,
   courseId: string,
   clock: Clock = Date.now,
+  rolloutInstalledAt?: Date,
 ) {
   return withEntityLocks([`course:${courseId}`, `wallet:${studentId}`], () =>
     prisma.$transaction(async (tx) => {
@@ -311,7 +345,12 @@ export async function recordExpiry(
       const now = new Date(clock());
       const user = await tx.user.findUnique({ where: { id: studentId }, select: { role: true } });
       if (user?.role !== 'STUDENT') return false;
-      const rollout = await tx.notificationRollout.findUniqueOrThrow({ where: { id: 1 } });
+      const installedAt =
+        rolloutInstalledAt ??
+        (typeof tx.notificationRollout.findUnique === 'function'
+          ? (await tx.notificationRollout.findUnique({ where: { id: 1 }, select: { installedAt: true } }))?.installedAt
+          : (await tx.notificationRollout.findUniqueOrThrow({ where: { id: 1 } }).catch(() => null))?.installedAt);
+      if (!installedAt) return false;
       if (
         await tx.subscription.count({
           where: { studentId, courseId, startsAt: { lte: now }, expiresAt: null },
@@ -323,7 +362,7 @@ export async function recordExpiry(
         _max: { expiresAt: true },
       });
       const expiry = group._max.expiresAt;
-      if (!expiry || expiry > now || expiry <= rollout.installedAt) return false;
+      if (!expiry || expiry > now || expiry <= installedAt) return false;
       const marker = await tx.notificationExpiryMarker.findUnique({
         where: { studentId_courseId: { studentId, courseId } },
       });
@@ -348,18 +387,22 @@ export async function recordExpiry(
 }
 
 export async function scanExpiries(prisma: PrismaClient, clock: Clock = Date.now, limit = 100) {
+  const rollout = await prisma.notificationRollout.findUnique({
+    where: { id: 1 },
+    select: { installedAt: true },
+  });
+  if (!rollout) return 0;
   const now = new Date(clock());
   const candidates = await prisma.$queryRaw<Array<{ studentId: string; courseId: string }>>`
     SELECT s."studentId", s."courseId" FROM "Subscription" s
     JOIN "User" u ON u.id = s."studentId" AND u.role = 'STUDENT'
     LEFT JOIN "NotificationExpiryMarker" m ON m."studentId" = s."studentId" AND m."courseId" = s."courseId"
-    CROSS JOIN "NotificationRollout" r
-    WHERE r.id = 1 AND s."startsAt" <= ${now} GROUP BY s."studentId", s."courseId", m."recordedExpiry", r."installedAt"
-    HAVING COUNT(*) = COUNT(s."expiresAt") AND MAX(s."expiresAt") <= ${now} AND MAX(s."expiresAt") > r."installedAt"
+    WHERE s."startsAt" <= ${now} GROUP BY s."studentId", s."courseId", m."recordedExpiry"
+    HAVING COUNT(*) = COUNT(s."expiresAt") AND MAX(s."expiresAt") <= ${now} AND MAX(s."expiresAt") > ${rollout.installedAt}
       AND (m."recordedExpiry" IS NULL OR MAX(s."expiresAt") > m."recordedExpiry")
     ORDER BY s."studentId", s."courseId" LIMIT ${limit}`;
   let recorded = 0;
   for (const candidate of candidates)
-    if (await recordExpiry(prisma, candidate.studentId, candidate.courseId, clock)) recorded++;
+    if (await recordExpiry(prisma, candidate.studentId, candidate.courseId, clock, rollout.installedAt)) recorded++;
   return recorded;
 }

@@ -171,7 +171,7 @@ export class DurableObjectLockProvider implements LockProvider {
           );
         }
         // Bounded jittered backoff prevents Worker subrequest exhaustion and thundering herds.
-        const baseDelay = Math.min(20 * 2 ** Math.min(attempt, 4), 250);
+        const baseDelay = Math.min(25 * 2 ** Math.min(attempt, 5), 500);
         const jitter = Math.floor(baseDelay * (0.75 + Math.random() * 0.5));
         attempt += 1;
         await new Promise((r) => setTimeout(r, Math.min(jitter, Math.max(1, deadline - Date.now()))));
@@ -215,18 +215,48 @@ export class DurableObjectLockProvider implements LockProvider {
 
   async withLocks<T>(
     keys: readonly string[],
-    fn: () => Promise<T>,
+    fn: (signal?: AbortSignal) => Promise<T>,
     ttlMs = DEFAULT_LOCK_TTL_MS,
   ): Promise<T> {
     const sorted = [...new Set(keys.filter(Boolean))].sort();
     const held: Array<{ key: string; token: string }> = [];
+    const controller = new AbortController();
+    let renewTimer: ReturnType<typeof setInterval> | null = null;
     try {
       for (const key of sorted) {
+        const startedAt = Date.now();
         const token = await this.acquire(key, ttlMs);
         held.push({ key, token });
+        // Renew earlier locks if waiting on a contended later key consumed >1/3 of TTL.
+        if (held.length > 1 && Date.now() - startedAt > ttlMs / 3) {
+          const results = await Promise.all(
+            held.slice(0, -1).map((item) => this.renew(item.key, item.token, ttlMs)),
+          );
+          if (results.some((ok) => !ok)) {
+            throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Distributed lock lease expired during acquisition.');
+          }
+        }
       }
-      return await fn();
+      if (held.length > 0 && ttlMs >= 2000) {
+        const renewIntervalMs = Math.max(1000, Math.floor(ttlMs / 2));
+        renewTimer = setInterval(() => {
+          void Promise.all(held.map((item) => this.renew(item.key, item.token, ttlMs))).then((results) => {
+            if (results.some((ok) => !ok)) {
+              controller.abort(new ApiError(503, 'LOCK_UNAVAILABLE', 'Distributed lock lease was lost.'));
+              if (renewTimer !== null) {
+                clearInterval(renewTimer);
+                renewTimer = null;
+              }
+            }
+          });
+        }, renewIntervalMs);
+        if (typeof (renewTimer as { unref?: () => void }).unref === 'function') {
+          (renewTimer as { unref: () => void }).unref();
+        }
+      }
+      return await fn(controller.signal);
     } finally {
+      if (renewTimer !== null) clearInterval(renewTimer);
       for (let i = held.length - 1; i >= 0; i -= 1) {
         const item = held[i]!;
         await this.release(item.key, item.token).catch(() => undefined);
@@ -311,7 +341,7 @@ export class MutexDurableObject {
       await this.ensureLoaded();
       const body = (await request.json().catch(() => ({}))) as { ttlMs?: number };
       const now = Date.now();
-      const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 60_000);
+      const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 120_000);
       if (this.holderToken !== null && this.leaseExpiresAt > now) {
         return new Response(JSON.stringify({ locked: true }), {
           status: 423,
@@ -332,7 +362,7 @@ export class MutexDurableObject {
       await this.ensureLoaded();
       const body = (await request.json().catch(() => ({}))) as { token?: string; ttlMs?: number };
       const now = Date.now();
-      const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 60_000);
+      const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 120_000);
       if (this.holderToken !== null && body.token === this.holderToken && this.leaseExpiresAt > now) {
         this.leaseExpiresAt = now + ttlMs;
         await this.persistLock();

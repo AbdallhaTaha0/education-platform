@@ -96,7 +96,14 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     await assertLessonUnlocked(db, studentId, lesson.section.courseId, lessonId);
     const list = await db.assessment.findMany({ where: { lessonId, status: 'PUBLISHED' }, orderBy: { createdAt: 'asc' } });
     const passes = new Set((await db.assessmentPass.findMany({ where: { studentId, assessmentId: { in: list.map((a) => a.id) } } })).map((p) => p.assessmentId));
-    const versions = await db.assessmentVersion.findMany({ where: { OR: list.map((a) => ({ assessmentId: a.id, version: a.version })) }, select: { assessmentId: true, content: true } });
+    const versionById = new Map(list.map((a) => [a.id, a.version]));
+    const rawVersions = list.length
+      ? await db.assessmentVersion.findMany({
+          where: { assessmentId: { in: list.map((a) => a.id) } },
+          select: { assessmentId: true, version: true, content: true },
+        })
+      : [];
+    const versions = rawVersions.filter((v) => versionById.get(v.assessmentId) === v.version);
     const published = new Map(versions.map((v) => [v.assessmentId, v.content as unknown as Content]));
     res.json(ok({ assessments: list.filter((a) => published.has(a.id) && (codingIdeEnabled() || availableWithoutIde(published.get(a.id)))).map((a) => { const c = published.get(a.id)!; return { id: a.id, ide: c.ide ?? 'javascript', kind: a.kind, required: a.required, titleAr: c.titleAr, titleEn: c.titleEn, passed: passes.has(a.id) }; }) }));
   }));

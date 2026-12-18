@@ -8,6 +8,8 @@ import type { TxClient } from './types.js';
  * any money movement so concurrent spenders serialize cleanly on D1/SQLite.
  */
 export async function getOrCreateWallet(tx: TxClient, userId: string) {
+  const existing = await tx.wallet.findUnique({ where: { userId } });
+  if (existing) return existing;
   return tx.wallet.upsert({
     where: { userId },
     create: { userId, balancePiastres: 0 },
@@ -49,13 +51,49 @@ export async function postEntry(
     select: { id: true },
   });
   const now = new Date();
-  const affected = await tx.$executeRaw(
-    Prisma.sql`UPDATE "Wallet" SET "balancePiastres" = "balancePiastres" + ${amountPiastres}, "updatedAt" = ${now} WHERE "id" = ${walletId} AND ("balancePiastres" + ${amountPiastres}) >= 0`,
-  );
+  let affected = 0;
+  try {
+    affected = await tx.$executeRaw(
+      Prisma.sql`UPDATE "Wallet" SET "balancePiastres" = "balancePiastres" + ${amountPiastres}, "updatedAt" = ${now} WHERE "id" = ${walletId} AND ("balancePiastres" + ${amountPiastres}) >= 0`,
+    );
+  } catch (err) {
+    // Compensate on any D1/SQLite error so an orphan ledger entry never desyncs balance.
+    await tx.walletLedgerEntry.delete({ where: { id: entry.id } }).catch(() => undefined);
+    throw err;
+  }
   if (affected !== 1) {
     await tx.walletLedgerEntry.delete({ where: { id: entry.id } }).catch(() => undefined);
     throw new ApiError(402, 'INSUFFICIENT_FUNDS', 'Wallet balance is insufficient.');
   }
+}
+
+/**
+ * Compensate a previously posted debit when a downstream step fails under
+ * non-transactional D1 callbacks. Restores wallet balance and removes the
+ * orphaned ledger entry so retries remain clean and ledger == balance.
+ */
+export async function compensateEntry(
+  tx: TxClient,
+  walletId: string,
+  amountPiastres: number,
+  refType: string,
+  refId: string,
+): Promise<void> {
+  const existing = await tx.walletLedgerEntry.findUnique({
+    where: { refType_refId: { refType, refId } },
+    select: { id: true, walletId: true },
+  });
+  if (!existing || existing.walletId !== walletId) return;
+  // Restore balance BEFORE deleting the ledger entry (fail-safe direction: a crash
+  // between the two leaves the ledger entry as a dedup guard rather than allowing
+  // a double-debit on retry).
+  const now = new Date();
+  await tx.$executeRaw(
+    Prisma.sql`UPDATE "Wallet" SET "balancePiastres" = "balancePiastres" - ${amountPiastres}, "updatedAt" = ${now} WHERE "id" = ${walletId}`,
+  );
+  await tx.walletLedgerEntry.deleteMany({
+    where: { id: existing.id, walletId, refType, refId },
+  });
 }
 
 /** Reconcile the cached balance against the append-only ledger. */

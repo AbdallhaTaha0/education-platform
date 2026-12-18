@@ -1,5 +1,6 @@
 import type { PrismaClient, User } from '@prisma/client';
 import { withEntityLocks } from '../../infra/locks-do.js';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 import { ApiError } from './errors.js';
 import { verifySessionCsrf } from './csrf.js';
 import {
@@ -92,13 +93,15 @@ export async function createSessionFamily(
           if (prior.length > 0) {
             const ids = prior.map((s) => s.id);
             await tx.authSession.updateMany({
-              where: { id: { in: ids } },
+              where: { userId: input.userId, revokedAt: null, id: { not: input.sessionId } },
               data: { revokedAt: input.revokePrior.now, revokeReason: input.revokePrior.reason },
             });
-            await tx.refreshToken.updateMany({
-              where: { sessionId: { in: ids }, consumed: false },
-              data: { consumed: true, consumedAt: input.revokePrior.now },
-            });
+            for (const idChunk of chunkForIn(ids, 4)) {
+              await tx.refreshToken.updateMany({
+                where: { sessionId: { in: idChunk }, consumed: false },
+                data: { consumed: true, consumedAt: input.revokePrior.now },
+              });
+            }
             return ids;
           }
         }
@@ -286,6 +289,34 @@ export async function revokeSessionFamily(
   return updated.count;
 }
 
+/**
+ * Bounded daily retention cleanup for long-expired or long-revoked auth sessions
+ * (cascades consumed RefreshToken rows) to keep AuthSession/RefreshToken lean on D1.
+ */
+export async function cleanupExpiredAuthSessions(
+  prisma: PrismaClient,
+  nowMs: number = Date.now(),
+  retentionDays = 30,
+  batchLimit = 500,
+): Promise<number> {
+  const cutoff = new Date(nowMs - retentionDays * 86_400_000);
+  const old = await prisma.authSession.findMany({
+    where: {
+      OR: [{ absoluteExpiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }],
+    },
+    select: { id: true },
+    orderBy: { createdAt: 'asc' },
+    take: batchLimit,
+  });
+  if (old.length === 0) return 0;
+  let removed = 0;
+  for (const idChunk of chunkForIn(old.map((s) => s.id), 2)) {
+    const res = await prisma.authSession.deleteMany({ where: { id: { in: idChunk } } });
+    removed += res.count;
+  }
+  return removed;
+}
+
 /** Revoke every session family of a user (logout-all or single-session login). */
 export async function revokeAllUserSessions(
   prisma: PrismaClient,
@@ -306,13 +337,19 @@ export async function revokeAllUserSessions(
   if (ids.length === 0) return ids;
   const ops: Array<Promise<unknown>> = [
     prisma.authSession.updateMany({
-      where: { id: { in: ids } },
+      where: {
+        userId,
+        revokedAt: null,
+        ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
+      },
       data: { revokedAt: new Date(nowMs), revokeReason: reason },
     }),
-    prisma.refreshToken.updateMany({
-      where: { sessionId: { in: ids }, consumed: false },
-      data: { consumed: true, consumedAt: new Date(nowMs) },
-    }),
+    ...chunkForIn(ids, 4).map((idChunk) =>
+      prisma.refreshToken.updateMany({
+        where: { sessionId: { in: idChunk }, consumed: false },
+        data: { consumed: true, consumedAt: new Date(nowMs) },
+      }),
+    ),
   ];
   // Free any active NO_DRM playback slot from revoked sessions so a newly
   // logged-in device is never blocked by the 1-stream cap from the kicked device.

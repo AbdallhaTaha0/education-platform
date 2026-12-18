@@ -105,7 +105,7 @@ describe('logout durability', () => {
     );
     expect(authSessionUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: { in: ['old-session-1'] } },
+        where: { userId: 'user-1', revokedAt: null, id: { not: expect.any(String) } },
         data: expect.objectContaining({ revokeReason: 'new-login' }),
       }),
     );

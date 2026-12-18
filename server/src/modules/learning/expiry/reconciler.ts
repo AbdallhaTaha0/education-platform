@@ -20,6 +20,7 @@
  */
 import type { PrismaClient } from '@prisma/client';
 import type { PlatformCache as Redis } from '../../../infra/cache.js';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { getLogger } from '../../../logger.js';
 import type { DrmClient } from '../../catalog/drmClient.js';
 
@@ -370,15 +371,22 @@ export async function detectCrossedSubscriptions(
     if (active.length === 0) break;
 
     const studentIds = [...new Set(active.map((r) => r.studentId))];
-    const courseIds = [...new Set(active.map((r) => r.courseId))];
-    const subscriptions = await prisma.subscription.findMany({
-      where: {
-        studentId: { in: studentIds },
-        courseId: { in: courseIds },
-        startsAt: { lte: new Date(nowMs) },
-      },
-      select: { studentId: true, courseId: true, expiresAt: true },
-    });
+    const courseIdSet = new Set(active.map((r) => r.courseId));
+    const nowDate = new Date(nowMs);
+    const subscriptions: Array<{ studentId: string; courseId: string; expiresAt: Date | null }> = [];
+    // Single-IN per student chunk avoids D1's 100-bind limit on two-IN queries.
+    for (const studentChunk of chunkForIn(studentIds, 2)) {
+      const rows = await prisma.subscription.findMany({
+        where: {
+          studentId: { in: studentChunk },
+          startsAt: { lte: nowDate },
+        },
+        select: { studentId: true, courseId: true, expiresAt: true },
+      });
+      for (const row of rows) {
+        if (courseIdSet.has(row.courseId)) subscriptions.push(row);
+      }
+    }
     const latest = new Map<string, Date | null>();
     for (const sub of subscriptions) {
       const key = `${sub.studentId}:${sub.courseId}`;
@@ -390,12 +398,23 @@ export async function detectCrossedSubscriptions(
       )
         latest.set(key, sub.expiresAt);
     }
+    const expiredIds: string[] = [];
     for (const reference of active) {
       const expiry = latest.get(`${reference.studentId}:${reference.courseId}`);
       if (expiry === undefined || (expiry !== null && expiry.getTime() <= nowMs)) {
-        await scheduleTermination(prisma, reference.id, nowMs);
-        queued += 1;
+        expiredIds.push(reference.id);
       }
+    }
+    for (const idChunk of chunkForIn(expiredIds, 6)) {
+      const updated = await prisma.playbackReference.updateMany({
+        where: { id: { in: idChunk }, status: { in: ['ACTIVE', 'ENDED'] }, terminationStatus: null },
+        data: {
+          terminationStatus: 'PENDING',
+          pendingEndReason: 'SUBSCRIPTION_EXPIRED',
+          nextTerminationAt: nowDate,
+        },
+      });
+      queued += updated.count;
     }
 
     cursor = active[active.length - 1]!.id;

@@ -333,19 +333,27 @@ export async function reviewRecharge(
       });
     }
     const request = await tx.rechargeRequest.findUniqueOrThrow({ where: { id: requestId } });
-    await audit(tx, {
-      actorUserId: reviewerId,
-      action: input.decision === 'APPROVE' ? 'RECHARGE_APPROVED' : 'RECHARGE_REJECTED',
-      entityType: 'RechargeRequest',
-      entityId: request.id,
-      metadata:
-        input.decision === 'APPROVE'
-          ? { amountPiastres: request.amountPiastres, channel: request.channel }
-          : { channel: request.channel },
-    });
-    const pendingNotification = await recordRecharge(tx, request.id);
+    // Recharge is already credited + flipped; isolate audit/notification errors so
+    // an audit glitch never drops the student notification or fails the committed approval.
+    try {
+      await audit(tx, {
+        actorUserId: reviewerId,
+        action: input.decision === 'APPROVE' ? 'RECHARGE_APPROVED' : 'RECHARGE_REJECTED',
+        entityType: 'RechargeRequest',
+        entityId: request.id,
+        metadata:
+          input.decision === 'APPROVE'
+            ? { amountPiastres: request.amountPiastres, channel: request.channel }
+            : { channel: request.channel },
+      });
+    } catch {
+      // Best-effort audit after committed state flip.
+    }
+    const pendingNotification = await recordRecharge(tx, request.id).catch(() => null);
     return { request, pendingNotification };
   }));
-  await deliverRechargeNotification(prisma, outcome.pendingNotification);
+  if (outcome.pendingNotification) {
+    await deliverRechargeNotification(prisma, outcome.pendingNotification);
+  }
   return toStudentView(outcome.request as unknown as Record<string, unknown>);
 }
