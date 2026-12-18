@@ -6,6 +6,17 @@ import type { DrmClient } from '../drmClient.js';
 import type { ServerConfig } from '../../../config.js';
 import { createStorageClient } from '../../../infra/storage.js';
 
+const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
+const ALLOWED_VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+
+function isValidVideoHead(object: { contentLength: number; contentType: string }): boolean {
+  return (
+    object.contentLength >= 1 &&
+    object.contentLength <= MAX_VIDEO_BYTES &&
+    ALLOWED_VIDEO_MIMES.has(object.contentType.toLowerCase())
+  );
+}
+
 export async function syncLessonMedia(
   prisma: PrismaClient,
   config: ServerConfig,
@@ -32,19 +43,28 @@ export async function syncLessonMedia(
   if (lesson.media.assetId === null)
     throw new ApiError(409, 'MEDIA_MISSING', 'Video upload is not registered.');
   const object = await storage.headObject(`lesson-videos/${lesson.media.assetId}`);
-  const nextLocal: MediaState = object
+  const valid = object ? isValidVideoHead(object) : false;
+  if (object && !valid && lesson.media.status === 'UPLOAD_PENDING') {
+    await storage.deleteObject(`lesson-videos/${lesson.media.assetId}`).catch(() => undefined);
+  }
+  const nextLocal: MediaState = valid
     ? 'READY'
-    : lesson.media.status === 'UPLOAD_PENDING'
-      ? 'UPLOAD_PENDING'
-      : 'FAILED';
+    : object
+      ? 'FAILED'
+      : lesson.media.status === 'UPLOAD_PENDING'
+        ? 'UPLOAD_PENDING'
+        : 'FAILED';
   const prev = lesson.media.status;
   const updated = await prisma.mediaMapping.update({
     where: { id: lesson.media.id },
     data: {
       status: nextLocal,
       lastSyncedAt: new Date(),
+      ...(nextLocal === 'READY' && lesson.media.uploadCompletedAt === null
+        ? { uploadCompletedAt: new Date() }
+        : {}),
       ...(nextLocal === 'FAILED'
-        ? { errorCategory: 'STORAGE_NOT_FOUND', durationSeconds: null }
+        ? { errorCategory: object ? 'MEDIA_INVALID' : 'STORAGE_NOT_FOUND', durationSeconds: null }
         : { errorCategory: null }),
     },
   });
@@ -83,19 +103,28 @@ export async function syncCourseMedia(
       if (l.media?.assetId == null) continue;
       try {
         const object = await storage.headObject(`lesson-videos/${l.media.assetId}`);
-        const nextLocal: MediaState = object
+        const valid = object ? isValidVideoHead(object) : false;
+        if (object && !valid && l.media.status === 'UPLOAD_PENDING') {
+          await storage.deleteObject(`lesson-videos/${l.media.assetId}`).catch(() => undefined);
+        }
+        const nextLocal: MediaState = valid
           ? 'READY'
-          : l.media.status === 'UPLOAD_PENDING'
-            ? 'UPLOAD_PENDING'
-            : 'FAILED';
+          : object
+            ? 'FAILED'
+            : l.media.status === 'UPLOAD_PENDING'
+              ? 'UPLOAD_PENDING'
+              : 'FAILED';
         if (nextLocal !== l.media.status) {
           await prisma.mediaMapping.update({
             where: { id: l.media.id },
             data: {
               status: nextLocal,
               lastSyncedAt: new Date(),
+              ...(nextLocal === 'READY' && l.media.uploadCompletedAt === null
+                ? { uploadCompletedAt: new Date() }
+                : {}),
               ...(nextLocal === 'FAILED'
-                ? { errorCategory: 'STORAGE_NOT_FOUND', durationSeconds: null }
+                ? { errorCategory: object ? 'MEDIA_INVALID' : 'STORAGE_NOT_FOUND', durationSeconds: null }
                 : { errorCategory: null }),
             },
           });

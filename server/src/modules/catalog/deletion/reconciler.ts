@@ -34,7 +34,13 @@ async function recordSchedule(
   operationId: string,
   asset: { id: string; drmAssetId: string | null; externalAssetId: string },
 ): Promise<'scheduled' | 'failed' | 'completed'> {
-  if (asset.drmAssetId === null) return 'completed';
+  if (asset.drmAssetId === null) {
+    await prisma.catalogDeletionAsset.update({
+      where: { id: asset.id },
+      data: { lastState: 'COMPLETED', lastCheckedAt: new Date(), errorCategory: null },
+    });
+    return 'completed';
+  }
   try {
     if (drm === null) {
       if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Video storage is not configured.');
@@ -126,6 +132,9 @@ export async function runDeletionCycle(
     for (const asset of op.assets) {
       if (scope.lost || !(await isDeletionLeaseOwner(redis, scope.lease))) {
         return { acted, completed: false, leaseLost: true };
+      }
+      if (asset.lastState === 'COMPLETED') {
+        continue;
       }
       if (asset.drmDeletionId === null) {
         const scheduled = await recordSchedule(prisma, drm, storage, operationId, asset);

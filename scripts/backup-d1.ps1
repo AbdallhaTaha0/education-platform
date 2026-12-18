@@ -9,7 +9,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss")
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $outFile = Join-Path $OutDir "fayq-platform-db-$timestamp.sql"
 
@@ -23,7 +23,7 @@ Write-Host "Backup exported successfully ($sizeKb KB): $outFile"
 if ($UploadToR2) {
   $r2Key = "backups/d1/fayq-platform-db-$timestamp.sql"
   Write-Host "Uploading backup to R2 bucket fayq-lesson-files-prod/$r2Key ..."
-  npx --prefix server wrangler r2 object put "fayq-lesson-files-prod/$r2Key" --file $outFile --content-type "application/sql" --config wrangler.toml
+  npx --prefix server wrangler r2 object put "fayq-lesson-files-prod/$r2Key" --file $outFile --content-type "application/sql" --remote --config wrangler.toml
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   Write-Host "Uploaded to R2: $r2Key"
 }

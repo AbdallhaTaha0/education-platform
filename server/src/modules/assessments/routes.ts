@@ -2,7 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import type { PrismaClient } from '@prisma/client';
 import type { StorageClient } from '../../infra/storage.js';
 import { ApiError, ok } from '../identity/errors.js';
-import { requireAuth, requireAdmin, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
+import { rateLimit, requireAuth, requireAdmin, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
 import { resolveCourse } from '../learning/access/service.js';
 import { assertLessonUnlocked } from './progression.js';
 import { key, object, files, invalid, answers, ideMode, type Content } from './contracts.js';
@@ -121,10 +121,12 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
   }));
   r.get('/submissions/:id/images/:questionId', asyncRoute(async (req, res) => {
     if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
-    const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.id), studentId: student(req) }, select: { answers: true } });
+    const studentId = student(req);
+    const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.id), studentId }, select: { assessmentId: true, answers: true } });
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+    await assessmentAccess(db, studentId, found.assessmentId, now());
     const img = findAnswerImage(found.answers, key(req.params.questionId));
-    if (!img) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
+    if (!img || !isValidEssayStorageKey(img.storageKey)) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
     const obj = await fetchEssayImage(storage, img.storageKey);
     res.setHeader('Content-Type', img.mime);
     res.setHeader('Content-Disposition', 'inline');
@@ -150,7 +152,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));
   }));
-  r.post('/:id/essay-image', ...writes, asyncRoute(async (req, res) => {
+  r.post('/:id/essay-image', ...writes, rateLimit('essay-image-upload', { windowSec: 60, max: 30 }), asyncRoute(async (req, res) => {
     res.status(201).json(ok(await uploadEssayImage(db, storage, student(req), uuid(req.params.id), object(req.body), now())));
   }));
   r.get('/:id/history', asyncRoute(async (req, res) => {

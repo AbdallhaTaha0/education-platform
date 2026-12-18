@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import type { DbHealthTarget as Pool } from '../../src/infra/postgres.js';
 import type { PlatformCache as Redis } from '../../src/infra/cache.js';
+import { InMemoryCache } from '../../src/infra/cache.js';
 import type { StorageClient } from '../../src/infra/storage.js';
 import { createApp } from '../../src/app.js';
 import type { ServerConfig } from '../../src/config.js';
@@ -46,6 +47,7 @@ function makeApp(prisma: PrismaClient) {
 
 function makeOpsRouterApp(prisma: PrismaClient, storage: StorageClient | null) {
   const app = express();
+  app.set('identity', { redis: new InMemoryCache() });
   app.use('/api', createPlatformOpsRouter({ prisma, storage }));
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (err instanceof ApiError) {

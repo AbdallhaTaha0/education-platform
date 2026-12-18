@@ -52,7 +52,7 @@ export async function removeQr(prisma: PrismaClient, body: unknown) {
   return changeQr(prisma, Number(input.version), null, null);
 }
 async function changeQr(prisma: PrismaClient, version: number, qrBytes: Buffer | null, qrMime: string | null) {
-  const result = await prisma.instaPaySettings.updateMany({ where: { id: 1, version }, data: { qrBytes: qrBytes ? new Uint8Array(qrBytes) : null, qrMime, version: { increment: 1 } } });
+  const result = await prisma.instaPaySettings.updateMany({ where: { id: 1, version }, data: { qrBytes: qrBytes ? new Uint8Array(qrBytes) : null, qrStorageKey: null, qrMime, version: { increment: 1 } } });
   if (result.count !== 1) throw new ApiError(409, 'OFFER_CHANGED', 'Receiving details changed. Reload before changing the QR image.');
 }
 

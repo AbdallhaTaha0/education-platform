@@ -935,7 +935,7 @@ export function createPlatformOpsRouter(deps: {
   });
 
   /** Public redirect to short-lived R2 signed URL for explicitly marked free-preview lessons ONLY (0 Worker RAM). */
-  router.get('/catalog/preview-video/:lessonId', async (req, res, next) => {
+  router.get('/catalog/preview-video/:lessonId', rateLimit('preview-video', { windowSec: 60, max: 60 }), async (req, res, next) => {
     try {
       const lessonId = String(req.params['lessonId'] ?? '');
       const lesson = await prisma.lesson.findUnique({
@@ -943,7 +943,7 @@ export function createPlatformOpsRouter(deps: {
         select: {
           isFreePreview: true,
           section: { select: { course: { select: { status: true, deletionRequestedAt: true } } } },
-          media: { select: { status: true, assetId: true, externalAssetId: true } },
+          media: { select: { status: true, assetId: true } },
         },
       });
       if (
@@ -952,12 +952,12 @@ export function createPlatformOpsRouter(deps: {
         lesson.section.course.status !== 'PUBLISHED' ||
         lesson.section.course.deletionRequestedAt !== null ||
         lesson.media?.status !== 'READY' ||
-        (!lesson.media.assetId && !lesson.media.externalAssetId) ||
+        !lesson.media.assetId ||
         !storage
       ) {
         throw new ApiError(404, 'NOT_FOUND', 'Free preview video not available.');
       }
-      const objectId = lesson.media.assetId ?? lesson.media.externalAssetId;
+      const objectId = lesson.media.assetId;
       const key = objectId.startsWith('lesson-videos/') ? objectId : `lesson-videos/${objectId}`;
       const signedUrl = storage.presign('GET', key, 1800);
       res.setHeader('Cache-Control', 'no-store');

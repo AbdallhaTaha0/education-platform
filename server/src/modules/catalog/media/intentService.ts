@@ -76,6 +76,26 @@ export async function registerLessonMedia(
           'MEDIA_REGISTRATION_UNRESOLVED',
           'Remove this incomplete upload and try again.',
         );
+      // If a previous aborted upload already wrote bytes to this assetId, rotate
+      // to a fresh assetId and queue the stale object for deletion so If-None-Match:*
+      // cannot trigger a 412 or commit stale bytes.
+      const existingObj = await storage.headObject(`lesson-videos/${lesson.media.assetId}`).catch(() => null);
+      if (existingObj) {
+        const oldKey = `lesson-videos/${lesson.media.assetId}`;
+        const nextAssetId = randomUUID();
+        const rotated = await tx.mediaMapping.update({
+          where: { id: lesson.media.id },
+          data: { assetId: nextAssetId, lastSyncedAt: new Date() },
+        });
+        await tx.materialObject
+          .upsert({
+            where: { storageKey: oldKey },
+            create: { storageKey: oldKey, state: 'DELETE' },
+            update: { state: 'DELETE' },
+          })
+          .catch(() => undefined);
+        return rotated;
+      }
       return lesson.media;
     }
     const created = await tx.mediaMapping.create({

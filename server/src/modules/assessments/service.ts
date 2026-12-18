@@ -141,27 +141,48 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
       const result = inline ? gradeChoices(parsedContent, input) : essayResult;
       const stateOverride = essay ? 'PENDING_REVIEW' : result ? (result.correct ? 'CORRECT' : 'INCORRECT') : undefined;
       const uniqueImageKeys = [...new Set(input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k)))];
+      let pendingKeys: string[] = [];
       if (uniqueImageKeys.length) {
-        const pendingCount = await tx.materialObject.count({ where: { storageKey: { in: uniqueImageKeys }, state: 'PENDING' } });
-        if (pendingCount !== uniqueImageKeys.length) {
+        const objects = await tx.materialObject.findMany({
+          where: { storageKey: { in: uniqueImageKeys }, state: { in: ['PENDING', 'COMMITTED'] } },
+          select: { storageKey: true, state: true },
+        });
+        if (objects.length !== uniqueImageKeys.length) {
           throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
+        }
+        pendingKeys = objects.filter((o) => o.state === 'PENDING').map((o) => o.storageKey);
+        if (pendingKeys.length) {
+          // Claim PENDING -> COMMITTED before creating submission so reconcileMaterialObjects
+          // cannot delete a newly committed image in the TOCTOU window.
+          const committed = await tx.materialObject.updateMany({
+            where: { storageKey: { in: pendingKeys }, state: 'PENDING' },
+            data: { state: 'COMMITTED' },
+          });
+          if (committed.count !== pendingKeys.length) {
+            throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
+          }
         }
       }
       const priorSubmissions = await tx.assessmentSubmission.count({ where: { studentId, assessmentId: id } });
-      const submission = await tx.assessmentSubmission.create({
-        data: {
-          studentId,
-          assessmentId: id,
-          versionId: version.id,
-          idempotencyKey: body.idempotencyKey as string,
-          inputHash: hash,
-          answers: json(input),
-          ...(stateOverride ? { state: stateOverride } : {}),
-          ...(result ? { result: json(result) } : {}),
-        },
-      });
-      if (uniqueImageKeys.length) {
-        await tx.materialObject.updateMany({ where: { storageKey: { in: uniqueImageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
+      let submission;
+      try {
+        submission = await tx.assessmentSubmission.create({
+          data: {
+            studentId,
+            assessmentId: id,
+            versionId: version.id,
+            idempotencyKey: body.idempotencyKey as string,
+            inputHash: hash,
+            answers: json(input),
+            ...(stateOverride ? { state: stateOverride } : {}),
+            ...(result ? { result: json(result) } : {}),
+          },
+        });
+      } catch (err) {
+        if (pendingKeys.length) {
+          await tx.materialObject.updateMany({ where: { storageKey: { in: pendingKeys }, state: 'COMMITTED' }, data: { state: 'PENDING' } }).catch(() => undefined);
+        }
+        throw err;
       }
       if (essay) {
         await tx.assessmentDraft.deleteMany({ where: { studentId, context: id } });
@@ -481,7 +502,28 @@ export async function saveDraft(db: PrismaClient, studentId: string, context: st
     db.$transaction(async (tx) => {
       const old = await tx.assessmentDraft.findUnique({ where: { studentId_context: { studentId, context } } });
       if ((old?.revision ?? 0) !== revision) throw new ApiError(409, 'DRAFT_CONFLICT', 'A newer draft exists. Reload before saving.');
-      return old ? tx.assessmentDraft.update({ where: { id: old.id }, data: { content: json(data), revision: { increment: 1 } } }) : tx.assessmentDraft.create({ data: { studentId, context, assessmentId: ['practice', 'practice:web', 'practice:python'].includes(context) ? null : context, content: json(data) } });
+      const saved = old
+        ? await tx.assessmentDraft.update({ where: { id: old.id }, data: { content: json(data), revision: { increment: 1 } } })
+        : await tx.assessmentDraft.create({ data: { studentId, context, assessmentId: ['practice', 'practice:web', 'practice:python'].includes(context) ? null : context, content: json(data) } });
+      // Refresh PENDING MaterialObject timestamps for essay images referenced in active drafts
+      // so the 1h stale-PENDING cleaner does not delete images while a student is still writing.
+      if (Array.isArray(data)) {
+        const prefix = essayStoragePrefix(studentId, context);
+        const draftImageKeys = [...new Set(
+          (data as Array<{ image?: { storageKey?: unknown } }>)
+            .map((entry) => entry?.image?.storageKey)
+            .filter((k): k is string => typeof k === 'string' && k.startsWith(prefix)),
+        )];
+        if (draftImageKeys.length > 0) {
+          await tx.materialObject
+            .updateMany({
+              where: { storageKey: { in: draftImageKeys }, state: 'PENDING' },
+              data: { updatedAt: new Date() },
+            })
+            .catch(() => undefined);
+        }
+      }
+      return saved;
     }),
   );
 }

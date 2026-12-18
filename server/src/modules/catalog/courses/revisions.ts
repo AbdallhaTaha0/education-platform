@@ -173,6 +173,17 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
   const retireNow = new Date();
   for (const idChunk of chunkForIn(removedLessonIds, 2)) {
     await tx.mediaMapping.updateMany({ where: { lessonId: { in: idChunk } }, data: { retiredAt: retireNow, retirementNextAttempt: retireNow } });
+    const removedResources = await tx.lessonResource.findMany({
+      where: { lessonId: { in: idChunk } },
+      select: { storageKey: true },
+    });
+    const keys = removedResources.map((r) => r.storageKey).filter(Boolean);
+    for (const keyChunk of chunkForIn(keys, 2)) {
+      await tx.materialObject.updateMany({
+        where: { storageKey: { in: keyChunk }, state: { not: 'DELETED' } },
+        data: { state: 'DELETE' },
+      });
+    }
   }
   for (const idChunk of chunkForIn(removedSectionIds, 2)) {
     await tx.courseSection.deleteMany({ where: { id: { in: idChunk } } });

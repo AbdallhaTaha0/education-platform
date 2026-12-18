@@ -46,13 +46,6 @@ jobs:
           echo "sql_gz_file=${SQL_FILE}.gz" >> "$GITHUB_OUTPUT"
           echo "r2_key=backups/d1/fayq-platform-db-${STAMP}.sql.gz" >> "$GITHUB_OUTPUT"
 
-      - name: Upload compressed D1 backup artifact
-        uses: actions/upload-artifact@v5
-        with:
-          name: d1-backup-${{ github.run_id }}
-          retention-days: 30
-          path: backups/d1/*.sql.gz
-
       - name: Upload compressed D1 SQL backup to private R2
         if: ${{ vars.ENABLE_R2_D1_BACKUP != 'false' }}
         env:

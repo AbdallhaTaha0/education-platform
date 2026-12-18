@@ -115,7 +115,12 @@ export async function finalizeNoMediaTarget(
         await lockCourseRow(tx, courseId);
       }
       if (targetType === 'COURSE') {
-        const lessons = await tx.lesson.findMany({ where: { section: { courseId: targetId } }, select: { id: true } });
+        // Include child working-copy and historical-revision courses so their
+        // LessonResource and essay-image MaterialObjects do not leak on cascade delete.
+        const lessons = await tx.lesson.findMany({
+          where: { section: { course: { OR: [{ id: targetId }, { revisionOwnerId: targetId }] } } },
+          select: { id: true },
+        });
         await markLessonObjectsForDeletion(tx, lessons.map((l) => l.id));
         await tx.course.updateMany({ where: { workingCopyId: targetId }, data: { workingCopyId: null } });
         await tx.course.deleteMany({ where: { id: targetId } });
@@ -193,7 +198,7 @@ export async function finalizeMediaBackedTarget(
       if (targetType === 'COURSE') {
         await tx.course.updateMany({ where: { workingCopyId: targetId }, data: { workingCopyId: null } });
         const allLessons = await tx.lesson.findMany({
-          where: { section: { courseId: targetId } },
+          where: { section: { course: { OR: [{ id: targetId }, { revisionOwnerId: targetId }] } } },
           select: { id: true },
         });
         const allLessonIds = allLessons.map((l) => l.id);
