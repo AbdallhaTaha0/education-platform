@@ -52,6 +52,9 @@ export class MutexDurableObject extends (DurableObject as new (ctx: unknown, env
   fetch(request: Request): Promise<Response> {
     return this.impl.fetch(request);
   }
+  alarm(): Promise<void> {
+    return this.impl.alarm();
+  }
 }
 
 export class UserRealtimeDurableObject extends (DurableObject as new (ctx: unknown, env: unknown) => object) {
@@ -65,6 +68,12 @@ export class UserRealtimeDurableObject extends (DurableObject as new (ctx: unkno
   }
   webSocketMessage(ws: WebSocket): Promise<void> {
     return this.impl.webSocketMessage(ws);
+  }
+  webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    return this.impl.webSocketClose(ws, code, reason);
+  }
+  webSocketError(ws: WebSocket): Promise<void> {
+    return this.impl.webSocketError(ws);
   }
   alarm(): Promise<void> {
     return this.impl.alarm();
@@ -103,7 +112,7 @@ export interface ExecutionContextLike {
   passThroughOnException(): void;
 }
 
-function buildConfig(env: WorkerEnv, requestOrigin?: string): ServerConfig {
+function buildConfig(env: WorkerEnv): ServerConfig {
   const stringEnv: NodeJS.ProcessEnv = {
     DATABASE_URL: 'file:d1.sqlite',
     REDIS_URL: 'cloudflare://kv',
@@ -113,13 +122,8 @@ function buildConfig(env: WorkerEnv, requestOrigin?: string): ServerConfig {
   for (const [k, v] of Object.entries(env)) {
     if (typeof v === 'string') stringEnv[k] = v;
   }
-  const hasExplicitAllowedOrigins = Boolean(stringEnv.ALLOWED_ORIGINS?.trim());
-  if (!hasExplicitAllowedOrigins) {
-    const defaults = ['https://fayqedu.com'];
-    if (requestOrigin && /^https?:\/\//.test(requestOrigin) && !requestOrigin.includes('*') && !defaults.includes(requestOrigin)) {
-      defaults.push(requestOrigin);
-    }
-    stringEnv.ALLOWED_ORIGINS = defaults.join(',');
+  if (!stringEnv.ALLOWED_ORIGINS?.trim()) {
+    stringEnv.ALLOWED_ORIGINS = 'https://fayqedu.com';
   }
   return loadConfig(stringEnv);
 }
@@ -170,12 +174,13 @@ setSessionRevocationResolver(() => {
   const ns = requestStorage.getStore()?.env.USER_REALTIME_DO;
   if (!ns) return null;
   return async (userId: string, sessionId: string) => {
-    const stub = ns.get(ns.idFromName(`user:${userId}`));
-    await stub.fetch('https://realtime.internal/publish', {
+    const stub = ns.get(ns.idFromName(userId));
+    const res = await stub.fetch('https://realtime.internal/publish', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ revokedSessionId: sessionId }),
     });
+    await res.body?.cancel().catch(() => undefined);
   };
 });
 
@@ -241,8 +246,8 @@ function getRequestPrisma(): PrismaClient {
   return store.prisma;
 }
 
-function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
-  const config = buildConfig(env, requestOrigin);
+function buildIsolateRuntime(env: WorkerEnv) {
+  const config = buildConfig(env);
   const lockProvider = new DurableObjectLockProvider(
     scopedBindingProxy((e) => e.MUTEX_DO as unknown as object) as unknown as DurableObjectNamespaceLike,
   );
@@ -281,18 +286,9 @@ type IsolateRuntime = ReturnType<typeof buildIsolateRuntime>;
 
 let cachedRuntime: IsolateRuntime | null = null;
 
-function getIsolateRuntime(env: WorkerEnv, requestOrigin?: string): IsolateRuntime {
+function getIsolateRuntime(env: WorkerEnv): IsolateRuntime {
   if (!cachedRuntime) {
-    cachedRuntime = buildIsolateRuntime(env, requestOrigin);
-  } else if (
-    !env.ALLOWED_ORIGINS &&
-    requestOrigin &&
-    /^https?:\/\//.test(requestOrigin) &&
-    !requestOrigin.includes('*') &&
-    cachedRuntime.config.allowedOrigins.length < 32 &&
-    !cachedRuntime.config.allowedOrigins.includes(requestOrigin)
-  ) {
-    cachedRuntime.config.allowedOrigins.push(requestOrigin);
+    cachedRuntime = buildIsolateRuntime(env);
   }
   return cachedRuntime;
 }
@@ -477,7 +473,7 @@ export default {
 
       // 1. Native WebSocket upgrade for per-user realtime notifications
       if (url.pathname === '/api/notifications/ws') {
-        const { config, cache, prisma } = getIsolateRuntime(env, url.origin);
+        const { config, cache, prisma } = getIsolateRuntime(env);
         return handleNotificationsWebSocket(request, {
           prisma,
           cache,
@@ -522,7 +518,7 @@ export default {
           if (cached) return cached;
         }
 
-        const { app } = getIsolateRuntime(env, url.origin);
+        const { app } = getIsolateRuntime(env);
         const stripped = url.pathname.slice(4) || '/';
         const response = await dispatchExpress(app, request, `${stripped}${url.search}`, clientIp);
         const headers = new Headers(response.headers);
@@ -580,7 +576,7 @@ export default {
             return new Response(cached.body, { status: cached.status, headers: cachedHeaders });
           }
         }
-        const { app } = getIsolateRuntime(env, url.origin);
+        const { app } = getIsolateRuntime(env);
         const seoPath = url.pathname === '/' ? '/seo/' : `/seo${url.pathname}`;
         const response = await dispatchExpress(app, request, `${seoPath}${url.search}`, clientIp);
         const headers = new Headers(response.headers);
@@ -642,11 +638,15 @@ export default {
 
       const run = async () => {
         if (controller.cron === '0 2 * * *') {
-          await withEntityLocks(['cron:daily-cleanup'], async () => {
+          await withEntityLocks(['cron:daily-cleanup'], async (signal) => {
             await cleanupExpiredProofs(prisma, 100, 'system', storage).catch(() => undefined);
+            if (signal.aborted) return;
             await cleanupNotifications(prisma).catch(() => undefined);
+            if (signal.aborted) return;
             await cleanupExpiredPasswordResetTokens(prisma).catch(() => undefined);
+            if (signal.aborted) return;
             await cleanupExpiredAuthSessions(prisma).catch(() => undefined);
+            if (signal.aborted) return;
             await cleanupOperationalRetention(prisma).catch(() => undefined);
           });
           return;
@@ -707,22 +707,25 @@ export default {
         const hasPlayback = Number(flags?.hasPlayback ?? 0) > 0;
         const hasMaterial = Boolean(storage) && Number(flags?.hasMaterial ?? 0) > 0;
         if (hasPlayback || hasMaterial) {
-          await withEntityLocks(['cron:learning-expiry'], async () => {
+          await withEntityLocks(['cron:learning-expiry'], async (signal) => {
             if (hasPlayback) {
               await reconcileExpiredSessions(prisma, cache, createDrmClient(config), Date.now());
             }
-            if (hasMaterial && storage) {
+            if (hasMaterial && storage && !signal.aborted) {
               await reconcileMaterialObjects({ prisma, storage, now: Date.now });
             }
           });
         }
 
-        if (
-          Number(flags?.hasEvent ?? 0) > 0 ||
-          Number(flags?.hasSignal ?? 0) > 0 ||
-          Number(flags?.hasExpiredSub ?? 0) > 0
-        ) {
-          await runNotificationDeliveryPass(prisma, publisher);
+        const hasEvent = Number(flags?.hasEvent ?? 0) > 0;
+        const hasSignal = Number(flags?.hasSignal ?? 0) > 0;
+        const hasExpiredSub = Number(flags?.hasExpiredSub ?? 0) > 0;
+        if (hasEvent || hasSignal || hasExpiredSub) {
+          await runNotificationDeliveryPass(prisma, publisher, Date.now, {
+            hasEvent,
+            hasSignal,
+            hasExpiredSub,
+          });
         }
       };
 

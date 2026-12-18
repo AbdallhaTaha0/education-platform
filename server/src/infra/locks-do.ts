@@ -24,11 +24,27 @@ export interface LockProvider {
   acquire(key: string, ttlMs?: number): Promise<string>;
   renew?(key: string, token: string, ttlMs?: number): Promise<boolean>;
   release(key: string, token: string): Promise<void>;
-  withLocks<T>(keys: readonly string[], fn: () => Promise<T>, ttlMs?: number): Promise<T>;
+  withLocks<T>(
+    keys: readonly string[],
+    fn: (signal: AbortSignal) => Promise<T>,
+    ttlMs?: number,
+  ): Promise<T>;
   checkRateLimit?(scope: string, ip: string, limit: RateLimitSpec): Promise<RateLimitDecision>;
 }
 
 const DEFAULT_LOCK_TTL_MS = 30_000;
+const MAX_LOCK_WAIT_MS = 15_000;
+const MAX_ACQUIRE_ATTEMPTS = 25;
+
+async function drainResponse(res: Response): Promise<void> {
+  await res.body?.cancel().catch(() => undefined);
+}
+
+function parseLockTtlMs(raw: unknown): number {
+  const num = raw === undefined ? DEFAULT_LOCK_TTL_MS : Number(raw);
+  const finite = Number.isFinite(num) ? num : DEFAULT_LOCK_TTL_MS;
+  return Math.min(Math.max(finite, 1000), 60_000);
+}
 
 interface LocalEntry {
   token: string;
@@ -86,18 +102,53 @@ export class LocalAsyncMutex implements LockProvider {
 
   async withLocks<T>(
     keys: readonly string[],
-    fn: () => Promise<T>,
+    fn: (signal: AbortSignal) => Promise<T>,
     ttlMs = DEFAULT_LOCK_TTL_MS,
   ): Promise<T> {
     const sorted = [...new Set(keys.filter(Boolean))].sort();
     const held: Array<{ key: string; token: string }> = [];
+    const controller = new AbortController();
+    let disposed = false;
+    let renewTimer: ReturnType<typeof setInterval> | undefined;
     try {
       for (const key of sorted) {
         const token = await this.acquire(key, ttlMs);
         held.push({ key, token });
       }
-      return await fn();
+      if (ttlMs >= 2000 && held.length > 0) {
+        const intervalMs = Math.max(1000, Math.floor(ttlMs / 2));
+        let renewing = false;
+        renewTimer = setInterval(() => {
+          if (disposed || renewing || controller.signal.aborted) return;
+          renewing = true;
+          void (async () => {
+            try {
+              const results = await Promise.all(
+                held.map((item) => this.renew(item.key, item.token, ttlMs)),
+              );
+              if (disposed || controller.signal.aborted) return;
+              if (results.some((ok) => !ok)) {
+                await new Promise((r) => setTimeout(r, 250));
+                if (disposed || controller.signal.aborted) return;
+                const retryResults = await Promise.all(
+                  held.map((item) => this.renew(item.key, item.token, ttlMs)),
+                );
+                if (!disposed && !controller.signal.aborted && retryResults.some((ok) => !ok)) {
+                  controller.abort(new ApiError(503, 'LOCK_LOST', 'Distributed lock lease was lost.'));
+                  if (renewTimer) clearInterval(renewTimer);
+                }
+              }
+            } finally {
+              renewing = false;
+            }
+          })();
+        }, intervalMs);
+        renewTimer.unref?.();
+      }
+      return await fn(controller.signal);
     } finally {
+      disposed = true;
+      if (renewTimer) clearInterval(renewTimer);
       for (let i = held.length - 1; i >= 0; i -= 1) {
         const item = held[i]!;
         await this.release(item.key, item.token);
@@ -139,8 +190,6 @@ export interface DurableObjectNamespaceLike {
   get(id: unknown): DurableObjectStubLike;
 }
 
-const sharedLocalFallback = new LocalAsyncMutex();
-
 /** LockProvider backed by Cloudflare MutexDurableObject instances (fails closed on DO errors). */
 export class DurableObjectLockProvider implements LockProvider {
   constructor(private readonly namespace: DurableObjectNamespaceLike) {}
@@ -151,19 +200,30 @@ export class DurableObjectLockProvider implements LockProvider {
 
   async acquire(key: string, ttlMs = DEFAULT_LOCK_TTL_MS): Promise<string> {
     try {
-      const deadline = Date.now() + ttlMs;
+      const effectiveTtl = parseLockTtlMs(ttlMs);
+      const maxWaitMs = Math.min(effectiveTtl, MAX_LOCK_WAIT_MS);
+      const deadline = Date.now() + maxWaitMs;
       let attempt = 0;
       while (true) {
         const res = await this.stub(key).fetch('https://mutex.internal/acquire', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ttlMs }),
+          body: JSON.stringify({ ttlMs: effectiveTtl }),
         });
         if (res.ok) {
           const body = (await res.json()) as { token: string };
           return body.token;
         }
-        if (res.status !== 423 || Date.now() >= deadline) {
+        if (res.status !== 423) {
+          await drainResponse(res);
+          throw new ApiError(
+            503,
+            'LOCK_UNAVAILABLE',
+            'Distributed lock service is temporarily unavailable.',
+          );
+        }
+        const body = (await res.json().catch(() => ({}))) as { retryAfterMs?: unknown };
+        if (attempt + 1 >= MAX_ACQUIRE_ATTEMPTS || Date.now() >= deadline) {
           throw new ApiError(
             503,
             'LOCK_UNAVAILABLE',
@@ -171,7 +231,12 @@ export class DurableObjectLockProvider implements LockProvider {
           );
         }
         // Bounded jittered backoff prevents Worker subrequest exhaustion and thundering herds.
-        const baseDelay = Math.min(25 * 2 ** Math.min(attempt, 5), 500);
+        const expDelay = Math.min(20 * 2 ** Math.min(attempt, 6), 1_000);
+        const hint =
+          typeof body.retryAfterMs === 'number' && Number.isFinite(body.retryAfterMs) && body.retryAfterMs > 0
+            ? Math.min(body.retryAfterMs, 1_000)
+            : 0;
+        const baseDelay = Math.min(Math.max(expDelay, hint), 1_000);
         const jitter = Math.floor(baseDelay * (0.75 + Math.random() * 0.5));
         attempt += 1;
         await new Promise((r) => setTimeout(r, Math.min(jitter, Math.max(1, deadline - Date.now()))));
@@ -193,7 +258,10 @@ export class DurableObjectLockProvider implements LockProvider {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token, ttlMs }),
       });
-      if (!res.ok) return false;
+      if (!res.ok) {
+        await drainResponse(res);
+        return false;
+      }
       const body = (await res.json()) as { renewed?: boolean };
       return Boolean(body.renewed);
     } catch {
@@ -203,11 +271,12 @@ export class DurableObjectLockProvider implements LockProvider {
 
   async release(key: string, token: string): Promise<void> {
     try {
-      await this.stub(key).fetch('https://mutex.internal/release', {
+      const res = await this.stub(key).fetch('https://mutex.internal/release', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token }),
       });
+      await drainResponse(res);
     } catch {
       // Best-effort release: lease expires automatically on TTL.
     }
@@ -215,48 +284,65 @@ export class DurableObjectLockProvider implements LockProvider {
 
   async withLocks<T>(
     keys: readonly string[],
-    fn: (signal?: AbortSignal) => Promise<T>,
+    fn: (signal: AbortSignal) => Promise<T>,
     ttlMs = DEFAULT_LOCK_TTL_MS,
   ): Promise<T> {
     const sorted = [...new Set(keys.filter(Boolean))].sort();
     const held: Array<{ key: string; token: string }> = [];
+    const effectiveTtl = parseLockTtlMs(ttlMs);
     const controller = new AbortController();
-    let renewTimer: ReturnType<typeof setInterval> | null = null;
+    let disposed = false;
+    let renewTimer: ReturnType<typeof setInterval> | undefined;
     try {
       for (const key of sorted) {
         const startedAt = Date.now();
-        const token = await this.acquire(key, ttlMs);
+        const token = await this.acquire(key, effectiveTtl);
         held.push({ key, token });
         // Renew earlier locks if waiting on a contended later key consumed >1/3 of TTL.
-        if (held.length > 1 && Date.now() - startedAt > ttlMs / 3) {
+        if (held.length > 1 && Date.now() - startedAt > effectiveTtl / 3) {
           const results = await Promise.all(
-            held.slice(0, -1).map((item) => this.renew(item.key, item.token, ttlMs)),
+            held.slice(0, -1).map((item) => this.renew(item.key, item.token, effectiveTtl)),
           );
           if (results.some((ok) => !ok)) {
             throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Distributed lock lease expired during acquisition.');
           }
         }
       }
-      if (held.length > 0 && ttlMs >= 2000) {
-        const renewIntervalMs = Math.max(1000, Math.floor(ttlMs / 2));
+      if (effectiveTtl >= 2000 && held.length > 0) {
+        const intervalMs = Math.max(1000, Math.floor(effectiveTtl / 2));
+        let renewing = false;
         renewTimer = setInterval(() => {
-          void Promise.all(held.map((item) => this.renew(item.key, item.token, ttlMs))).then((results) => {
-            if (results.some((ok) => !ok)) {
-              controller.abort(new ApiError(503, 'LOCK_UNAVAILABLE', 'Distributed lock lease was lost.'));
-              if (renewTimer !== null) {
-                clearInterval(renewTimer);
-                renewTimer = null;
+          if (disposed || renewing || controller.signal.aborted) return;
+          renewing = true;
+          void (async () => {
+            try {
+              const results = await Promise.all(
+                held.map((item) => this.renew(item.key, item.token, effectiveTtl)),
+              );
+              if (disposed || controller.signal.aborted) return;
+              if (results.some((ok) => !ok)) {
+                // One grace retry before aborting on transient renew failure.
+                await new Promise((r) => setTimeout(r, 250));
+                if (disposed || controller.signal.aborted) return;
+                const retryResults = await Promise.all(
+                  held.map((item) => this.renew(item.key, item.token, effectiveTtl)),
+                );
+                if (!disposed && !controller.signal.aborted && retryResults.some((ok) => !ok)) {
+                  controller.abort(new ApiError(503, 'LOCK_LOST', 'Distributed lock lease was lost.'));
+                  if (renewTimer) clearInterval(renewTimer);
+                }
               }
+            } finally {
+              renewing = false;
             }
-          });
-        }, renewIntervalMs);
-        if (typeof (renewTimer as { unref?: () => void }).unref === 'function') {
-          (renewTimer as { unref: () => void }).unref();
-        }
+          })();
+        }, intervalMs);
+        renewTimer.unref?.();
       }
       return await fn(controller.signal);
     } finally {
-      if (renewTimer !== null) clearInterval(renewTimer);
+      disposed = true;
+      if (renewTimer) clearInterval(renewTimer);
       for (let i = held.length - 1; i >= 0; i -= 1) {
         const item = held[i]!;
         await this.release(item.key, item.token).catch(() => undefined);
@@ -276,11 +362,12 @@ export class DurableObjectLockProvider implements LockProvider {
         body: JSON.stringify(limit),
       });
       if (!res.ok) {
+        await drainResponse(res);
         return { allowed: false, retryAfterSec: 1 };
       }
       return (await res.json()) as RateLimitDecision;
     } catch {
-      return sharedLocalFallback.checkRateLimit(scope, ip, limit);
+      return { allowed: false, retryAfterSec: 1 };
     }
   }
 }
@@ -288,6 +375,9 @@ export class DurableObjectLockProvider implements LockProvider {
 interface DurableObjectStorageLike {
   get<T = unknown>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
+  delete?(key: string): Promise<boolean | void>;
+  setAlarm?(scheduledTime: number | Date): Promise<void>;
+  deleteAlarm?(): Promise<void>;
 }
 
 interface DurableObjectStateLike {
@@ -296,7 +386,7 @@ interface DurableObjectStateLike {
 
 /**
  * Cloudflare Durable Object class providing single-threaded entity locks
- * (30s lease TTL, persisted in DO storage) and fixed-window rate limiting.
+ * (30s lease TTL, persisted in DO storage) and persistent fixed-window rate limiting.
  */
 export class MutexDurableObject {
   private holderToken: string | null = null;
@@ -304,6 +394,7 @@ export class MutexDurableObject {
   private loadPromise: Promise<void> | null = null;
   private rlCount = 0;
   private rlResetAt = 0;
+  private rlLoadPromise: Promise<void> | null = null;
 
   constructor(private readonly _state: unknown, private readonly _env: unknown) {}
 
@@ -327,6 +418,24 @@ export class MutexDurableObject {
     return this.loadPromise;
   }
 
+  private ensureRlLoaded(): Promise<void> {
+    if (!this.rlLoadPromise) {
+      this.rlLoadPromise = (async () => {
+        const stored = await this.storage?.get<{ count: number; resetAt: number }>('rl');
+        if (stored) {
+          const count = Number(stored.count ?? 0);
+          const resetAt = Number(stored.resetAt ?? 0);
+          this.rlCount = Number.isFinite(count) ? count : 0;
+          this.rlResetAt = Number.isFinite(resetAt) ? resetAt : 0;
+        }
+      })().catch((err) => {
+        this.rlLoadPromise = null;
+        throw err;
+      });
+    }
+    return this.rlLoadPromise;
+  }
+
   private async persistLock(): Promise<void> {
     await this.storage?.put('lock', {
       holderToken: this.holderToken,
@@ -334,24 +443,69 @@ export class MutexDurableObject {
     });
   }
 
+  private async persistRateLimit(): Promise<void> {
+    await this.storage?.put('rl', {
+      count: this.rlCount,
+      resetAt: this.rlResetAt,
+    });
+  }
+
+  private async scheduleNextAlarm(): Promise<void> {
+    const now = Date.now();
+    if (this.holderToken !== null && this.leaseExpiresAt > now) {
+      await this.storage?.setAlarm?.(this.leaseExpiresAt);
+    } else {
+      await this.storage?.deleteAlarm?.();
+    }
+  }
+
+  async alarm(): Promise<void> {
+    await this.ensureLoaded();
+    await this.ensureRlLoaded();
+    const now = Date.now();
+    if (this.holderToken !== null && this.leaseExpiresAt <= now) {
+      this.holderToken = null;
+      this.leaseExpiresAt = 0;
+      await this.storage?.delete?.('lock');
+    }
+    if (this.rlResetAt > 0 && this.rlResetAt <= now) {
+      this.rlCount = 0;
+      this.rlResetAt = 0;
+      await this.storage?.delete?.('rl');
+    }
+    await this.scheduleNextAlarm();
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === '/acquire' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as { ttlMs?: unknown };
       await this.ensureLoaded();
-      const body = (await request.json().catch(() => ({}))) as { ttlMs?: number };
       const now = Date.now();
-      const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 120_000);
+      const ttlMs = parseLockTtlMs(body.ttlMs);
       if (this.holderToken !== null && this.leaseExpiresAt > now) {
-        return new Response(JSON.stringify({ locked: true }), {
-          status: 423,
-          headers: { 'content-type': 'application/json' },
-        });
+        return new Response(
+          JSON.stringify({ locked: true, retryAfterMs: Math.max(20, this.leaseExpiresAt - now) }),
+          {
+            status: 423,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
       }
+      const prevToken = this.holderToken;
+      const prevExpiresAt = this.leaseExpiresAt;
       const token = randomUUID();
       this.holderToken = token;
       this.leaseExpiresAt = now + ttlMs;
-      await this.persistLock();
+      try {
+        await this.persistLock();
+      } catch (err) {
+        this.holderToken = prevToken;
+        this.leaseExpiresAt = prevExpiresAt;
+        throw err;
+      }
+      await this.scheduleNextAlarm();
       return new Response(JSON.stringify({ token }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -359,13 +513,20 @@ export class MutexDurableObject {
     }
 
     if (url.pathname === '/renew' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as { token?: unknown; ttlMs?: unknown };
       await this.ensureLoaded();
-      const body = (await request.json().catch(() => ({}))) as { token?: string; ttlMs?: number };
       const now = Date.now();
-      const ttlMs = Math.min(Math.max(Number(body.ttlMs ?? DEFAULT_LOCK_TTL_MS), 1000), 120_000);
+      const ttlMs = parseLockTtlMs(body.ttlMs);
       if (this.holderToken !== null && body.token === this.holderToken && this.leaseExpiresAt > now) {
+        const prevExpiresAt = this.leaseExpiresAt;
         this.leaseExpiresAt = now + ttlMs;
-        await this.persistLock();
+        try {
+          await this.persistLock();
+        } catch (err) {
+          this.leaseExpiresAt = prevExpiresAt;
+          throw err;
+        }
+        await this.scheduleNextAlarm();
         return new Response(JSON.stringify({ renewed: true }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -378,12 +539,25 @@ export class MutexDurableObject {
     }
 
     if (url.pathname === '/release' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as { token?: unknown };
       await this.ensureLoaded();
-      const body = (await request.json().catch(() => ({}))) as { token?: string };
       if (this.holderToken !== null && body.token === this.holderToken) {
+        const prevToken = this.holderToken;
+        const prevExpiresAt = this.leaseExpiresAt;
         this.holderToken = null;
         this.leaseExpiresAt = 0;
-        await this.persistLock();
+        try {
+          if (this.storage?.delete) {
+            await this.storage.delete('lock');
+          } else {
+            await this.persistLock();
+          }
+        } catch (err) {
+          this.holderToken = prevToken;
+          this.leaseExpiresAt = prevExpiresAt;
+          throw err;
+        }
+        await this.scheduleNextAlarm();
       }
       return new Response(JSON.stringify({ released: true }), {
         status: 200,
@@ -393,18 +567,27 @@ export class MutexDurableObject {
 
     if (url.pathname === '/ratelimit' && request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as Partial<RateLimitSpec>;
+      await this.ensureRlLoaded();
       const now = Date.now();
-      const windowSec = Math.max(1, Number(body.windowSec ?? 60));
-      const max = Math.max(1, Number(body.max ?? 60));
+      const rawWin = body.windowSec === undefined ? 60 : Number(body.windowSec);
+      const rawMax = body.max === undefined ? 60 : Number(body.max);
+      const windowSec = Math.max(1, Number.isFinite(rawWin) ? rawWin : 60);
+      const max = Math.max(1, Number.isFinite(rawMax) ? rawMax : 60);
+      const prevCount = this.rlCount;
+      const prevResetAt = this.rlResetAt;
       if (this.rlResetAt <= now) {
         this.rlCount = 1;
         this.rlResetAt = now + windowSec * 1000;
-        return new Response(JSON.stringify({ allowed: true, retryAfterSec: 0 }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
+      } else {
+        this.rlCount += 1;
       }
-      this.rlCount += 1;
+      try {
+        await this.persistRateLimit();
+      } catch (err) {
+        this.rlCount = prevCount;
+        this.rlResetAt = prevResetAt;
+        throw err;
+      }
       const allowed = this.rlCount <= max;
       const retryAfterSec = allowed ? 0 : Math.max(1, Math.ceil((this.rlResetAt - now) / 1000));
       return new Response(JSON.stringify({ allowed, retryAfterSec }), {
@@ -429,7 +612,7 @@ export function setLockProvider(provider: LockProvider): void {
 
 export function withEntityLocks<T>(
   keys: readonly string[],
-  fn: () => Promise<T>,
+  fn: (signal: AbortSignal) => Promise<T>,
   ttlMs?: number,
 ): Promise<T> {
   return activeLockProvider.withLocks(keys, fn, ttlMs);

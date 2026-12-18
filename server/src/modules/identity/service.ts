@@ -77,6 +77,21 @@ function nowOf(ctx: IdentityContext): number {
   return ctx.clock ? ctx.clock() : Date.now();
 }
 
+async function lookupSessionUserId(
+  prisma: IdentityContext['prisma'],
+  sessionId: string,
+): Promise<string | undefined> {
+  try {
+    const row = await prisma.authSession?.findUnique?.({
+      where: { id: sessionId },
+      select: { userId: true },
+    });
+    return row?.userId;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Write a revocation tombstone so every replica denies the family at once.
  * TTL covers the maximum remaining access-token lifetime. */
 async function tombstone(ctx: IdentityContext, sessionId: string, userId?: string): Promise<void> {
@@ -438,12 +453,14 @@ export async function refresh(ctx: IdentityContext, input: RefreshInput): Promis
     };
   }
   if (outcome.status === 'reused') {
-    await tombstone(ctx, outcome.sessionId);
+    const ownerUserId = await lookupSessionUserId(ctx.prisma, outcome.sessionId);
+    await tombstone(ctx, outcome.sessionId, ownerUserId);
     getLogger().warn({ sessionId: outcome.sessionId }, 'refresh reuse revoked family');
     throw new ApiError(401, 'TOKEN_REUSED', 'Session is invalid.');
   }
   if (outcome.status === 'disabled') {
-    await tombstone(ctx, outcome.sessionId);
+    const ownerUserId = await lookupSessionUserId(ctx.prisma, outcome.sessionId);
+    await tombstone(ctx, outcome.sessionId, ownerUserId);
     throw new ApiError(
       403,
       'ACCOUNT_DISABLED',
@@ -488,9 +505,10 @@ export async function logout(ctx: IdentityContext, input: LogoutInput): Promise<
     return clearAuthCookies(cookieFlags(ctx));
   }
   const now = nowOf(ctx);
+  const ownerUserId = await lookupSessionUserId(ctx.prisma, sessionId);
   const revoked = await revokeSessionFamily(ctx.prisma, sessionId, 'logout', now);
   try {
-    await tombstone(ctx, sessionId);
+    await tombstone(ctx, sessionId, ownerUserId);
   } catch (err) {
     // Tombstone is a cross-replica accelerator only; PostgreSQL already
     // committed the revocation and stays authoritative.
@@ -508,7 +526,7 @@ export async function logoutAll(
   const now = nowOf(ctx);
   const ids = await revokeAllUserSessions(ctx.prisma, userId, 'logout-all', now);
   for (const id of ids) {
-    await tombstone(ctx, id);
+    await tombstone(ctx, id, userId);
   }
   getLogger().info({ userId, revoked: ids.length }, 'all sessions logged out');
   return { revoked: ids, cookies: clearAuthCookies(cookieFlags(ctx)) };

@@ -149,4 +149,31 @@ describe('notification realtime lifecycle', () => {
     await vi.advanceTimersByTimeAsync(180_000);
     expect(synchronize).toHaveBeenCalledTimes(0);
   });
+
+  it('DO-15/16: adds jitter to reconnects, pauses while hidden, reauthenticates after repeated 1006, and respects backoff on recovery', async () => {
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    start();
+    expect(mock.sockets).toHaveLength(1);
+
+    // 1st 1006 before open -> schedules jittered reconnect (0.75 * 1000 = 750ms)
+    mock.sockets[0]!.onclose?.({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(749);
+    expect(mock.sockets).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mock.sockets).toHaveLength(2);
+
+    // Recovery interval must not bypass pending reconnectTimer
+    mock.sockets[1]!.onclose?.({ code: 1006 });
+    expect(mock.fetch).toHaveBeenCalledTimes(1); // 2nd consecutive 1006 triggers reauthenticate()
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.sockets).toHaveLength(3);
+
+    // Pause reconnects while tab is hidden
+    vi.stubGlobal('document', { visibilityState: 'hidden' });
+    mock.sockets[2]!.onopen?.(); // resets consecutive failure counter
+    mock.sockets[2]!.onclose?.({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mock.sockets).toHaveLength(3);
+    randomSpy.mockRestore();
+  });
 });
