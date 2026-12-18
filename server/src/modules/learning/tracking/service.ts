@@ -27,6 +27,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
+import { withEntityLocks } from '../../../infra/locks-do.js';
 import { LearningError } from '../errors.js';
 import type { LearningBinding } from '../types.js';
 import { evaluateEntitlement, isLearnableStatus } from '../access/entitlement.js';
@@ -404,12 +405,10 @@ export async function recordHeartbeat(
     };
   }
 
-  // Row-locked transaction: the monotonic total always advances, while the
-  // threshold transition is claimed by exactly one caller. Concurrent writers
-  // serialize on the row lock; only the winner's conditional update matches a
-  // row (countedAt IS NULL), so exactly one response reports newlyCounted.
-  const outcome = await prisma.$transaction(async (tx) => {
-    const advanced = await tx.$queryRaw<ViewSessionRow[]>`
+  // Per-session entity lock serializes concurrent heartbeats; each SQL statement
+  // is atomic on D1 without a non-atomic interactive $transaction wrapper.
+  const outcome = await withEntityLocks([`view:${existing.id}`], async () => {
+    const advanced = await prisma.$queryRaw<ViewSessionRow[]>`
       UPDATE "M10VideoViewSession"
       SET "playedMilliseconds" = MAX("playedMilliseconds", ${reported})
       WHERE "id" = ${existing.id} AND "studentId" = ${input.studentId}
@@ -420,7 +419,7 @@ export async function recordHeartbeat(
     `;
     const current =
       advanced[0] ??
-      (await tx.m10VideoViewSession.findUnique({
+      (await prisma.m10VideoViewSession.findUnique({
         where: { id: existing.id },
         select: {
           id: true,
@@ -441,7 +440,7 @@ export async function recordHeartbeat(
     if (current.countedAt !== null || current.playedMilliseconds < VIEW_THRESHOLD_MS) {
       return { row: current, newlyCounted: false };
     }
-    const claimed = await tx.$queryRaw<Array<{ id: string }>>`
+    const claimed = await prisma.$queryRaw<Array<{ id: string }>>`
       UPDATE "M10VideoViewSession"
       SET "countedAt" = ${now}
       WHERE "id" = ${current.id} AND "countedAt" IS NULL
@@ -449,7 +448,7 @@ export async function recordHeartbeat(
     `;
     if (claimed.length === 0) {
       // A concurrent caller won the transition first; re-read its result.
-      const loser = await tx.m10VideoViewSession.findUniqueOrThrow({
+      const loser = await prisma.m10VideoViewSession.findUniqueOrThrow({
         where: { id: current.id },
         select: {
           id: true,

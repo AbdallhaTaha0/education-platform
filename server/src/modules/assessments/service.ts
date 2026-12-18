@@ -71,9 +71,24 @@ export async function publishAssessment(db: PrismaClient, actor: string, id: str
         if (!prepared || prepared.state !== 'READY') throw new ApiError(409, 'TESTS_NOT_READY', 'Prepare and review tests for the current draft before publishing.');
         c = freezePrograms(c, prepared.result);
       }
-      await tx.assessmentVersion.create({ data: { assessmentId: id, version, content: json(c) } });
-      await tx.auditEvent.create({ data: { actorUserId: actor, action: 'ASSESSMENT_PUBLISH', entityType: 'Assessment', entityId: id, metadata: { version } } });
-      return tx.assessment.update({ where: { id }, data: { status: 'PUBLISHED', version, required: current.draftRequired ?? current.required } });
+      if (typeof tx.assessmentVersion.upsert === 'function') {
+        await tx.assessmentVersion.upsert({
+          where: { assessmentId_version: { assessmentId: id, version } },
+          create: { assessmentId: id, version, content: json(c) },
+          update: { content: json(c) },
+        });
+      } else {
+        await tx.assessmentVersion.create({ data: { assessmentId: id, version, content: json(c) } });
+      }
+      try {
+        await tx.auditEvent.create({ data: { actorUserId: actor, action: 'ASSESSMENT_PUBLISH', entityType: 'Assessment', entityId: id, metadata: { version } } });
+        return await tx.assessment.update({ where: { id }, data: { status: 'PUBLISHED', version, required: current.draftRequired ?? current.required } });
+      } catch (err) {
+        if (typeof tx.assessmentVersion.deleteMany === 'function') {
+          await tx.assessmentVersion.deleteMany({ where: { assessmentId: id, version } }).catch(() => undefined);
+        }
+        throw err;
+      }
     }),
   );
 }
@@ -407,6 +422,32 @@ export async function reviewEssaySubmission(
         ...(actor?.displayName ? { reviewedByName: actor.displayName } : {}),
         reviewedAt: new Date(nowMs).toISOString(),
       };
+      const nextReviewVersion = expectedVersion + 1;
+      if (decision === 'CORRECT') {
+        await tx.assessmentPass.upsert({
+          where: { studentId_assessmentId: { studentId: sub.studentId, assessmentId } },
+          create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
+          update: {},
+        });
+      } else {
+        const remainingCorrect = await tx.assessmentSubmission.count({
+          where: { id: { not: submissionId }, studentId: sub.studentId, assessmentId, state: 'CORRECT' },
+        });
+        if (remainingCorrect === 0) {
+          await tx.assessmentPass.deleteMany({
+            where: { studentId: sub.studentId, assessmentId },
+          });
+        }
+      }
+      await tx.auditEvent.create({
+        data: {
+          actorUserId: actorId,
+          action: 'ASSESSMENT_SUBMISSION_REVIEWED',
+          entityType: 'AssessmentSubmission',
+          entityId: submissionId,
+          metadata: { assessmentId, decision, reviewVersion: nextReviewVersion },
+        },
+      });
       const changed = await tx.assessmentSubmission.updateMany({
         where: { id: submissionId, reviewVersion: expectedVersion },
         data: {
@@ -441,31 +482,6 @@ export async function reviewEssaySubmission(
           createdAt: true,
           student: { select: { displayName: true, email: true } },
           version: { select: { version: true } },
-        },
-      });
-      if (decision === 'CORRECT') {
-        await tx.assessmentPass.upsert({
-          where: { studentId_assessmentId: { studentId: sub.studentId, assessmentId } },
-          create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
-          update: {},
-        });
-      } else {
-        const remainingCorrect = await tx.assessmentSubmission.count({
-          where: { studentId: sub.studentId, assessmentId, state: 'CORRECT' },
-        });
-        if (remainingCorrect === 0) {
-          await tx.assessmentPass.deleteMany({
-            where: { studentId: sub.studentId, assessmentId },
-          });
-        }
-      }
-      await tx.auditEvent.create({
-        data: {
-          actorUserId: actorId,
-          action: 'ASSESSMENT_SUBMISSION_REVIEWED',
-          entityType: 'AssessmentSubmission',
-          entityId: submissionId,
-          metadata: { assessmentId, decision, reviewVersion: updated.reviewVersion },
         },
       });
       return {
@@ -535,8 +551,8 @@ export async function completePendingChoice(db: PrismaClient, id: string): Promi
       const s = await tx.assessmentSubmission.findUnique({ where: { id }, include: { version: true } });
       if (!s || !['PENDING', 'RUNNING'].includes(s.state) || !choiceOnly(s.version.content)) return;
       const result = gradeChoices(s.version.content, s.answers as unknown as import('./contracts.js').Answer[]);
-      await tx.assessmentSubmission.update({ where: { id }, data: { state: result.correct ? 'CORRECT' : 'INCORRECT', result: json(result), leasedUntil: null, leaseToken: null } });
       if (result.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId: s.studentId, assessmentId: s.assessmentId } }, create: { studentId: s.studentId, assessmentId: s.assessmentId, passedVersion: s.version.version }, update: {} });
+      await tx.assessmentSubmission.update({ where: { id }, data: { state: result.correct ? 'CORRECT' : 'INCORRECT', result: json(result), leasedUntil: null, leaseToken: null } });
     }),
   );
 }

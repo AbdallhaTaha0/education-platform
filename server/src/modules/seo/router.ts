@@ -125,6 +125,7 @@ export function createSeoRouter(
   });
   router.get('/robots.txt', (_req, res) => {
     res
+      .set('Cache-Control', 'public, max-age=300')
       .type('text/plain')
       .send(
         settings.indexing
@@ -186,6 +187,7 @@ export function createSeoRouter(
       const seen = new Set<string>();
       const uniqueEntries = entries.filter((e) => !seen.has(e.url) && (seen.add(e.url), true));
       res
+        .set('Cache-Control', 'public, max-age=300')
         .type('application/xml')
         .send(
           '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
@@ -234,6 +236,21 @@ export function createSeoRouter(
         normalized + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),
       );
       return;
+    }
+    const unprefixed = /^\/(courses(?:\/[^/]+)?|package\/[^/]+|packages\/[^/]+|support|terms|privacy|refunds)$/.exec(normalized);
+    if (unprefixed) {
+      const targetPath = normalized.startsWith('/packages/')
+        ? '/ar/package/' + normalized.slice('/packages/'.length)
+        : '/ar' + normalized;
+      if (targetPath.startsWith('/') && !targetPath.startsWith('//') && !targetPath.startsWith('/\\')) {
+        res.removeHeader('X-Robots-Tag');
+        res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+        res.redirect(
+          308,
+          targetPath + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),
+        );
+        return;
+      }
     }
     const match = /^\/(ar|en)(?:\/(courses|support|package|terms|privacy|refunds)(?:\/([^/]+))?)?$/.exec(pathname);
     const lang = pathname.startsWith('/en') ? 'en' : 'ar';

@@ -222,6 +222,8 @@ export function HomeCourseCarousel({
                       <img
                         src={coverSrc}
                         alt={ar ? course.titleAr : course.titleEn}
+                        width={1280}
+                        height={720}
                         loading={idx < 3 ? 'eager' : 'lazy'}
                         decoding="async"
                         onError={(e) => {

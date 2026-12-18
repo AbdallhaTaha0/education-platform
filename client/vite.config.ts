@@ -64,6 +64,14 @@ export default defineConfig(({ isSsrBuild }) => ({
           : {
               manualChunks(id) {
                 if (id.includes('node_modules/dashjs')) return 'vendor-dashjs';
+                if (
+                  id.includes('node_modules/codemirror') ||
+                  id.includes('node_modules/@codemirror/') ||
+                  id.includes('node_modules/@lezer/')
+                ) {
+                  return 'vendor-codemirror';
+                }
+                if (id.includes('node_modules/prettier')) return 'vendor-prettier';
                 if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
                   return 'vendor-react';
                 }

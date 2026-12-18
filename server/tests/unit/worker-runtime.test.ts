@@ -361,4 +361,47 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
     expect(cronEnv.mutex.fetchCalls.some((u) => u.endsWith('/acquire'))).toBe(true);
     expect(cronEnv.mutex.fetchCalls.some((u) => u.endsWith('/release'))).toBe(true);
   });
+
+  it('preserves redirect/meta headers and skips edge-cache put for 308 and robots.txt', async () => {
+    const { default: worker } = await import('../../src/worker.js');
+    const env = makeEnv();
+    const putCalls: string[] = [];
+    const origCaches = (globalThis as unknown as { caches?: unknown }).caches;
+    (globalThis as unknown as { caches: unknown }).caches = {
+      default: {
+        match: vi.fn(async () => undefined),
+        put: vi.fn(async (req: Request) => {
+          putCalls.push(req.url);
+        }),
+      },
+    };
+    const waitPromises: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (p: Promise<unknown>) => {
+        waitPromises.push(p);
+      },
+      passThroughOnException: () => undefined,
+    };
+    try {
+      const rootRes = await worker.fetch(new Request('https://fayqedu.com/'), env.env, ctx);
+      expect(rootRes.status).toBe(308);
+      expect(rootRes.headers.get('location')).toBe('/ar');
+      expect(rootRes.headers.get('cache-control')).toBe('public, max-age=3600, s-maxage=86400');
+
+      const coursesRes = await worker.fetch(new Request('https://fayqedu.com/courses'), env.env, ctx);
+      expect(coursesRes.status).toBe(308);
+      expect(coursesRes.headers.get('location')).toBe('/ar/courses');
+      expect(coursesRes.headers.get('cache-control')).toBe('public, max-age=3600, s-maxage=86400');
+
+      const robotsRes = await worker.fetch(new Request('https://fayqedu.com/robots.txt'), env.env, ctx);
+      expect(robotsRes.status).toBe(200);
+      expect(robotsRes.headers.get('cache-control')).toBe('public, max-age=300');
+      expect(robotsRes.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+
+      await Promise.all(waitPromises);
+      expect(putCalls).toHaveLength(0);
+    } finally {
+      (globalThis as unknown as { caches?: unknown }).caches = origCaches;
+    }
+  });
 });

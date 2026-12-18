@@ -47,8 +47,9 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     finalPricePiastres: number;
   } | null>(null);
 
+  const hasInitial = initial !== undefined;
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!hasInitial) setLoading(true);
     setError('');
     setReview(null);
     try {
@@ -99,7 +100,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [id, status, user?.role]);
+  }, [id, status, user?.role, hasInitial]);
 
   useEffect(() => {
     if (status !== 'loading') void load();

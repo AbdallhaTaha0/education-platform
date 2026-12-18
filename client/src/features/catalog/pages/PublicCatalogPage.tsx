@@ -1,3 +1,4 @@
+import { usePublicData } from '../../../seo/publicData';
 import { publicHref } from '../../../seo/paths';
 import { useEffect, useState } from 'react';
 import { useLang, localizeCode } from '../../../i18n';
@@ -30,10 +31,13 @@ export function PublicCatalogSections({
   const { loading, courses, error, reload } = usePublicCourses();
   const [subjects, setSubjects] = useState<PublicSubject[]>([]);
   const [teachers, setTeachers] = useState<PublicTeacher[]>([]);
+  const publicData = usePublicData();
+  const deferQuerySync = !compact && publicData !== null;
   const readInitialParam = (k: string): string => {
-    if (typeof window === 'undefined') return '';
+    if (deferQuerySync || typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get(k) ?? '';
   };
+  const [querySynced, setQuerySynced] = useState(() => !deferQuerySync);
   const [grade, setGrade] = useState(() => (compact ? '' : readInitialParam('grade')));
   const [subjectId, setSubjectId] = useState(() => (compact ? '' : readInitialParam('subject')));
   const [teacherId, setTeacherId] = useState(() => (compact ? '' : readInitialParam('teacher')));
@@ -43,7 +47,27 @@ export function PublicCatalogSections({
   const [query, setQuery] = useState(() => (compact ? '' : readInitialParam('q')));
 
   useEffect(() => {
-    if (compact || typeof window === 'undefined') return;
+    if (!deferQuerySync || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const g = params.get('grade') ?? '';
+    const s = params.get('subject') ?? '';
+    const te = params.get('teacher') ?? '';
+    const tm = params.get('term') ?? '';
+    const yr = params.get('year') ?? '';
+    const kd = params.get('kind') ?? '';
+    const q = params.get('q') ?? '';
+    if (g) setGrade(g);
+    if (s) setSubjectId(s);
+    if (te) setTeacherId(te);
+    if (tm) setTerm(tm);
+    if (yr) setYear(yr);
+    if (kd) setKind(kd);
+    if (q) setQuery(q);
+    setQuerySynced(true);
+  }, [deferQuerySync]);
+
+  useEffect(() => {
+    if (compact || !querySynced || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const setOrDel = (k: string, v: string) => (v ? params.set(k, v) : params.delete(k));
     setOrDel('grade', grade);
@@ -58,7 +82,7 @@ export function PublicCatalogSections({
     if (nextUrl !== window.location.pathname + window.location.search + window.location.hash) {
       window.history.replaceState(window.history.state, '', nextUrl);
     }
-  }, [compact, grade, subjectId, teacherId, term, year, kind, query]);
+  }, [compact, querySynced, grade, subjectId, teacherId, term, year, kind, query]);
 
   useEffect(() => {
     let live = true;

@@ -305,8 +305,8 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
                   alt={story.alt}
                   width={1280}
                   height={512}
-                  loading="eager"
-                  decoding="sync"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div className="hl-founder-card__body">
                   <h3><bdi dir="ltr">{story.name}</bdi></h3>

@@ -1,4 +1,5 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { ApiError } from '../identity/errors.js';
 import { requireCodingIde } from './availability.js';
@@ -19,7 +20,12 @@ export function quotaWindow(now: number, anchor: Date | null): { start: Date; en
 export async function practiceEligible(db: PrismaClient, studentId: string, now: number): Promise<void> {
   requireCodingIde();
   const subs = await db.subscription.findMany({ where: { studentId, startsAt: { lte: new Date(now) }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(now) } }] }, select: { courseId: true } });
-  const course = await db.course.findFirst({ where: { id: { in: subs.map((s) => s.courseId) }, deletionRequestedAt: null }, select: { id: true } });
+  const courseIds = [...new Set(subs.map((s) => s.courseId))];
+  let course: { id: string } | null = null;
+  for (const idChunk of chunkForIn(courseIds, 2)) {
+    course = await db.course.findFirst({ where: { id: { in: idChunk }, deletionRequestedAt: null }, select: { id: true } });
+    if (course) break;
+  }
   if (!course) throw new ApiError(403, 'SUBSCRIPTION_REQUIRED', 'An active course subscription is required.');
 }
 export async function quotaLocked(tx: Prisma.TransactionClient, studentId: string, now: number) {
@@ -54,8 +60,15 @@ export async function reserveRun(db: PrismaClient, studentId: string, idempotenc
       const old = await tx.practiceRun.findUnique({ where: { studentId_idempotencyKey: { studentId, idempotencyKey } } });
       if (old) return { ...quotaView(q), duplicate: true };
       if (q.used >= (q.limit ?? 50)) throw new ApiError(429, 'PRACTICE_LIMIT_REACHED', 'Practice allowance is exhausted.', { nextResetAt: q.windowEnd.toISOString() });
-      await tx.practiceRun.create({ data: { studentId, idempotencyKey, epoch: q.epoch } });
       const updated = await tx.practiceQuota.update({ where: { studentId }, data: { used: { increment: 1 } } });
+      try {
+        await tx.practiceRun.create({ data: { studentId, idempotencyKey, epoch: q.epoch } });
+      } catch (err) {
+        await tx.practiceQuota
+          .updateMany({ where: { studentId, epoch: q.epoch, used: { gt: 0 } }, data: { used: { decrement: 1 } } })
+          .catch(() => undefined);
+        throw err;
+      }
       return { ...quotaView(updated), duplicate: false };
     }),
   );
@@ -83,8 +96,26 @@ export async function adjustQuota(db: PrismaClient, actor: string, studentId: st
         if (meta.requestedLimit !== limit) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Adjustment key belongs to a different action.');
         return quotaView(await tx.practiceQuota.findUniqueOrThrow({ where: { studentId } }));
       }
+      const before = await tx.practiceQuota.findUniqueOrThrow({ where: { studentId } });
       const q = await tx.practiceQuota.update({ where: { studentId }, data: action === 'LIMIT' ? { limit } : { anchor: new Date(now), windowStart: new Date(now), windowEnd: new Date(now + DAY), used: 0, epoch: { increment: 1 } } });
-      await tx.auditEvent.create({ data: { actorUserId: actor, action: `PRACTICE_${action}`, entityType: 'User', entityId: studentId, metadata: { limit: q.limit, requestedLimit: limit, epoch: q.epoch, idempotencyKey } } });
+      try {
+        await tx.auditEvent.create({ data: { actorUserId: actor, action: `PRACTICE_${action}`, entityType: 'User', entityId: studentId, metadata: { limit: q.limit, requestedLimit: limit, epoch: q.epoch, idempotencyKey } } });
+      } catch (err) {
+        await tx.practiceQuota
+          .update({
+            where: { studentId },
+            data: {
+              limit: before.limit,
+              anchor: before.anchor,
+              windowStart: before.windowStart,
+              windowEnd: before.windowEnd,
+              used: before.used,
+              epoch: before.epoch,
+            },
+          })
+          .catch(() => undefined);
+        throw err;
+      }
       return quotaView(q);
     }),
   );

@@ -153,4 +153,33 @@ describe('initial public HTML and HTTP semantics', () => {
     expect(safeJson(data)).not.toContain('<');
     expect(JSON.parse(safeJson(data))).toEqual(data);
   });
+  it.each([
+    ['/courses', '/ar/courses'],
+    ['/courses/javascript?utm_source=x', '/ar/courses/javascript?utm_source=x'],
+    ['/package/10000000-0000-4000-8000-000000000001', '/ar/package/10000000-0000-4000-8000-000000000001'],
+    ['/packages/10000000-0000-4000-8000-000000000001', '/ar/package/10000000-0000-4000-8000-000000000001'],
+    ['/support', '/ar/support'],
+    ['/terms', '/ar/terms'],
+    ['/privacy', '/ar/privacy'],
+    ['/refunds', '/ar/refunds'],
+  ])('redirects unprefixed public path %s to %s with 308', async (path, target) => {
+    const res = await request(fixture().app).get(path);
+    expect(res.status).toBe(308);
+    expect(res.headers.location).toBe(target);
+    expect(res.headers['x-robots-tag']).toBeUndefined();
+    expect(res.headers['cache-control']).toBe('public, max-age=3600, s-maxage=86400');
+  });
+  it.each(['//courses', '/\\courses'])('rejects protocol-relative path %s with 404', async (path) => {
+    const res = await request(fixture().app).get(path);
+    expect(res.status).toBe(404);
+  });
+  it('sets short public cache on robots.txt and sitemap.xml', async () => {
+    const { app } = fixture();
+    const robots = await request(app).get('/robots.txt');
+    expect(robots.status).toBe(200);
+    expect(robots.headers['cache-control']).toBe('public, max-age=300');
+    const sitemap = await request(app).get('/sitemap.xml');
+    expect(sitemap.status).toBe(200);
+    expect(sitemap.headers['cache-control']).toBe('public, max-age=300');
+  });
 });

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 import { ApiError } from '../identity/errors.js';
 import { codingIdeEnabled, availableWithoutIde } from './availability.js';
 
@@ -30,10 +31,16 @@ export async function lessonLocks(db: PrismaClient, studentId: string, courseId:
   const reqVersionById = new Map(requirements.map((a) => [a.id, a.version]));
   const rawVersions =
     !enabled && requirements.length
-      ? await db.assessmentVersion.findMany({
-          where: { assessmentId: { in: [...reqVersionById.keys()] } },
-          select: { assessmentId: true, version: true, content: true },
-        })
+      ? (
+          await Promise.all(
+            chunkForIn([...reqVersionById.keys()], 2).map((idChunk) =>
+              db.assessmentVersion.findMany({
+                where: { assessmentId: { in: idChunk } },
+                select: { assessmentId: true, version: true, content: true },
+              }),
+            ),
+          )
+        ).flat()
       : [];
   const versions = rawVersions.filter(
     (v) => v.version === undefined || reqVersionById.get(v.assessmentId) === v.version,
@@ -104,10 +111,25 @@ export async function assertLessonUnlocked(db: PrismaClient, studentId: string, 
   // Check if a preserved unlock exists at or after any prior lesson (must also
   // check later lessons in course because furthest preserved unlock unblocks
   // everything before it).
-  const reqIds = requirements.map((a) => a.id);
+  const reqIds = [...new Set(requirements.map((a) => a.id))];
+  const reqChunks = chunkForIn(reqIds, 3);
   const [passed, pendingReview, preserved] = await Promise.all([
-    db.assessmentPass.findMany({ where: { studentId, assessmentId: { in: reqIds } }, select: { assessmentId: true } }),
-    db.assessmentSubmission.findMany({ where: { studentId, state: 'PENDING_REVIEW', assessmentId: { in: reqIds } }, select: { assessmentId: true } }),
+    Promise.all(
+      reqChunks.map((idChunk) =>
+        db.assessmentPass.findMany({
+          where: { studentId, assessmentId: { in: idChunk } },
+          select: { assessmentId: true },
+        }),
+      ),
+    ).then((pages) => pages.flat()),
+    Promise.all(
+      reqChunks.map((idChunk) =>
+        db.assessmentSubmission.findMany({
+          where: { studentId, state: 'PENDING_REVIEW', assessmentId: { in: idChunk } },
+          select: { assessmentId: true },
+        }),
+      ),
+    ).then((pages) => pages.flat()),
     db.preservedLessonUnlock.findMany({
       where: { studentId, lesson: { section: { courseId } } },
       select: { lesson: { select: { position: true, section: { select: { position: true } } } } },
@@ -141,10 +163,16 @@ export async function assertLessonUnlocked(db: PrismaClient, studentId: string, 
     throw new ApiError(403, 'ASSESSMENTS_REQUIRED', 'Pass the required assessments before continuing.');
   }
   const versionById = new Map(unearned.map((a) => [a.id, a.version]));
-  const rawVersions = await db.assessmentVersion.findMany({
-    where: { assessmentId: { in: [...versionById.keys()] } },
-    select: { assessmentId: true, version: true, content: true },
-  });
+  const rawVersions = (
+    await Promise.all(
+      chunkForIn([...versionById.keys()], 2).map((idChunk) =>
+        db.assessmentVersion.findMany({
+          where: { assessmentId: { in: idChunk } },
+          select: { assessmentId: true, version: true, content: true },
+        }),
+      ),
+    )
+  ).flat();
   const blocking = rawVersions.some(
     (v) => versionById.get(v.assessmentId) === v.version && availableWithoutIde(v.content),
   );

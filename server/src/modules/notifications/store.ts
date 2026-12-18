@@ -95,20 +95,26 @@ export async function materializeNotificationsBatch(
   const event = await prisma.notificationEvent.findUnique({ where: { id: eventId } });
   if (!event || event.expiresAt <= now) return 0;
 
-  const existing = await prisma.notification.findMany({
-    where: { eventId, recipientId: { in: uniqueIds } },
-    select: { recipientId: true },
-  });
-  const existingSet = new Set(existing.map((r) => r.recipientId));
+  const existingSet = new Set<string>();
+  for (const idChunk of chunkForIn(uniqueIds, 2)) {
+    const existing = await prisma.notification.findMany({
+      where: { eventId, recipientId: { in: idChunk } },
+      select: { recipientId: true },
+    });
+    for (const r of existing) existingSet.add(r.recipientId);
+  }
   const toCreate = uniqueIds.filter((id) => !existingSet.has(id));
 
   if (toCreate.length > 0) {
     // 1. Ensure inbox state rows exist for all missing recipients.
-    const existingStates = await prisma.notificationInboxState.findMany({
-      where: { userId: { in: toCreate } },
-      select: { userId: true },
-    });
-    const stateSet = new Set(existingStates.map((s) => s.userId));
+    const stateSet = new Set<string>();
+    for (const idChunk of chunkForIn(toCreate, 2)) {
+      const existingStates = await prisma.notificationInboxState.findMany({
+        where: { userId: { in: idChunk } },
+        select: { userId: true },
+      });
+      for (const s of existingStates) stateSet.add(s.userId);
+    }
     const missingStates = toCreate
       .filter((id) => !stateSet.has(id))
       .map((userId) => ({ userId, lastSequence: 0n, revision: 0n, updatedAt: now }));

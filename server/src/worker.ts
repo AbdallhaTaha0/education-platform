@@ -453,6 +453,7 @@ const SSR_PATHS = new Set([
   '/',
   '/ar',
   '/en',
+  '/courses',
   '/support',
   '/terms',
   '/privacy',
@@ -593,7 +594,7 @@ export default {
         return finalRes;
       }
 
-      // 3. Public bilingual SSR & SEO routes (with 60s versioned edge cache for anonymous GETs)
+      // 3. Public bilingual SSR & SEO routes (with 60s versioned edge cache for anonymous 200 HTML GETs)
       if (isSsrPath(url.pathname)) {
         type EdgeCacheLike = {
           match(req: Request): Promise<Response | undefined>;
@@ -601,10 +602,13 @@ export default {
         };
         const edgeCaches = (globalThis as unknown as { caches?: { default?: EdgeCacheLike } }).caches;
         const edgeCache = edgeCaches?.default;
+        const isMetaEndpoint = url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt';
         const canEdgeCache =
           Boolean(edgeCache) &&
           request.method === 'GET' &&
           !url.search &&
+          !isMetaEndpoint &&
+          url.pathname !== '/' &&
           !(request.headers.get('cookie') ?? '').includes('edu_access=');
         const cacheUrl = canEdgeCache ? new URL(url.toString()) : null;
         if (cacheUrl) cacheUrl.searchParams.set('__v', SSR_ASSET_VERSION);
@@ -623,7 +627,10 @@ export default {
         const headers = new Headers(response.headers);
         headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
         headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        headers.set('Cache-Control', 'no-cache, must-revalidate');
+        const isRedirect = response.status >= 300 && response.status < 400;
+        if (!isRedirect && !(isMetaEndpoint && response.status === 200)) {
+          headers.set('Cache-Control', 'no-cache, must-revalidate');
+        }
         if (url.protocol === 'https:') {
           headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
