@@ -10,6 +10,7 @@ import {
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { getLogger } from '../../logger.js';
+import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { recordPasswordChanged } from '../notifications/producers.js';
 import { ApiError } from './errors.js';
 import { hashPassword, verifyPassword } from './password.js';
@@ -61,7 +62,11 @@ export function generateTemporaryPassword(): string {
   return chars.join('');
 }
 
-async function setSessionTombstones(ctx: IdentityContext, sessionIds: string[]): Promise<void> {
+async function setSessionTombstones(
+  ctx: IdentityContext,
+  sessionIds: string[],
+  userId?: string,
+): Promise<void> {
   if (sessionIds.length === 0) return;
   await ensureRedis(ctx.redis);
   for (const sid of sessionIds) {
@@ -69,6 +74,9 @@ async function setSessionTombstones(ctx: IdentityContext, sessionIds: string[]):
       await ctx.redis.setTombstone(sid, SESSION_TOMBSTONE_TTL_SEC);
     } else {
       await ctx.redis.set(tombstoneKey(sid), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+    }
+    if (userId) {
+      await pushSessionRevoked(userId, sid);
     }
   }
 }
@@ -220,7 +228,7 @@ export async function adminResetStudentPassword(
     }),
   );
 
-  await setSessionTombstones(ctx, revokedIds);
+  await setSessionTombstones(ctx, revokedIds, studentId);
   await recordPasswordChanged(ctx.prisma, studentId, 'ADMIN', now).catch(() => undefined);
 
   return { temporaryPassword };
@@ -422,7 +430,7 @@ export async function confirmPasswordReset(
     }),
   );
 
-  await setSessionTombstones(ctx, revokedIds);
+  await setSessionTombstones(ctx, revokedIds, tokenRow.userId);
 
   const emailCfg = defaultEmailConfig(ctx);
   const changedEmail = buildPasswordChangedEmail({ displayName: tokenRow.user.displayName });

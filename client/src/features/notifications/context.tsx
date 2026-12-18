@@ -30,14 +30,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }): JS
     const disconnect = connectInbox(store, setConnection, invalidateSession, () => {
       setRealtimeTick((n) => n + 1);
     });
-    const synchronize = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) store.synchronize();
-    };
-    window.addEventListener('online', synchronize);
     return () => {
       disconnect();
       store.stop();
-      window.removeEventListener('online', synchronize);
     };
   }, [owner, store]);
   return (

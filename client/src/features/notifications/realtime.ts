@@ -21,6 +21,8 @@ export function connectInbox(
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let ws: WebSocket | null = null;
   let attempt = 0;
+  let consecutiveHandshakeFailures = 0;
+  let openedCurrentSocket = false;
   let hasConnectedOnce = false;
 
   const synchronize = () => {
@@ -43,6 +45,7 @@ export function connectInbox(
       if (!disposed) {
         store.synchronize();
         attempt = 0;
+        consecutiveHandshakeFailures = 0;
         if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
           const old = ws;
           ws = null;
@@ -64,11 +67,17 @@ export function connectInbox(
 
   function scheduleReconnect() {
     if (disposed || reconnectTimer) return;
-    const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5));
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    const maxDelay = Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5));
+    const delay = Math.max(250, Math.floor(maxDelay * (0.5 + Math.random() * 0.5)));
     attempt += 1;
     reconnectTimer = setTimeout(() => {
       reconnectTimer = undefined;
-      if (!disposed && navigator.onLine) {
+      if (
+        !disposed &&
+        navigator.onLine &&
+        (typeof document === 'undefined' || document.visibilityState === 'visible')
+      ) {
         openSocket();
       }
     }, delay);
@@ -77,6 +86,7 @@ export function connectInbox(
   function openSocket() {
     if (disposed || typeof WebSocket === 'undefined') return;
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    openedCurrentSocket = false;
     const csrf = readCsrfCookie() ?? '';
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${wsProtocol}//${window.location.host}/api/notifications/ws?csrf=${encodeURIComponent(csrf)}`;
@@ -89,7 +99,9 @@ export function connectInbox(
           socket.close();
           return;
         }
+        openedCurrentSocket = true;
         attempt = 0;
+        consecutiveHandshakeFailures = 0;
         connection('connected');
         if (hasConnectedOnce) {
           synchronize();
@@ -135,6 +147,15 @@ export function connectInbox(
         connection('disconnected');
         if (ev.code === 1008) {
           void reauthenticate();
+        } else if (ev.code === 4000) {
+          scheduleReconnect();
+        } else if (ev.code === 1006 && !openedCurrentSocket) {
+          consecutiveHandshakeFailures += 1;
+          if (consecutiveHandshakeFailures >= 2) {
+            void reauthenticate();
+          } else {
+            scheduleReconnect();
+          }
         } else {
           scheduleReconnect();
         }
@@ -150,13 +171,15 @@ export function connectInbox(
     const isConnected = ws !== null && ws.readyState === WebSocket.OPEN;
     if (isConnected) return;
     store.synchronize();
-    if (!ws || ws.readyState === WebSocket.CLOSED) openSocket();
+    if (!reconnectTimer && (!ws || ws.readyState === WebSocket.CLOSED)) openSocket();
   }, 60_000);
 
   const onVisibility = () => {
     if (disposed || !navigator.onLine || document.visibilityState !== 'visible') return;
     const isConnected = ws !== null && ws.readyState === WebSocket.OPEN;
     if (!isConnected) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
       store.synchronize();
       if (!ws || ws.readyState === WebSocket.CLOSED) openSocket();
     }
@@ -166,6 +189,7 @@ export function connectInbox(
     clearTimeout(reconnectTimer);
     reconnectTimer = undefined;
     attempt = 0;
+    consecutiveHandshakeFailures = 0;
     store.synchronize();
     if (!ws || ws.readyState === WebSocket.CLOSED) openSocket();
   };

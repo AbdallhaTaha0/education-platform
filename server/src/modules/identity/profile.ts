@@ -1,4 +1,5 @@
 import type { IdentityContext } from './service.js';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { pushSessionRevoked } from '../notifications/live-signal.js';
@@ -26,7 +27,7 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
   if (password !== undefined && (typeof body.currentPassword !== 'string' || body.currentPassword.length > 256 || !await verifyPassword(user.passwordHash, body.currentPassword))) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
   const passwordHash = password === undefined ? undefined : await hashPassword(password, ctx.auth.argon2);
   const now = new Date(ctx.clock ? ctx.clock() : Date.now());
-  return withEntityLocks([`user:${userId}`], async () =>
+  const { user: safeUser, revokedIds } = await withEntityLocks([`user:${userId}`], async () =>
     ctx.prisma.$transaction(async tx => {
       const current = await tx.user.findUnique({ where: { id: userId } });
       const session = await tx.authSession.findUnique({ where: { id: sessionId } });
@@ -39,10 +40,42 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
           ...(passwordHash === undefined ? {} : { passwordHash, mustChangePassword: false, passwordChangedAt: now }),
         },
       });
-      const revoked = passwordHash === undefined ? { count: 0 } : await tx.authSession.updateMany({ where: { userId, id: { not: sessionId }, revokedAt: null }, data: { revokedAt: now, revokeReason: 'password-change' } });
-      return { user: toSafeUser(updated), revoked: revoked.count };
+      const toRevoke =
+        passwordHash === undefined
+          ? []
+          : await tx.authSession.findMany({
+              where: { userId, id: { not: sessionId }, revokedAt: null },
+              select: { id: true },
+            });
+      if (toRevoke.length > 0) {
+        await tx.authSession.updateMany({
+          where: { userId, id: { not: sessionId }, revokedAt: null },
+          data: { revokedAt: now, revokeReason: 'password-change' },
+        });
+      }
+      return { user: toSafeUser(updated), revokedIds: toRevoke.map((s) => s.id) };
     }),
   );
+  if (revokedIds.length > 0) {
+    if (ctx.redis) {
+      try {
+        await ensureRedis(ctx.redis);
+        for (const sid of revokedIds) {
+          if (typeof ctx.redis.setTombstone === 'function') {
+            await ctx.redis.setTombstone(sid, SESSION_TOMBSTONE_TTL_SEC);
+          } else {
+            await ctx.redis.set(tombstoneKey(sid), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+          }
+        }
+      } catch {
+        // Best-effort cross-replica accelerator; DB revocation is authoritative.
+      }
+    }
+    for (const sid of revokedIds) {
+      await pushSessionRevoked(userId, sid);
+    }
+  }
+  return { user: safeUser, revoked: revokedIds.length };
 }
 
 export async function studentDirectory(ctx: IdentityContext, query: Record<string, unknown>) {
@@ -125,13 +158,15 @@ export async function setStudentAccountStatus(
         revokedSessionIds = active.map((s) => s.id);
         if (revokedSessionIds.length > 0) {
           await tx.authSession.updateMany({
-            where: { id: { in: revokedSessionIds } },
+            where: { userId: studentId, revokedAt: null },
             data: { revokedAt: now, revokeReason: 'account-disabled' },
           });
-          await tx.refreshToken.updateMany({
-            where: { sessionId: { in: revokedSessionIds }, consumed: false },
-            data: { consumed: true, consumedAt: now },
-          });
+          for (const sidChunk of chunkForIn(revokedSessionIds, 4)) {
+            await tx.refreshToken.updateMany({
+              where: { sessionId: { in: sidChunk }, consumed: false },
+              data: { consumed: true, consumedAt: now },
+            });
+          }
         }
       }
       await tx.auditEvent.create({
@@ -146,19 +181,23 @@ export async function setStudentAccountStatus(
       return { student: updated, revokedIds: revokedSessionIds };
     }),
   );
-  if (revokedIds.length > 0 && ctx.redis) {
-    try {
-      await ensureRedis(ctx.redis);
-      for (const sid of revokedIds) {
-        if (typeof ctx.redis.setTombstone === 'function') {
-          await ctx.redis.setTombstone(sid, SESSION_TOMBSTONE_TTL_SEC);
-        } else {
-          await ctx.redis.set(tombstoneKey(sid), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+  if (revokedIds.length > 0) {
+    if (ctx.redis) {
+      try {
+        await ensureRedis(ctx.redis);
+        for (const sid of revokedIds) {
+          if (typeof ctx.redis.setTombstone === 'function') {
+            await ctx.redis.setTombstone(sid, SESSION_TOMBSTONE_TTL_SEC);
+          } else {
+            await ctx.redis.set(tombstoneKey(sid), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+          }
         }
-        await pushSessionRevoked(studentId, sid);
+      } catch {
+        // Best-effort cross-replica accelerator; DB revocation + disabledAt are authoritative.
       }
-    } catch {
-      // Best-effort cross-replica accelerator; DB revocation + disabledAt are authoritative.
+    }
+    for (const sid of revokedIds) {
+      await pushSessionRevoked(studentId, sid);
     }
   }
   return { student, revokedSessions: revokedIds.length };

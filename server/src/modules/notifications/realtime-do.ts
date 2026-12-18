@@ -18,8 +18,12 @@ interface DurableObjectStateLike {
   getTags(ws: WebSocketLike): string[];
   storage: {
     setAlarm(scheduledTime: number | Date): Promise<void>;
+    deleteAlarm?(): Promise<void>;
   };
 }
+
+const MAX_SOCKETS_PER_USER = 10;
+const MAX_WS_LIFETIME_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Per-user Cloudflare Durable Object using the WebSocket Hibernation API.
@@ -36,10 +40,20 @@ export class UserRealtimeDurableObject {
 
     if (url.pathname === '/publish' && request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as {
-        revision?: string;
-        revokedSessionId?: string;
+        revision?: unknown;
+        revokedSessionId?: unknown;
       };
-      if (body.revokedSessionId) {
+      if (body.revokedSessionId !== undefined) {
+        if (
+          typeof body.revokedSessionId !== 'string' ||
+          body.revokedSessionId.length === 0 ||
+          body.revokedSessionId.length > 128
+        ) {
+          return new Response(JSON.stringify({ ok: false, error: 'INVALID_SESSION_ID' }), {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
         for (const ws of this.ctx.getWebSockets(body.revokedSessionId)) {
           try {
             ws.send(JSON.stringify({ event: 'notifications:reauthenticate' }));
@@ -48,6 +62,7 @@ export class UserRealtimeDurableObject {
             // Socket already closed.
           }
         }
+        await this.scheduleEarliestAlarm();
         return new Response(JSON.stringify({ ok: true }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -55,6 +70,12 @@ export class UserRealtimeDurableObject {
       }
 
       const revision = String(body.revision ?? '0');
+      if (!/^\d{1,20}$/.test(revision)) {
+        return new Response(JSON.stringify({ ok: false, error: 'INVALID_REVISION' }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       const payload = JSON.stringify({
         event: 'notifications:changed',
         data: { schemaVersion: 1, revision },
@@ -76,6 +97,18 @@ export class UserRealtimeDurableObject {
       const sessionId = request.headers.get('X-Session-Id') ?? '';
       const expMs = Number(request.headers.get('X-Session-Exp-Ms') ?? '0');
       const revision = request.headers.get('X-Inbox-Revision') ?? '0';
+      const now = Date.now();
+      if (
+        sessionId.length === 0 ||
+        sessionId.length > 128 ||
+        !Number.isFinite(expMs) ||
+        expMs <= now
+      ) {
+        return new Response(JSON.stringify({ error: { code: 'SESSION_INVALID' } }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
 
       const WebSocketPairCtor = (globalThis as unknown as {
         WebSocketPair?: new () => { 0: WebSocketLike; 1: WebSocketLike };
@@ -83,19 +116,40 @@ export class UserRealtimeDurableObject {
       if (!WebSocketPairCtor) {
         return new Response('WebSocketPair unavailable', { status: 501 });
       }
+
+      const existing = this.ctx.getWebSockets();
+      if (existing.length >= MAX_SOCKETS_PER_USER) {
+        const evictCount = existing.length - MAX_SOCKETS_PER_USER + 1;
+        for (let i = 0; i < evictCount; i += 1) {
+          try {
+            existing[i]?.close(4000, 'connection limit exceeded');
+          } catch {
+            // Already closed.
+          }
+        }
+      }
+
       const pair = new WebSocketPairCtor();
       const client = pair[0];
       const server = pair[1];
       this.ctx.acceptWebSocket(server, [sessionId, `exp:${expMs}`]);
-      server.send(
-        JSON.stringify({
-          event: 'notifications:connected',
-          data: { schemaVersion: 1, revision },
-        }),
-      );
-      if (Number.isFinite(expMs) && expMs > Date.now()) {
+      try {
+        server.send(
+          JSON.stringify({
+            event: 'notifications:connected',
+            data: { schemaVersion: 1, revision },
+          }),
+        );
+      } catch {
+        try {
+          server.close(1011, 'handshake send failed');
+        } catch {
+          // Already closed.
+        }
         await this.scheduleEarliestAlarm();
+        return new Response('WebSocket handshake failed', { status: 500 });
       }
+      await this.scheduleEarliestAlarm();
       return new Response(null, { status: 101, webSocket: client } as unknown as ResponseInit);
     }
 
@@ -109,16 +163,37 @@ export class UserRealtimeDurableObject {
     } catch {
       // Already closed.
     }
+    await this.scheduleEarliestAlarm();
   }
 
-  /** Close expired sockets and prompt reauthentication. */
+  /** Recompute alarm when a hibernated socket closes cleanly or uncleanly. */
+  async webSocketClose(ws: WebSocketLike, code?: number, reason?: string): Promise<void> {
+    try {
+      ws.close(code, reason);
+    } catch {
+      // Already closed.
+    }
+    await this.scheduleEarliestAlarm();
+  }
+
+  /** Close and clean up alarm state when a hibernated socket errors. */
+  async webSocketError(ws: WebSocketLike): Promise<void> {
+    try {
+      ws.close(1011, 'socket error');
+    } catch {
+      // Already closed.
+    }
+    await this.scheduleEarliestAlarm();
+  }
+
+  /** Close expired or malformed sockets and prompt reauthentication. */
   async alarm(): Promise<void> {
     const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       const tags = this.ctx.getTags(ws);
       const expTag = tags.find((t) => t.startsWith('exp:'));
-      const expMs = expTag ? Number(expTag.slice(4)) : 0;
-      if (expMs > 0 && expMs <= now) {
+      const expMs = expTag ? Number(expTag.slice(4)) : Number.NaN;
+      if (!Number.isFinite(expMs) || expMs <= now) {
         try {
           ws.send(JSON.stringify({ event: 'notifications:reauthenticate' }));
           ws.close(1008, 'token expired');
@@ -131,17 +206,20 @@ export class UserRealtimeDurableObject {
   }
 
   private async scheduleEarliestAlarm(): Promise<void> {
+    const now = Date.now();
     let earliest = Number.POSITIVE_INFINITY;
     for (const ws of this.ctx.getWebSockets()) {
       const tags = this.ctx.getTags(ws);
       const expTag = tags.find((t) => t.startsWith('exp:'));
-      const expMs = expTag ? Number(expTag.slice(4)) : 0;
-      if (expMs > Date.now() && expMs < earliest) {
+      const expMs = expTag ? Number(expTag.slice(4)) : Number.NaN;
+      if (Number.isFinite(expMs) && expMs > now && expMs < earliest) {
         earliest = expMs;
       }
     }
     if (Number.isFinite(earliest)) {
       await this.ctx.storage.setAlarm(earliest);
+    } else {
+      await this.ctx.storage.deleteAlarm?.();
     }
   }
 }
@@ -165,6 +243,23 @@ export async function handleNotificationsWebSocket(
   request: Request,
   deps: WsAuthDeps,
 ): Promise<Response> {
+  if (request.method !== 'GET') {
+    return new Response(JSON.stringify({ error: { code: 'METHOD_NOT_ALLOWED' } }), {
+      status: 405,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
+  if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+    return new Response(JSON.stringify({ error: { code: 'UPGRADE_REQUIRED' } }), {
+      status: 426,
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        Upgrade: 'websocket',
+      },
+    });
+  }
+
   const origin = request.headers.get('Origin') ?? '';
   if (!origin || !deps.allowedOrigins.includes(origin)) {
     return new Response(JSON.stringify({ error: { code: 'ORIGIN_FORBIDDEN' } }), {
@@ -211,6 +306,24 @@ export async function handleNotificationsWebSocket(
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
+  if (active.user.id !== identity.sub) {
+    return new Response(JSON.stringify({ error: { code: 'TOKEN_INVALID' } }), {
+      status: 401,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
+  if (active.user.disabledAt !== null && active.user.disabledAt !== undefined) {
+    return new Response(JSON.stringify({ error: { code: 'ACCOUNT_DISABLED' } }), {
+      status: 403,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
+  if (active.user.mustChangePassword) {
+    return new Response(JSON.stringify({ error: { code: 'PASSWORD_CHANGE_REQUIRED' } }), {
+      status: 403,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
 
   const url = new URL(request.url);
   const csrfParam = url.searchParams.get('csrf') ?? undefined;
@@ -230,8 +343,11 @@ export async function handleNotificationsWebSocket(
   });
 
   const headers = new Headers(request.headers);
+  headers.delete('Cookie');
+  headers.delete('Authorization');
+  const cappedExpMs = Math.min(active.absoluteExpiresAt.getTime(), nowMs + MAX_WS_LIFETIME_MS);
   headers.set('X-Session-Id', identity.sid);
-  headers.set('X-Session-Exp-Ms', String(active.absoluteExpiresAt.getTime()));
+  headers.set('X-Session-Exp-Ms', String(cappedExpMs));
   headers.set('X-Inbox-Revision', inbox ? inbox.revision.toString() : '0');
 
   const stub = deps.userRealtimeDo.get(deps.userRealtimeDo.idFromName(identity.sub));
@@ -243,10 +359,17 @@ export function createDurableObjectPublisher(
 ): SignalPublisher {
   return async (userId: string, revision: string): Promise<void> => {
     const stub = namespace.get(namespace.idFromName(userId));
-    await stub.fetch('https://realtime.internal/publish', {
+    const res = await stub.fetch('https://realtime.internal/publish', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ revision }),
     });
+    try {
+      if (!res.ok) {
+        throw new Error(`DO publish failed with status ${res.status}`);
+      }
+    } finally {
+      await res.body?.cancel().catch(() => undefined);
+    }
   };
 }

@@ -18,10 +18,11 @@ export async function fanoutOnce(
   clock: Clock = Date.now,
   batch = 100,
   eventId?: string,
+  options?: { skipLock?: boolean },
 ) {
   const now = new Date(clock()),
     token = randomUUID();
-  const event = await withEntityLocks(['cron:notifications:fanout'], () =>
+  const claimEvent = () =>
     prisma.$transaction(async (tx) => {
       const candidate = await tx.notificationEvent.findFirst({
         where: {
@@ -44,8 +45,10 @@ export async function fanoutOnce(
           attemptCount: { increment: 1 },
         },
       });
-    }),
-  );
+    });
+  const event = options?.skipLock
+    ? await claimEvent()
+    : await withEntityLocks(['cron:notifications:fanout'], claimEvent);
   if (!event) return 0;
   try {
     const recipients = await prisma.notificationAudience.findMany({
@@ -108,10 +111,11 @@ export async function signalOnce(
   publish: SignalPublisher,
   clock: Clock = Date.now,
   userId?: string,
+  options?: { skipLock?: boolean },
 ) {
   const now = new Date(clock()),
     token = randomUUID();
-  const state = await withEntityLocks(['cron:notifications:signal'], () =>
+  const claimSignal = () =>
     prisma.$transaction(async (tx) => {
       const candidates = userId
         ? await tx.$queryRaw<Array<{ userId: string }>>`
@@ -139,8 +143,10 @@ export async function signalOnce(
           signalAttemptCount: { increment: 1 },
         },
       });
-    }),
-  );
+    });
+  const state = options?.skipLock
+    ? await claimSignal()
+    : await withEntityLocks(['cron:notifications:signal'], claimSignal);
   if (!state) return false;
   try {
     await publish(state.userId, state.revision.toString());
@@ -218,16 +224,27 @@ export async function runNotificationDeliveryPass(
   prisma: PrismaClient,
   publish: SignalPublisher,
   clock: Clock = Date.now,
+  phases?: { hasEvent?: boolean; hasSignal?: boolean; hasExpiredSub?: boolean },
 ): Promise<void> {
-  await withEntityLocks(['cron:notifications'], async () => {
-    // Drain up to 10 batched fanout chunks (up to 1,000 recipients/pass) safely
-    // within Paid Worker subrequest limits now that fanout is bulk-batched.
-    for (let i = 0; i < 10; i += 1) {
-      const processed = await fanoutOnce(prisma, clock);
-      if (processed === 0) break;
+  const runEvent = phases?.hasEvent ?? true;
+  const runSignal = phases?.hasSignal ?? true;
+  const runExpiredSub = phases?.hasExpiredSub ?? true;
+  await withEntityLocks(['cron:notifications'], async (signal) => {
+    if (runEvent) {
+      // Drain up to 10 batched fanout chunks (up to 1,000 recipients/pass) safely
+      // within Paid Worker subrequest limits now that fanout is bulk-batched.
+      for (let i = 0; i < 10; i += 1) {
+        if (signal.aborted) break;
+        const processed = await fanoutOnce(prisma, clock, 100, undefined, { skipLock: true });
+        if (processed === 0) break;
+      }
     }
-    await signalBatch(prisma, publish, clock, 100);
-    await scanExpiries(prisma, clock);
+    if (runSignal && !signal.aborted) {
+      await signalBatch(prisma, publish, clock, 100, { skipLock: true });
+    }
+    if (runExpiredSub && !signal.aborted) {
+      await scanExpiries(prisma, clock);
+    }
   });
 }
 
@@ -237,10 +254,11 @@ export async function signalBatch(
   publish: SignalPublisher,
   clock: Clock = Date.now,
   batchLimit = 20,
+  options?: { skipLock?: boolean },
 ): Promise<number> {
   const now = new Date(clock());
   const token = randomUUID();
-  const due = await withEntityLocks(['cron:notifications:signal'], async () => {
+  const claimSignals = async () => {
     const candidates = await prisma.$queryRaw<Array<{ userId: string; revision: number | bigint; signalAttemptCount: number }>>`
       SELECT "userId", "revision", "signalAttemptCount" FROM "NotificationInboxState"
       WHERE "revision" > "deliveredRevision"
@@ -261,7 +279,10 @@ export async function signalBatch(
       });
     }
     return candidates;
-  });
+  };
+  const due = options?.skipLock
+    ? await claimSignals()
+    : await withEntityLocks(['cron:notifications:signal'], claimSignals);
   if (due.length === 0) return 0;
 
   const succeeded: Array<{ userId: string; revision: bigint }> = [];
