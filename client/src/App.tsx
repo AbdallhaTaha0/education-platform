@@ -73,7 +73,13 @@ function Shell(): JSX.Element {
   const { lang, t, setLang } = useLang();
   const { user, reload } = useAuth();
   const publicData = usePublicData();
-  const [route, setRoute] = useState<Route>(() => typeof window === "undefined" ? publicData?.page ?? "home" : routeFromHash());
+  const [route, setRoute] = useState<Route>(() =>
+    typeof window === 'undefined'
+      ? (publicData?.page ?? 'home')
+      : publicData && !window.location.hash && publicData.page === 'not-found'
+        ? 'not-found'
+        : routeFromHash(),
+  );
   const [hash, setHash] = useState(() => typeof window === "undefined" ? "" : window.location.hash);
   const mustAcceptLegal = user?.role === 'STUDENT' && !user.legalConsentAt;
   const readingPolicy = ['privacy', 'terms', 'refunds'].includes(route);

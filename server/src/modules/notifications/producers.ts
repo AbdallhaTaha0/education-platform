@@ -101,11 +101,14 @@ async function fanoutAdminEvent(
   adminIds: readonly string[],
   now: Date,
 ): Promise<void> {
-  const existing = await prisma.notificationAudience.findMany({
-    where: { eventId, recipientId: { in: [...adminIds] } },
-    select: { recipientId: true },
-  });
-  const existingSet = new Set(existing.map((r) => r.recipientId));
+  const existingSet = new Set<string>();
+  for (const idChunk of chunkForIn(adminIds, 2)) {
+    const existing = await prisma.notificationAudience.findMany({
+      where: { eventId, recipientId: { in: idChunk } },
+      select: { recipientId: true },
+    });
+    for (const r of existing) existingSet.add(r.recipientId);
+  }
   const missing = adminIds
     .filter((id) => !existingSet.has(id))
     .map((recipientId) => ({ eventId, recipientId }));
@@ -367,15 +370,33 @@ export async function recordExpiry(
         where: { studentId_courseId: { studentId, courseId } },
       });
       if (marker && marker.recordedExpiry >= expiry) return false;
-      await intent(
-        tx,
-        `expiry:${studentId}:${courseId}:${expiry.toISOString()}`,
-        'SUBSCRIPTION_EXPIRED',
-        now,
-        studentId,
-        courseId,
-        expiry,
-      );
+      const eventKey = `expiry:${studentId}:${courseId}:${expiry.toISOString()}`;
+      if (typeof tx.notificationEvent.upsert === 'function') {
+        await tx.notificationEvent.upsert({
+          where: { eventKey },
+          create: {
+            eventKey,
+            type: 'SUBSCRIPTION_EXPIRED',
+            courseId,
+            recordedAt: now,
+            occurredAt: expiry,
+            expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+            nextAttemptAt: now,
+            audience: { create: { recipientId: studentId } },
+          },
+          update: {},
+        });
+      } else {
+        await intent(
+          tx,
+          eventKey,
+          'SUBSCRIPTION_EXPIRED',
+          now,
+          studentId,
+          courseId,
+          expiry,
+        );
+      }
       await tx.notificationExpiryMarker.upsert({
         where: { studentId_courseId: { studentId, courseId } },
         create: { studentId, courseId, recordedExpiry: expiry },

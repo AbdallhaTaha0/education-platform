@@ -7,6 +7,7 @@
  * still playable, so the UI never offers a lesson the API would refuse.
  */
 import type { PrismaClient } from '@prisma/client';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { evaluateEntitlement } from '../access/entitlement.js';
 import { aggregateProgress } from '../progress/validation.js';
 import type { EntitlementDecision } from '../types.js';
@@ -324,24 +325,29 @@ export async function loadDashboard(
     select: { balancePiastres: true },
   });
   const courseIds = [...new Set(subscriptions.map((s) => s.courseId))];
-  const courses = courseIds.length
-    ? await prisma.course.findMany({
-        where: { id: { in: courseIds } },
-        select: {
-          id: true,
-          slug: true,
-          titleAr: true,
-          titleEn: true,
-          grade: true,
-          academicYear: true,
-          term: true,
-          courseKind: true,
-          teachingMonth: true,
-          status: true,
-          deletionRequestedAt: true,
-        },
-      })
-    : [];
+  const courseChunks = chunkForIn(courseIds, 1);
+  const courses = (
+    await Promise.all(
+      courseChunks.map((idChunk) =>
+        prisma.course.findMany({
+          where: { id: { in: idChunk } },
+          select: {
+            id: true,
+            slug: true,
+            titleAr: true,
+            titleEn: true,
+            grade: true,
+            academicYear: true,
+            term: true,
+            courseKind: true,
+            teachingMonth: true,
+            status: true,
+            deletionRequestedAt: true,
+          },
+        }),
+      ),
+    )
+  ).flat();
   const courseById = new Map(courses.map((c) => [c.id, c]));
 
   // One row per course; union of purchases decides the effective expiry.
@@ -358,6 +364,7 @@ export async function loadDashboard(
   const enrolledCourseIds = [...byCourse.keys()];
   const thirtyDaysAgo = new Date(nowMs - 30 * DAY_MS);
 
+  const enrolledChunks = chunkForIn(enrolledCourseIds, 4);
   const [
     allProgressRows,
     allLessons,
@@ -367,52 +374,70 @@ export async function loadDashboard(
     recentViewSessions,
   ] = enrolledCourseIds.length
     ? await Promise.all([
-        prisma.lessonProgress.findMany({
-          where: { studentId, courseId: { in: enrolledCourseIds } },
-          select: {
-            courseId: true,
-            lessonId: true,
-            positionSeconds: true,
-            completedAt: true,
-            lastAccessedAt: true,
-          },
-          orderBy: { lastAccessedAt: 'desc' },
-        }),
-        prisma.lesson.findMany({
-          where: { section: { courseId: { in: enrolledCourseIds } } },
-          select: {
-            id: true,
-            titleAr: true,
-            titleEn: true,
-            position: true,
-            section: { select: { courseId: true, position: true } },
-            media: { select: { status: true, externalAssetId: true, durationSeconds: true } },
-            assessments: {
-              where: { status: 'PUBLISHED', required: true },
-              select: { id: true },
-            },
-          },
-        }),
+        Promise.all(
+          enrolledChunks.map((courseChunk) =>
+            prisma.lessonProgress.findMany({
+              where: { studentId, courseId: { in: courseChunk } },
+              select: {
+                courseId: true,
+                lessonId: true,
+                positionSeconds: true,
+                completedAt: true,
+                lastAccessedAt: true,
+              },
+              orderBy: { lastAccessedAt: 'desc' },
+            }),
+          ),
+        ).then((pages) =>
+          pages.flat().sort((a, b) => b.lastAccessedAt.getTime() - a.lastAccessedAt.getTime()),
+        ),
+        Promise.all(
+          enrolledChunks.map((courseChunk) =>
+            prisma.lesson.findMany({
+              where: { section: { courseId: { in: courseChunk } } },
+              select: {
+                id: true,
+                titleAr: true,
+                titleEn: true,
+                position: true,
+                section: { select: { courseId: true, position: true } },
+                media: { select: { status: true, externalAssetId: true, durationSeconds: true } },
+                assessments: {
+                  where: { status: 'PUBLISHED', required: true },
+                  select: { id: true },
+                },
+              },
+            }),
+          ),
+        ).then((pages) => pages.flat()),
         prisma.assessmentPass.findMany({
           where: { studentId },
           select: { assessmentId: true, passedAt: true },
         }),
-        prisma.assessmentSubmission.findMany({
-          where: {
-            studentId,
-            state: { in: ['PENDING_REVIEW', 'INCORRECT'] },
-            assessment: {
-              status: 'PUBLISHED',
-              required: true,
-              lesson: { section: { courseId: { in: enrolledCourseIds } } },
-            },
-          },
-          select: { assessmentId: true, state: true },
-        }),
-        prisma.preservedLessonUnlock.findMany({
-          where: { studentId, lesson: { section: { courseId: { in: enrolledCourseIds } } } },
-          select: { lessonId: true },
-        }),
+        Promise.all(
+          enrolledChunks.map((courseChunk) =>
+            prisma.assessmentSubmission.findMany({
+              where: {
+                studentId,
+                state: { in: ['PENDING_REVIEW', 'INCORRECT'] },
+                assessment: {
+                  status: 'PUBLISHED',
+                  required: true,
+                  lesson: { section: { courseId: { in: courseChunk } } },
+                },
+              },
+              select: { assessmentId: true, state: true },
+            }),
+          ),
+        ).then((pages) => pages.flat()),
+        Promise.all(
+          enrolledChunks.map((courseChunk) =>
+            prisma.preservedLessonUnlock.findMany({
+              where: { studentId, lesson: { section: { courseId: { in: courseChunk } } } },
+              select: { lessonId: true },
+            }),
+          ),
+        ).then((pages) => pages.flat()),
         prisma.m10VideoViewSession.findMany({
           where: { studentId, startedAt: { gte: thirtyDaysAgo } },
           select: { startedAt: true, playedMilliseconds: true },

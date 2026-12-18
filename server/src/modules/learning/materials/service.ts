@@ -129,9 +129,14 @@ export async function uploadResource(deps: MaterialsDeps, lessonId: string, inpu
       deps.prisma.$transaction(async tx => {
         await mutableLesson(tx, lessonId);
         await tx.lessonResource.create({ data: { ...dto, lessonId, storageKey } });
-        const live = await tx.materialObject.updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'LIVE' } });
-        if (!live.count) throw new LearningError('MATERIAL_STORAGE_UNAVAILABLE');
-        await tx.auditEvent.create({ data: { actorUserId: actorId, action: 'RESOURCE_UPLOADED', entityType: 'Lesson', entityId: lessonId, metadata: { resourceId: id } } });
+        try {
+          const live = await tx.materialObject.updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'LIVE' } });
+          if (!live.count) throw new LearningError('MATERIAL_STORAGE_UNAVAILABLE');
+          await tx.auditEvent.create({ data: { actorUserId: actorId, action: 'RESOURCE_UPLOADED', entityType: 'Lesson', entityId: lessonId, metadata: { resourceId: id } } });
+        } catch (err) {
+          await tx.lessonResource.deleteMany({ where: { id } }).catch(() => undefined);
+          throw err;
+        }
       }),
     );
   } catch (err) { await abandon(deps, [storageKey]); throw err; }

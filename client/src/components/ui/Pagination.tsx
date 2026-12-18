@@ -27,9 +27,17 @@ export function PaginatedCollection({ children, as: Wrapper = 'div', className =
 }): JSX.Element {
   const items = Children.toArray(children); const confirmLeave = useConfirmNavigation();
   const publicData = usePublicData();
-  const hasClientFilter =
-    typeof window !== 'undefined' &&
-    Array.from(new URLSearchParams(window.location.search).keys()).some((k) => k !== 'page' && k !== 'size');
+  const [hasClientFilter, setHasClientFilter] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const check = () =>
+      setHasClientFilter(
+        Array.from(new URLSearchParams(window.location.search).keys()).some((k) => k !== 'page' && k !== 'size'),
+      );
+    check();
+    window.addEventListener('popstate', check);
+    return () => window.removeEventListener('popstate', check);
+  }, [resetKey]);
   const crawlPath =
     publicData?.page === 'courses' && id === 'public-courses' && !hasClientFilter
       ? '/' + publicData.lang + '/courses'

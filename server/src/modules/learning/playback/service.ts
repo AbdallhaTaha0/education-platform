@@ -85,15 +85,16 @@ export async function createPlaybackSession(
               endedAt: now,
             },
           });
-          const activeSessions = await tx.playbackReference.count({
+          const activeOtherSessions = await tx.playbackReference.count({
             where: {
               studentId: input.binding.studentId,
               provider: 'NO_DRM',
               status: 'ACTIVE',
               sessionExpiresAt: { gt: now },
+              lessonId: { not: input.binding.lessonId },
             },
           });
-          if (activeSessions >= NO_DRM_MAX_CONCURRENT_SESSIONS)
+          if (activeOtherSessions >= NO_DRM_MAX_CONCURRENT_SESSIONS)
             throw new LearningError('PLAYBACK_STREAM_LIMIT');
 
           const media = await tx.mediaMapping.findUnique({
