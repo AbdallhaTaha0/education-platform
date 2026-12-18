@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { IdentityContext } from './service.js';
 import {
@@ -97,11 +98,18 @@ function verifiedAccessSession(ctx: IdentityContext, req: Request): string | und
  *   setting any cookie — a clear reauthentication signal, never a
  *   silently unusable session.
  */
+function safeEqualHash(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
 export function createAuthRouter(ctx: IdentityContext): Router {
   const router = Router();
 
   router.get(
     '/csrf',
+    limit('auth-csrf', { windowSec: 60, max: 60 }),
     asyncRoute(async (req, res) => {
       const now = ctx.clock ? ctx.clock() : Date.now();
       const token = issueCsrfToken();
@@ -121,6 +129,9 @@ export function createAuthRouter(ctx: IdentityContext): Router {
         if (err instanceof ApiError) throw err;
         throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
       }
+      if (ctx.redis && typeof ctx.redis.hasTombstone === 'function' && (await ctx.redis.hasTombstone(sessionId))) {
+        throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');
+      }
       const check = await getActiveSession(ctx.prisma, sessionId, now);
       if (!check.ok) {
         if (check.reason === 'expired')
@@ -132,10 +143,17 @@ export function createAuthRouter(ctx: IdentityContext): Router {
       if (check.user.id !== sub) {
         throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
       }
+      if (check.user.disabledAt !== null && check.user.disabledAt !== undefined) {
+        throw new ApiError(
+          403,
+          'ACCOUNT_DISABLED',
+          'Your account has been frozen by the administration. Please contact support.',
+        );
+      }
       // Avoid an unnecessary D1 write on GET /auth/csrf when the browser already
       // holds the active session's bound CSRF token.
       const existingCsrf = parseCookies(req.headers.cookie)[CSRF_COOKIE];
-      if (existingCsrf && check.csrfHash && csrfDigest(existingCsrf) === check.csrfHash) {
+      if (existingCsrf && check.csrfHash && safeEqualHash(csrfDigest(existingCsrf), check.csrfHash)) {
         res.status(200).json(ok({ ok: true }));
         return;
       }
@@ -273,6 +291,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
 
   router.post(
     '/logout',
+    limit('auth-logout', { windowSec: 60, max: 30 }),
     requireOrigin,
     asyncRoute(async (req, res) => {
       const secret = readRefreshSecret(req.headers.cookie);
@@ -299,6 +318,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
 
   router.post(
     '/logout-all',
+    limit('auth-logout-all', { windowSec: 60, max: 15 }),
     requireOrigin,
     requireAuth,
     requireSessionCsrf,
@@ -318,16 +338,23 @@ export function createAuthRouter(ctx: IdentityContext): Router {
   );
   router.post(
     '/accept-legal',
+    limit('auth-accept-legal', { windowSec: 60, max: 20 }),
     requireOrigin,
     requireAuth,
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
+      const consentCookie = `fayq_legal_consent=v1; Path=/; Max-Age=31536000; SameSite=Lax${ctx.auth.cookieSecure ? '; Secure' : ''}`;
+      if (req.auth!.user.legalConsentAt !== null) {
+        setCookies(res, [consentCookie]);
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json(ok({ user: req.auth!.user }));
+        return;
+      }
       const now = new Date(ctx.clock ? ctx.clock() : Date.now());
       const updated = await ctx.prisma.user.update({
         where: { id: req.auth!.userId },
         data: { legalConsentAt: now },
       });
-      const consentCookie = `fayq_legal_consent=v1; Path=/; Max-Age=31536000; SameSite=Lax${ctx.auth.cookieSecure ? '; Secure' : ''}`;
       setCookies(res, [consentCookie]);
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json(ok({ user: toSafeUser(updated) }));
@@ -350,7 +377,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
 export function createAdminRouter(ctx: IdentityContext): Router {
   const router = Router();
   router.get('/students',requireAuth,requireAdmin,asyncRoute(async(req,res)=>{res.json(ok(await studentDirectory(ctx,req.query)));}));
-  router.get('/students/:studentId/profile',requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  router.get('/students/:studentId/profile',limit('admin-student-profile-read', { windowSec: 60, max: 60 }),requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');res.json(ok(await readStudentProfile(ctx,String(req.params.studentId),req.auth!.userId)));
   }));
   router.patch('/students/:studentId/profile',limit('admin-student-profile-edit',LOGIN_LIMIT),requireOrigin,requireAuth,requireAdmin,requireSessionCsrf,asyncRoute(async(req,res)=>{

@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { ApiError } from './errors.js';
 import { type CookieFlags } from './cookies.js';
@@ -37,15 +37,19 @@ async function fetchWithTimeout(
   }
 }
 
+const GOOGLE_STATE_COOKIE_PATH = '/api/auth/google/callback';
+const GOOGLE_VERIFIED_COOKIE_PATH = '/api/auth';
+
 function formatLaxCookie(
   name: string,
   value: string,
   flags: CookieFlags,
   maxAgeSec: number,
+  path: string,
 ): string {
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
-    'Path=/',
+    `Path=${path}`,
     'HttpOnly',
     'SameSite=Lax',
     `Max-Age=${maxAgeSec}`,
@@ -55,11 +59,11 @@ function formatLaxCookie(
 }
 
 export function clearGoogleStateCookie(flags: CookieFlags): string {
-  return formatLaxCookie(GOOGLE_STATE_COOKIE, '', flags, 0);
+  return formatLaxCookie(GOOGLE_STATE_COOKIE, '', flags, 0, GOOGLE_STATE_COOKIE_PATH);
 }
 
 export function clearGoogleVerifiedCookie(flags: CookieFlags): string {
-  return formatLaxCookie(GOOGLE_VERIFIED_COOKIE, '', flags, 0);
+  return formatLaxCookie(GOOGLE_VERIFIED_COOKIE, '', flags, 0, GOOGLE_VERIFIED_COOKIE_PATH);
 }
 
 export function resolveOAuthOrigin(
@@ -88,9 +92,11 @@ export function buildGoogleAuthStart(
   origin: string,
 ): { redirectUrl: string; cookie: string } {
   const state = randomBytes(24).toString('base64url');
+  const codeVerifier = randomBytes(32).toString('base64url');
+  const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
   const redirectUri = `${origin}/api/auth/google/callback`;
   const signedState = jwt.sign(
-    { purpose: 'google-oauth-state', state, redirectUri },
+    { purpose: 'google-oauth-state', state, redirectUri, codeVerifier },
     tokenCfg.secret,
     {
       algorithm: 'HS256',
@@ -105,11 +111,19 @@ export function buildGoogleAuthStart(
     response_type: 'code',
     scope: 'openid email',
     state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
     prompt: 'select_account',
   });
   return {
     redirectUrl: `${GOOGLE_AUTH_URL}?${params.toString()}`,
-    cookie: formatLaxCookie(GOOGLE_STATE_COOKIE, signedState, flags, STATE_TTL_SEC),
+    cookie: formatLaxCookie(
+      GOOGLE_STATE_COOKIE,
+      signedState,
+      flags,
+      STATE_TTL_SEC,
+      GOOGLE_STATE_COOKIE_PATH,
+    ),
   };
 }
 
@@ -178,6 +192,7 @@ export async function completeGoogleCallback(
 
   let expectedState = '';
   let redirectUri = '';
+  let codeVerifier = '';
   try {
     const payload = jwt.verify(stateCookie, tokenCfg.secret, {
       algorithms: ['HS256'],
@@ -189,12 +204,15 @@ export async function completeGoogleCallback(
       payload === null ||
       payload['purpose'] !== 'google-oauth-state' ||
       typeof payload['state'] !== 'string' ||
-      typeof payload['redirectUri'] !== 'string'
+      typeof payload['redirectUri'] !== 'string' ||
+      typeof payload['codeVerifier'] !== 'string' ||
+      payload['codeVerifier'].length < 32
     ) {
       throw new Error('invalid state payload');
     }
     expectedState = payload['state'];
     redirectUri = payload['redirectUri'];
+    codeVerifier = payload['codeVerifier'];
   } catch {
     throw new ApiError(400, 'GOOGLE_AUTH_EXPIRED', 'Google verification expired. Please try again.');
   }
@@ -211,6 +229,7 @@ export async function completeGoogleCallback(
       client_id: oauth.clientId,
       client_secret: oauth.clientSecret,
       redirect_uri: redirectUri,
+      code_verifier: codeVerifier,
       grant_type: 'authorization_code',
     }),
   });
@@ -248,7 +267,13 @@ export async function completeGoogleCallback(
     email,
     cookies: [
       clearGoogleStateCookie(flags),
-      formatLaxCookie(GOOGLE_VERIFIED_COOKIE, signedEmail, flags, VERIFIED_TTL_SEC),
+      formatLaxCookie(
+        GOOGLE_VERIFIED_COOKIE,
+        signedEmail,
+        flags,
+        VERIFIED_TTL_SEC,
+        GOOGLE_VERIFIED_COOKIE_PATH,
+      ),
     ],
   };
 }

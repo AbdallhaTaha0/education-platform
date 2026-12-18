@@ -382,6 +382,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       'Invalid storage configuration (STORAGE_ENDPOINT, STORAGE_REGION, STORAGE_ACCESS_KEY_ID, STORAGE_SECRET_ACCESS_KEY and STORAGE_BUCKET are required in production).',
     );
   }
+  if (isProduction && !studentDataKeys) {
+    throw new Error(
+      'Invalid student data configuration (STUDENT_DATA_ENCRYPTION_KEY_B64 and STUDENT_DATA_INDEX_KEY_B64 are required in production).',
+    );
+  }
 
   // Assertion signing and DRM public origins are unused in no-DRM mode.
   const drmAssertionIssuer = undefined;

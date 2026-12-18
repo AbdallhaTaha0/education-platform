@@ -276,6 +276,7 @@ export async function register(
   const passwordHash = await hashPassword(password, ctx.auth.argon2);
   const now = nowOf(ctx);
   const timing = newSessionTiming(now);
+  const sessionCsrfToken = issueCsrfToken();
   const registrationLocks = [
     `register:email:${email}`,
     `register:phone:${phone}`,
@@ -294,7 +295,7 @@ export async function register(
             data: {
               id: timing.sessionId,
               userId,
-              csrfHash: csrfDigest(csrfToken),
+              csrfHash: csrfDigest(sessionCsrfToken),
               absoluteExpiresAt: timing.absoluteExpiresAt,
             },
           }),
@@ -323,7 +324,7 @@ export async function register(
       timing.sessionId,
       timing.refreshSecret,
       timing.absoluteExpiresAt,
-      csrfToken,
+      sessionCsrfToken,
     ),
   };
 }
@@ -414,7 +415,7 @@ export async function login(
     }
   }
   getLogger().info({ userId: user.id }, 'login succeeded');
-  return establishSession(ctx, toSafeUser(user), user.role, csrfToken, effectivePasswordHash);
+  return establishSession(ctx, toSafeUser(user), user.role, issueCsrfToken(), effectivePasswordHash);
 }
 
 export interface RefreshInput {

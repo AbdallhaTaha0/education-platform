@@ -118,6 +118,7 @@ describe('Cloudflare D1 coupons integration (admin CRUD, preview, wallet redempt
           displayName: 'Student One',
           passwordHash: pwHash,
           role: 'STUDENT',
+          legalConsentAt: new Date(),
         },
         {
           email: student2Email,
@@ -125,6 +126,7 @@ describe('Cloudflare D1 coupons integration (admin CRUD, preview, wallet redempt
           displayName: 'Student Two',
           passwordHash: pwHash,
           role: 'STUDENT',
+          legalConsentAt: new Date(),
         },
       ],
     });

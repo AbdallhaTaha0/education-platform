@@ -9,6 +9,7 @@ import {
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
+  requireStudent as requireStudentRole,
 } from '../identity/middleware.js';
 import { audit } from '../catalog/audit.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
@@ -388,6 +389,7 @@ export function createPlatformOpsRouter(deps: {
   router.get(
     '/coupons/preview',
     requireAuth,
+    requireStudentRole,
     rateLimit('coupon-preview', { windowSec: 60, max: 15 }),
     async (req, res, next) => {
     try {

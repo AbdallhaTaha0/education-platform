@@ -99,6 +99,8 @@ export interface WorkerEnv {
   EMAIL?: WorkerEmailBinding;
   RL_LOGIN?: RateLimiterLike;
   RL_REFRESH?: RateLimiterLike;
+  RL_PUBLIC?: RateLimiterLike;
+  RL_PLAYBACK?: RateLimiterLike;
   [key: string]: unknown;
 }
 
@@ -268,6 +270,18 @@ function buildIsolateRuntime(env: WorkerEnv) {
       const activeEnv = currentEnv();
       if (scope === 'login') return activeEnv?.RL_LOGIN;
       if (scope === 'refresh') return activeEnv?.RL_REFRESH;
+      if (scope === 'progress' || scope === 'view-heartbeat') return activeEnv?.RL_PLAYBACK;
+      if (
+        scope === 'preview-video' ||
+        scope === 'auth-csrf' ||
+        scope === 'auth-logout' ||
+        scope === 'auth-logout-all' ||
+        scope === 'auth-accept-legal' ||
+        scope === 'notifications-ws' ||
+        scope === 'google-oauth'
+      ) {
+        return activeEnv?.RL_PUBLIC;
+      }
       return undefined;
     },
   );
@@ -467,13 +481,40 @@ export default {
       return Response.redirect(`https://fayqedu.com${targetPath}${url.search}`, 301);
     }
 
-    const bookmark = readD1BookmarkCookie(request.headers.get('cookie'));
+    const cookieHeader = request.headers.get('cookie') ?? '';
+    const hasAuthCookie =
+      cookieHeader.includes('edu_access=') || cookieHeader.includes('edu_refresh=');
+    const isMutating =
+      request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS';
+    const usePrimaryD1 =
+      hasAuthCookie ||
+      isMutating ||
+      url.pathname.startsWith('/api/auth/') ||
+      url.pathname === '/api/notifications/ws';
+    const bookmark = usePrimaryD1 ? 'first-primary' : readD1BookmarkCookie(cookieHeader);
     return requestStorage.run({ env, ctx, bookmark }, async () => {
       const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
 
       // 1. Native WebSocket upgrade for per-user realtime notifications
       if (url.pathname === '/api/notifications/ws') {
         const { config, cache, prisma } = getIsolateRuntime(env);
+        const wsLimit = await cache.checkRateLimit('notifications-ws', clientIp, {
+          windowSec: 60,
+          max: 60,
+        });
+        if (!wsLimit.allowed) {
+          return new Response(
+            JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'Too many requests.' } }),
+            {
+              status: 429,
+              headers: {
+                'content-type': 'application/json',
+                'cache-control': 'no-store',
+                'retry-after': String(wsLimit.retryAfterSec),
+              },
+            },
+          );
+        }
         return handleNotificationsWebSocket(request, {
           prisma,
           cache,

@@ -211,16 +211,14 @@ export async function rotateRefreshCredential(
         return { status: 'invalid' } as const;
       }
       const persistFamilyRevocation = async (reason: string): Promise<void> => {
-        await Promise.all([
-          tx.authSession.update({
-            where: { id: row.sessionId },
-            data: { revokedAt: new Date(nowMs), revokeReason: reason },
-          }),
-          tx.refreshToken.updateMany({
-            where: { sessionId: row.sessionId, consumed: false },
-            data: { consumed: true, consumedAt: new Date(nowMs) },
-          }),
-        ]);
+        await tx.authSession.update({
+          where: { id: row.sessionId },
+          data: { revokedAt: new Date(nowMs), revokeReason: reason },
+        });
+        await tx.refreshToken.updateMany({
+          where: { sessionId: row.sessionId, consumed: false },
+          data: { consumed: true, consumedAt: new Date(nowMs) },
+        });
       };
       if (row.consumed) {
         await persistFamilyRevocation('reuse');
@@ -252,19 +250,53 @@ export async function rotateRefreshCredential(
         verifySessionCsrf(input.csrf.header, input.csrf.cookie, session.csrfHash);
       }
       const newSecret = generateRefreshSecret();
-      await Promise.all([
-        tx.refreshToken.update({
-          where: { id: row.id },
-          data: { consumed: true, consumedAt: new Date(nowMs) },
-        }),
-        tx.refreshToken.create({
+      const consumed = await tx.refreshToken.updateMany({
+        where: { id: row.id, consumed: false },
+        data: { consumed: true, consumedAt: new Date(nowMs) },
+      });
+      if (consumed.count !== 1) {
+        await persistFamilyRevocation('reuse');
+        return { status: 'reused', sessionId: row.sessionId } as const;
+      }
+      let createdToken: { id: string };
+      try {
+        createdToken = await tx.refreshToken.create({
           data: { sessionId: session.id, tokenHash: sha256Hex(newSecret) },
-        }),
-        tx.authSession.update({
-          where: { id: session.id },
+          select: { id: true },
+        });
+      } catch (err) {
+        await tx.refreshToken
+          .updateMany({
+            where: { id: row.id, consumed: true },
+            data: { consumed: false, consumedAt: null },
+          })
+          .catch(() => undefined);
+        throw err;
+      }
+      let sessionUpdated: { count: number };
+      try {
+        sessionUpdated = await tx.authSession.updateMany({
+          where: { id: session.id, revokedAt: null },
           data: { lastUsedAt: new Date(nowMs), csrfHash: input.csrfHash },
-        }),
-      ]);
+        });
+      } catch (err) {
+        await tx.refreshToken
+          .deleteMany({ where: { id: createdToken.id } })
+          .catch(() => undefined);
+        await tx.refreshToken
+          .updateMany({
+            where: { id: row.id, consumed: true },
+            data: { consumed: false, consumedAt: null },
+          })
+          .catch(() => undefined);
+        throw err;
+      }
+      if (sessionUpdated.count !== 1) {
+        await tx.refreshToken
+          .deleteMany({ where: { id: createdToken.id } })
+          .catch(() => undefined);
+        return { status: 'revoked', sessionId: row.sessionId } as const;
+      }
       return {
         status: 'rotated',
         user: session.user,

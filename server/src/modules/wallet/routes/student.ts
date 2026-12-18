@@ -7,6 +7,7 @@ import {
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
+  requireStudent,
 } from '../../identity/middleware.js';
 import { getOrCreateWallet, reconciledBalance } from '../ledger.js';
 import { authOf } from './auth.js';
@@ -25,8 +26,8 @@ export interface WalletStudentDeps {
   config: ServerConfig;
 }
 
-const authed = [requireAuth];
-const authedWrite = [requireOrigin, requireAuth, requireSessionCsrf];
+const authed = [requireAuth, requireStudent];
+const authedWrite = [requireOrigin, requireAuth, requireStudent, requireSessionCsrf];
 
 /** Student wallet/recharge/purchase router. Balances/prices are never trusted from the client. */
 export function createWalletStudentRouter(deps: WalletStudentDeps) {

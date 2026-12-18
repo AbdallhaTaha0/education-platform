@@ -4,9 +4,13 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { ApiError } from './errors.js';
+import { checkRateLimit, rateLimited } from './rateLimit.js';
 import { normalizeDisplayName, rejectPrivilegeFields, validatePassword } from './validation.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { SESSION_TOMBSTONE_TTL_SEC, tombstoneKey, toSafeUser } from './store.js';
+import { sha256Hex } from './tokens.js';
+
+const PROFILE_PASSWORD_USER_LIMIT = { windowSec: 900, max: 15 };
 
 export async function updateProfile(ctx: IdentityContext, userId: string, sessionId: string, raw: unknown) {
   rejectPrivilegeFields(raw);
@@ -24,7 +28,27 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
   if (user.mustChangePassword && password === undefined) {
     throw new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'You must change your temporary password before continuing.');
   }
-  if (password !== undefined && (typeof body.currentPassword !== 'string' || body.currentPassword.length > 256 || !await verifyPassword(user.passwordHash, body.currentPassword))) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+  if (password !== undefined) {
+    if (ctx.redis && typeof ctx.redis.checkRateLimit === 'function') {
+      await ensureRedis(ctx.redis);
+      const userLimit = await checkRateLimit(
+        ctx.redis,
+        'profile-password-change',
+        sha256Hex(userId),
+        PROFILE_PASSWORD_USER_LIMIT,
+      );
+      if (!userLimit.allowed) {
+        throw rateLimited(userLimit.retryAfterSec);
+      }
+    }
+    if (
+      typeof body.currentPassword !== 'string' ||
+      body.currentPassword.length > 256 ||
+      !(await verifyPassword(user.passwordHash, body.currentPassword))
+    ) {
+      throw new ApiError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+    }
+  }
   const passwordHash = password === undefined ? undefined : await hashPassword(password, ctx.auth.argon2);
   const now = new Date(ctx.clock ? ctx.clock() : Date.now());
   const { user: safeUser, revokedIds } = await withEntityLocks([`user:${userId}`], async () =>
@@ -52,6 +76,43 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
           where: { userId, id: { not: sessionId }, revokedAt: null },
           data: { revokedAt: now, revokeReason: 'password-change' },
         });
+        if (tx.playbackReference?.updateMany) {
+          await tx.playbackReference
+            .updateMany({
+              where: { studentId: userId, provider: 'NO_DRM', status: 'ACTIVE' },
+              data: {
+                status: 'TERMINATED',
+                terminationStatus: 'COMPLETED',
+                pendingEndReason: null,
+                nextTerminationAt: null,
+                endedAt: now,
+              },
+            })
+            .catch(() => undefined);
+        }
+      }
+      if (passwordHash !== undefined) {
+        if (tx.passwordResetToken?.updateMany) {
+          await tx.passwordResetToken
+            .updateMany({
+              where: { userId, usedAt: null },
+              data: { usedAt: now },
+            })
+            .catch(() => undefined);
+        }
+        if (tx.auditEvent?.create) {
+          await tx.auditEvent
+            .create({
+              data: {
+                actorUserId: userId,
+                action: 'PASSWORD_CHANGED',
+                entityType: 'User',
+                entityId: userId,
+                metadata: { method: 'PROFILE', revokedSessions: toRevoke.length },
+              },
+            })
+            .catch(() => undefined);
+        }
       }
       return { user: toSafeUser(updated), revokedIds: toRevoke.map((s) => s.id) };
     }),
@@ -72,7 +133,7 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
       }
     }
     for (const sid of revokedIds) {
-      await pushSessionRevoked(userId, sid);
+      await pushSessionRevoked(userId, sid).catch(() => undefined);
     }
   }
   return { user: safeUser, revoked: revokedIds.length };
@@ -197,7 +258,7 @@ export async function setStudentAccountStatus(
       }
     }
     for (const sid of revokedIds) {
-      await pushSessionRevoked(studentId, sid);
+      await pushSessionRevoked(studentId, sid).catch(() => undefined);
     }
   }
   return { student, revokedSessions: revokedIds.length };

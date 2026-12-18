@@ -18,6 +18,11 @@ const storageEnv = {
   STORAGE_BUCKET: 'fayq-lesson-files-prod',
 };
 
+const studentDataEnv = {
+  STUDENT_DATA_ENCRYPTION_KEY_B64: Buffer.alloc(32, 1).toString('base64'),
+  STUDENT_DATA_INDEX_KEY_B64: Buffer.alloc(32, 2).toString('base64'),
+};
+
 describe('loadConfig', () => {
   it('applies safe defaults for optional settings', () => {
     const config = loadConfig({ ...baseEnv });
@@ -34,6 +39,7 @@ describe('loadConfig', () => {
     const config = loadConfig({
       ...baseEnv,
       ...storageEnv,
+      ...studentDataEnv,
       PORT: '4000',
       NODE_ENV: 'production',
       COOKIE_SECURE: 'true',
@@ -55,7 +61,12 @@ describe('loadConfig', () => {
   });
 
   it('requires complete HTTPS object storage in production for lesson videos', () => {
-    const production = { ...baseEnv, NODE_ENV: 'production', COOKIE_SECURE: 'true' };
+    const production = {
+      ...baseEnv,
+      ...studentDataEnv,
+      NODE_ENV: 'production',
+      COOKIE_SECURE: 'true',
+    };
     expect(() => loadConfig(production)).toThrow(/STORAGE_ENDPOINT.*required in production/);
     expect(() =>
       loadConfig({ ...production, STORAGE_ENDPOINT: storageEnv.STORAGE_ENDPOINT }),

@@ -189,14 +189,6 @@ export async function adminResetStudentPassword(
       if (current.role !== 'STUDENT') {
         throw new ApiError(403, 'FORBIDDEN', 'Administrators cannot reset another administrator password.');
       }
-      await tx.user.update({
-        where: { id: studentId },
-        data: {
-          passwordHash,
-          mustChangePassword: true,
-          passwordChangedAt: now,
-        },
-      });
       const activeSessions = await tx.authSession.findMany({
         where: { userId: studentId, revokedAt: null },
         select: { id: true },
@@ -211,19 +203,43 @@ export async function adminResetStudentPassword(
         where: { userId: studentId, usedAt: null },
         data: { usedAt: now },
       });
-      await tx.auditEvent.create({
+      if (tx.playbackReference?.updateMany) {
+        await tx.playbackReference
+          .updateMany({
+            where: { studentId, provider: 'NO_DRM', status: 'ACTIVE' },
+            data: {
+              status: 'TERMINATED',
+              terminationStatus: 'COMPLETED',
+              pendingEndReason: null,
+              nextTerminationAt: null,
+              endedAt: now,
+            },
+          })
+          .catch(() => undefined);
+      }
+      await tx.user.update({
+        where: { id: studentId },
         data: {
-          actorUserId: adminUserId,
-          action: 'ADMIN_PASSWORD_RESET',
-          entityType: 'User',
-          entityId: studentId,
-          metadata: {
-            method: 'ADMIN',
-            reason,
-            ip: ip ?? null,
-          },
+          passwordHash,
+          mustChangePassword: true,
+          passwordChangedAt: now,
         },
       });
+      await tx.auditEvent
+        .create({
+          data: {
+            actorUserId: adminUserId,
+            action: 'ADMIN_PASSWORD_RESET',
+            entityType: 'User',
+            entityId: studentId,
+            metadata: {
+              method: 'ADMIN',
+              reason,
+              ip: ip ?? null,
+            },
+          },
+        })
+        .catch(() => undefined);
       return activeSessions.map((s) => s.id);
     }),
   );
@@ -300,30 +316,47 @@ export async function requestPasswordReset(
     return { ok: true };
   }
 
+  const userLimit = await checkRateLimit(
+    ctx.redis,
+    'password-reset-user',
+    sha256Hex(user.id),
+    PASSWORD_RESET_ID_LIMIT,
+  );
+  if (!userLimit.allowed) {
+    return { ok: true };
+  }
+
   const nowMs = ctx.clock ? ctx.clock() : Date.now();
   const now = new Date(nowMs);
   const expiresAt = new Date(nowMs + RESET_TOKEN_TTL_MS);
   const rawToken = randomBytes(32).toString('base64url');
   const tokenHash = sha256Hex(rawToken);
 
-  await withEntityLocks([`user:${user.id}`], () =>
-    ctx.prisma.$transaction(async (tx) => {
-      await tx.passwordResetToken.updateMany({
-        where: { userId: user.id, usedAt: null },
-        data: { usedAt: now },
-      });
-      await tx.passwordResetToken.create({
-        data: {
-          id: randomUUID(),
-          userId: user.id,
-          tokenHash,
-          expiresAt,
-          requestedIp: ip ?? null,
-          createdAt: now,
-        },
-      });
-    }),
-  );
+  try {
+    await withEntityLocks([`user:${user.id}`], () =>
+      ctx.prisma.$transaction(async (tx) => {
+        await tx.passwordResetToken.updateMany({
+          where: { userId: user.id, usedAt: null },
+          data: { usedAt: now },
+        });
+        await tx.passwordResetToken.create({
+          data: {
+            id: randomUUID(),
+            userId: user.id,
+            tokenHash,
+            expiresAt,
+            requestedIp: ip ?? null,
+            createdAt: now,
+          },
+        });
+      }),
+    );
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'LOCK_UNAVAILABLE') {
+      return { ok: true };
+    }
+    throw err;
+  }
 
   const emailCfg = defaultEmailConfig(ctx);
   const resetUrl = `${emailCfg.appPublicUrl}/#/reset-password?token=${encodeURIComponent(rawToken)}`;
@@ -404,14 +437,39 @@ export async function confirmPasswordReset(
           .catch(() => undefined);
         throw err;
       }
-      const activeSessions = await tx.authSession.findMany({
-        where: { userId: tokenRow.userId, revokedAt: null },
-        select: { id: true },
-      });
-      await tx.authSession.updateMany({
-        where: { userId: tokenRow.userId, revokedAt: null },
-        data: { revokedAt: now, revokeReason: 'password-reset' },
-      });
+      const revokeUserSessionsAndPlayback = async (): Promise<string[]> => {
+        const activeSessions = await tx.authSession.findMany({
+          where: { userId: tokenRow.userId, revokedAt: null },
+          select: { id: true },
+        });
+        if (activeSessions.length > 0) {
+          await tx.authSession.updateMany({
+            where: { userId: tokenRow.userId, revokedAt: null },
+            data: { revokedAt: now, revokeReason: 'password-reset' },
+          });
+        }
+        if (tx.playbackReference?.updateMany) {
+          await tx.playbackReference
+            .updateMany({
+              where: { studentId: tokenRow.userId, provider: 'NO_DRM', status: 'ACTIVE' },
+              data: {
+                status: 'TERMINATED',
+                terminationStatus: 'COMPLETED',
+                pendingEndReason: null,
+                nextTerminationAt: null,
+                endedAt: now,
+              },
+            })
+            .catch(() => undefined);
+        }
+        return activeSessions.map((s) => s.id);
+      };
+      let revokedSessionIds: string[];
+      try {
+        revokedSessionIds = await revokeUserSessionsAndPlayback();
+      } catch {
+        revokedSessionIds = await revokeUserSessionsAndPlayback();
+      }
       await tx.auditEvent
         .create({
           data: {
@@ -426,7 +484,7 @@ export async function confirmPasswordReset(
           },
         })
         .catch(() => undefined);
-      return activeSessions.map((s) => s.id);
+      return revokedSessionIds;
     }),
   );
 

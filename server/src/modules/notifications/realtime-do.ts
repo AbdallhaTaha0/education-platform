@@ -324,6 +324,12 @@ export async function handleNotificationsWebSocket(
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
+  if (active.user.role === 'STUDENT' && active.user.legalConsentAt === null) {
+    return new Response(JSON.stringify({ error: { code: 'LEGAL_CONSENT_REQUIRED' } }), {
+      status: 403,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
 
   const url = new URL(request.url);
   const csrfParam = url.searchParams.get('csrf') ?? undefined;
