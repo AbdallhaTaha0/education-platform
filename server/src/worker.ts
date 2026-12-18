@@ -29,7 +29,7 @@ import {
 } from './modules/notifications/realtime-do.js';
 import { setLiveSignalResolver, setSessionRevocationResolver } from './modules/notifications/live-signal.js';
 import { HTML_CSP, setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
-import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
+import { cleanupExpiredProofs, reconcileOrphanWalletEntries } from './modules/wallet/cleanup/service.js';
 import { cleanupExpiredPasswordResetTokens } from './modules/identity/password-recovery.js';
 import { cleanupExpiredAuthSessions } from './modules/identity/store.js';
 import { cleanupOperationalRetention } from './modules/platform-ops/retention.js';
@@ -681,6 +681,8 @@ export default {
         if (controller.cron === '0 2 * * *') {
           await withEntityLocks(['cron:daily-cleanup'], async (signal) => {
             await cleanupExpiredProofs(prisma, 100, 'system', storage).catch(() => undefined);
+            if (signal.aborted) return;
+            await reconcileOrphanWalletEntries(prisma).catch(() => undefined);
             if (signal.aborted) return;
             await cleanupNotifications(prisma).catch(() => undefined);
             if (signal.aborted) return;

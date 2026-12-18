@@ -12,7 +12,7 @@ import { ApiError } from '../../identity/errors.js';
 import { audit } from '../../catalog/audit.js';
 import type { PaymentChannelConfig } from '../../../config.js';
 import type { StorageClient } from '../../../infra/storage.js';
-import { getOrCreateWallet, lockWallet, postEntry } from '../ledger.js';
+import { compensateEntry, getOrCreateWallet, lockWallet, postEntry } from '../ledger.js';
 import {
   assertIdempotencyKey,
   assertNonEmptyString,
@@ -24,6 +24,8 @@ import type { RechargeReviewInput, RechargeSubmitInput } from '../types.js';
 import { rejectUnknownFields } from '../../catalog/validation.js';
 import { sameRechargeInput, type RechargeFingerprint } from './idempotency.js';
 import { toStudentView } from './queries.js';
+
+const MAX_PENDING_RECHARGES = 10;
 
 const SUBMIT_FIELDS = new Set([
   'amountPiastres',
@@ -109,6 +111,9 @@ export async function submitRecharge(
   const transferDate = assertTransferDate(input.transferDate);
   const idempotencyKey = assertIdempotencyKey(input.idempotencyKey);
   const proof = validateProof(input.proofFilename, input.proofMime, input.proofBase64);
+  if (input.reference !== undefined && input.reference !== null && typeof input.reference !== 'string') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Reference must be text.', { field: 'reference' });
+  }
   const rawReference = typeof input.reference === 'string' ? input.reference.trim() : '';
   const referenceNorm =
     rawReference.length > 0
@@ -153,50 +158,65 @@ export async function submitRecharge(
   }
 
   try {
-    const created = await prisma.$transaction(async (tx) => {
-      await getOrCreateWallet(tx, studentId);
-      const request = await tx.rechargeRequest.create({
-        data: {
-          id: requestId,
-          studentId,
-          amountPiastres,
-          channel: input.channel,
-          referenceNorm,
-          senderName,
-          senderPhone,
-          transferDate,
-          proofFilename: proof.filename,
-          proofMime: proof.mime,
-          proofSize: proof.bytes.length,
-          proofHash: proof.hash,
-          idempotencyKey,
-        },
-      });
-      await tx.rechargeProof.create({
-        data: {
-          requestId: request.id,
-          bytes: storageKey ? null : Uint8Array.from(proof.bytes),
-          storageKey,
-          mime: proof.mime,
-          size: proof.bytes.length,
-          hash: proof.hash,
-        },
-      });
-      if (storageKey) {
-        await tx.materialObject.updateMany({
-          where: { storageKey, state: 'PENDING' },
-          data: { state: 'COMMITTED' },
+    const created = await withEntityLocks([`wallet:${studentId}`], async (signal) =>
+      prisma.$transaction(async (tx) => {
+        if (signal.aborted) {
+          throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Request lock expired; please retry.');
+        }
+        const pendingCount = await tx.rechargeRequest.count({
+          where: { studentId, status: 'PENDING' },
         });
-      }
-      await audit(tx, {
-        actorUserId: studentId,
-        action: 'RECHARGE_SUBMITTED',
-        entityType: 'RechargeRequest',
-        entityId: request.id,
-        metadata: { amountPiastres, channel: input.channel },
-      }).catch(() => undefined);
-      return request;
-    });
+        if (pendingCount >= MAX_PENDING_RECHARGES) {
+          throw new ApiError(
+            429,
+            'TOO_MANY_PENDING_REQUESTS',
+            'You already have too many pending recharge requests awaiting review.',
+          );
+        }
+        await getOrCreateWallet(tx, studentId);
+        const request = await tx.rechargeRequest.create({
+          data: {
+            id: requestId,
+            studentId,
+            amountPiastres,
+            channel: input.channel,
+            referenceNorm,
+            senderName,
+            senderPhone,
+            transferDate,
+            proofFilename: proof.filename,
+            proofMime: proof.mime,
+            proofSize: proof.bytes.length,
+            proofHash: proof.hash,
+            idempotencyKey,
+          },
+        });
+        await tx.rechargeProof.create({
+          data: {
+            requestId: request.id,
+            bytes: storageKey ? null : Uint8Array.from(proof.bytes),
+            storageKey,
+            mime: proof.mime,
+            size: proof.bytes.length,
+            hash: proof.hash,
+          },
+        });
+        if (storageKey) {
+          await tx.materialObject.updateMany({
+            where: { storageKey, state: 'PENDING' },
+            data: { state: 'COMMITTED' },
+          });
+        }
+        await audit(tx, {
+          actorUserId: studentId,
+          action: 'RECHARGE_SUBMITTED',
+          entityType: 'RechargeRequest',
+          entityId: request.id,
+          metadata: { amountPiastres, channel: input.channel },
+        }).catch(() => undefined);
+        return request;
+      }),
+    );
     await recordRechargeSubmitted(
       prisma,
       created.id,
@@ -206,12 +226,12 @@ export async function submitRecharge(
     ).catch(() => pushLiveSignalToAdmins(prisma));
     return toStudentView(created as unknown as Record<string, unknown>);
   } catch (err) {
-    if (storage && storageKey) {
-      // Only delete R2 proof if RechargeProof did NOT commit on non-atomic D1.
-      const persisted = await prisma.rechargeProof
-        .findUnique({ where: { requestId }, select: { requestId: true } })
-        .catch(() => null);
-      if (!persisted) {
+    const persisted = await prisma.rechargeProof
+      .findUnique({ where: { requestId }, select: { requestId: true } })
+      .catch(() => ({ requestId }));
+    if (!persisted) {
+      await prisma.rechargeRequest.deleteMany({ where: { id: requestId } }).catch(() => undefined);
+      if (storage && storageKey) {
         await storage.deleteObject(storageKey).catch(() => undefined);
         await prisma.materialObject
           .updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE' } })
@@ -225,20 +245,7 @@ export async function submitRecharge(
       record?.code === 'P2002' ||
       rawMessage.includes('UNIQUE constraint failed');
     if (isUnique) {
-      const rawTarget = record?.meta?.target;
-      const targetText = Array.isArray(rawTarget)
-        ? rawTarget.map(String).join(' ')
-        : typeof rawTarget === 'string'
-          ? rawTarget
-          : rawMessage;
-      if (targetText.includes('channel') || targetText.includes('referenceNorm')) {
-        throw new ApiError(
-          409,
-          'DUPLICATE_REFERENCE',
-          'This transfer reference was already submitted for the channel.',
-        );
-      }
-      // A concurrent identical submission won the race: return the winner.
+      // Check idempotency winner FIRST so concurrent identical retries converge cleanly.
       const winner = await prisma.rechargeRequest.findUnique({
         where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
       });
@@ -251,6 +258,19 @@ export async function submitRecharge(
           );
         }
         return toStudentView(winner as unknown as Record<string, unknown>);
+      }
+      const rawTarget = record?.meta?.target;
+      const targetText = Array.isArray(rawTarget)
+        ? rawTarget.map(String).join(' ')
+        : typeof rawTarget === 'string'
+          ? rawTarget
+          : rawMessage;
+      if (targetText.includes('channel') || targetText.includes('referenceNorm')) {
+        throw new ApiError(
+          409,
+          'DUPLICATE_REFERENCE',
+          'This transfer reference was already submitted for the channel.',
+        );
       }
     }
     throw err;
@@ -289,12 +309,24 @@ export async function reviewRecharge(
   const reason =
     input.decision === 'REJECT' ? assertNonEmptyString(input.reason, 'reason', 500) : undefined;
 
-  const preCheck = await prisma.rechargeRequest.findUnique({
+  let preCheck = await prisma.rechargeRequest.findUnique({
     where: { id: requestId },
     select: { studentId: true },
   });
-  const lockKeys = preCheck ? [`recharge:${requestId}`, `wallet:${preCheck.studentId}`] : [`recharge:${requestId}`];
-  const outcome = await withEntityLocks(lockKeys, () => prisma.$transaction(async (tx) => {
+  if (!preCheck) {
+    preCheck = await withEntityLocks([`recharge:${requestId}`], () =>
+      prisma.rechargeRequest.findUnique({
+        where: { id: requestId },
+        select: { studentId: true },
+      }),
+    );
+  }
+  if (!preCheck) throw new ApiError(404, 'NOT_FOUND', 'Recharge request not found.');
+  const lockKeys = [`recharge:${requestId}`, `wallet:${preCheck.studentId}`];
+  const outcome = await withEntityLocks(lockKeys, (signal) => prisma.$transaction(async (tx) => {
+    if (signal.aborted) {
+      throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Review lock expired; please retry.');
+    }
     const current = await tx.rechargeRequest.findUnique({ where: { id: requestId } });
     if (!current) throw new ApiError(404, 'NOT_FOUND', 'Recharge request not found.');
     if (current.status !== 'PENDING') {
@@ -302,6 +334,8 @@ export async function reviewRecharge(
         status: current.status,
       });
     }
+    let postedCredit = false;
+    let creditedWalletId: string | null = null;
     if (input.decision === 'APPROVE') {
       const wallet = await lockWallet(tx, current.studentId);
       // Credit before flipping status so a failed postEntry on D1 never leaves the request APPROVED without credit.
@@ -319,6 +353,20 @@ export async function reviewRecharge(
           'RECHARGE',
           current.id,
         );
+        postedCredit = true;
+        creditedWalletId = wallet.id;
+      }
+    } else {
+      const existingCredit = await tx.walletLedgerEntry.findUnique({
+        where: { refType_refId: { refType: 'RECHARGE', refId: current.id } },
+        select: { id: true },
+      });
+      if (existingCredit) {
+        throw new ApiError(
+          409,
+          'RECHARGE_CREDIT_EXISTS',
+          'A ledger credit already exists for this request from an interrupted approval; retry approval or reconcile before rejecting.',
+        );
       }
     }
     // Atomic compare-and-set: exactly one PENDING row flips, losers see 0.
@@ -335,6 +383,15 @@ export async function reviewRecharge(
             },
     });
     if (flipped.count === 0) {
+      if (postedCredit && creditedWalletId) {
+        await compensateEntry(
+          tx,
+          creditedWalletId,
+          current.amountPiastres,
+          'RECHARGE',
+          current.id,
+        ).catch(() => undefined);
+      }
       const latest = await tx.rechargeRequest.findUnique({ where: { id: requestId } });
       if (!latest) throw new ApiError(404, 'NOT_FOUND', 'Recharge request not found.');
       throw new ApiError(409, 'ALREADY_REVIEWED', `Request was already ${latest.status}.`, {

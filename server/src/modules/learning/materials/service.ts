@@ -74,6 +74,19 @@ export async function reconcileMaterialObjects(deps: MaterialsDeps, limit = 25):
     for (const row of rows) {
       try {
         if (row.state === 'PENDING') {
+          if (deps.prisma.rechargeProof?.findFirst) {
+            const liveProof = await deps.prisma.rechargeProof.findFirst({
+              where: { storageKey: row.storageKey },
+              select: { requestId: true },
+            });
+            if (liveProof) {
+              await deps.prisma.materialObject.updateMany({
+                where: { storageKey: row.storageKey, state: 'PENDING' },
+                data: { state: 'COMMITTED', updatedAt: new Date(deps.now()) },
+              });
+              continue;
+            }
+          }
           // Atomically claim stale PENDING -> DELETE before any R2 I/O so a
           // concurrent submitAssessment commit cannot have its R2 object deleted.
           const claimed = await deps.prisma.materialObject.updateMany({

@@ -419,9 +419,13 @@ export function createPlatformOpsRouter(deps: {
       if (planId) {
         const plan = await prisma.subscriptionPlan.findUnique({
           where: { id: planId },
-          include: { course: true },
+          include: {
+            course: { select: { id: true, status: true, deletionRequestedAt: true } },
+          },
         });
-        if (!plan) throw new ApiError(404, 'PLAN_NOT_FOUND', 'Plan not found.');
+        if (!plan || plan.course.status !== 'PUBLISHED' || plan.course.deletionRequestedAt !== null) {
+          throw new ApiError(404, 'PLAN_NOT_FOUND', 'Plan not found.');
+        }
         if (coupon.courseId !== null && coupon.courseId !== plan.courseId) {
           throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
         }
@@ -497,15 +501,43 @@ export function createPlatformOpsRouter(deps: {
           if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
             throw new ApiError(409, 'COUPON_EXHAUSTED', 'This voucher has reached its usage limit.');
           }
+          const refId = `${coupon.id}:${studentId}`;
           const used = await tx.couponRedemption.findUnique({
             where: { couponId_studentId: { couponId: coupon.id, studentId } },
           });
           if (used) {
-            throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already redeemed this voucher.');
+            const existingCredit = await tx.walletLedgerEntry.findUnique({
+              where: { refType_refId: { refType: 'COUPON_VOUCHER', refId } },
+              select: { id: true },
+            });
+            if (existingCredit) {
+              throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already redeemed this voucher.');
+            }
+            const wallet = await lockWallet(tx, studentId);
+            const creditAmount = used.discountPiastres;
+            await postEntry(
+              tx,
+              wallet.id,
+              creditAmount,
+              'CREDIT_RECHARGE',
+              'COUPON_VOUCHER',
+              refId,
+            );
+            await audit(tx, {
+              actorUserId: studentId,
+              action: 'WALLET_VOUCHER_REDEEMED',
+              entityType: 'Coupon',
+              entityId: coupon.id,
+              metadata: { code: coupon.code, amountPiastres: creditAmount, resumed: true },
+            }).catch(() => undefined);
+            return {
+              code: coupon.code,
+              creditedPiastres: creditAmount,
+              balancePiastres: wallet.balancePiastres + creditAmount,
+            };
           }
           const wallet = await lockWallet(tx, studentId);
           const redemptionId = randomUUID();
-          const refId = `${coupon.id}:${studentId}`;
           // Claim redemption & burn coupon BEFORE crediting wallet so a failed claim
           // on non-transactional D1 never grants free balance.
           const updatedCoupon = await tx.$executeRaw(
@@ -596,17 +628,27 @@ export function createPlatformOpsRouter(deps: {
       }
       if (!course) throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
 
-      const now = new Date();
-      const { sub, existing } = await withEntityLocks([`wallet:${studentId}`, `course:${courseId}`], async () => {
-        const found = await prisma.subscription.findFirst({
+      const { sub, existing, grantedAt } = await withEntityLocks([`wallet:${studentId}`, `course:${courseId}`], async () => {
+        const now = new Date();
+        const lifetime = await prisma.subscription.findFirst({
           where: {
             studentId,
             courseId,
             startsAt: { lte: now },
-            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            expiresAt: null,
           },
-          orderBy: { expiresAt: 'desc' },
         });
+        const found =
+          lifetime ??
+          (await prisma.subscription.findFirst({
+            where: {
+              studentId,
+              courseId,
+              startsAt: { lte: now },
+              expiresAt: { gt: now },
+            },
+            orderBy: { expiresAt: 'desc' },
+          }));
 
         const base =
           found?.expiresAt && found.expiresAt > now ? found.expiresAt : now;
@@ -625,7 +667,7 @@ export function createPlatformOpsRouter(deps: {
           : await prisma.subscription.create({
               data: { studentId, courseId, startsAt: now, expiresAt: newExpiry },
             });
-        return { sub: written, existing: found };
+        return { sub: written, existing: found, grantedAt: now };
       });
 
       await audit(prisma, {
@@ -635,7 +677,7 @@ export function createPlatformOpsRouter(deps: {
         entityId: sub.id,
         metadata: { studentId, courseId, days, reason: reason.slice(0, 240) },
       });
-      await recordSubscriptionGranted(prisma, studentId, courseId, now).catch(() =>
+      await recordSubscriptionGranted(prisma, studentId, courseId, grantedAt).catch(() =>
         pushLiveSignal(studentId),
       );
       res.status(201).json(

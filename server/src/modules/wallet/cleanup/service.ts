@@ -1,7 +1,9 @@
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { withEntityLocks } from '../../../infra/locks-do.js';
 import type { StorageClient } from '../../../infra/storage.js';
 import { audit } from '../../catalog/audit.js';
 import { PROOF_RETENTION_DAYS } from '../errors.js';
+import { compensateEntry } from '../ledger.js';
 
 export interface CleanupSummary {
   examined: number;
@@ -72,4 +74,65 @@ export async function cleanupExpiredProofs(
     }
   }
   return { examined: candidates.length, cleared };
+}
+
+/**
+ * Daily janitor for orphaned purchase debits left behind by mid-flight Worker
+ * crashes (>1h old with no matching Purchase or PackagePurchase row).
+ */
+export async function reconcileOrphanWalletEntries(
+  prisma: PrismaClient,
+  nowMs: number = Date.now(),
+  batchLimit = 50,
+): Promise<{ examined: number; compensated: number }> {
+  const cutoff = new Date(nowMs - 3_600_000);
+  const safeLimit = Math.min(Math.max(batchLimit, 1), 200);
+  const candidates = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      walletId: string;
+      amountPiastres: number;
+      refType: string;
+      refId: string;
+      userId: string;
+    }>
+  >(Prisma.sql`
+    SELECT e."id", e."walletId", e."amountPiastres", e."refType", e."refId", w."userId"
+    FROM "WalletLedgerEntry" e
+    JOIN "Wallet" w ON w."id" = e."walletId"
+    WHERE e."createdAt" < ${cutoff}
+      AND (
+        (e."refType" = 'PURCHASE' AND NOT EXISTS (SELECT 1 FROM "Purchase" p WHERE p."id" = e."refId"))
+        OR
+        (e."refType" = 'PACKAGE_PURCHASE' AND NOT EXISTS (SELECT 1 FROM "PackagePurchase" pp WHERE pp."id" = e."refId"))
+      )
+    ORDER BY e."createdAt" ASC
+    LIMIT ${safeLimit}
+  `);
+  let compensated = 0;
+  for (const entry of candidates) {
+    try {
+      const didCompensate = await withEntityLocks([`wallet:${entry.userId}`], async () => {
+        const recheck =
+          entry.refType === 'PURCHASE'
+            ? await prisma.purchase.findUnique({ where: { id: entry.refId }, select: { id: true } })
+            : await prisma.packagePurchase.findUnique({
+                where: { id: entry.refId },
+                select: { id: true },
+              });
+        if (recheck) return false;
+        return compensateEntry(
+          prisma,
+          entry.walletId,
+          entry.amountPiastres,
+          entry.refType,
+          entry.refId,
+        );
+      });
+      if (didCompensate) compensated += 1;
+    } catch {
+      // Isolate per-entry failures so remaining orphans still reconcile.
+    }
+  }
+  return { examined: candidates.length, compensated };
 }
