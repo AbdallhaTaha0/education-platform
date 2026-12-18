@@ -207,7 +207,7 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
     expect(b.prepareCalls.length).toBeGreaterThan(0);
   });
 
-  it('appends new requestOrigin to cached allowedOrigins in place for subsequent requests', async () => {
+  it('fails closed to https://fayqedu.com when ALLOWED_ORIGINS is unset (DO-19)', async () => {
     const { default: worker } = await import('../../src/worker.js');
     const first = makeEnv();
     const second = makeEnv();
@@ -215,8 +215,19 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
 
     await worker.fetch(new Request('https://primary.example/api/health/live'), first.env, ctx);
 
-    // Second request arrives from a preview/custom origin not yet in allowedOrigins
+    // Explicit production origin succeeds even when ALLOWED_ORIGINS is omitted
     const allowedRes = await worker.fetch(
+      new Request('https://fayqedu.com/api/auth/logout', {
+        method: 'POST',
+        headers: { Origin: 'https://fayqedu.com' },
+      }),
+      second.env,
+      ctx,
+    );
+    expect(allowedRes.status).toBe(200);
+
+    // Unlisted requestOrigin is NOT dynamically appended and must fail closed with 403
+    const previewRes = await worker.fetch(
       new Request('https://preview.example/api/auth/logout', {
         method: 'POST',
         headers: { Origin: 'https://preview.example' },
@@ -224,9 +235,8 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
       second.env,
       ctx,
     );
-    expect(allowedRes.status).toBe(200);
+    expect(previewRes.status).toBe(403);
 
-    // An unrelated Origin header must still fail closed with 403 ORIGIN_FORBIDDEN
     const forbiddenRes = await worker.fetch(
       new Request('https://preview.example/api/auth/logout', {
         method: 'POST',
