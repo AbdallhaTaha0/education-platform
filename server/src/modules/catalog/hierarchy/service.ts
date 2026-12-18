@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaClient } from '@prisma/client';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { ApiError } from '../../identity/errors.js';
 import { audit } from '../audit.js';
 import { courseIdForLesson, courseIdForSection, withCourseLock } from '../courseTx.js';
@@ -134,10 +135,12 @@ export async function deleteSection(prisma: PrismaClient, actorId: string, secti
       });
       const storageKeys = resources.map((r) => r.storageKey);
       if (storageKeys.length > 0) {
-        await tx.materialObject.updateMany({
-          where: { storageKey: { in: storageKeys } },
-          data: { state: 'DELETE' },
-        });
+        for (const keyChunk of chunkForIn(storageKeys, 2)) {
+          await tx.materialObject.updateMany({
+            where: { storageKey: { in: keyChunk } },
+            data: { state: 'DELETE' },
+          });
+        }
       }
     }
     await tx.lesson.deleteMany({ where: { sectionId } });
@@ -312,10 +315,12 @@ export async function deleteLesson(prisma: PrismaClient, actorId: string, lesson
     });
     const storageKeys = resources.map((r) => r.storageKey);
     if (storageKeys.length > 0) {
-      await tx.materialObject.updateMany({
-        where: { storageKey: { in: storageKeys } },
-        data: { state: 'DELETE' },
-      });
+      for (const keyChunk of chunkForIn(storageKeys, 2)) {
+        await tx.materialObject.updateMany({
+          where: { storageKey: { in: keyChunk } },
+          data: { state: 'DELETE' },
+        });
+      }
     }
     await tx.lesson.delete({ where: { id: lessonId } });
     await tx.$executeRaw(

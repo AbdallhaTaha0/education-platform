@@ -104,7 +104,23 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
   return withEntityLocks([`user:${studentId}`, `assessment:${id}`], () =>
     db.$transaction(async (tx) => {
       const prior = await tx.assessmentSubmission.findUnique({ where: { studentId_idempotencyKey: { studentId, idempotencyKey: body.idempotencyKey as string } } });
-      if (prior) { if (prior.inputHash !== hash) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Submission key belongs to another answer.'); return { id: prior.id, state: prior.state, result: prior.result, duplicate: true }; }
+      if (prior) {
+        if (prior.inputHash !== hash) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Submission key belongs to another answer.');
+        // Idempotent repair: ensure essay images are committed and CORRECT pass exists
+        // in case a prior non-transactional D1 write was interrupted after submission.create.
+        const replayImageKeys = [...new Set(input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k)))];
+        if (replayImageKeys.length) {
+          await tx.materialObject.updateMany({ where: { storageKey: { in: replayImageKeys }, state: 'PENDING' }, data: { state: 'COMMITTED' } });
+        }
+        if (prior.state === 'CORRECT') {
+          await tx.assessmentPass.upsert({
+            where: { studentId_assessmentId: { studentId, assessmentId: id } },
+            create: { studentId, assessmentId: id, passedVersion: version.version },
+            update: {},
+          });
+        }
+        return { id: prior.id, state: prior.state, result: prior.result, duplicate: true };
+      }
       const current = await tx.assessment.findUnique({ where: { id } });
       if (!current || current.status !== 'PUBLISHED' || current.version !== version.version) throw new ApiError(409, 'ASSESSMENT_CHANGED', 'Reload the current assessment before submitting.');
       const essay = hasEssay(parsedContent);

@@ -132,6 +132,13 @@ export function createAuthRouter(ctx: IdentityContext): Router {
       if (check.user.id !== sub) {
         throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
       }
+      // Avoid an unnecessary D1 write on GET /auth/csrf when the browser already
+      // holds the active session's bound CSRF token.
+      const existingCsrf = parseCookies(req.headers.cookie)[CSRF_COOKIE];
+      if (existingCsrf && check.csrfHash && csrfDigest(existingCsrf) === check.csrfHash) {
+        res.status(200).json(ok({ ok: true }));
+        return;
+      }
       const bound = await bindSessionCsrf(ctx.prisma, sessionId, csrfDigest(token), now);
       if (!bound) {
         throw new ApiError(401, 'SESSION_REVOKED', 'Session is invalid.');

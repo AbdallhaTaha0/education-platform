@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Course, Prisma } from '@prisma/client';
+import { Prisma, type Course } from '@prisma/client';
+import { chunkForCreateMany, chunkForIn } from '../../../infra/d1-chunk.js';
 import { ApiError } from '../../identity/errors.js';
 import type { TxClient } from '../types.js';
 import { audit } from '../audit.js';
@@ -28,18 +29,32 @@ export async function createWorkingCopy(tx: TxClient, actor: string, live: Cours
   if (live.workingCopyId) return tx.course.findUniqueOrThrow({ where: { id: live.workingCopyId } });
   const draft = await tx.course.create({ data: { ...details(live), slug: `draft-${randomUUID()}`, requestedSlug: live.slug, revisionOwnerId: live.id } });
   const sections = await tx.courseSection.findMany({ where: { courseId: live.id }, include: { lessons: { include: { media: true, assessments: { include: { versions: true } } } } } });
+  const sectionRows: Array<{ id: string; courseId: string; originId: string; titleAr: string; titleEn: string; position: number }> = [];
+  const lessonRows: Array<{ id: string; sectionId: string; originId: string; inheritedMediaId: string | null; titleAr: string; titleEn: string; position: number }> = [];
+  const assessmentRows: Array<{ id: string; lessonId: string; originId: string; kind: typeof sections[number]['lessons'][number]['assessments'][number]['kind']; status: typeof sections[number]['lessons'][number]['assessments'][number]['status']; required: boolean; draftRequired: boolean | null; version: number; content: Prisma.InputJsonValue }> = [];
+  const versionRows: Array<{ assessmentId: string; version: number; content: Prisma.InputJsonValue }> = [];
   for (const s of sections) {
-    const copy = await tx.courseSection.create({ data: { courseId: draft.id, originId: s.id, titleAr: s.titleAr, titleEn: s.titleEn, position: s.position } });
+    const sectionId = randomUUID();
+    sectionRows.push({ id: sectionId, courseId: draft.id, originId: s.id, titleAr: s.titleAr, titleEn: s.titleEn, position: s.position });
     for (const l of s.lessons) {
-      const lesson = await tx.lesson.create({ data: { sectionId: copy.id, originId: l.id, inheritedMediaId: l.media?.id ?? null, titleAr: l.titleAr, titleEn: l.titleEn, position: l.position } });
+      const lessonId = randomUUID();
+      lessonRows.push({ id: lessonId, sectionId, originId: l.id, inheritedMediaId: l.media?.id ?? null, titleAr: l.titleAr, titleEn: l.titleEn, position: l.position });
       for (const a of l.assessments) {
-        const copied = await tx.assessment.create({ data: { lessonId: lesson.id, originId: a.id, kind: a.kind, status: a.status, required: a.required, draftRequired: a.draftRequired, version: a.version, content: json(a.content) } });
-        if (a.versions.length) await tx.assessmentVersion.createMany({ data: a.versions.map(v => ({ assessmentId: copied.id, version: v.version, content: json(v.content) })) });
+        const assessmentId = randomUUID();
+        assessmentRows.push({ id: assessmentId, lessonId, originId: a.id, kind: a.kind, status: a.status, required: a.required, draftRequired: a.draftRequired, version: a.version, content: json(a.content) });
+        for (const v of a.versions) {
+          versionRows.push({ assessmentId, version: v.version, content: json(v.content) });
+        }
       }
     }
   }
+  for (const chunk of chunkForCreateMany(sectionRows, 6)) await tx.courseSection.createMany({ data: chunk });
+  for (const chunk of chunkForCreateMany(lessonRows, 7)) await tx.lesson.createMany({ data: chunk });
+  for (const chunk of chunkForCreateMany(assessmentRows, 9)) await tx.assessment.createMany({ data: chunk });
+  for (const chunk of chunkForCreateMany(versionRows, 4)) await tx.assessmentVersion.createMany({ data: chunk });
   const plans = await tx.subscriptionPlan.findMany({ where: { courseId: live.id } });
-  if (plans.length) await tx.subscriptionPlan.createMany({ data: plans.map(p => ({ courseId: draft.id, originId: p.id, currentPricePiastres: p.currentPricePiastres, previousPricePiastres: p.previousPricePiastres, durationDays: p.durationDays, accessMode: p.accessMode, accessEndsAt: p.accessEndsAt })) });
+  const planRows = plans.map(p => ({ courseId: draft.id, originId: p.id, currentPricePiastres: p.currentPricePiastres, previousPricePiastres: p.previousPricePiastres, durationDays: p.durationDays, accessMode: p.accessMode, accessEndsAt: p.accessEndsAt }));
+  for (const chunk of chunkForCreateMany(planRows, 9)) await tx.subscriptionPlan.createMany({ data: chunk });
   await tx.course.update({ where: { id: live.id }, data: { workingCopyId: draft.id } });
   await audit(tx, { actorUserId: actor, action: 'COURSE_DRAFT_CREATED', entityType: 'Course', entityId: live.id, metadata: { draftId: draft.id } });
   return draft;
@@ -65,9 +80,22 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
   const sections = await tx.courseSection.findMany({ where: { courseId: draft.id }, orderBy: { position: 'asc' }, include: { lessons: { orderBy: { position: 'asc' }, include: { media: true, assessments: { include: { versions: true } } } } } });
   const oldSections = await tx.courseSection.findMany({ where: { courseId: live.id }, include: { lessons: true } });
   const plans = await tx.subscriptionPlan.findMany({ where: { courseId: draft.id } });
-  // Pre-validate all origins and frozen assessment versions before any destructive write (D1 has no rollback).
+  // Pre-validate all origins and preload live rows in bulk before any destructive write (D1 has no rollback).
   const oldSectionIds = new Set(oldSections.map(o => o.id));
   const oldLessonIds = new Set(oldSections.flatMap(o => o.lessons.map(l => l.id)));
+  const originAssessmentIds = sections.flatMap(s => s.lessons.flatMap(l => l.assessments.flatMap(a => a.originId ? [a.originId] : [])));
+  const originLessonIds = sections.flatMap(s => s.lessons.flatMap(l => l.originId ? [l.originId] : []));
+  const [originAssessments, originVersions, originMedia, livePlans] = await Promise.all([
+    originAssessmentIds.length ? tx.assessment.findMany({ where: { id: { in: originAssessmentIds } } }) : Promise.resolve([]),
+    originAssessmentIds.length ? tx.assessmentVersion.findMany({ where: { assessmentId: { in: originAssessmentIds } } }) : Promise.resolve([]),
+    originLessonIds.length ? tx.mediaMapping.findMany({ where: { lessonId: { in: originLessonIds } } }) : Promise.resolve([]),
+    tx.subscriptionPlan.findMany({ where: { courseId: live.id }, select: { id: true } }),
+  ]);
+  const originAssessmentById = new Map(originAssessments.map(a => [a.id, a]));
+  const originVersionByKey = new Map(originVersions.map(v => [`${v.assessmentId}:${v.version}`, v]));
+  const originMediaByLessonId = new Map(originMedia.map(m => [m.lessonId, m]));
+  const livePlanIds = new Set(livePlans.map(p => p.id));
+
   for (const s of sections) {
     if (s.originId && !oldSectionIds.has(s.originId)) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft section origin is invalid.');
     for (const l of s.lessons) {
@@ -75,7 +103,7 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
       if (l.originId && !oldLessonIds.has(l.originId)) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft lesson origin is invalid.');
       for (const a of l.assessments) {
         if (!a.originId) continue;
-        const old = await tx.assessment.findUnique({ where: { id: a.originId }, select: { lessonId: true } });
+        const old = originAssessmentById.get(a.originId);
         if (!old || old.lessonId !== lessonId) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft assessment origin is invalid.');
         if (a.status === 'PUBLISHED' && !a.versions.some(v => v.version === a.version)) {
           throw new ApiError(409, 'TESTS_NOT_READY', 'Publish assessment tests before publishing the course.');
@@ -84,15 +112,13 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
     }
   }
   for (const p of plans) {
-    if (p.originId && !(await tx.subscriptionPlan.findFirst({ where: { id: p.originId, courseId: live.id }, select: { id: true } }))) {
+    if (p.originId && !livePlanIds.has(p.originId)) {
       throw new ApiError(409, 'INVALID_TRANSITION', 'Draft plan origin is invalid.');
     }
   }
-  // Positive staging positions preserve the database's position > 0 constraints.
-  for (const s of oldSections) {
-    await tx.courseSection.update({ where: { id: s.id }, data: { position: s.position + 1000000 } });
-    for (const l of s.lessons) await tx.lesson.update({ where: { id: l.id }, data: { position: l.position + 1000000 } });
-  }
+  // Bulk staging shift preserves position > 0 constraints without N+1 loops.
+  await tx.$executeRaw(Prisma.sql`UPDATE "CourseSection" SET position = position + 1000000 WHERE "courseId" = ${live.id}`);
+  await tx.$executeRaw(Prisma.sql`UPDATE "Lesson" SET position = position + 1000000 WHERE "sectionId" IN (SELECT id FROM "CourseSection" WHERE "courseId" = ${live.id})`);
   const retained = await tx.courseSection.create({ data: { courseId: draft.id, titleAr: 'سجل المحتوى السابق', titleEn: 'Previous content history', position: sections.length + 1000000 } });
   let retainedPosition = 1;
   const retire = async (mappingId: string) => {
@@ -103,14 +129,12 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
   const keptSections = new Set<string>();
   for (const s of sections) {
     const sectionId = s.originId ?? s.id;
-    if (s.originId && !oldSections.some(o => o.id === s.originId)) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft section origin is invalid.');
     await tx.courseSection.update({ where: { id: sectionId }, data: { courseId: live.id, titleAr: s.titleAr, titleEn: s.titleEn, position: s.position, originId: null } });
     keptSections.add(sectionId);
     for (const l of s.lessons) {
       const lessonId = l.originId ?? l.id;
-      if (l.originId && !oldSections.some(o => o.lessons.some(old => old.id === l.originId))) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft lesson origin is invalid.');
       if (l.originId) {
-        const oldMedia = await tx.mediaMapping.findUnique({ where: { lessonId } });
+        const oldMedia = originMediaByLessonId.get(lessonId) ?? null;
         if (l.media && oldMedia) await retire(oldMedia.id);
         if (l.media) await tx.mediaMapping.update({ where: { id: l.media.id }, data: { lessonId } });
         await tx.lessonResource.updateMany({ where: { lessonId: l.id }, data: { lessonId } });
@@ -120,13 +144,12 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
       const keepAssessments = new Set<string>();
       for (const a of l.assessments) {
         if (!a.originId) { await tx.assessment.update({ where: { id: a.id }, data: { lessonId } }); keepAssessments.add(a.id); continue; }
-        const old = await tx.assessment.findUniqueOrThrow({ where: { id: a.originId } });
-        if (old.lessonId !== lessonId) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft assessment origin is invalid.');
+        const old = originAssessmentById.get(a.originId)!;
         keepAssessments.add(old.id);
         let version = old.version;
         if (a.status === 'PUBLISHED') {
           const frozen = a.versions.find(v => v.version === a.version);
-          const previous = await tx.assessmentVersion.findUnique({ where: { assessmentId_version: { assessmentId: old.id, version: old.version } } });
+          const previous = originVersionByKey.get(`${old.id}:${old.version}`) ?? null;
           if (!frozen) throw new ApiError(409, 'TESTS_NOT_READY', 'Publish assessment tests before publishing the course.');
           if (JSON.stringify(frozen.content) !== JSON.stringify(previous?.content) || a.required !== old.required || old.status !== 'PUBLISHED') {
             version++;
@@ -138,17 +161,25 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
       if (l.originId) await tx.assessment.updateMany({ where: { lessonId, id: { notIn: [...keepAssessments] } }, data: { status: 'ARCHIVED' } });
     }
   }
+  const removedLessonIds: string[] = [];
+  const removedSectionIds: string[] = [];
   for (const s of oldSections) {
     for (const l of s.lessons) if (!keptLessons.has(l.id)) {
       await tx.lesson.update({ where: { id: l.id }, data: { sectionId: retained.id, position: retainedPosition++ } });
-      await tx.mediaMapping.updateMany({ where: { lessonId: l.id }, data: { retiredAt: new Date(), retirementNextAttempt: new Date() } });
+      removedLessonIds.push(l.id);
     }
-    if (!keptSections.has(s.id)) await tx.courseSection.delete({ where: { id: s.id } });
+    if (!keptSections.has(s.id)) removedSectionIds.push(s.id);
+  }
+  const retireNow = new Date();
+  for (const idChunk of chunkForIn(removedLessonIds, 2)) {
+    await tx.mediaMapping.updateMany({ where: { lessonId: { in: idChunk } }, data: { retiredAt: retireNow, retirementNextAttempt: retireNow } });
+  }
+  for (const idChunk of chunkForIn(removedSectionIds, 2)) {
+    await tx.courseSection.deleteMany({ where: { id: { in: idChunk } } });
   }
   const keepPlans: string[] = [];
   for (const p of plans) {
     const id = p.originId ?? p.id;
-    if (p.originId && !(await tx.subscriptionPlan.findFirst({ where: { id, courseId: live.id } }))) throw new ApiError(409, 'INVALID_TRANSITION', 'Draft plan origin is invalid.');
     await tx.subscriptionPlan.update({ where: { id }, data: { courseId: live.id, originId: null, currentPricePiastres: p.currentPricePiastres, previousPricePiastres: p.previousPricePiastres, durationDays: p.durationDays, accessMode: p.accessMode, accessEndsAt: p.accessEndsAt } });
     keepPlans.push(id);
   }

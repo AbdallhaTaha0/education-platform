@@ -97,6 +97,7 @@ model AuthSession {
   refreshTokens     RefreshToken[]
 
   @@index([userId])
+  @@index([userId, revokedAt])
   @@index([absoluteExpiresAt])
 }
 
@@ -332,6 +333,7 @@ model AssessmentSubmission {
   updatedAt DateTime @updatedAt
   @@unique([studentId, idempotencyKey])
   @@index([state, leasedUntil, createdAt])
+  @@index([state, createdAt, id])
   @@index([studentId, assessmentId, createdAt])
   @@index([studentId, state])
   @@index([assessmentId, createdAt, id])
@@ -440,7 +442,6 @@ model CourseSection {
   lessons   Lesson[]
 
   @@unique([courseId, position])
-  @@index([courseId, position])
 }
 
 model Lesson {
@@ -465,7 +466,6 @@ model Lesson {
   m10ViewSessions M10VideoViewSession[]
 
   @@unique([sectionId, position])
-  @@index([sectionId, position])
 }
 
 // Object intents survive lesson/course cascades and process crashes.
@@ -535,7 +535,6 @@ model MediaMapping {
   updatedAt         DateTime   @updatedAt
 
   @@index([status])
-  @@index([assetId])
   @@index([retiredAt, retirementNextAttempt])
 }
 
@@ -669,6 +668,8 @@ model RechargeRequest {
   @@index([status])
   @@index([status, reviewedAt])
   @@index([status, createdAt])
+  @@index([createdAt, id])
+  @@index([transferDate])
 }
 
 /// M4 private proof storage, separated from request/audit metadata.
@@ -711,6 +712,7 @@ model Purchase {
 
   @@unique([studentId, idempotencyKey])
   @@index([studentId])
+  @@index([studentId, createdAt, id])
 }
 
 /// M4 course entitlement. Active renewal extends from the current expiry;
@@ -828,6 +830,7 @@ model AuditEvent {
 
   @@index([actorUserId])
   @@index([entityType, entityId], map: "AuditEvent_entity_idx")
+  @@index([entityId, action, createdAt])
   @@index([createdAt])
 }
 
@@ -915,6 +918,7 @@ model PlaybackReference {
 
   @@index([studentId, status])
   @@index([status, nextTerminationAt])
+  @@index([status, terminationStatus, nextTerminationAt, id])
   @@index([studentId, courseId])
   @@index([courseId, status])
   @@index([externalAssetId, status])
@@ -1150,7 +1154,6 @@ model M10VideoViewSession {
   /// Monotonic total of actual playing time in ms; only moves forward.
   playedMilliseconds   Int      @default(0)
 
-  @@index([studentId, courseId])
   @@index([studentId, courseId, lessonId])
   @@index([studentId, courseId, countedAt])
   @@index([courseId, lessonId, countedAt])

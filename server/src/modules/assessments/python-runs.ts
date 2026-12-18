@@ -33,14 +33,25 @@ export async function requestPythonRun(db: PrismaClient, userId: string, role: s
       }
       if (await tx.pythonRun.findFirst({ where: { userId, state: { in: ['PENDING', 'RUNNING'] } }, select: { id: true } })) throw new ApiError(429, 'CHECKING_IN_PROGRESS', 'Wait for your current Python run.');
       let quota;
+      let chargedPractice = false;
       if (role === 'STUDENT' && !assessmentId) {
         const q = await quotaLocked(tx, userId, now);
         if (q.used >= (q.limit ?? 50)) throw new ApiError(429, 'PRACTICE_LIMIT_REACHED', 'Practice allowance is exhausted.');
         if (await tx.practiceRun.findUnique({ where: { studentId_idempotencyKey: { studentId: userId, idempotencyKey } } })) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Run key already used in another IDE.');
         await tx.practiceRun.create({ data: { studentId: userId, idempotencyKey, epoch: q.epoch } });
         quota = quotaView(await tx.practiceQuota.update({ where: { studentId: userId }, data: { used: { increment: 1 } } }));
+        chargedPractice = true;
       }
-      const job = await tx.pythonRun.create({ data: { userId, assessmentId, idempotencyKey, inputHash: hash, source, input } });
+      let job;
+      try {
+        job = await tx.pythonRun.create({ data: { userId, assessmentId, idempotencyKey, inputHash: hash, source, input } });
+      } catch (err) {
+        if (chargedPractice) {
+          await tx.practiceRun.deleteMany({ where: { studentId: userId, idempotencyKey } }).catch(() => undefined);
+          await tx.practiceQuota.updateMany({ where: { studentId: userId, used: { gt: 0 } }, data: { used: { decrement: 1 } } }).catch(() => undefined);
+        }
+        throw err;
+      }
       return { id: job.id, state: job.state, ...(quota ? { quota } : {}) };
     }),
   ).catch((error: unknown) => {

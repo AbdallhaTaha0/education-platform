@@ -13,6 +13,7 @@ import { finalizeNoMediaTarget } from './finalizer.js';
 import { getLogger } from '../../../logger.js';
 import { createStorageClient } from '../../../infra/storage.js';
 import { withEntityLocks } from '../../../infra/locks-do.js';
+import { chunkForCreateMany, chunkForIn } from '../../../infra/d1-chunk.js';
 
 function confirmationFor(
   targetType: DeletionTargetType,
@@ -132,16 +133,8 @@ export async function requestPermanentDeletion(
     if (lockedNeedsStorage && createStorageClient(config) === null) {
       throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Video storage is not configured.');
     }
-    for (const cid of [scope.courseId]) {
-      await tx.course.update({ where: { id: cid }, data: { deletionRequestedAt: new Date() } });
-    }
-    const mappingIds = scope.affected.map((a) => a.mappingId);
-    if (mappingIds.length > 0) {
-      await tx.mediaMapping.updateMany({
-        where: { id: { in: mappingIds } },
-        data: { status: 'DELETION_PENDING' },
-      });
-    }
+    // Create operation + asset rows first so a mid-flight failure never leaves
+    // the course hidden (`deletionRequestedAt != null`) without a valid operation.
     const op = await tx.catalogDeletionOperation.create({
       data: {
         targetType: targetType as CatalogDeletionTarget,
@@ -151,17 +144,30 @@ export async function requestPermanentDeletion(
         courseId: scope.courseId,
       },
     });
-    for (const a of scope.affected) {
-      await tx.catalogDeletionAsset.create({
-        data: {
-          operationId: op.id,
-          mappingId: a.mappingId,
-          drmAssetId: a.drmAssetId,
-          externalAssetId: a.externalAssetId,
-          lastState: 'PENDING',
-          attemptCount: 0,
-        },
-      });
+    const mappingIds = scope.affected.map((a) => a.mappingId);
+    try {
+      const assetRows = scope.affected.map((a) => ({
+        operationId: op.id,
+        mappingId: a.mappingId,
+        drmAssetId: a.drmAssetId,
+        externalAssetId: a.externalAssetId,
+        lastState: 'PENDING' as const,
+        attemptCount: 0,
+      }));
+      for (const chunk of chunkForCreateMany(assetRows, 7)) {
+        await tx.catalogDeletionAsset.createMany({ data: chunk });
+      }
+      for (const idChunk of chunkForIn(mappingIds, 2)) {
+        await tx.mediaMapping.updateMany({
+          where: { id: { in: idChunk } },
+          data: { status: 'DELETION_PENDING' },
+        });
+      }
+      await tx.course.update({ where: { id: scope.courseId }, data: { deletionRequestedAt: new Date() } });
+    } catch (err) {
+      // Compensate partial writes on non-transactional D1 so retries are not wedged.
+      await tx.catalogDeletionOperation.deleteMany({ where: { id: op.id } }).catch(() => {});
+      throw err;
     }
     await audit(tx, {
       actorUserId: actorId,

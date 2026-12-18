@@ -273,6 +273,7 @@ export async function recordHeartbeat(
       mediaAssetId: true,
       mediaExternalAssetId: true,
       playbackReferenceId: true,
+      startedAt: true,
       countedAt: true,
       playedMilliseconds: true,
     },
@@ -378,6 +379,31 @@ export async function recordHeartbeat(
   const tracking = await ensureTrackingState(prisma, input.nowMs);
   const now = new Date(input.nowMs);
 
+  // Skip D1 write entirely when reported playback has not advanced and view is
+  // either already counted or still below threshold.
+  if (
+    reported <= existing.playedMilliseconds &&
+    (existing.countedAt !== null || existing.playedMilliseconds < VIEW_THRESHOLD_MS)
+  ) {
+    return {
+      view: {
+        id: existing.id,
+        studentId: existing.studentId,
+        courseId: existing.courseId,
+        lessonId: existing.lessonId,
+        mediaAssetId: existing.mediaAssetId,
+        mediaExternalAssetId: existing.mediaExternalAssetId,
+        playbackReferenceId: existing.playbackReferenceId,
+        startedAt: existing.startedAt,
+        countedAt: existing.countedAt,
+        playedMilliseconds: existing.playedMilliseconds,
+      },
+      counted: existing.countedAt !== null,
+      newlyCounted: false,
+      trackingStartedAt: tracking.startedAt,
+    };
+  }
+
   // Row-locked transaction: the monotonic total always advances, while the
   // threshold transition is claimed by exactly one caller. Concurrent writers
   // serialize on the row lock; only the winner's conditional update matches a
@@ -387,12 +413,29 @@ export async function recordHeartbeat(
       UPDATE "M10VideoViewSession"
       SET "playedMilliseconds" = MAX("playedMilliseconds", ${reported})
       WHERE "id" = ${existing.id} AND "studentId" = ${input.studentId}
+        AND "playedMilliseconds" < ${reported}
       RETURNING "id", "studentId", "courseId", "lessonId", "mediaAssetId",
                 "mediaExternalAssetId", "playbackReferenceId",
                 "startedAt", "countedAt", "playedMilliseconds"
     `;
-    const current = advanced[0];
-    if (current === undefined) {
+    const current =
+      advanced[0] ??
+      (await tx.m10VideoViewSession.findUnique({
+        where: { id: existing.id },
+        select: {
+          id: true,
+          studentId: true,
+          courseId: true,
+          lessonId: true,
+          mediaAssetId: true,
+          mediaExternalAssetId: true,
+          playbackReferenceId: true,
+          startedAt: true,
+          countedAt: true,
+          playedMilliseconds: true,
+        },
+      }));
+    if (current === undefined || current === null) {
       throw new LearningError('LESSON_NOT_FOUND');
     }
     if (current.countedAt !== null || current.playedMilliseconds < VIEW_THRESHOLD_MS) {

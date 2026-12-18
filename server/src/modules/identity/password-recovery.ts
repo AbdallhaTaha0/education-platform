@@ -380,36 +380,44 @@ export async function confirmPasswordReset(
       if (consumed.count !== 1) {
         throw new ApiError(400, 'RESET_TOKEN_INVALID', 'Reset link is invalid or has expired.');
       }
-      await tx.user.update({
-        where: { id: tokenRow.userId },
-        data: {
-          passwordHash,
-          passwordChangedAt: now,
-          mustChangePassword: false,
-        },
-      });
+      try {
+        await tx.user.update({
+          where: { id: tokenRow.userId },
+          data: {
+            passwordHash,
+            passwordChangedAt: now,
+            mustChangePassword: false,
+          },
+        });
+      } catch (err) {
+        // Restore reset token if password update failed under non-transactional D1.
+        await tx.passwordResetToken
+          .updateMany({ where: { id: tokenRow.id, usedAt: now }, data: { usedAt: null } })
+          .catch(() => undefined);
+        throw err;
+      }
       const activeSessions = await tx.authSession.findMany({
         where: { userId: tokenRow.userId, revokedAt: null },
         select: { id: true },
       });
-      if (activeSessions.length > 0) {
-        await tx.authSession.updateMany({
-          where: { userId: tokenRow.userId, revokedAt: null },
-          data: { revokedAt: now, revokeReason: 'password-reset' },
-        });
-      }
-      await tx.auditEvent.create({
-        data: {
-          actorUserId: tokenRow.userId,
-          action: 'PASSWORD_RESET_CONFIRMED',
-          entityType: 'User',
-          entityId: tokenRow.userId,
-          metadata: {
-            method: 'EMAIL',
-            ip: ip ?? null,
-          },
-        },
+      await tx.authSession.updateMany({
+        where: { userId: tokenRow.userId, revokedAt: null },
+        data: { revokedAt: now, revokeReason: 'password-reset' },
       });
+      await tx.auditEvent
+        .create({
+          data: {
+            actorUserId: tokenRow.userId,
+            action: 'PASSWORD_RESET_CONFIRMED',
+            entityType: 'User',
+            entityId: tokenRow.userId,
+            metadata: {
+              method: 'EMAIL',
+              ip: ip ?? null,
+            },
+          },
+        })
+        .catch(() => undefined);
       return activeSessions.map((s) => s.id);
     }),
   );

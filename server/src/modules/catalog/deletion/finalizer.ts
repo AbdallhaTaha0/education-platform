@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { audit } from '../audit.js';
 import { advisoryLock, deletionAdvisoryKey, lockCourseRow } from '../locks.js';
 import type { TxClient } from '../types.js';
@@ -24,10 +25,12 @@ async function markLessonObjectsForDeletion(tx: TxClient, lessonIds: string[]): 
     }
   }
   if (keys.size > 0) {
-    await tx.materialObject.updateMany({
-      where: { storageKey: { in: [...keys] }, state: { not: 'DELETED' } },
-      data: { state: 'DELETE' },
-    });
+    for (const keyChunk of chunkForIn([...keys], 2)) {
+      await tx.materialObject.updateMany({
+        where: { storageKey: { in: keyChunk }, state: { not: 'DELETED' } },
+        data: { state: 'DELETE' },
+      });
+    }
   }
 }
 
@@ -71,7 +74,10 @@ async function recompactSections(
   removedPosition: number,
 ): Promise<void> {
   await tx.$executeRaw(
-    Prisma.sql`UPDATE "CourseSection" SET position = position - 1 WHERE "courseId" = ${courseId} AND position > ${removedPosition}`,
+    Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${courseId} AND position > ${removedPosition}`,
+  );
+  await tx.$executeRaw(
+    Prisma.sql`UPDATE "CourseSection" SET position = position - 100001 WHERE "courseId" = ${courseId} AND position > ${removedPosition + 100000}`,
   );
 }
 
@@ -81,7 +87,10 @@ async function recompactLessons(
   removedPosition: number,
 ): Promise<void> {
   await tx.$executeRaw(
-    Prisma.sql`UPDATE "Lesson" SET position = position - 1 WHERE "sectionId" = ${sectionId} AND position > ${removedPosition}`,
+    Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${sectionId} AND position > ${removedPosition}`,
+  );
+  await tx.$executeRaw(
+    Prisma.sql`UPDATE "Lesson" SET position = position - 100001 WHERE "sectionId" = ${sectionId} AND position > ${removedPosition + 100000}`,
   );
 }
 
@@ -183,19 +192,16 @@ export async function finalizeMediaBackedTarget(
       if (fresh.assets.some((a) => a.lastState !== 'COMPLETED')) return;
       if (targetType === 'COURSE') {
         await tx.course.updateMany({ where: { workingCopyId: targetId }, data: { workingCopyId: null } });
-        const sections = await tx.courseSection.findMany({
-          where: { courseId: targetId },
+        const allLessons = await tx.lesson.findMany({
+          where: { section: { courseId: targetId } },
           select: { id: true },
         });
-        for (const s of sections) {
-          const lessons = await tx.lesson.findMany({
-            where: { sectionId: s.id },
-            select: { id: true },
-          });
-          await markLessonObjectsForDeletion(tx, lessons.map((l) => l.id));
-          for (const l of lessons) await tx.mediaMapping.deleteMany({ where: { lessonId: l.id } });
-          await tx.lesson.deleteMany({ where: { sectionId: s.id } });
+        const allLessonIds = allLessons.map((l) => l.id);
+        await markLessonObjectsForDeletion(tx, allLessonIds);
+        for (const idChunk of chunkForIn(allLessonIds, 2)) {
+          await tx.mediaMapping.deleteMany({ where: { lessonId: { in: idChunk } } });
         }
+        await tx.lesson.deleteMany({ where: { section: { courseId: targetId } } });
         await tx.courseSection.deleteMany({ where: { courseId: targetId } });
         await tx.subscriptionPlan.deleteMany({ where: { courseId: targetId } });
         await tx.course.deleteMany({ where: { id: targetId } });
@@ -206,8 +212,11 @@ export async function finalizeMediaBackedTarget(
             where: { sectionId: section.id },
             select: { id: true },
           });
-          await markLessonObjectsForDeletion(tx, lessons.map((l) => l.id));
-          for (const l of lessons) await tx.mediaMapping.deleteMany({ where: { lessonId: l.id } });
+          const lessonIds = lessons.map((l) => l.id);
+          await markLessonObjectsForDeletion(tx, lessonIds);
+          for (const idChunk of chunkForIn(lessonIds, 2)) {
+            await tx.mediaMapping.deleteMany({ where: { lessonId: { in: idChunk } } });
+          }
           await tx.lesson.deleteMany({ where: { sectionId: section.id } });
           await tx.courseSection.delete({ where: { id: section.id } });
           await recompactSections(tx, section.courseId, section.position);

@@ -31,6 +31,8 @@ import { setLiveSignalResolver, setSessionRevocationResolver } from './modules/n
 import { HTML_CSP, setEdgeSsrBundle, type SiteData } from './modules/seo/router.js';
 import { cleanupExpiredProofs } from './modules/wallet/cleanup/service.js';
 import { cleanupExpiredPasswordResetTokens } from './modules/identity/password-recovery.js';
+import { cleanupExpiredAuthSessions } from './modules/identity/store.js';
+import { cleanupOperationalRetention } from './modules/platform-ops/retention.js';
 import {
   setEmailBackgroundRunner,
   setWorkerEmailBinding,
@@ -126,9 +128,30 @@ export interface RequestBindings {
   env: WorkerEnv;
 }
 
+const D1_BOOKMARK_COOKIE = 'edu_d1_bm';
+
+function readD1BookmarkCookie(cookieHeader: string | null): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === D1_BOOKMARK_COOKIE) {
+      const value = part.slice(idx + 1).trim();
+      if (/^[A-Za-z0-9._-]{1,128}$/.test(value)) return value;
+    }
+  }
+  return undefined;
+}
+
+interface D1SessionLike {
+  getBookmark?: () => string | null;
+}
+
 interface RequestContextStore {
   env: WorkerEnv;
   ctx?: ExecutionContextLike;
+  bookmark?: string;
+  d1Session?: D1SessionLike;
   prisma?: PrismaClient;
 }
 
@@ -184,8 +207,16 @@ function scopedBindingProxy<T extends object>(getter: (env: WorkerEnv) => T): T 
  * request so no DataLoader batch, Promise gate, or D1 I/O handle is ever shared
  * across concurrent requests on the same isolate.
  */
-function createRequestPrisma(db: WorkerEnv['DB']): PrismaClient {
-  const adapter = new PrismaD1(db as unknown as ConstructorParameters<typeof PrismaD1>[0]);
+function createRequestPrisma(
+  db: WorkerEnv['DB'],
+  bookmark?: string,
+): { prisma: PrismaClient; d1Session?: D1SessionLike } {
+  const hasSession =
+    Boolean(db) && typeof (db as { withSession?: (constraint?: string) => unknown }).withSession === 'function';
+  const sessionDb = hasSession
+    ? (db as { withSession: (constraint?: string) => unknown }).withSession(bookmark || 'first-primary')
+    : db;
+  const adapter = new PrismaD1(sessionDb as unknown as ConstructorParameters<typeof PrismaD1>[0]);
   const prisma = new PrismaClient({ adapter });
   const origTransaction = prisma.$transaction.bind(prisma);
   prisma.$transaction = (async (arg: unknown) => {
@@ -194,7 +225,7 @@ function createRequestPrisma(db: WorkerEnv['DB']): PrismaClient {
     }
     return origTransaction(arg as never);
   }) as typeof prisma.$transaction;
-  return prisma;
+  return { prisma, d1Session: hasSession ? (sessionDb as D1SessionLike) : undefined };
 }
 
 function getRequestPrisma(): PrismaClient {
@@ -203,7 +234,9 @@ function getRequestPrisma(): PrismaClient {
     throw new Error('Worker Prisma client accessed outside of active request context.');
   }
   if (!store.prisma) {
-    store.prisma = createRequestPrisma(store.env.DB);
+    const created = createRequestPrisma(store.env.DB, store.bookmark);
+    store.prisma = created.prisma;
+    store.d1Session = created.d1Session;
   }
   return store.prisma;
 }
@@ -437,7 +470,8 @@ export default {
       return Response.redirect(`https://fayqedu.com${targetPath}${url.search}`, 301);
     }
 
-    return requestStorage.run({ env, ctx }, async () => {
+    const bookmark = readD1BookmarkCookie(request.headers.get('cookie'));
+    return requestStorage.run({ env, ctx, bookmark }, async () => {
       const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
 
       // 1. Native WebSocket upgrade for per-user realtime notifications
@@ -501,6 +535,18 @@ export default {
           headers.set('Cache-Control', 'no-store');
         }
         headers.set('X-Robots-Tag', 'noindex');
+        // Persist D1 session bookmark across requests on non-cacheable API responses
+        // so read-your-writes holds across Cloudflare D1 read replicas.
+        if (!cacheablePublicApi) {
+          const nextBookmark = requestStorage.getStore()?.d1Session?.getBookmark?.();
+          if (nextBookmark && /^[A-Za-z0-9._-]{1,128}$/.test(nextBookmark)) {
+            const secureAttr = url.protocol === 'https:' ? '; Secure' : '';
+            headers.append(
+              'Set-Cookie',
+              `${D1_BOOKMARK_COOKIE}=${nextBookmark}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=60${secureAttr}`,
+            );
+          }
+        }
         const finalRes = new Response(response.body, { status: response.status, headers });
         if (edgeCache && cacheKey && response.status === 200) {
           ctx.waitUntil(edgeCache.put(cacheKey, finalRes.clone()).catch(() => undefined));
@@ -598,6 +644,8 @@ export default {
             await cleanupExpiredProofs(prisma, 100, 'system', storage);
             await cleanupNotifications(prisma);
             await cleanupExpiredPasswordResetTokens(prisma);
+            await cleanupExpiredAuthSessions(prisma);
+            await cleanupOperationalRetention(prisma);
           });
           return;
         }
@@ -631,6 +679,13 @@ export default {
               CROSS JOIN "NotificationRollout" r
               WHERE r.id = 1 AND s."startsAt" <= ${nowDate} AND s."expiresAt" IS NOT NULL AND s."expiresAt" <= ${nowDate} AND s."expiresAt" > r."installedAt"
                 AND (m."recordedExpiry" IS NULL OR s."expiresAt" > m."recordedExpiry")
+                AND NOT EXISTS (
+                  SELECT 1 FROM "Subscription" s2
+                  WHERE s2."studentId" = s."studentId"
+                    AND s2."courseId" = s."courseId"
+                    AND s2."startsAt" <= ${nowDate}
+                    AND (s2."expiresAt" IS NULL OR s2."expiresAt" > ${nowDate})
+                )
               LIMIT 1
             ) AS hasExpiredSub
         `;

@@ -165,10 +165,20 @@ export async function savePackage(
       saved = await tx.coursePackage.create({ data });
     }
     if (!prior || body.courseIds !== undefined) {
+      const previousMembers = prior
+        ? prior.members.map((m) => ({ packageId: prior.id, courseId: m.courseId, position: m.position }))
+        : [];
       if (prior) await tx.packageMember.deleteMany({ where: { packageId: prior.id } });
-      await tx.packageMember.createMany({
-        data: ids.map((courseId, i) => ({ packageId: saved.id, courseId, position: i + 1 })),
-      });
+      try {
+        await tx.packageMember.createMany({
+          data: ids.map((courseId, i) => ({ packageId: saved.id, courseId, position: i + 1 })),
+        });
+      } catch (err) {
+        if (previousMembers.length > 0) {
+          await tx.packageMember.createMany({ data: previousMembers }).catch(() => undefined);
+        }
+        throw err;
+      }
     }
     await audit(tx, {
       actorUserId: actorId,
