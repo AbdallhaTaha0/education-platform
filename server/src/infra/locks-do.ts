@@ -452,8 +452,15 @@ export class MutexDurableObject {
 
   private async scheduleNextAlarm(): Promise<void> {
     const now = Date.now();
+    const candidates: number[] = [];
     if (this.holderToken !== null && this.leaseExpiresAt > now) {
-      await this.storage?.setAlarm?.(this.leaseExpiresAt);
+      candidates.push(this.leaseExpiresAt);
+    }
+    if (this.rlResetAt > now) {
+      candidates.push(this.rlResetAt);
+    }
+    if (candidates.length > 0) {
+      await this.storage?.setAlarm?.(Math.min(...candidates));
     } else {
       await this.storage?.deleteAlarm?.();
     }
@@ -573,6 +580,13 @@ export class MutexDurableObject {
       const rawMax = body.max === undefined ? 60 : Number(body.max);
       const windowSec = Math.max(1, Number.isFinite(rawWin) ? rawWin : 60);
       const max = Math.max(1, Number.isFinite(rawMax) ? rawMax : 60);
+      if (this.rlResetAt > now && this.rlCount >= max) {
+        const retryAfterSec = Math.max(1, Math.ceil((this.rlResetAt - now) / 1000));
+        return new Response(JSON.stringify({ allowed: false, retryAfterSec }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       const prevCount = this.rlCount;
       const prevResetAt = this.rlResetAt;
       if (this.rlResetAt <= now) {
@@ -583,6 +597,7 @@ export class MutexDurableObject {
       }
       try {
         await this.persistRateLimit();
+        await this.scheduleNextAlarm();
       } catch (err) {
         this.rlCount = prevCount;
         this.rlResetAt = prevResetAt;

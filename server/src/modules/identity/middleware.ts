@@ -138,6 +138,22 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
         'You must change your temporary password before continuing.',
       );
     }
+    const allowedBeforeLegalConsent =
+      (req.method === 'GET' && fullPath === '/auth/me') ||
+      (req.method === 'POST' &&
+        (fullPath === '/auth/accept-legal' || fullPath === '/auth/logout' || fullPath === '/auth/logout-all')) ||
+      (Boolean(check.user.mustChangePassword) && req.method === 'PATCH' && fullPath === '/auth/profile');
+    if (
+      check.user.role === 'STUDENT' &&
+      check.user.legalConsentAt === null &&
+      !allowedBeforeLegalConsent
+    ) {
+      throw new ApiError(
+        403,
+        'LEGAL_CONSENT_REQUIRED',
+        'You must accept the legal terms before continuing.',
+      );
+    }
     req.auth = {
       userId: check.user.id,
       role: check.user.role,
@@ -166,6 +182,19 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction): 
   }
   if (req.auth.role !== 'ADMIN') {
     next(new ApiError(403, 'FORBIDDEN', 'Admin access is required.'));
+    return;
+  }
+  next();
+}
+
+/** Authenticated student-only role guard → 403 for ADMIN. */
+export function requireStudent(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.auth) {
+    next(new ApiError(401, 'TOKEN_MISSING', 'Authentication is required.'));
+    return;
+  }
+  if (req.auth.role !== 'STUDENT') {
+    next(new ApiError(403, 'FORBIDDEN', 'Student access is required.'));
     return;
   }
   next();

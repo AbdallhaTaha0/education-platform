@@ -81,12 +81,12 @@ export async function editStudentProfile(ctx: IdentityContext, userId: string, a
       if (!admin && (!existing?.parentPhone || !existing?.schoolYear || !existing?.governorate)) {
         validateStudentDetails(body, true);
       }
+      const profile = await tx.studentProfile.upsert({ where: { userId }, create: { userId, ...details, ...protectedId, version: 1 }, update: { ...details, ...protectedId, version: { increment: 1 } }, select: selection });
       let nextDisplayName = user.displayName;
       if (admin && displayName !== undefined) {
         const updatedUser = await tx.user.update({ where: { id: userId }, data: { displayName }, select: { displayName: true } });
         nextDisplayName = updatedUser.displayName;
       }
-      const profile = await tx.studentProfile.upsert({ where: { userId }, create: { userId, ...details, ...protectedId, version: 1 }, update: { ...details, ...protectedId, version: { increment: 1 } }, select: selection });
       await tx.auditEvent.create({ data: { actorUserId: actorId, action: admin ? 'STUDENT_PROFILE_ADMIN_UPDATED' : 'STUDENT_PROFILE_UPDATED', entityType: 'User', entityId: userId, metadata: { fields } } });
       return safeProfile(profile, nextDisplayName);
     }));

@@ -168,7 +168,12 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
       },
       MUTEX_DO: {
         idFromName: (n: string) => n,
-        get: () => ({ fetch: async () => new Response(JSON.stringify({ token: 't1' }), { status: 200 }) }),
+        get: () => ({
+          fetch: async () =>
+            new Response(JSON.stringify({ token: 't1', allowed: true, retryAfterSec: 0 }), {
+              status: 200,
+            }),
+        }),
       },
       USER_REALTIME_DO: realtimeNs,
     };
@@ -621,7 +626,7 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
     expect(contendedBody.locked).toBe(true);
     expect(contendedBody.retryAfterMs).toBeGreaterThan(0);
 
-    // DO-10: Release deletes 'lock' from storage and clears alarm
+    // DO-10: Release deletes 'lock' from storage; alarm remains scheduled for active 'rl' window
     const rel = await do2.fetch(
       new Request('https://mutex.internal/release', {
         method: 'POST',
@@ -630,15 +635,16 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
     );
     expect(rel.status).toBe(200);
     expect(fake.data.has('lock')).toBe(false);
-    expect(fake.getAlarm()).toBeNull();
+    expect(fake.getAlarm()).not.toBeNull();
 
-    // DO-10: alarm() deletes expired lock and expired rl
+    // DO-10: alarm() deletes expired lock and expired rl and clears alarm
     fake.data.set('lock', { holderToken: 'crashed-holder', leaseExpiresAt: Date.now() - 1000 });
     fake.data.set('rl', { count: 5, resetAt: Date.now() - 1000 });
     const do3 = new MutexDurableObject({ storage: fake.storage }, {});
     await do3.alarm();
     expect(fake.data.has('lock')).toBe(false);
     expect(fake.data.has('rl')).toBe(false);
+    expect(fake.getAlarm()).toBeNull();
 
     // DO-13: Storage put failure rolls back in-memory holderToken
     const failingStorage = {

@@ -160,6 +160,7 @@ describe('password recovery (Phase A admin-assisted + Phase B email self-service
         displayName: 'Test Student',
         passwordHash: studentHash,
         role: 'STUDENT',
+        legalConsentAt: new Date(),
       },
     });
     adminId = a1.id;

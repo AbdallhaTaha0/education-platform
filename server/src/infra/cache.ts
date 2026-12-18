@@ -196,6 +196,7 @@ export class InMemoryCache implements PlatformCache {
 export class CloudflareCache implements PlatformCache {
   private readonly leases = new Map<string, { token: string; expiresAt: number }>();
   private readonly localTombstones = new Map<string, number>();
+  private lastPingOkAt = 0;
 
   constructor(
     private readonly kv: KVNamespaceLike,
@@ -335,7 +336,12 @@ export class CloudflareCache implements PlatformCache {
   }
 
   async ping(): Promise<string> {
+    const now = Date.now();
+    if (now - this.lastPingOkAt < 10_000) {
+      return 'PONG';
+    }
     await this.kv.get('health:ping');
+    this.lastPingOkAt = now;
     return 'PONG';
   }
 
