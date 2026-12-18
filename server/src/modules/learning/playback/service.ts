@@ -128,7 +128,9 @@ export async function createPlaybackSession(
       playbackToken: '',
       tokenExpiresAt: expires.toISOString(),
       sessionExpiresAt: sessionExpires.toISOString(),
-      manifestUrl: deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC),
+      manifestUrl: deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC, undefined, {
+        responseCacheControl: 'private, no-store',
+      }),
       licenseUrl: '',
       drmProvider: 'NONE',
       watermark: {
@@ -292,7 +294,9 @@ export async function renewPlaybackToken(
     const objectKey = `lesson-videos/${media.assetId}`;
     const expires = new Date(input.nowMs + NO_DRM_TOKEN_RENEW_MS);
     const sessionExpires = new Date(input.nowMs + NO_DRM_SESSION_TTL_MS);
-    const manifestUrl = deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC);
+    const manifestUrl = deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC, undefined, {
+      responseCacheControl: 'private, no-store',
+    });
     await deps.prisma.playbackReference.updateMany({
       where: { id: reference.id, status: 'ACTIVE' },
       data: { tokenExpiresAt: expires, sessionExpiresAt: sessionExpires },

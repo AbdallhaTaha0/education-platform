@@ -38,30 +38,38 @@ export async function cleanupExpiredProofs(
   const resolvedStorage = storage !== undefined ? storage : defaultProofStorage;
   let cleared = 0;
   for (const candidate of candidates) {
-    if (candidate.storageKey) {
-      // Never clear storageKey in DB unless the backing object was actually deleted.
-      if (!resolvedStorage) continue;
-      await resolvedStorage.deleteObject(candidate.storageKey);
+    try {
+      if (candidate.storageKey) {
+        // Never clear storageKey in DB unless the backing object was actually deleted.
+        if (!resolvedStorage) continue;
+        await resolvedStorage.deleteObject(candidate.storageKey);
+      }
+      const didClear = await prisma.$transaction(async (tx) => {
+        const done = await tx.rechargeProof.updateMany({
+          where: {
+            requestId: candidate.requestId,
+            OR: [{ bytes: { not: null } }, { storageKey: { not: null } }],
+          },
+          data: { bytes: null, storageKey: null, cleanedAt: new Date() },
+        });
+        if (done.count === 0) return false;
+        if (candidate.storageKey) {
+          await tx.materialObject.deleteMany({ where: { storageKey: candidate.storageKey } });
+        }
+        await audit(tx, {
+          actorUserId,
+          action: 'RECHARGE_PROOF_CLEANED',
+          entityType: 'RechargeRequest',
+          entityId: candidate.requestId,
+          metadata: { retentionDays: PROOF_RETENTION_DAYS },
+        });
+        return true;
+      });
+      if (didClear) cleared += 1;
+    } catch {
+      // Isolate per-candidate R2/DB errors so one transient failure does not abort
+      // remaining proofs or downstream daily cron cleanups.
     }
-    const didClear = await prisma.$transaction(async (tx) => {
-      const done = await tx.rechargeProof.updateMany({
-        where: {
-          requestId: candidate.requestId,
-          OR: [{ bytes: { not: null } }, { storageKey: { not: null } }],
-        },
-        data: { bytes: null, storageKey: null, cleanedAt: new Date() },
-      });
-      if (done.count === 0) return false;
-      await audit(tx, {
-        actorUserId,
-        action: 'RECHARGE_PROOF_CLEANED',
-        entityType: 'RechargeRequest',
-        entityId: candidate.requestId,
-        metadata: { retentionDays: PROOF_RETENTION_DAYS },
-      });
-      return true;
-    });
-    if (didClear) cleared += 1;
   }
   return { examined: candidates.length, cleared };
 }

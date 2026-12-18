@@ -138,7 +138,8 @@ export class InMemoryCache implements PlatformCache {
       }
     }
     if (nx && this.readEntry(key) !== null) return null;
-    this.store.set(key, { value, expiresAt: this.clock() + ttlMs });
+    const safeTtlMs = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : 900_000;
+    this.store.set(key, { value, expiresAt: this.clock() + safeTtlMs });
     return 'OK';
   }
 
@@ -204,17 +205,25 @@ export class CloudflareCache implements PlatformCache {
 
   async setTombstone(sessionId: string, ttlSec: number): Promise<void> {
     const now = Date.now();
-    this.localTombstones.set(tombstoneKey(sessionId), now + ttlSec * 1000);
+    const safeTtlSec = Number.isFinite(ttlSec) && ttlSec > 0 ? ttlSec : 900;
+    this.localTombstones.set(tombstoneKey(sessionId), now + safeTtlSec * 1000);
     if (this.localTombstones.size > 2000) {
       for (const [k, exp] of this.localTombstones.entries()) {
         if (exp <= now) this.localTombstones.delete(k);
       }
+      // Bounded FIFO eviction if >2000 unexpired tombstones accumulate in one isolate.
+      if (this.localTombstones.size > 2000) {
+        const overflow = this.localTombstones.size - 2000;
+        let removed = 0;
+        for (const k of this.localTombstones.keys()) {
+          this.localTombstones.delete(k);
+          removed += 1;
+          if (removed >= overflow) break;
+        }
+      }
     }
-    // D1 `AuthSession.revokedAt` is already checked on every request; swallow KV
-    // quota errors (e.g. Free-tier 1k writes/day) so logout never fails.
-    await this.kv
-      .put(tombstoneKey(sessionId), '1', { expirationTtl: Math.max(60, ttlSec) })
-      .catch(() => undefined);
+    // D1 `AuthSession.revokedAt` is authoritative across isolates and `hasTombstone`
+    // intentionally never reads SESSION_KV — avoid write-only KV quota burn.
   }
 
   async hasTombstone(sessionId: string): Promise<boolean> {
@@ -303,7 +312,8 @@ export class CloudflareCache implements PlatformCache {
         i += 1;
       }
     }
-    await this.kv.put(key, value, { expirationTtl: Math.max(60, ttlSec) });
+    const safeTtlSec = Number.isFinite(ttlSec) && ttlSec > 0 ? ttlSec : 900;
+    await this.kv.put(key, value, { expirationTtl: Math.max(60, safeTtlSec) });
     return 'OK';
   }
 

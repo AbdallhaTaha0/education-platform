@@ -15,7 +15,7 @@ import {
   withEntityLocks,
   type DurableObjectNamespaceLike,
 } from './infra/locks-do.js';
-import { createStorageClient } from './infra/storage.js';
+import { createStorageClient, setWorkerR2BucketResolver, type R2BucketLike } from './infra/storage.js';
 import { createDrmClient } from './modules/catalog/drmClient.js';
 import { reconcilePendingOperations } from './modules/catalog/deletion/reconciler.js';
 import { reconcileRetiredMedia } from './modules/catalog/media/retirement.js';
@@ -255,6 +255,7 @@ function buildIsolateRuntime(env: WorkerEnv, requestOrigin?: string) {
       return binding.send(message);
     },
   });
+  setWorkerR2BucketResolver(() => requestStorage.getStore()?.env.MEDIA_BUCKET as R2BucketLike | undefined);
   const cache = new CloudflareCache(
     scopedBindingProxy((e) => e.SESSION_KV as unknown as object) as unknown as KVNamespaceLike,
     lockProvider,
@@ -496,10 +497,11 @@ export default {
             headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
           });
         }
+        const coverVersion = url.searchParams.get('v')?.trim() ?? '';
         const isCoverImage =
           request.method === 'GET' &&
           /^\/api\/catalog\/courses\/[^/]+\/cover$/.test(url.pathname) &&
-          url.searchParams.has('v');
+          coverVersion.length >= 8;
         const isPublicCatalogGet =
           request.method === 'GET' &&
           (url.pathname === '/api/catalog/courses' ||
@@ -641,11 +643,11 @@ export default {
       const run = async () => {
         if (controller.cron === '0 2 * * *') {
           await withEntityLocks(['cron:daily-cleanup'], async () => {
-            await cleanupExpiredProofs(prisma, 100, 'system', storage);
-            await cleanupNotifications(prisma);
-            await cleanupExpiredPasswordResetTokens(prisma);
-            await cleanupExpiredAuthSessions(prisma);
-            await cleanupOperationalRetention(prisma);
+            await cleanupExpiredProofs(prisma, 100, 'system', storage).catch(() => undefined);
+            await cleanupNotifications(prisma).catch(() => undefined);
+            await cleanupExpiredPasswordResetTokens(prisma).catch(() => undefined);
+            await cleanupExpiredAuthSessions(prisma).catch(() => undefined);
+            await cleanupOperationalRetention(prisma).catch(() => undefined);
           });
           return;
         }

@@ -194,7 +194,7 @@ export async function submitRecharge(
         entityType: 'RechargeRequest',
         entityId: request.id,
         metadata: { amountPiastres, channel: input.channel },
-      });
+      }).catch(() => undefined);
       return request;
     });
     await recordRechargeSubmitted(
@@ -207,7 +207,16 @@ export async function submitRecharge(
     return toStudentView(created as unknown as Record<string, unknown>);
   } catch (err) {
     if (storage && storageKey) {
-      await storage.deleteObject(storageKey).catch(() => undefined);
+      // Only delete R2 proof if RechargeProof did NOT commit on non-atomic D1.
+      const persisted = await prisma.rechargeProof
+        .findUnique({ where: { requestId }, select: { requestId: true } })
+        .catch(() => null);
+      if (!persisted) {
+        await storage.deleteObject(storageKey).catch(() => undefined);
+        await prisma.materialObject
+          .updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE' } })
+          .catch(() => undefined);
+      }
     }
     const record = err as { code?: unknown; meta?: { target?: unknown }; message?: unknown } | null;
     const rawMessage = typeof record?.message === 'string' ? record.message : '';

@@ -31,7 +31,14 @@ export async function removeDraftVideo(db: PrismaClient, actor: string, lessonId
 /** Durable, bounded, replica-leased cleanup. Never deletes an inherited or session-used asset. */
 export async function reconcileRetiredMedia(db: PrismaClient, storage: StorageClient | null, redis: Redis, now = new Date()) {
   if (!storage) return;
-  const rows = await db.mediaMapping.findMany({ where: { retiredAt: { not: null }, retirementNextAttempt: { lte: now } }, orderBy: { retirementNextAttempt: 'asc' }, take: 10 });
+  const rows = await db.mediaMapping.findMany({
+    where: {
+      retiredAt: { not: null },
+      OR: [{ retirementNextAttempt: null }, { retirementNextAttempt: { lte: now } }],
+    },
+    orderBy: { retirementNextAttempt: 'asc' },
+    take: 10,
+  });
   for (const candidate of rows) await withRenewingLease(redis, `retired-${candidate.id}`, 30000, async scope => {
     const m = await db.mediaMapping.findUnique({ where: { id: candidate.id }, include: { lesson: { include: { section: { include: { course: true } } } } } });
     if (!m || !m.retiredAt || !m.assetId || scope.lost) return;

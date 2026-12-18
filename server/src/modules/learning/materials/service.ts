@@ -60,20 +60,41 @@ async function abandon(deps: MaterialsDeps, keys: string[]) {
 export async function reconcileMaterialObjects(deps: MaterialsDeps, limit = 25): Promise<number> {
   return withEntityLocks(['cron:materials'], async () => {
     const cutoff = new Date(deps.now() - 60 * 60 * 1000);
-    const rows = await deps.prisma.materialObject.findMany({ where: { OR: [{ state: 'DELETE' }, { state: 'PENDING', updatedAt: { lt: cutoff } }] }, orderBy: [{ updatedAt: 'asc' }, { storageKey: 'asc' }], take: limit });
+    const rows = await deps.prisma.materialObject.findMany({
+      where: {
+        OR: [
+          { state: { in: ['DELETE', 'DELETE_REQUIRED'] } },
+          { state: 'PENDING', updatedAt: { lt: cutoff } },
+        ],
+      },
+      orderBy: [{ updatedAt: 'asc' }, { storageKey: 'asc' }],
+      take: limit,
+    });
     let deleted = 0;
     for (const row of rows) {
       try {
-        await deps.prisma.$transaction(async tx => {
-          const current = await tx.materialObject.findUnique({ where: { storageKey: row.storageKey } });
-          if (!current || current.state === 'LIVE' || current.state === 'COMMITTED' || (current.state === 'PENDING' && current.updatedAt >= cutoff)) return;
-          await deps.storage.deleteObject(row.storageKey);
-          await tx.materialObject.delete({ where: { storageKey: row.storageKey } });
-          deleted++;
-        }, { timeout: 125_000 });
+        if (row.state === 'PENDING') {
+          // Atomically claim stale PENDING -> DELETE before any R2 I/O so a
+          // concurrent submitAssessment commit cannot have its R2 object deleted.
+          const claimed = await deps.prisma.materialObject.updateMany({
+            where: { storageKey: row.storageKey, state: 'PENDING', updatedAt: { lt: cutoff } },
+            data: { state: 'DELETE', updatedAt: new Date(deps.now()) },
+          });
+          if (claimed.count === 0) continue;
+        }
+        await deps.storage.deleteObject(row.storageKey);
+        const removed = await deps.prisma.materialObject.deleteMany({
+          where: { storageKey: row.storageKey, state: { in: ['DELETE', 'DELETE_REQUIRED'] } },
+        });
+        if (removed.count > 0) deleted++;
       } catch {
         // Fair retry: failed keys move behind other eligible work. They remain durable.
-        await deps.prisma.materialObject.updateMany({ where: { storageKey: row.storageKey, state: { notIn: ['LIVE', 'COMMITTED'] } }, data: { state: 'DELETE', updatedAt: new Date(deps.now()) } }).catch(() => undefined);
+        await deps.prisma.materialObject
+          .updateMany({
+            where: { storageKey: row.storageKey, state: { in: ['DELETE', 'DELETE_REQUIRED'] } },
+            data: { state: 'DELETE', updatedAt: new Date(deps.now()) },
+          })
+          .catch(() => undefined);
       }
     }
     return deleted;

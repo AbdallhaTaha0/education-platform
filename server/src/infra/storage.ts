@@ -24,6 +24,40 @@ export type StorageErrorCategory =
   | 'STORAGE_MALFORMED'
   | 'STORAGE_UNKNOWN';
 
+export interface R2ObjectLike {
+  size: number;
+  httpMetadata?: { contentType?: string };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface R2BucketLike {
+  get(key: string): Promise<R2ObjectLike | null>;
+  put(key: string, value: ArrayBuffer | ArrayBufferView | string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  head(key: string): Promise<{ size: number; httpMetadata?: { contentType?: string } } | null>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
+let workerR2BucketResolver: (() => R2BucketLike | undefined) | null = null;
+
+/** Register a per-request resolver for Cloudflare Workers native `env.MEDIA_BUCKET` binding. */
+export function setWorkerR2BucketResolver(resolver: () => R2BucketLike | undefined): void {
+  workerR2BucketResolver = resolver;
+}
+
+export function assertSafeStorageKey(key: string): string {
+  if (
+    typeof key !== 'string' ||
+    key.length === 0 ||
+    key.startsWith('/') ||
+    key.includes('\\') ||
+    /[\x00-\x1f\x7f]/.test(key) ||
+    key.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')
+  ) {
+    throw new ApiError(400, 'STORAGE_VALIDATION', 'Invalid storage object key.');
+  }
+  return key;
+}
+
 export interface StorageAdapterConfig {
   endpoint: string;
   region: string;
@@ -65,7 +99,14 @@ export class StorageClient {
   constructor(private readonly cfg: StorageAdapterConfig) {}
 
   /** Short-lived S3-compatible URL for direct browser transfer of private media. */
-  presign(method: 'GET' | 'PUT', key: string, expiresSeconds: number, contentType?: string): string {
+  presign(
+    method: 'GET' | 'PUT',
+    key: string,
+    expiresSeconds: number,
+    contentType?: string,
+    opts?: { responseCacheControl?: string },
+  ): string {
+    assertSafeStorageKey(key);
     const encode = (part: string) => encodeURIComponent(part).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
     const endpoint = new URL(this.cfg.endpoint);
     if (endpoint.search || endpoint.hash || endpoint.username || endpoint.password) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Invalid storage endpoint.');
@@ -82,6 +123,9 @@ export class StorageClient {
       ['X-Amz-Expires', String(expiresSeconds)],
       ['X-Amz-SignedHeaders', signedHeaders],
     ];
+    if (method === 'GET' && opts?.responseCacheControl) {
+      params.push(['response-cache-control', opts.responseCacheControl]);
+    }
     const canonicalQuery = params.map(([k, v]) => [encode(k), encode(v)] as const).sort(([ak, av], [bk, bv]) => (ak < bk ? -1 : ak > bk ? 1 : av < bv ? -1 : av > bv ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('&');
     const canonicalHeaders = `${method === 'PUT' ? `content-type:${contentType?.trim() ?? ''}\n` : ''}host:${endpoint.host}\n${method === 'PUT' ? 'if-none-match:*\n' : ''}`;
     const canonicalRequest = `${method}\n${path}\n${canonicalQuery}\n${canonicalHeaders}\n${signedHeaders}\nUNSIGNED-PAYLOAD`;
@@ -93,6 +137,7 @@ export class StorageClient {
   }
 
   private async request(method: string, key: string, body?: Uint8Array, contentType?: string): Promise<{ body: Uint8Array; contentType: string; contentLength: number; missing: boolean }> {
+    assertSafeStorageKey(key);
     const encode = (part: string) => encodeURIComponent(part).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
     const endpoint = new URL(this.cfg.endpoint);
     if (endpoint.search || endpoint.hash || endpoint.username || endpoint.password) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Invalid storage endpoint.');
@@ -133,6 +178,15 @@ export class StorageClient {
         if (!res.ok) {
           await res.body?.cancel();
           if ((res.status >= 500 || res.status === 429) && attempt < this.cfg.maxRetries) continue;
+          if (res.status === 401 || res.status === 403) {
+            throw new ApiError(502, 'STORAGE_UNAUTHORIZED', 'Private storage authorization failed.');
+          }
+          if (res.status === 400) {
+            throw new ApiError(400, 'STORAGE_VALIDATION', 'Private storage rejected the request.');
+          }
+          if (res.status === 412) {
+            throw new ApiError(412, 'STORAGE_CONFLICT', 'Private storage precondition failed.');
+          }
           throw new ApiError(503, 'STORAGE_SERVER', 'Private storage request failed.');
         }
         const chunks: Uint8Array[] = [];
@@ -164,10 +218,65 @@ export class StorageClient {
     }
     throw new ApiError(503, 'STORAGE_NETWORK', 'Private storage request failed.');
   }
-  async putObject(key: string, body: Uint8Array, contentType: string): Promise<void> { await this.request('PUT', key, body, contentType); }
-  async getObject(key: string): Promise<{ body: Uint8Array; contentType: string; contentLength: number }> { return this.request('GET', key); }
-  async deleteObject(key: string): Promise<void> { await this.request('DELETE', key); }
-  async headObject(key: string): Promise<{ contentType: string; contentLength: number } | null> { const result = await this.request('HEAD', key); return result.missing ? null : result; }
+  private nativeBucket(): R2BucketLike | undefined {
+    try {
+      return workerR2BucketResolver?.();
+    } catch {
+      return undefined;
+    }
+  }
+
+  async putObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
+    assertSafeStorageKey(key);
+    const bucket = this.nativeBucket();
+    if (bucket) {
+      await bucket.put(key, body, { httpMetadata: { contentType } });
+      return;
+    }
+    await this.request('PUT', key, body, contentType);
+  }
+
+  async getObject(key: string): Promise<{ body: Uint8Array; contentType: string; contentLength: number }> {
+    assertSafeStorageKey(key);
+    const bucket = this.nativeBucket();
+    if (bucket) {
+      const obj = await bucket.get(key);
+      if (!obj) throw new ApiError(404, 'STORAGE_NOT_FOUND', 'Private storage object not found.');
+      if (obj.size > 10_485_760) throw new ApiError(503, 'STORAGE_MALFORMED', 'Private storage response exceeds limit.');
+      const buf = new Uint8Array(await obj.arrayBuffer());
+      return {
+        body: buf,
+        contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream',
+        contentLength: buf.byteLength,
+      };
+    }
+    return this.request('GET', key);
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    assertSafeStorageKey(key);
+    const bucket = this.nativeBucket();
+    if (bucket) {
+      await bucket.delete(key);
+      return;
+    }
+    await this.request('DELETE', key);
+  }
+
+  async headObject(key: string): Promise<{ contentType: string; contentLength: number } | null> {
+    assertSafeStorageKey(key);
+    const bucket = this.nativeBucket();
+    if (bucket) {
+      const head = await bucket.head(key);
+      if (!head) return null;
+      return {
+        contentType: head.httpMetadata?.contentType ?? 'application/octet-stream',
+        contentLength: head.size,
+      };
+    }
+    const result = await this.request('HEAD', key);
+    return result.missing ? null : result;
+  }
 }
 export function createStorageClient(config: ServerConfig): StorageClient | null {
   const cfg = resolveStorageAdapterConfig(config);

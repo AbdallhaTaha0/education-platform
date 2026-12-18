@@ -31,7 +31,13 @@ export function createMaterialsRouter(_ctx: LearningRouteContext): Router {
   router.get('/resources/:id/download', ...read, readLimit(), asyncRoute(async (req, res) => {
     const user = studentOf(req);
     const { content, fileName, mimeType } = await getResourceContent(depsOf(req), user.userId, '', req.params['id']);
-    res.set({ 'Content-Type': mimeType, 'Content-Disposition': makeContentDisposition(fileName), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(content));
+    res.set({
+      'Content-Type': mimeType,
+      'Content-Disposition': makeContentDisposition(fileName),
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    }).send(Buffer.from(content));
   }));
   return router;
 }
