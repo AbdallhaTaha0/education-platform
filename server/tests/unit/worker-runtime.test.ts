@@ -404,4 +404,34 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
       (globalThis as unknown as { caches?: unknown }).caches = origCaches;
     }
   });
+
+  it('routes learning-progress, learning-view-heartbeat, and materials-read to native bindings with zero DO ratelimit fetches', async () => {
+    const { CloudflareCache } = await import('../../src/infra/cache.js');
+    const { DurableObjectLockProvider } = await import('../../src/infra/locks-do.js');
+    const { resolveRateLimiterForScope } = await import('../../src/infra/rate-limit-scopes.js');
+
+    const mutex = createMockDoNamespace();
+    const kv = createMockKv();
+    const calls: string[] = [];
+    const bindings = {
+      RL_PLAYBACK: { limit: async ({ key }: { key: string }) => { calls.push(`RL_PLAYBACK:${key}`); return { success: true }; } },
+      RL_HEARTBEAT: { limit: async ({ key }: { key: string }) => { calls.push(`RL_HEARTBEAT:${key}`); return { success: true }; } },
+      RL_MATERIALS: { limit: async ({ key }: { key: string }) => { calls.push(`RL_MATERIALS:${key}`); return { success: true }; } },
+    };
+    const cache = new CloudflareCache(
+      kv.kv,
+      new DurableObjectLockProvider(mutex.ns),
+      (scope) => resolveRateLimiterForScope(scope, bindings),
+    );
+
+    expect((await cache.checkRateLimit('learning-progress', '1.2.3.4', { windowSec: 60, max: 600 })).allowed).toBe(true);
+    expect((await cache.checkRateLimit('learning-view-heartbeat', '1.2.3.4', { windowSec: 60, max: 120 })).allowed).toBe(true);
+    expect((await cache.checkRateLimit('materials-read', '1.2.3.4', { windowSec: 60, max: 300 })).allowed).toBe(true);
+    expect(calls).toEqual([
+      'RL_PLAYBACK:learning-progress:1.2.3.4',
+      'RL_HEARTBEAT:learning-view-heartbeat:1.2.3.4',
+      'RL_MATERIALS:materials-read:1.2.3.4',
+    ]);
+    expect(mutex.fetchCalls.filter((u) => u.endsWith('/ratelimit'))).toHaveLength(0);
+  });
 });
