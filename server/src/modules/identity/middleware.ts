@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import type { PlatformCache as Redis } from '../../infra/cache.js';
 import { ApiError } from './errors.js';
-import { ACCESS_COOKIE, parseCookies } from './cookies.js';
+import { ACCESS_COOKIE, REFRESH_COOKIE, parseCookies } from './cookies.js';
 import { CSRF_HEADER, verifyAnonymousCsrf, verifySessionCsrf } from './csrf.js';
 import { checkRateLimit, rateLimited, type RateLimit } from './rateLimit.js';
 import { getActiveSession, SESSION_TOMBSTONE_TTL_SEC, tombstoneKey } from './store.js';
@@ -88,7 +88,12 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   void (async () => {
     const cookies = parseCookies(req.headers.cookie);
     const token = cookies[ACCESS_COOKIE];
-    if (!token) throw new ApiError(401, 'TOKEN_MISSING', 'Authentication is required.');
+    if (!token) {
+      if (cookies[REFRESH_COOKIE]) {
+        throw new ApiError(401, 'SESSION_EXPIRED', 'Session has expired.');
+      }
+      throw new ApiError(401, 'TOKEN_MISSING', 'Authentication is required.');
+    }
     const now = nowMs(deps);
     const claims = verifyAccessToken(token, deps.auth, now);
     await ensureRedis(deps.redis);

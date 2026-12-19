@@ -55,8 +55,8 @@ export function readCsrfCookie(): string | null {
   return match ? decodeURIComponent(match.slice(CSRF_COOKIE.length + 1)) : null;
 }
 
-async function ensureCsrf(): Promise<string> {
-  const existing = readCsrfCookie();
+async function ensureCsrf(force = false): Promise<string> {
+  const existing = force ? null : readCsrfCookie();
   if (existing) return existing;
   const res = await fetch(`${API_BASE}/auth/csrf`, {
     credentials: 'include',
@@ -110,12 +110,21 @@ function refreshOnce(): Promise<boolean> {
           });
           if (current.ok) return true;
           if (current.status !== 401 || !canAttemptRefresh((await parseFailure(current)).code)) return false;
-          const csrf = await ensureCsrf();
-          const res = await fetch(`${API_BASE}/auth/refresh`, {
+          let csrf = await ensureCsrf();
+          let res = await fetch(`${API_BASE}/auth/refresh`, {
             method: 'POST',
             credentials: 'include',
             headers: { Accept: 'application/json', [CSRF_HEADER]: csrf },
           });
+          if (res.status === 403 && (await parseFailure(res.clone())).code === 'CSRF_INVALID') {
+            // Refresh rejects CSRF before consuming the token; rebind via /auth/csrf and retry once.
+            csrf = await ensureCsrf(true);
+            res = await fetch(`${API_BASE}/auth/refresh`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: { Accept: 'application/json', [CSRF_HEADER]: csrf },
+            });
+          }
           return res.ok;
         };
         return typeof navigator !== 'undefined' && navigator.locks
