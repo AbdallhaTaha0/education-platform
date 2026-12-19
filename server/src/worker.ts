@@ -8,6 +8,7 @@ import { PrismaD1 } from '@prisma/adapter-d1';
 import { createApp } from './app.js';
 import { loadConfig, type ServerConfig } from './config.js';
 import { CloudflareCache, type KVNamespaceLike, type RateLimiterLike } from './infra/cache.js';
+import { resolveRateLimiterForScope } from './infra/rate-limit-scopes.js';
 import {
   DurableObjectLockProvider,
   MutexDurableObject as BaseMutexDurableObject,
@@ -101,6 +102,8 @@ export interface WorkerEnv {
   RL_REFRESH?: RateLimiterLike;
   RL_PUBLIC?: RateLimiterLike;
   RL_PLAYBACK?: RateLimiterLike;
+  RL_HEARTBEAT?: RateLimiterLike;
+  RL_MATERIALS?: RateLimiterLike;
   [key: string]: unknown;
 }
 
@@ -266,24 +269,7 @@ function buildIsolateRuntime(env: WorkerEnv) {
   const cache = new CloudflareCache(
     scopedBindingProxy((e) => e.SESSION_KV as unknown as object) as unknown as KVNamespaceLike,
     lockProvider,
-    (scope) => {
-      const activeEnv = currentEnv();
-      if (scope === 'login') return activeEnv?.RL_LOGIN;
-      if (scope === 'refresh') return activeEnv?.RL_REFRESH;
-      if (scope === 'progress' || scope === 'view-heartbeat') return activeEnv?.RL_PLAYBACK;
-      if (
-        scope === 'preview-video' ||
-        scope === 'auth-csrf' ||
-        scope === 'auth-logout' ||
-        scope === 'auth-logout-all' ||
-        scope === 'auth-accept-legal' ||
-        scope === 'notifications-ws' ||
-        scope === 'google-oauth'
-      ) {
-        return activeEnv?.RL_PUBLIC;
-      }
-      return undefined;
-    },
+    (scope) => resolveRateLimiterForScope(scope, currentEnv()),
   );
   const prisma = new Proxy({} as PrismaClient, {
     get(_target, prop) {

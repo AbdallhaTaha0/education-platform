@@ -1,0 +1,177 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import {
+  reorderCourseSectionsSafely,
+  reorderSectionLessonsSafely,
+} from '../../src/modules/platform-ops/routes.js';
+
+function makeFakeReorderPrisma(opts: {
+  initialSections?: Array<{ id: string; courseId: string; position: number }>;
+  initialLessons?: Array<{ id: string; sectionId: string; position: number }>;
+  failOnUpdateCall?: number;
+}) {
+  const sections = (opts.initialSections ?? []).map((r) => ({ ...r }));
+  const lessons = (opts.initialLessons ?? []).map((r) => ({ ...r }));
+  let updateCallCount = 0;
+
+  const prisma = {
+    courseSection: {
+      findFirst: vi.fn(async ({ where }: { where: { id: string; courseId: string } }) => {
+        const found = sections.find((s) => s.id === where.id && s.courseId === where.courseId);
+        return found ? { id: found.id } : null;
+      }),
+      findMany: vi.fn(async ({ where }: { where: { courseId: string } }) =>
+        sections
+          .filter((s) => s.courseId === where.courseId)
+          .map((s) => ({ id: s.id, position: s.position })),
+      ),
+      updateMany: vi.fn(
+        async ({ where, data }: { where: { id: string; courseId: string }; data: { position: number } }) => {
+          updateCallCount += 1;
+          if (opts.failOnUpdateCall && updateCallCount === opts.failOnUpdateCall) {
+            throw new Error('D1 transient write error');
+          }
+          let count = 0;
+          for (const row of sections) {
+            if (row.id === where.id && row.courseId === where.courseId) {
+              row.position = data.position;
+              count += 1;
+            }
+          }
+          return { count };
+        },
+      ),
+    },
+    lesson: {
+      findMany: vi.fn(async ({ where }: { where: { sectionId: string } }) =>
+        lessons
+          .filter((l) => l.sectionId === where.sectionId)
+          .map((l) => ({ id: l.id, position: l.position })),
+      ),
+      updateMany: vi.fn(
+        async ({ where, data }: { where: { id: string; sectionId: string }; data: { position: number } }) => {
+          updateCallCount += 1;
+          if (opts.failOnUpdateCall && updateCallCount === opts.failOnUpdateCall) {
+            throw new Error('D1 transient write error');
+          }
+          let count = 0;
+          for (const row of lessons) {
+            if (row.id === where.id && row.sectionId === where.sectionId) {
+              row.position = data.position;
+              count += 1;
+            }
+          }
+          return { count };
+        },
+      ),
+    },
+    $executeRaw: vi.fn(async (sql: { strings?: readonly string[]; values?: readonly unknown[] }) => {
+      const text = (sql.strings ?? []).join('?');
+      const targetId = String(sql.values?.[0] ?? '');
+      if (text.includes('"CourseSection"') && text.includes('position < 100000')) {
+        for (const row of sections) {
+          if (row.courseId === targetId && row.position < 100000) row.position += 100000;
+        }
+      } else if (text.includes('"CourseSection"')) {
+        for (const row of sections) {
+          if (row.courseId === targetId) row.position += 100000;
+        }
+      } else if (text.includes('"Lesson"') && text.includes('position < 100000')) {
+        for (const row of lessons) {
+          if (row.sectionId === targetId && row.position < 100000) row.position += 100000;
+        }
+      } else if (text.includes('"Lesson"')) {
+        for (const row of lessons) {
+          if (row.sectionId === targetId) row.position += 100000;
+        }
+      }
+      return 0;
+    }),
+  };
+
+  return {
+    prisma: prisma as unknown as PrismaClient,
+    sections,
+    lessons,
+    resetFailures: () => {
+      opts.failOnUpdateCall = undefined;
+    },
+  };
+}
+
+describe('reorder atomicity and compensating rollback', () => {
+  it('reorders course sections deterministically from 1..N', async () => {
+    const fake = makeFakeReorderPrisma({
+      initialSections: [
+        { id: 's1', courseId: 'c1', position: 1 },
+        { id: 's2', courseId: 'c1', position: 2 },
+        { id: 's3', courseId: 'c1', position: 3 },
+      ],
+    });
+    await reorderCourseSectionsSafely(fake.prisma, 'c1', ['s3', 's1', 's2']);
+    expect(fake.sections.map((s) => [s.id, s.position])).toEqual([
+      ['s1', 2],
+      ['s2', 3],
+      ['s3', 1],
+    ]);
+  });
+
+  it('rolls back section positions with zero >=100001 residue on mid-loop failure and converges on retry', async () => {
+    const fake = makeFakeReorderPrisma({
+      initialSections: [
+        { id: 's1', courseId: 'c1', position: 1 },
+        { id: 's2', courseId: 'c1', position: 2 },
+        { id: 's3', courseId: 'c1', position: 3 },
+      ],
+      failOnUpdateCall: 2,
+    });
+    await expect(
+      reorderCourseSectionsSafely(fake.prisma, 'c1', ['s3', 's1', 's2']),
+    ).rejects.toThrow('D1 transient write error');
+
+    expect(fake.sections.every((s) => s.position < 100000)).toBe(true);
+    expect(fake.sections.map((s) => [s.id, s.position])).toEqual([
+      ['s1', 1],
+      ['s2', 2],
+      ['s3', 3],
+    ]);
+
+    fake.resetFailures();
+    await reorderCourseSectionsSafely(fake.prisma, 'c1', ['s3', 's1', 's2']);
+    expect(fake.sections.map((s) => [s.id, s.position])).toEqual([
+      ['s1', 2],
+      ['s2', 3],
+      ['s3', 1],
+    ]);
+  });
+
+  it('rolls back lesson positions with zero >=100001 residue on mid-loop failure and converges on retry', async () => {
+    const fake = makeFakeReorderPrisma({
+      initialSections: [{ id: 's1', courseId: 'c1', position: 1 }],
+      initialLessons: [
+        { id: 'l1', sectionId: 's1', position: 1 },
+        { id: 'l2', sectionId: 's1', position: 2 },
+        { id: 'l3', sectionId: 's1', position: 3 },
+      ],
+      failOnUpdateCall: 2,
+    });
+    await expect(
+      reorderSectionLessonsSafely(fake.prisma, 'c1', 's1', ['l2', 'l3', 'l1']),
+    ).rejects.toThrow('D1 transient write error');
+
+    expect(fake.lessons.every((l) => l.position < 100000)).toBe(true);
+    expect(fake.lessons.map((l) => [l.id, l.position])).toEqual([
+      ['l1', 1],
+      ['l2', 2],
+      ['l3', 3],
+    ]);
+
+    fake.resetFailures();
+    await reorderSectionLessonsSafely(fake.prisma, 'c1', 's1', ['l2', 'l3', 'l1']);
+    expect(fake.lessons.map((l) => [l.id, l.position])).toEqual([
+      ['l1', 3],
+      ['l2', 1],
+      ['l3', 2],
+    ]);
+  });
+});

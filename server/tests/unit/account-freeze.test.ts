@@ -20,6 +20,7 @@ function makeMockCtx(targetRole: 'STUDENT' | 'ADMIN' = 'STUDENT') {
   const tombstones: string[] = [];
   const authSessionUpdateMany = vi.fn().mockResolvedValue({ count: activeSessions.length });
   const refreshTokenUpdateMany = vi.fn().mockResolvedValue({ count: 2 });
+  const playbackReferenceUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
 
   const tx = {
     user: {
@@ -36,6 +37,9 @@ function makeMockCtx(targetRole: 'STUDENT' | 'ADMIN' = 'STUDENT') {
     },
     refreshToken: {
       updateMany: refreshTokenUpdateMany,
+    },
+    playbackReference: {
+      updateMany: playbackReferenceUpdateMany,
     },
     auditEvent: {
       create: vi.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
@@ -69,12 +73,28 @@ function makeMockCtx(targetRole: 'STUDENT' | 'ADMIN' = 'STUDENT') {
     },
   };
 
-  return { ctx, userState, auditEvents, tombstones, authSessionUpdateMany, refreshTokenUpdateMany };
+  return {
+    ctx,
+    userState,
+    auditEvents,
+    tombstones,
+    authSessionUpdateMany,
+    refreshTokenUpdateMany,
+    playbackReferenceUpdateMany,
+  };
 }
 
 describe('admin student account freeze and re-enable', () => {
-  it('freezes a student account, revokes all active sessions, sets tombstones, and audits', async () => {
-    const { ctx, userState, auditEvents, tombstones, authSessionUpdateMany, refreshTokenUpdateMany } = makeMockCtx('STUDENT');
+  it('freezes a student account, revokes all active sessions, terminates NO_DRM playback, sets tombstones, and audits', async () => {
+    const {
+      ctx,
+      userState,
+      auditEvents,
+      tombstones,
+      authSessionUpdateMany,
+      refreshTokenUpdateMany,
+      playbackReferenceUpdateMany,
+    } = makeMockCtx('STUDENT');
 
     const frozen = await setStudentAccountStatus(ctx, ADMIN_ID, STUDENT_ID, {
       disabled: true,
@@ -88,6 +108,17 @@ describe('admin student account freeze and re-enable', () => {
     expect(userState.disabledAt?.getTime()).toBe(NOW);
     expect(authSessionUpdateMany).toHaveBeenCalledTimes(1);
     expect(refreshTokenUpdateMany).toHaveBeenCalledTimes(1);
+    expect(playbackReferenceUpdateMany).toHaveBeenCalledTimes(1);
+    expect(playbackReferenceUpdateMany).toHaveBeenCalledWith({
+      where: { studentId: STUDENT_ID, provider: 'NO_DRM', status: 'ACTIVE' },
+      data: {
+        status: 'TERMINATED',
+        terminationStatus: 'COMPLETED',
+        pendingEndReason: null,
+        nextTerminationAt: null,
+        endedAt: new Date(NOW),
+      },
+    });
     expect(tombstones).toEqual(['sess-1', 'sess-2']);
     expect(auditEvents[0]).toMatchObject({
       actorUserId: ADMIN_ID,
@@ -99,6 +130,7 @@ describe('admin student account freeze and re-enable', () => {
     expect(enabled.student.disabledAt).toBeNull();
     expect(enabled.student.disabledReason).toBeNull();
     expect(enabled.revokedSessions).toBe(0);
+    expect(playbackReferenceUpdateMany).toHaveBeenCalledTimes(1);
     expect(auditEvents[1]).toMatchObject({
       actorUserId: ADMIN_ID,
       action: 'STUDENT_ACCOUNT_ENABLED',

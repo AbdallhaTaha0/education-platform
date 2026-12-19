@@ -38,6 +38,98 @@ export function mapAnnouncementSchoolYear(audience: string): string | null {
   return ANNOUNCEMENT_SCHOOL_YEAR[audience] ?? null;
 }
 
+/**
+ * Reorder all sections of a course with snapshot + compensating rollback so a
+ * mid-loop D1 write failure never leaves rows stuck at position >= 100001.
+ */
+export async function reorderCourseSectionsSafely(
+  prisma: PrismaClient,
+  courseId: string,
+  ids: string[],
+): Promise<void> {
+  const existing = await prisma.courseSection.findMany({
+    where: { courseId },
+    select: { id: true, position: true },
+  });
+  const existingSet = new Set(existing.map((s) => s.id));
+  if (existingSet.size !== ids.length || ids.some((id) => !existingSet.has(id))) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds must exactly match all sections in this course.');
+  }
+  await prisma.$executeRaw(
+    Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${courseId}`,
+  );
+  try {
+    for (let i = 0; i < ids.length; i += 1) {
+      await prisma.courseSection.updateMany({
+        where: { id: ids[i]!, courseId },
+        data: { position: i + 1 },
+      });
+    }
+  } catch (err) {
+    // Compensating rollback: shift any already-reassigned rows back above 100000
+    // to avoid unique position collisions, then restore the exact snapshot.
+    await prisma.$executeRaw(
+      Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${courseId} AND position < 100000`,
+    );
+    for (const prev of existing) {
+      await prisma.courseSection.updateMany({
+        where: { id: prev.id, courseId },
+        data: { position: prev.position },
+      });
+    }
+    throw err;
+  }
+}
+
+/**
+ * Reorder all lessons of a section with snapshot + compensating rollback so a
+ * mid-loop D1 write failure never leaves rows stuck at position >= 100001.
+ */
+export async function reorderSectionLessonsSafely(
+  prisma: PrismaClient,
+  courseId: string,
+  sectionId: string,
+  ids: string[],
+): Promise<void> {
+  const section = await prisma.courseSection.findFirst({
+    where: { id: sectionId, courseId },
+    select: { id: true },
+  });
+  if (!section) {
+    throw new ApiError(404, 'SECTION_NOT_FOUND', 'Section not found.');
+  }
+  const existing = await prisma.lesson.findMany({
+    where: { sectionId },
+    select: { id: true, position: true },
+  });
+  const existingSet = new Set(existing.map((l) => l.id));
+  if (existingSet.size !== ids.length || ids.some((id) => !existingSet.has(id))) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'lessonIds must exactly match all lessons in this section.');
+  }
+  await prisma.$executeRaw(
+    Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${sectionId}`,
+  );
+  try {
+    for (let i = 0; i < ids.length; i += 1) {
+      await prisma.lesson.updateMany({
+        where: { id: ids[i]!, sectionId },
+        data: { position: i + 1 },
+      });
+    }
+  } catch (err) {
+    await prisma.$executeRaw(
+      Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${sectionId} AND position < 100000`,
+    );
+    for (const prev of existing) {
+      await prisma.lesson.updateMany({
+        where: { id: prev.id, sectionId },
+        data: { position: prev.position },
+      });
+    }
+    throw err;
+  }
+}
+
 function actorId(req: Express.Request): string {
   const auth = (req as unknown as { auth?: { userId?: string } }).auth;
   if (!auth?.userId) throw new ApiError(401, 'TOKEN_MISSING', 'Authentication required.');
@@ -834,57 +926,18 @@ export function createPlatformOpsRouter(deps: {
         if (new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'VALIDATION_ERROR', 'Duplicate section IDs are not allowed.');
         }
-        await withEntityLocks([`course:${courseId}`], async () => {
-          const existing = await prisma.courseSection.findMany({
-            where: { courseId },
-            select: { id: true },
-          });
-          const existingSet = new Set(existing.map((s) => s.id));
-          if (existingSet.size !== ids.length || ids.some((id) => !existingSet.has(id))) {
-            throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds must exactly match all sections in this course.');
-          }
-          await prisma.$executeRaw(
-            Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${courseId}`,
-          );
-          for (let i = 0; i < ids.length; i += 1) {
-            await prisma.courseSection.updateMany({
-              where: { id: ids[i]!, courseId },
-              data: { position: i + 1 },
-            });
-          }
-        });
+        await withEntityLocks([`course:${courseId}`], () =>
+          reorderCourseSectionsSafely(prisma, courseId, ids),
+        );
       } else if (body.sectionId && Array.isArray(body.lessonIds) && body.lessonIds.length > 0) {
         const sectionId = body.sectionId;
         const ids = body.lessonIds;
         if (new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'VALIDATION_ERROR', 'Duplicate lesson IDs are not allowed.');
         }
-        await withEntityLocks([`course:${courseId}`], async () => {
-          const section = await prisma.courseSection.findFirst({
-            where: { id: sectionId, courseId },
-            select: { id: true },
-          });
-          if (!section) {
-            throw new ApiError(404, 'SECTION_NOT_FOUND', 'Section not found.');
-          }
-          const existing = await prisma.lesson.findMany({
-            where: { sectionId },
-            select: { id: true },
-          });
-          const existingSet = new Set(existing.map((l) => l.id));
-          if (existingSet.size !== ids.length || ids.some((id) => !existingSet.has(id))) {
-            throw new ApiError(400, 'VALIDATION_ERROR', 'lessonIds must exactly match all lessons in this section.');
-          }
-          await prisma.$executeRaw(
-            Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${sectionId}`,
-          );
-          for (let i = 0; i < ids.length; i += 1) {
-            await prisma.lesson.updateMany({
-              where: { id: ids[i]!, sectionId },
-              data: { position: i + 1 },
-            });
-          }
-        });
+        await withEntityLocks([`course:${courseId}`], () =>
+          reorderSectionLessonsSafely(prisma, courseId, sectionId, ids),
+        );
       } else {
         throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds or sectionId + lessonIds required.');
       }
