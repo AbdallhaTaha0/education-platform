@@ -109,4 +109,48 @@ describe('shared-cookie session refresh', () => {
       '/api/auth/me',
     ]);
   });
+
+  it('rebinds CSRF via /auth/csrf and retries refresh once when refresh returns 403 CSRF_INVALID', async () => {
+    const cookie = { cookie: 'edu_csrf=stale-csrf' };
+    vi.stubGlobal('document', cookie);
+    let refreshed = false;
+    let refreshAttempts = 0;
+    const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/me') {
+        return refreshed
+          ? new Response(JSON.stringify({ data: { user: { id: 'u1' } } }))
+          : expired();
+      }
+      if (path === '/api/auth/csrf') {
+        cookie.cookie = 'edu_csrf=rebound-csrf';
+        return new Response('{"data":{"ok":true}}');
+      }
+      if (path === '/api/auth/refresh') {
+        refreshAttempts++;
+        const sent = new Headers(init?.headers).get('x-csrf-token');
+        if (refreshAttempts === 1) {
+          expect(sent).toBe('stale-csrf');
+          return new Response(JSON.stringify({ error: { code: 'CSRF_INVALID' } }), { status: 403 });
+        }
+        expect(sent).toBe('rebound-csrf');
+        refreshed = true;
+        cookie.cookie = 'edu_csrf=rotated-csrf';
+        return new Response('{}');
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const { apiFetch } = await import('./auth');
+    const body = await apiFetch<{ data: { user: { id: string } } }>('/auth/me', { retryOnAuth: true });
+    expect(body).toEqual({ data: { user: { id: 'u1' } } });
+    expect(refreshAttempts).toBe(2);
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      '/api/auth/me',
+      '/api/auth/me',
+      '/api/auth/refresh',
+      '/api/auth/csrf',
+      '/api/auth/refresh',
+      '/api/auth/me',
+    ]);
+  });
 });

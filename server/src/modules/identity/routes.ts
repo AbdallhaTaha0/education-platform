@@ -18,6 +18,7 @@ import {
   CSRF_COOKIE,
   CSRF_MAX_AGE_SEC,
   parseCookies,
+  REFRESH_COOKIE,
   type CookieFlags,
 } from './cookies.js';
 import { csrfDigest, CSRF_HEADER, issueCsrfToken, verifyAnonymousCsrf } from './csrf.js';
@@ -31,7 +32,7 @@ import {
   resolveOAuthOrigin,
 } from './google-oauth.js';
 import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
-import { verifyAccessToken } from './tokens.js';
+import { sha256Hex, verifyAccessToken } from './tokens.js';
 import { updateProfile, studentDirectory, setStudentAccountStatus } from './profile.js';
 import { readStudentProfile, editStudentProfile } from './student-profile.js';
 import {
@@ -113,8 +114,42 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     asyncRoute(async (req, res) => {
       const now = ctx.clock ? ctx.clock() : Date.now();
       const token = issueCsrfToken();
-      const accessToken = parseCookies(req.headers.cookie)[ACCESS_COOKIE];
+      const cookies = parseCookies(req.headers.cookie);
+      const accessToken = cookies[ACCESS_COOKIE];
       if (!accessToken) {
+        const refreshSecret = cookies[REFRESH_COOKIE];
+        if (refreshSecret && ctx.prisma.refreshToken?.findUnique) {
+          const refreshRow = await ctx.prisma.refreshToken.findUnique({
+            where: { tokenHash: sha256Hex(refreshSecret) },
+            select: { sessionId: true, consumed: true },
+          });
+          if (refreshRow && !refreshRow.consumed) {
+            const tombstoned =
+              ctx.redis &&
+              typeof ctx.redis.hasTombstone === 'function' &&
+              (await ctx.redis.hasTombstone(refreshRow.sessionId));
+            const active = tombstoned
+              ? null
+              : await getActiveSession(ctx.prisma, refreshRow.sessionId, now);
+            if (active?.ok && (active.user.disabledAt === null || active.user.disabledAt === undefined)) {
+              const existingCsrf = cookies[CSRF_COOKIE];
+              if (existingCsrf && active.csrfHash && safeEqualHash(csrfDigest(existingCsrf), active.csrfHash)) {
+                res.status(200).json(ok({ ok: true }));
+                return;
+              }
+              const bound = await bindSessionCsrf(ctx.prisma, refreshRow.sessionId, csrfDigest(token), now);
+              if (bound) {
+                const remainingSec = Math.max(
+                  1,
+                  Math.floor((active.absoluteExpiresAt.getTime() - now) / 1000),
+                );
+                setCookies(res, [csrfCookie(token, flagsOf(ctx), remainingSec)]);
+                res.status(200).json(ok({ ok: true }));
+                return;
+              }
+            }
+          }
+        }
         setCookies(res, [csrfCookie(token, flagsOf(ctx), CSRF_MAX_AGE_SEC)]);
         res.status(200).json(ok({ ok: true }));
         return;

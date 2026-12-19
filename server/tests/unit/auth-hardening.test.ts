@@ -551,4 +551,112 @@ describe('AUTH hardening regressions', () => {
 
     expect(order).toEqual(['studentProfile.upsert', 'user.update']);
   });
+
+  it('requireAuth returns SESSION_EXPIRED when edu_access is absent but edu_refresh is present', async () => {
+    const runGuard = async (cookieHeader: string | undefined) => {
+      const req = {
+        headers: cookieHeader ? { cookie: cookieHeader } : {},
+        app: {
+          get: () => ({
+            prisma: {},
+            redis: {},
+            auth: { ...TOKEN_CFG, allowedOrigins: ['https://fayqedu.com'] },
+          }),
+        },
+      };
+      return new Promise<unknown>((resolve) => {
+        requireAuth(req as never, {} as never, (err?: unknown) => resolve(err));
+      });
+    };
+
+    await expect(runGuard(undefined)).resolves.toMatchObject({ status: 401, code: 'TOKEN_MISSING' });
+    await expect(runGuard('edu_refresh=valid-refresh-secret')).resolves.toMatchObject({
+      status: 401,
+      code: 'SESSION_EXPIRED',
+    });
+  });
+
+  it('GET /auth/csrf binds CSRF to an active edu_refresh session when edu_access is absent', async () => {
+    const now = Date.now();
+    let boundHash: string | null = null;
+    const prisma = {
+      refreshToken: {
+        findUnique: vi.fn().mockResolvedValue({ sessionId: 'sess-refresh-1', consumed: false }),
+      },
+      authSession: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'sess-refresh-1',
+          userId: 'u1',
+          revokedAt: null,
+          absoluteExpiresAt: new Date(now + 10 * 24 * 60 * 60 * 1000),
+          csrfHash: 'old-mismatched-hash',
+          user: {
+            id: 'u1',
+            email: 's@example.com',
+            phone: '+201000000001',
+            displayName: 'Student',
+            role: 'STUDENT',
+            createdAt: new Date(now),
+            disabledAt: null,
+            mustChangePassword: false,
+            legalConsentAt: new Date(now),
+          },
+        }),
+        updateMany: vi.fn(async (arg: { data: { csrfHash: string } }) => {
+          boundHash = arg.data.csrfHash;
+          return { count: 1 };
+        }),
+      },
+    };
+    const router = createAuthRouter({
+      prisma: prisma as never,
+      redis: {
+        checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, retryAfterSec: 0 }),
+        hasTombstone: vi.fn().mockResolvedValue(false),
+      } as never,
+      auth: {
+        ...TOKEN_CFG,
+        argon2: { memoryKb: 1024, timeCost: 1, parallelism: 1 },
+        allowedOrigins: ['https://fayqedu.com'],
+        cookieSecure: true,
+      },
+      clock: () => now,
+    });
+
+    const layer = (router as unknown as { stack: Array<{ route?: { path: string; stack: Array<{ handle: Function }> } }> })
+      .stack.find((l) => l.route?.path === '/csrf');
+    const handler = layer!.route!.stack[layer!.route!.stack.length - 1]!.handle;
+
+    const headers: Record<string, unknown> = {};
+    let statusCode = 0;
+    const res = {
+      getHeader: (k: string) => headers[k],
+      setHeader: (k: string, v: unknown) => {
+        headers[k] = v;
+      },
+      status: (code: number) => {
+        statusCode = code;
+        return res;
+      },
+      json: vi.fn(),
+    };
+    await new Promise<void>((resolve, reject) => {
+      res.json.mockImplementation(() => resolve());
+      handler(
+        { headers: { cookie: 'edu_refresh=active-refresh-secret; edu_csrf=stale-token' } },
+        res,
+        (err?: unknown) => (err ? reject(err) : resolve()),
+      );
+    });
+
+    expect(statusCode).toBe(200);
+    expect(boundHash).not.toBeNull();
+    const setCookies = headers['Set-Cookie'] as string[];
+    const csrfSet = setCookies.find((c) => c.startsWith('edu_csrf=')) ?? '';
+    expect(csrfSet).toContain('SameSite=Lax');
+    expect(csrfSet).toContain('Secure');
+    // Max-Age should track the remaining ~10-day session lifetime, not the 1-day anonymous fallback.
+    const maxAgeMatch = /Max-Age=(\d+)/.exec(csrfSet);
+    expect(Number(maxAgeMatch?.[1])).toBeGreaterThan(86400);
+  });
 });

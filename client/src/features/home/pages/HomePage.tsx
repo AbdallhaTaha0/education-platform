@@ -137,8 +137,8 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
             </h1>
             <p className="hl-hero__lead">
               {c(
-                'دورات البرمجة والذكاء الاصطناعي مسجّلة لطلاب الصفين الأول والثاني الثانوي (عربي ولغات). افهم كل فكرة واكتب الكود بنفسك، وتدرّب باختبارات وواجبات مصحّحة في الوقت الذي يناسبك.',
-                'Recorded Programming & AI courses for first and second secondary students (Arabic & Languages). Understand every concept, practice with real quizzes and graded homework, and learn on your schedule.',
+                'دورات البرمجة والذكاء الاصطناعي مسجّلة لطلاب الصفين الأول والثاني الثانوي. افهم كل فكرة واكتب الكود بنفسك، وتدرّب باختبارات وواجبات مصحّحة في الوقت الذي يناسبك.',
+                'Recorded Programming & AI courses for first and second secondary students. Understand every concept, practice with real quizzes and graded homework, and learn on your schedule.',
               )}
             </p>
             <div className="hl-hero__actions">
@@ -158,8 +158,8 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
             </div>
             <p className="hl-hero__reassure">
               {c(
-                'دورة تمهيدية مجانية · معاينة للدرس الأول · دون بطاقة بنكية',
-                'Free starter course · Free first-lesson preview · No credit card needed',
+                'دورة تمهيدية مجانية · معاينة للدرس الأول',
+                'Free starter course · Free first-lesson preview',
               )}
             </p>
             <p className="hl-hero__slogan" data-testid="brand-slogan">
@@ -183,7 +183,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
             />
             <figcaption className="hl-showcase__bar">
               <span className="hl-showcase__meta">
-                {c('ابدأ بثقة · شرح البرمجة والذكاء الاصطناعي (عربي ولغات)', 'Start right · Programming & AI for Arabic & Languages')}
+                {c('ابدأ بثقة · شرح البرمجة والذكاء الاصطناعي', 'Start right · Programming & AI')}
               </span>
               <div className="hl-grade-pills" role="group" aria-label={c('اختر صفّك الدراسي', 'Which grade are you in?')}>
                 {[
@@ -361,8 +361,8 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               <h2>{c('ابدأ رحلتك في البرمجة بفهم عميق وتطبيق عملي.', 'Find the right course for your studies.')}</h2>
               <p>
                 {c(
-                  'دورة تمهيدية مجانية · معاينة للدرس الأول · دون بطاقة بنكية — ابدأ الآن على FAYQ.',
-                  'Free starter course · Free first-lesson preview · No credit card needed.',
+                  'دورة تمهيدية مجانية · معاينة للدرس الأول — ابدأ الآن على FAYQ.',
+                  'Free starter course · Free first-lesson preview.',
                 )}
               </p>
             </div>
