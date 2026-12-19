@@ -5,6 +5,21 @@ import {
   reorderSectionLessonsSafely,
 } from '../../src/modules/platform-ops/routes.js';
 
+function assertUnique(
+  rows: Array<{ courseId?: string; sectionId?: string; position: number }>,
+  parentKey: 'courseId' | 'sectionId',
+  table: string,
+): void {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = `${row[parentKey]}:${row.position}`;
+    if (seen.has(key)) {
+      throw new Error(`UNIQUE constraint failed: ${table}.${parentKey}, ${table}.position (${key})`);
+    }
+    seen.add(key);
+  }
+}
+
 function makeFakeReorderPrisma(opts: {
   initialSections?: Array<{ id: string; courseId: string; position: number }>;
   initialLessons?: Array<{ id: string; sectionId: string; position: number }>;
@@ -31,10 +46,16 @@ function makeFakeReorderPrisma(opts: {
           if (opts.failOnUpdateCall && updateCallCount === opts.failOnUpdateCall) {
             throw new Error('D1 transient write error');
           }
+          const next = sections.map((row) =>
+            row.id === where.id && row.courseId === where.courseId
+              ? { ...row, position: data.position }
+              : row,
+          );
+          assertUnique(next, 'courseId', 'CourseSection');
           let count = 0;
-          for (const row of sections) {
-            if (row.id === where.id && row.courseId === where.courseId) {
-              row.position = data.position;
+          for (let i = 0; i < sections.length; i += 1) {
+            if (sections[i]!.position !== next[i]!.position) {
+              sections[i]!.position = next[i]!.position;
               count += 1;
             }
           }
@@ -54,10 +75,16 @@ function makeFakeReorderPrisma(opts: {
           if (opts.failOnUpdateCall && updateCallCount === opts.failOnUpdateCall) {
             throw new Error('D1 transient write error');
           }
+          const next = lessons.map((row) =>
+            row.id === where.id && row.sectionId === where.sectionId
+              ? { ...row, position: data.position }
+              : row,
+          );
+          assertUnique(next, 'sectionId', 'Lesson');
           let count = 0;
-          for (const row of lessons) {
-            if (row.id === where.id && row.sectionId === where.sectionId) {
-              row.position = data.position;
+          for (let i = 0; i < lessons.length; i += 1) {
+            if (lessons[i]!.position !== next[i]!.position) {
+              lessons[i]!.position = next[i]!.position;
               count += 1;
             }
           }
@@ -68,21 +95,28 @@ function makeFakeReorderPrisma(opts: {
     $executeRaw: vi.fn(async (sql: { strings?: readonly string[]; values?: readonly unknown[] }) => {
       const text = (sql.strings ?? []).join('?');
       const targetId = String(sql.values?.[0] ?? '');
-      if (text.includes('"CourseSection"') && text.includes('position < 100000')) {
-        for (const row of sections) {
-          if (row.courseId === targetId && row.position < 100000) row.position += 100000;
-        }
-      } else if (text.includes('"CourseSection"')) {
-        for (const row of sections) {
-          if (row.courseId === targetId) row.position += 100000;
-        }
-      } else if (text.includes('"Lesson"') && text.includes('position < 100000')) {
-        for (const row of lessons) {
-          if (row.sectionId === targetId && row.position < 100000) row.position += 100000;
+      const deltaMatch = text.match(/position\s*\+\s*(\d+)/);
+      const delta = deltaMatch ? Number(deltaMatch[1]) : 100000;
+      const onlyBelow100k = text.includes('position < 100000');
+      if (text.includes('"CourseSection"')) {
+        const next = sections.map((row) =>
+          row.courseId === targetId && (!onlyBelow100k || row.position < 100000)
+            ? { ...row, position: row.position + delta }
+            : row,
+        );
+        assertUnique(next, 'courseId', 'CourseSection');
+        for (let i = 0; i < sections.length; i += 1) {
+          sections[i]!.position = next[i]!.position;
         }
       } else if (text.includes('"Lesson"')) {
-        for (const row of lessons) {
-          if (row.sectionId === targetId) row.position += 100000;
+        const next = lessons.map((row) =>
+          row.sectionId === targetId && (!onlyBelow100k || row.position < 100000)
+            ? { ...row, position: row.position + delta }
+            : row,
+        );
+        assertUnique(next, 'sectionId', 'Lesson');
+        for (let i = 0; i < lessons.length; i += 1) {
+          lessons[i]!.position = next[i]!.position;
         }
       }
       return 0;

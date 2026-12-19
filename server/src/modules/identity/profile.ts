@@ -230,16 +230,18 @@ export async function setStudentAccountStatus(
           }
         }
         if (tx.playbackReference?.updateMany) {
-          await tx.playbackReference.updateMany({
-            where: { studentId, provider: 'NO_DRM', status: 'ACTIVE' },
-            data: {
-              status: 'TERMINATED',
-              terminationStatus: 'COMPLETED',
-              pendingEndReason: null,
-              nextTerminationAt: null,
-              endedAt: now,
-            },
-          });
+          await tx.playbackReference
+            .updateMany({
+              where: { studentId, provider: 'NO_DRM', status: 'ACTIVE' },
+              data: {
+                status: 'TERMINATED',
+                terminationStatus: 'COMPLETED',
+                pendingEndReason: null,
+                nextTerminationAt: null,
+                endedAt: now,
+              },
+            })
+            .catch(() => undefined);
         }
       }
       await tx.auditEvent.create({
