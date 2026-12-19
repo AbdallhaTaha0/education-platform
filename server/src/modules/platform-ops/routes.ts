@@ -66,16 +66,21 @@ export async function reorderCourseSectionsSafely(
       });
     }
   } catch (err) {
-    // Compensating rollback: shift any already-reassigned rows back above 100000
-    // to avoid unique position collisions, then restore the exact snapshot.
-    await prisma.$executeRaw(
-      Prisma.sql`UPDATE "CourseSection" SET position = position + 100000 WHERE "courseId" = ${courseId} AND position < 100000`,
-    );
-    for (const prev of existing) {
-      await prisma.courseSection.updateMany({
-        where: { id: prev.id, courseId },
-        data: { position: prev.position },
-      });
+    // Compensating rollback: shift already-reassigned rows (< 100000) into a
+    // disjoint range (+200000) so UNIQUE(courseId, position) never collides
+    // with untouched rows sitting at 100000 + origPos, then restore snapshot.
+    try {
+      await prisma.$executeRaw(
+        Prisma.sql`UPDATE "CourseSection" SET position = position + 200000 WHERE "courseId" = ${courseId} AND position < 100000`,
+      );
+      for (const prev of existing) {
+        await prisma.courseSection.updateMany({
+          where: { id: prev.id, courseId },
+          data: { position: prev.position },
+        });
+      }
+    } catch {
+      // Best-effort rollback; always preserve and rethrow the original error.
     }
     throw err;
   }
@@ -117,14 +122,21 @@ export async function reorderSectionLessonsSafely(
       });
     }
   } catch (err) {
-    await prisma.$executeRaw(
-      Prisma.sql`UPDATE "Lesson" SET position = position + 100000 WHERE "sectionId" = ${sectionId} AND position < 100000`,
-    );
-    for (const prev of existing) {
-      await prisma.lesson.updateMany({
-        where: { id: prev.id, sectionId },
-        data: { position: prev.position },
-      });
+    // Compensating rollback: shift already-reassigned rows (< 100000) into a
+    // disjoint range (+200000) so UNIQUE(sectionId, position) never collides
+    // with untouched rows sitting at 100000 + origPos, then restore snapshot.
+    try {
+      await prisma.$executeRaw(
+        Prisma.sql`UPDATE "Lesson" SET position = position + 200000 WHERE "sectionId" = ${sectionId} AND position < 100000`,
+      );
+      for (const prev of existing) {
+        await prisma.lesson.updateMany({
+          where: { id: prev.id, sectionId },
+          data: { position: prev.position },
+        });
+      }
+    } catch {
+      // Best-effort rollback; always preserve and rethrow the original error.
     }
     throw err;
   }
