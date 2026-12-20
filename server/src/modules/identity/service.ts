@@ -542,7 +542,11 @@ export interface AdminCreateInput {
 
 /** Only an authenticated ADMIN reaches here (middleware). The created account
  * is always ADMIN; any client-supplied role is rejected, never trusted. */
-export async function createAdmin(ctx: IdentityContext, raw: unknown): Promise<SafeUser> {
+export async function createAdmin(
+  ctx: IdentityContext,
+  raw: unknown,
+  actorUserId?: string,
+): Promise<SafeUser> {
   rejectPrivilegeFields(raw);
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as AdminCreateInput;
   const displayName = normalizeDisplayName(body.displayName);
@@ -564,6 +568,19 @@ export async function createAdmin(ctx: IdentityContext, raw: unknown): Promise<S
     const created = await ctx.prisma.user.create({
       data: { email, phone, displayName, passwordHash, role: 'ADMIN' },
     });
+    if (ctx.prisma.auditEvent) {
+      await ctx.prisma.auditEvent
+        .create({
+          data: {
+            actorUserId: actorUserId ?? created.id,
+            action: 'ADMIN_USER_CREATED',
+            entityType: 'User',
+            entityId: created.id,
+            metadata: { role: 'ADMIN' },
+          },
+        })
+        .catch(() => undefined);
+    }
     getLogger().info({ userId: created.id }, 'admin created');
     return toSafeUser(created);
   } catch (err) {

@@ -461,6 +461,16 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   function requestAnnouncementConfirm(event: FormEvent): void {
     event.preventDefault();
     if (annBusy) return;
+    if (!annTitleAr.trim() || !annTitleEn.trim() || !annBodyAr.trim() || !annBodyEn.trim()) {
+      setMsg({
+        kind: 'error',
+        text: ar
+          ? 'يرجى إدخال عنوان ونص الإعلان باللغتين العربية والإنجليزية.'
+          : 'Please enter the announcement title and message body in both Arabic and English.',
+      });
+      return;
+    }
+    setMsg(null);
     setAnnConfirmOpen(true);
   }
 
@@ -476,10 +486,10 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
         body: {
           audience: annAudience,
           courseId: annAudience === 'COURSE' ? annCourseId : null,
-          titleAr: annTitleAr,
-          titleEn: annTitleEn || annTitleAr,
-          bodyAr: annBodyAr,
-          bodyEn: annBodyEn || annBodyAr,
+          titleAr: annTitleAr.trim(),
+          titleEn: annTitleEn.trim(),
+          bodyAr: annBodyAr.trim(),
+          bodyEn: annBodyEn.trim(),
         },
       });
       setAnnTitleAr('');
@@ -1046,10 +1056,11 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   className={textInputClassName(false, 'text-right')}
                 />
               </Field>
-              <Field id="ann-title-en" label={ar ? 'عنوان الإعلان (إنجليزي - اختياري)' : 'Title (English - optional)'} className="!mb-0">
+              <Field id="ann-title-en" label={ar ? 'عنوان الإعلان (إنجليزي) *' : 'Title (English) *'} className="!mb-0">
                 <input
                   id="ann-title-en"
                   dir="ltr"
+                  required
                   value={annTitleEn}
                   onChange={(e) => setAnnTitleEn(e.target.value)}
                   placeholder="e.g. December revision booking is open"
@@ -1069,10 +1080,11 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 className={`${textInputClassName(false, 'text-right')} py-2`}
               />
             </Field>
-            <Field id="ann-body-en" label={ar ? 'نص الرسالة (إنجليزي - اختياري)' : 'Message body (English - optional)'} className="!mb-0">
+            <Field id="ann-body-en" label={ar ? 'نص الرسالة (إنجليزي) *' : 'Message body (English) *'} className="!mb-0">
               <textarea
                 id="ann-body-en"
                 dir="ltr"
+                required
                 rows={3}
                 value={annBodyEn}
                 onChange={(e) => setAnnBodyEn(e.target.value)}
@@ -1106,7 +1118,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                           ? 'طلاب الصف الثاني الثانوي'
                           : 'المشتركين في الكورس المحدد'
                   }. هل تريد المتابعة؟`
-                : `This will immediately send "${(annTitleEn || annTitleAr).trim()}" to ${
+                : `This will immediately send "${annTitleEn.trim()}" to ${
                     annAudience === 'ALL'
                       ? 'all registered students'
                       : annAudience === 'FIRST_SECONDARY'

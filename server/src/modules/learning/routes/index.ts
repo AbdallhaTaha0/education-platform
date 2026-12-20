@@ -228,6 +228,7 @@ export function createLearningRouter(ctx: LearningRouteContext): Router {
   router.post(
     '/playback/:referenceId/end',
     ...studentWriteGuard,
+    limit('learning-playback-end', { windowSec: 60, max: 120 }),
     asyncRoute(async (req, res) => {
       const c = ctxOf(req);
       const student = studentOf(req);

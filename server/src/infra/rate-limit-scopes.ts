@@ -41,8 +41,38 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
   'auth-csrf': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
   'notifications-ws': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
   'admin-student-profile-read': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
+  'preview-meta': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
+  'support-contact-read': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
 
   // Intentional Durable Object scopes (non-60s windows, per-account keys, or non-matching limits)
+  'admin-ops-write': {
+    backing: 'durable_object',
+    reason: 'Admin operational write quota isolated from public RL_PUBLIC traffic.',
+  },
+  'support-contact-write': {
+    backing: 'durable_object',
+    reason: 'Distinct 20/60s admin mutation limit; no matching native binding.',
+  },
+  'notifications-write': {
+    backing: 'durable_object',
+    reason: 'Distinct 120/60s user inbox write limit kept isolated from RL_HEARTBEAT.',
+  },
+  'assessment-draft': {
+    backing: 'durable_object',
+    reason: 'Student assessment draft write quota isolated from public RL_PUBLIC traffic.',
+  },
+  'assessment-submit': {
+    backing: 'durable_object',
+    reason: 'Distinct 20/60s student submission limit; no matching native binding.',
+  },
+  'admin-assessment-write': {
+    backing: 'durable_object',
+    reason: 'Admin assessment write quota isolated from public RL_PUBLIC traffic.',
+  },
+  'learning-playback-end': {
+    backing: 'durable_object',
+    reason: 'Distinct 120/60s playback-end write limit kept isolated from RL_HEARTBEAT.',
+  },
   'google-oauth': {
     backing: 'durable_object',
     reason: 'Uses a 300s window (30/300s); mapping to 60/60s RL_PUBLIC would silently loosen the limit.',

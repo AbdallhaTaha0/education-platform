@@ -460,7 +460,7 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     requireAdmin,
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
-      const created = await createAdmin(ctx, req.body);
+      const created = await createAdmin(ctx, req.body, req.auth!.userId);
       res.status(201).json(ok({ user: created }));
     }),
   );
