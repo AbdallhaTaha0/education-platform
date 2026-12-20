@@ -29,9 +29,10 @@ date: 2026-12-20
   - Implemented step-up-verified, D1 crash-safe `POST /admin/students/:studentId/anonymize` scrubbing PII & R2 proofs/essay photos while preserving append-only ledger totals.
   - Added scoped `.gitleaks.toml` (`0` leaks), reconciled repo `AGENTS.md` with D1 `$transaction(fn)` guardrails, narrowed `HTML_CSP` across `_headers`/`nginx.conf`/`seo/router.ts`, moved WS CSRF strictly into `Sec-WebSocket-Protocol`, unified `/auth/register` conflicts to `409 REGISTRATION_CONFLICT`, added `audit_write_failed` structured error logging, implemented dual-secret `AUTH_JWT_SECRET_PREVIOUS` rotation, and extracted standalone `docs/04-risk/threat-model.md`.
 - Passed all review gates: independent `role-code-reviewer` (`APPROVED`), independent `role-security-risk` (`APPROVED`), full client (`473` Vitest + `10` patch) & server (`906` unit + `22` D1 integration) suites, `wrangler deploy --dry-run`, `gitleaks dir` (`0` leaks), and `role-judge` (`docs/handoffs/judge-release-001.md` **`ACCEPTED`**).
+- Merged `security/hardening-risk-01-12` to `main` (`0939384`, `c5f20e5`), pushed to private `origin/main`, deployed to `https://fayqedu.com` via local `wrangler deploy` (`Version ID: 6151fd63-855c-44ce-bdf4-a96ce80d78cd`, `109ms` startup), and passed live production smoke checks (`GET /ar` `200` with narrowed CSP, `GET /api/health/ready` `200` D1 `33ms` / KV `39ms`, `GET /api/catalog/courses` `200`).
 
 ## In Progress
-- Merging `security/hardening-risk-01-12` to `main`, pushing to private `origin/main`, deploying via local `wrangler deploy`, and verifying live smoke endpoints on `https://fayqedu.com`.
+- None (release deployed and verified live).
 
 ## Blocked
 - None.

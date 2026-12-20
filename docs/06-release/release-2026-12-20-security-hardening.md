@@ -38,14 +38,14 @@ date: 2026-12-20
 - [x] Independent `role-security-risk` release sign-off (`APPROVED`)
 - [x] Mandatory `role-judge` `ACCEPTED` verdict (`docs/handoffs/judge-release-001.md`)
 
-## 3. Deployment & Post-Deploy Smoke Checks
-1. Merge `security/hardening-risk-01-12` into `main` cleanly and push `origin/main` (private repo confirmed in `D-005`).
-2. Deploy with local Wrangler:
-   `npx --prefix server wrangler deploy --config wrangler.toml`
-3. Verify live production endpoints immediately after deploy:
-   - `GET https://fayqedu.com/ar` -> `HTTP 200` + narrowed `Content-Security-Policy` header (no `'wasm-unsafe-eval'`).
-   - `GET https://fayqedu.com/api/health/ready` -> `HTTP 200` (`ok: true`).
-   - `GET https://fayqedu.com/api/catalog/courses` -> `HTTP 200`.
+## 3. Deployment & Post-Deploy Smoke Checks (Completed `2026-12-20`)
+1. Merged `security/hardening-risk-01-12` into `main` (`0939384`, `c5f20e5`) and pushed `origin/main` (private repo confirmed in `D-005`).
+2. Deployed with local Wrangler (`npx --prefix server wrangler deploy --config wrangler.toml`):
+   - **Worker Version ID:** `6151fd63-855c-44ce-bdf4-a96ce80d78cd` (`109 ms` startup, `37` updated static assets uploaded).
+3. Verified live production endpoints:
+   - `GET https://fayqedu.com/ar` -> `HTTP 200` + narrowed `Content-Security-Policy` (`'wasm-unsafe-eval'` absent, exact R2/Cloudflare Insights origins).
+   - `GET https://fayqedu.com/api/health/ready` -> `HTTP 200` (`status: "ready"`, D1 `33ms`, KV `39ms`).
+   - `GET https://fayqedu.com/api/catalog/courses` -> `HTTP 200` (`1,383` bytes).
 
 ## 4. Rollback Plan
 Because this release adds **zero D1 schema migrations** and maintains backward compatibility for existing password hashes and JWTs:
