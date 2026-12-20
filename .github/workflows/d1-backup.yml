@@ -57,12 +57,16 @@ jobs:
           AGE_FILE="${GZ_FILE}.age"
           R2_KEY="backups/d1/fayq-platform-db-${STAMP}.sql.gz.age"
 
-          trap 'rm -f "${SQL_FILE}" "${GZ_FILE}" "${AGE_FILE}"' EXIT
+          trap 'rm -f "${SQL_FILE}" "${GZ_FILE}" "${AGE_FILE}" /tmp/age.tar.gz' EXIT
 
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends age
+          curl -fsSL "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz" -o /tmp/age.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  /tmp/age.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/age.tar.gz -C /tmp
+          sudo install -m 0755 /tmp/age/age /usr/local/bin/age
+          rm -rf /tmp/age /tmp/age.tar.gz
 
-          npx --prefix server wrangler d1 export fayq-platform-db --remote --config wrangler.toml --output "${SQL_FILE}"
+          npx --prefix server wrangler d1 export fayq-platform-db --remote --config wrangler.toml --output "${SQL_FILE}" 2>&1 \
+            | sed -E 's|https://[^[:space:]]*r2\.cloudflarestorage\.com[^[:space:]]*|[redacted-export-url]|g'
           gzip -9 "${SQL_FILE}"
           age -r "${AGE_KEY}" -o "${AGE_FILE}" "${GZ_FILE}"
           rm -f "${SQL_FILE}" "${GZ_FILE}"

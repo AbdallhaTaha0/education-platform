@@ -131,11 +131,15 @@ jobs:
             echo "::warning::D1_BACKUP_AGE_PUBLIC_KEY is not configured; skipping pre-deploy D1 export and relying on Cloudflare D1 Time Travel rather than writing unencrypted dumps."
             exit 0
           fi
-          trap 'rm -f pre-deploy-backup.sql*' EXIT
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends age
+          trap 'rm -f pre-deploy-backup.sql* /tmp/age.tar.gz' EXIT
+          curl -fsSL "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz" -o /tmp/age.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  /tmp/age.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/age.tar.gz -C /tmp
+          sudo install -m 0755 /tmp/age/age /usr/local/bin/age
+          rm -rf /tmp/age /tmp/age.tar.gz
           STAMP=$(date -u +%Y%m%d-%H%M%S)
-          npx --prefix server wrangler d1 export fayq-platform-db --remote --output pre-deploy-backup.sql --config wrangler.toml
+          npx --prefix server wrangler d1 export fayq-platform-db --remote --output pre-deploy-backup.sql --config wrangler.toml 2>&1 \
+            | sed -E 's|https://[^[:space:]]*r2\.cloudflarestorage\.com[^[:space:]]*|[redacted-export-url]|g'
           gzip -9 pre-deploy-backup.sql
           age -r "${AGE_KEY}" -o pre-deploy-backup.sql.gz.age pre-deploy-backup.sql.gz
           rm -f pre-deploy-backup.sql pre-deploy-backup.sql.gz
