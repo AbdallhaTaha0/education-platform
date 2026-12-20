@@ -46,7 +46,7 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
     setSubmitted(true);
     if (busy || invalidToken) return;
     if (passwordErr || confirmErr) {
-      document.getElementById(passwordErr ? 'reset-password' : 'reset-confirm')?.focus();
+      document.getElementById(passwordErr ? 'reset-password' : 'reset-password-confirm')?.focus();
       return;
     }
     setBusy(true);
