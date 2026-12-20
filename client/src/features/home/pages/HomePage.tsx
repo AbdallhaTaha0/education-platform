@@ -13,6 +13,7 @@ import saifBanner1280 from '../../../assets/fayq-saif-1280.webp';
 import vodafoneLogo from '../../../assets/payments/vodafone.svg';
 import instapayLogo from '../../../assets/payments/instapay.png';
 import { HomeCourseCarousel } from '../components/HomeCourseCarousel';
+import { getScrollBehavior } from '../../../utils/scroll';
 import '../styles/homeLanding.css';
 
 type TextPair = readonly [string, string];
@@ -39,10 +40,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
     const target = document.getElementById(id);
     if (!target) return;
     target.scrollIntoView({
-      behavior:
-        typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'auto'
-          : 'smooth',
+      behavior: getScrollBehavior(),
       block: 'start',
     });
     target.focus({ preventScroll: true });

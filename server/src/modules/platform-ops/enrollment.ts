@@ -244,28 +244,39 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
         throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid expiresAt date.', { field: 'expiresAt' });
       }
 
-      const target = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
-      if (!target) {
+      const lookup = await prisma.subscription.findUnique({
+        where: { id: subscriptionId },
+        select: { id: true, studentId: true, courseId: true },
+      });
+      if (!lookup) {
         throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
       }
-      if (target.revokedAt !== null) {
-        throw new ApiError(409, 'SUBSCRIPTION_REVOKED', 'Cannot modify a revoked subscription.');
-      }
 
-      const packageDerived = target.packagePurchaseId !== null;
       const now = new Date();
-      const { updated, terminatedPlayback } = await withEntityLocks(
-        [`wallet:${target.studentId}`, `course:${target.courseId}`],
+      const { target, updated, packageDerived, terminatedPlayback } = await withEntityLocks(
+        [`wallet:${lookup.studentId}`, `course:${lookup.courseId}`],
         async () => {
+          const current = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
+          if (!current) {
+            throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
+          }
+          if (current.revokedAt !== null) {
+            throw new ApiError(409, 'SUBSCRIPTION_REVOKED', 'Cannot modify a revoked subscription.');
+          }
           const row = await prisma.subscription.update({
             where: { id: subscriptionId },
             data: { expiresAt: nextExpiry },
           });
           const terminated =
             nextExpiry !== null && nextExpiry <= now
-              ? await terminateNoDrmIfNoActiveAccess(prisma, target.studentId, target.courseId, now)
+              ? await terminateNoDrmIfNoActiveAccess(prisma, current.studentId, current.courseId, now)
               : 0;
-          return { updated: row, terminatedPlayback: terminated };
+          return {
+            target: current,
+            updated: row,
+            packageDerived: current.packagePurchaseId !== null,
+            terminatedPlayback: terminated,
+          };
         },
       );
 
@@ -315,34 +326,33 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
       if (!reason) {
         throw new ApiError(400, 'VALIDATION_ERROR', 'reason is required.', { field: 'reason' });
       }
-      const target = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
-      if (!target) {
+      const lookup = await prisma.subscription.findUnique({
+        where: { id: subscriptionId },
+        select: { id: true, studentId: true, courseId: true },
+      });
+      if (!lookup) {
         throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
-      }
-      const packageDerived = target.packagePurchaseId !== null;
-      if (target.revokedAt !== null) {
-        res.json(
-          ok({
-            id: target.id,
-            studentId: target.studentId,
-            courseId: target.courseId,
-            revokedAt: target.revokedAt.toISOString(),
-            revokedByUserId: target.revokedByUserId,
-            revokedReason: target.revokedReason,
-            packageDerived,
-            terminatedPlayback: 0,
-            alreadyRevoked: true,
-          }),
-        );
-        return;
       }
 
       const now = new Date();
       const adminUserId = actorId(req);
       const safeReason = reason.slice(0, 240);
-      const { updated, terminatedPlayback } = await withEntityLocks(
-        [`wallet:${target.studentId}`, `course:${target.courseId}`],
+      const { updated, packageDerived, terminatedPlayback, alreadyRevoked } = await withEntityLocks(
+        [`wallet:${lookup.studentId}`, `course:${lookup.courseId}`],
         async () => {
+          const current = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
+          if (!current) {
+            throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
+          }
+          const isPackageDerived = current.packagePurchaseId !== null;
+          if (current.revokedAt !== null) {
+            return {
+              updated: current,
+              packageDerived: isPackageDerived,
+              terminatedPlayback: 0,
+              alreadyRevoked: true,
+            };
+          }
           const row = await prisma.subscription.update({
             where: { id: subscriptionId },
             data: {
@@ -353,13 +363,35 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
           });
           const terminated = await terminateNoDrmIfNoActiveAccess(
             prisma,
-            target.studentId,
-            target.courseId,
+            current.studentId,
+            current.courseId,
             now,
           );
-          return { updated: row, terminatedPlayback: terminated };
+          return {
+            updated: row,
+            packageDerived: isPackageDerived,
+            terminatedPlayback: terminated,
+            alreadyRevoked: false,
+          };
         },
       );
+
+      if (alreadyRevoked) {
+        res.json(
+          ok({
+            id: updated.id,
+            studentId: updated.studentId,
+            courseId: updated.courseId,
+            revokedAt: updated.revokedAt!.toISOString(),
+            revokedByUserId: updated.revokedByUserId,
+            revokedReason: updated.revokedReason,
+            packageDerived,
+            terminatedPlayback: 0,
+            alreadyRevoked: true,
+          }),
+        );
+        return;
+      }
 
       await audit(prisma, {
         actorUserId: adminUserId,

@@ -138,9 +138,17 @@ export function DashboardPage({
                         className="flex flex-wrap items-center justify-between gap-3 border-t border-pending-fg/20 pt-2.5 first:border-t-0 first:pt-0"
                       >
                         <p className="min-w-0 flex-1 text-sm font-extrabold text-ink sm:text-base">
-                          {lang === 'ar'
-                            ? `ينتهي اشتراكك في «${item.titleAr}» خلال ${formatArabicDays(daysLeft, 'genitive')}`
-                            : `Your access to "${item.titleEn}" expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
+                          {t('learningExpiryWarningCourse').replace(
+                            /\{(course|days)\}/g,
+                            (_match, token: string) =>
+                              token === 'course'
+                                ? lang === 'ar'
+                                  ? item.titleAr
+                                  : item.titleEn
+                                : lang === 'ar'
+                                  ? formatArabicDays(daysLeft, 'genitive')
+                                  : `${daysLeft} day${daysLeft === 1 ? '' : 's'}`,
+                          )}
                         </p>
                         <Button
                           size="sm"

@@ -5,8 +5,55 @@ export interface UseModalKeyboardOptions {
   closeOnEscape?: boolean;
 }
 
+export interface HandleModalKeydownOptions {
+  /** Called when Escape is pressed and `closeOnEscape` is not `false`. */
+  onClose: () => void;
+  /** Whether pressing Escape invokes `onClose`. Defaults to `true`. */
+  closeOnEscape?: boolean;
+}
+
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Pure keydown handler for modal dialogs:
+ * optionally closes on Escape and traps Tab / Shift+Tab focus within `container`,
+ * including when focus starts on the container or a non-tabbable element (`tabIndex={-1}`).
+ */
+export function handleModalKeydown(
+  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>,
+  container: HTMLElement | null,
+  options: HandleModalKeydownOptions,
+): void {
+  if (event.key === 'Escape' && options.closeOnEscape !== false) {
+    event.preventDefault();
+    options.onClose();
+    return;
+  }
+  if (event.key !== 'Tab' || !container) return;
+  const controls = [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+    (element) => element.getClientRects().length > 0,
+  );
+  if (controls.length === 0) {
+    event.preventDefault();
+    container.focus();
+    return;
+  }
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  const active = container.ownerDocument.activeElement;
+  const activeIdx = controls.indexOf(active as HTMLElement);
+  if (activeIdx === -1) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  } else if (event.shiftKey && activeIdx === 0) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && activeIdx === controls.length - 1) {
+    event.preventDefault();
+    first?.focus();
+  }
+}
 
 /**
  * Shared accessible modal keyboard behavior:
@@ -35,31 +82,10 @@ export function useModalKeyboard(
     (root?.querySelector<HTMLElement>('[data-dialog-initial]') ?? root)?.focus();
 
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && escapeEnabled.current) {
-        event.preventDefault();
-        close.current();
-      }
-      if (event.key !== 'Tab' || !container.current) return;
-      const controls = [...container.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
-        (element) => element.getClientRects().length > 0,
-      );
-      if (!controls.length) {
-        event.preventDefault();
-        container.current.focus();
-        return;
-      }
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (!container.current.contains(document.activeElement)) {
-        event.preventDefault();
-        first?.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
+      handleModalKeydown(event, container.current, {
+        onClose: () => close.current(),
+        closeOnEscape: escapeEnabled.current,
+      });
     };
 
     document.addEventListener('keydown', onKey);

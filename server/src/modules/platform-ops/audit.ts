@@ -31,6 +31,7 @@ export function createAuditRouter(prisma: PrismaClient): Router {
       const action = typeof req.query['action'] === 'string' ? req.query['action'].trim() : '';
       const actorUserId = typeof req.query['actorUserId'] === 'string' ? req.query['actorUserId'].trim() : '';
       const entityType = typeof req.query['entityType'] === 'string' ? req.query['entityType'].trim() : '';
+      const entityId = typeof req.query['entityId'] === 'string' ? req.query['entityId'].trim() : '';
       const cursorId = typeof req.query['cursor'] === 'string' ? req.query['cursor'].trim() : '';
       const from = parseDateBound(req.query['from'], false);
       const to = parseDateBound(req.query['to'], true);
@@ -57,6 +58,7 @@ export function createAuditRouter(prisma: PrismaClient): Router {
         ...(action ? { action: { contains: action } } : {}),
         ...(actorUserId ? { actorUserId } : {}),
         ...(entityType ? { entityType } : {}),
+        ...(entityId ? { entityId } : {}),
         ...(from || to
           ? {
               createdAt: {

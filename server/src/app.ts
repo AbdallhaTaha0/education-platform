@@ -21,7 +21,7 @@ import type { Clock } from './modules/identity/tokens.js';
 import { createNotificationRouter } from './modules/notifications/index.js';
 import { createStorageClient } from './infra/storage.js';
 import { assessmentRouters } from './modules/assessments/routes.js';
-import { codingIdeEnabled } from './modules/assessments/availability.js';
+import { codingIdeEnabled, setCodingIdeEnv } from './modules/assessments/availability.js';
 import { createSeoRouter } from './modules/seo/router.js';
 import { readSeoSettings } from './modules/seo/config.js';
 import { createSupportRouter } from './modules/support/routes.js';
@@ -89,6 +89,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   app.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use((_req, res, next) => { res.set('X-Robots-Tag', 'noindex'); next(); });
   const env = deps.env ?? process.env;
+  setCodingIdeEnv(deps.env);
   app.use('/seo', createSeoRouter(deps.prisma, readSeoSettings(env)));
   app.use(cors({ origin: false }));
   app.get('/features', (_req, res) => { res.json({ data: { codingIdeEnabled: codingIdeEnabled(env) } }); });

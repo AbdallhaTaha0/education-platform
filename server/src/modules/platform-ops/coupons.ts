@@ -249,19 +249,26 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
   router.delete('/admin/ops/coupons/:id', ...adminWrite, async (req, res, next) => {
     try {
       const id = String(req.params['id'] ?? '');
-      const existing = await prisma.coupon.findUnique({ where: { id } });
-      if (!existing) {
+      const lookup = await prisma.coupon.findUnique({ where: { id }, select: { id: true, code: true } });
+      if (!lookup) {
         throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
       }
-      const redemptionCount = await prisma.couponRedemption.count({ where: { couponId: id } });
-      if (existing.redeemedCount > 0 || redemptionCount > 0) {
-        throw new ApiError(
-          409,
-          'COUPON_HAS_REDEMPTIONS',
-          'Cannot delete a coupon that has already been redeemed. Disable it instead.',
-        );
-      }
-      await prisma.coupon.delete({ where: { id } });
+      const existing = await withEntityLocks([`coupon:${lookup.code}`], async () => {
+        const current = await prisma.coupon.findUnique({ where: { id } });
+        if (!current) {
+          throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
+        }
+        const redemptionCount = await prisma.couponRedemption.count({ where: { couponId: id } });
+        if (current.redeemedCount > 0 || redemptionCount > 0) {
+          throw new ApiError(
+            409,
+            'COUPON_HAS_REDEMPTIONS',
+            'Cannot delete a coupon that has already been redeemed. Disable it instead.',
+          );
+        }
+        await prisma.coupon.delete({ where: { id } });
+        return current;
+      });
       await audit(prisma, {
         actorUserId: actorId(req),
         action: 'COUPON_DELETED',
