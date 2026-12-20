@@ -18,7 +18,7 @@ import { lockWallet, postEntry } from '../wallet/ledger.js';
 import { computeCouponDiscount } from '../wallet/purchase/service.js';
 import { requireStudent } from '../wallet/purchase/packages.js';
 import { materializeNotificationsBatch, NOTIFICATION_RETENTION_MS } from '../notifications/store.js';
-import { chunkForCreateMany } from '../../infra/d1-chunk.js';
+import { chunkForCreateMany, chunkForIn } from '../../infra/d1-chunk.js';
 import { pushLiveSignal } from '../notifications/live-signal.js';
 import { recordSubscriptionGranted } from '../notifications/producers.js';
 
@@ -146,6 +146,24 @@ function actorId(req: Express.Request): string {
   const auth = (req as unknown as { auth?: { userId?: string } }).auth;
   if (!auth?.userId) throw new ApiError(401, 'TOKEN_MISSING', 'Authentication required.');
   return auth.userId;
+}
+
+export async function loadAuditActors(
+  prisma: PrismaClient,
+  actorIds: string[],
+): Promise<Map<string, { id: string; displayName: string; email: string; role: string }>> {
+  const actorMap = new Map<string, { id: string; displayName: string; email: string; role: string }>();
+  if (actorIds.length === 0) return actorMap;
+  for (const chunk of chunkForIn(actorIds)) {
+    const actors = await prisma.user.findMany({
+      where: { id: { in: chunk } },
+      select: { id: true, displayName: true, email: true, role: true },
+    });
+    for (const actor of actors) {
+      actorMap.set(actor.id, actor);
+    }
+  }
+  return actorMap;
 }
 
 export function createPlatformOpsRouter(deps: {
@@ -302,13 +320,7 @@ export function createPlatformOpsRouter(deps: {
         take: limit,
       });
       const actorIds = [...new Set(rows.map((r) => r.actorUserId).filter(Boolean))];
-      const actors = actorIds.length
-        ? await prisma.user.findMany({
-            where: { id: { in: actorIds } },
-            select: { id: true, displayName: true, email: true, role: true },
-          })
-        : [];
-      const actorMap = new Map(actors.map((a) => [a.id, a]));
+      const actorMap = await loadAuditActors(prisma, actorIds);
       res.json(
         ok({
           events: rows.map((r) => ({
