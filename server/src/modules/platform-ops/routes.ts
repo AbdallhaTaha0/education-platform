@@ -1058,7 +1058,7 @@ export function createPlatformOpsRouter(deps: {
                   id: true,
                   titleAr: true,
                   titleEn: true,
-                  media: { select: { status: true, durationSeconds: true, externalAssetId: true } },
+                  media: { select: { status: true, durationSeconds: true, assetId: true } },
                 },
               },
             },
@@ -1071,7 +1071,7 @@ export function createPlatformOpsRouter(deps: {
       }
       const previews = course.sections
         .flatMap((s) => s.lessons)
-        .filter((l) => l.media?.status === 'READY' && Boolean(l.media.externalAssetId))
+        .filter((l) => l.media?.status === 'READY' && Boolean(l.media.assetId))
         .map((l) => ({
           lessonId: l.id,
           titleAr: l.titleAr,

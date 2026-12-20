@@ -35,9 +35,15 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   const [owned, setOwned] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewIdx, setPreviewIdx] = useState(0);
   const [previews, setPreviews] = useState<
     Array<{ lessonId: string; titleAr: string; titleEn: string; streamUrl: string }>
   >([]);
+
+  useEffect(() => {
+    setPreviewIdx(0);
+    setPreviewPlaying(false);
+  }, [slug, previews]);
 
   useEffect(() => {
     let live = true;
@@ -118,6 +124,9 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
     course && course.plans.length > 0
       ? course.plans.find((p) => p.id === selectedPlanId) ?? course.plans[0]!
       : null;
+
+  const activeIdx = previewIdx >= 0 && previewIdx < previews.length ? previewIdx : 0;
+  const activePreview = previews[activeIdx] ?? previews[0];
 
   function planTitle(p: PublicPlan): string {
     if (p.accessMode === 'UNTIL_REMOVAL') {
@@ -222,30 +231,76 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                   </div>
                 </Card>
 
-                {previews.length > 0 && !owned ? (
+                {activePreview && !owned ? (
                   <Card
                     data-testid="course-free-preview"
                     className="rounded-2xl border-primary/40 bg-surface !p-5 text-start sm:!p-6"
                   >
                     <h2 className="text-base font-extrabold text-ink">
                       {ar
-                        ? `معاينة مجانية: ${previews[0]!.titleAr}`
-                        : `Free preview: ${previews[0]!.titleEn}`}
+                        ? `معاينة مجانية: ${activePreview.titleAr}`
+                        : `Free preview: ${activePreview.titleEn}`}
                     </h2>
                     <p className="mt-1 text-sm text-muted">
-                      {ar
-                        ? 'شاهد الدرس الأول مجانًا للتعرّف على أسلوب الشرح قبل الاشتراك.'
-                        : 'Watch the first lesson free to experience the teaching style before enrolling.'}
+                      {previews.length > 1
+                        ? ar
+                          ? 'شاهد الدروس المتاحة مجانًا للتعرّف على أسلوب الشرح قبل الاشتراك.'
+                          : 'Watch the available free lessons to experience the teaching style before enrolling.'
+                        : ar
+                          ? 'شاهد الدرس الأول مجانًا للتعرّف على أسلوب الشرح قبل الاشتراك.'
+                          : 'Watch the first lesson free to experience the teaching style before enrolling.'}
                     </p>
+                    {previews.length > 1 ? (
+                      <div
+                        role="group"
+                        aria-label={ar ? 'اختر درس المعاينة' : 'Choose a preview lesson'}
+                        className="mt-4 flex flex-wrap gap-2"
+                      >
+                        {previews.map((item, idx) => {
+                          const selected = idx === activeIdx;
+                          return (
+                            <button
+                              key={item.lessonId}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => {
+                                setPreviewIdx(idx);
+                                setPreviewPlaying(false);
+                              }}
+                              className={`inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-xl border px-3.5 py-2 text-start text-sm font-semibold transition-colors ${
+                                selected
+                                  ? 'border-primary-strong bg-selected text-primary-strong'
+                                  : 'border-border bg-field text-ink hover:border-border-strong'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+                                  selected
+                                    ? 'bg-primary text-primary-ink'
+                                    : 'bg-elevated text-muted'
+                                }`}
+                              >
+                                {idx + 1}
+                              </span>
+                              <span className="min-w-0 truncate">
+                                {ar ? item.titleAr : item.titleEn}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                     {previewPlaying ? (
                       <video
+                        key={activePreview.lessonId}
                         controls
                         autoPlay
                         playsInline
                         preload="metadata"
                         controlsList="nodownload"
-                        aria-label={ar ? previews[0]!.titleAr : previews[0]!.titleEn}
-                        src={previews[0]!.streamUrl}
+                        aria-label={ar ? activePreview.titleAr : activePreview.titleEn}
+                        src={activePreview.streamUrl}
                         className="mt-4 aspect-video w-full rounded-xl border border-border bg-black"
                       />
                     ) : (
@@ -261,7 +316,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                           {ar ? 'تشغيل المعاينة المجانية' : 'Play free preview'}
                         </span>
                         <span className="max-w-[44ch] text-xs text-muted">
-                          {ar ? previews[0]!.titleAr : previews[0]!.titleEn}
+                          {ar ? activePreview.titleAr : activePreview.titleEn}
                         </span>
                       </button>
                     )}
