@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { scrollSmoothIfAllowed } from '../../utils/scroll';
 
 /** Scroll an inline admin workspace into view and allow Escape to close it cleanly. */
 export function useFocusedWorkspace(
@@ -14,7 +15,7 @@ export function useFocusedWorkspace(
     const previous = document.activeElement as HTMLElement | null;
     root.setAttribute('tabindex', '-1');
     root.focus({ preventScroll: true });
-    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollSmoothIfAllowed(root, { block: 'start' });
     const key = (event: KeyboardEvent) => {
       if (event.defaultPrevented || (event.key === 'Escape' && event.target instanceof HTMLSelectElement)) {
         return;

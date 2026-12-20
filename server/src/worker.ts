@@ -752,12 +752,13 @@ export default {
               JOIN "User" u ON u.id = s."studentId" AND u.role = 'STUDENT'
               LEFT JOIN "NotificationExpiryMarker" m ON m."studentId" = s."studentId" AND m."courseId" = s."courseId"
               CROSS JOIN "NotificationRollout" r
-              WHERE r.id = 1 AND s."startsAt" <= ${nowDate} AND s."expiresAt" IS NOT NULL AND s."expiresAt" <= ${nowDate} AND s."expiresAt" > r."installedAt"
+              WHERE r.id = 1 AND s."revokedAt" IS NULL AND s."startsAt" <= ${nowDate} AND s."expiresAt" IS NOT NULL AND s."expiresAt" <= ${nowDate} AND s."expiresAt" > r."installedAt"
                 AND (m."recordedExpiry" IS NULL OR s."expiresAt" > m."recordedExpiry")
                 AND NOT EXISTS (
                   SELECT 1 FROM "Subscription" s2
                   WHERE s2."studentId" = s."studentId"
                     AND s2."courseId" = s."courseId"
+                    AND s2."revokedAt" IS NULL
                     AND s2."startsAt" <= ${nowDate}
                     AND (s2."expiresAt" IS NULL OR s2."expiresAt" > ${nowDate})
                 )

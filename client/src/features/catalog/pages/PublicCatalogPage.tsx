@@ -138,6 +138,8 @@ export function PublicCatalogSections({
     setKind('');
   }
 
+  const Heading = compact ? 'h1' : 'h2';
+
   return (
     <>
       {!compact ? (
@@ -164,12 +166,11 @@ export function PublicCatalogSections({
       <section
         className={compact ? 'pb-12 pt-10 md:pt-14' : 'py-8 md:py-10'}
         aria-labelledby="catalog-title"
-        aria-live="polite"
       >
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="text-start">
-              <h2
+              <Heading
                 id="catalog-title"
                 className="scroll-mt-[100px] text-balance text-[clamp(24px,2.5vw,34px)] font-extrabold text-ink"
                 tabIndex={compact ? -1 : undefined}
@@ -179,7 +180,7 @@ export function PublicCatalogSections({
                     ? 'الكورسات المتاحة'
                     : 'Available courses'
                   : t.navCourses}
-              </h2>
+              </Heading>
               <p className="mt-1.5 text-sm font-semibold text-primary-strong">
                 {compact
                   ? lang === 'ar'
@@ -309,61 +310,70 @@ export function PublicCatalogSections({
               </div>
               {hasActiveFilters ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {grade ? (
-                    <button
-                      type="button"
-                      onClick={() => setGrade('')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
-                    >
-                      <span>{gradeLabel(grade, lang)}</span>
-                      <IconClose size={12} />
-                    </button>
-                  ) : null}
-                  {subjectId ? (
-                    <button
-                      type="button"
-                      onClick={() => setSubjectId('')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
-                    >
-                      <span>
-                        {(() => {
-                          const s = subjects.find((item) => item.id === subjectId);
-                          return s ? (lang === 'ar' ? s.nameAr : s.nameEn) : subjectId;
-                        })()}
-                      </span>
-                      <IconClose size={12} />
-                    </button>
-                  ) : null}
-                  {teacherId ? (
-                    <button
-                      type="button"
-                      onClick={() => setTeacherId('')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
-                    >
-                      <span>
-                        {(() => {
-                          const te = teachers.find((item) => item.id === teacherId);
-                          return te ? (lang === 'ar' ? te.nameAr : te.nameEn) : teacherId;
-                        })()}
-                      </span>
-                      <IconClose size={12} />
-                    </button>
-                  ) : null}
-                  {term ? (
-                    <button
-                      type="button"
-                      onClick={() => setTerm('')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
-                    >
-                      <span>{lang === 'ar' ? `الترم ${term}` : `Term ${term}`}</span>
-                      <IconClose size={12} />
-                    </button>
-                  ) : null}
+                  {grade ? (() => {
+                    const label = gradeLabel(grade, lang);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setGrade('')}
+                        aria-label={lang === 'ar' ? `إزالة تصفية ${label}` : `Remove ${label} filter`}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      >
+                        <span>{label}</span>
+                        <IconClose size={12} />
+                      </button>
+                    );
+                  })() : null}
+                  {subjectId ? (() => {
+                    const s = subjects.find((item) => item.id === subjectId);
+                    const label = s ? (lang === 'ar' ? s.nameAr : s.nameEn) : subjectId;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setSubjectId('')}
+                        aria-label={lang === 'ar' ? `إزالة تصفية ${label}` : `Remove ${label} filter`}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      >
+                        <span>{label}</span>
+                        <IconClose size={12} />
+                      </button>
+                    );
+                  })() : null}
+                  {teacherId ? (() => {
+                    const te = teachers.find((item) => item.id === teacherId);
+                    const label = te ? (lang === 'ar' ? te.nameAr : te.nameEn) : teacherId;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setTeacherId('')}
+                        aria-label={lang === 'ar' ? `إزالة تصفية ${label}` : `Remove ${label} filter`}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      >
+                        <span>{label}</span>
+                        <IconClose size={12} />
+                      </button>
+                    );
+                  })() : null}
+                  {term ? (() => {
+                    const label = lang === 'ar' ? `الترم ${term}` : `Term ${term}`;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setTerm('')}
+                        aria-label={lang === 'ar' ? `إزالة تصفية ${label}` : `Remove ${label} filter`}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      >
+                        <span>{label}</span>
+                        <IconClose size={12} />
+                      </button>
+                    );
+                  })() : null}
                   {year ? (
                     <button
                       type="button"
                       onClick={() => setYear('')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      aria-label={lang === 'ar' ? `إزالة تصفية ${year}` : `Remove ${year} filter`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
                     >
                       <span>{year}</span>
                       <IconClose size={12} />
@@ -373,7 +383,8 @@ export function PublicCatalogSections({
                     <button
                       type="button"
                       onClick={() => setKind('')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      aria-label={lang === 'ar' ? `إزالة تصفية ${kind}` : `Remove ${kind} filter`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
                     >
                       <span>{kind}</span>
                       <IconClose size={12} />
@@ -383,7 +394,12 @@ export function PublicCatalogSections({
                     <button
                       type="button"
                       onClick={() => setQuery('')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      aria-label={
+                        lang === 'ar'
+                          ? `إزالة البحث عن ${query.trim()}`
+                          : `Remove ${query.trim()} search filter`
+                      }
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
                     >
                       <span>“{query.trim()}”</span>
                       <IconClose size={12} />

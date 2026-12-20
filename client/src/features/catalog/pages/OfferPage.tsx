@@ -1,6 +1,6 @@
 import { usePublicData } from '../../../seo/publicData';
 import { publicHref } from '../../../seo/paths';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { fetchMySubscriptions } from '../../purchase/api/client';
 import { localizeCode, useLang } from '../../../i18n';
@@ -34,6 +34,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   const { user } = useAuth();
   const [owned, setOwned] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
+  const planRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewIdx, setPreviewIdx] = useState(0);
   const [previews, setPreviews] = useState<
@@ -389,7 +390,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                           aria-label={ar ? 'اختر خطة الاشتراك' : 'Choose an enrollment plan'}
                           className="space-y-2.5"
                         >
-                          {course.plans.map((p) => {
+                          {course.plans.map((p, idx) => {
                             const selected = activePlan?.id === p.id;
                             const priceLabel =
                               p.currentPricePiastres === 0
@@ -400,10 +401,34 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                             return (
                               <button
                                 key={p.id}
+                                ref={(el) => {
+                                  if (el) planRefs.current.set(p.id, el);
+                                  else planRefs.current.delete(p.id);
+                                }}
                                 type="button"
                                 role="radio"
                                 aria-checked={selected}
+                                tabIndex={selected ? 0 : -1}
                                 onClick={() => setSelectedPlanId(p.id)}
+                                onKeyDown={(e) => {
+                                  const plans = course.plans;
+                                  let nextIdx: number | null = null;
+                                  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                                    nextIdx = (idx + 1) % plans.length;
+                                  } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                                    nextIdx = (idx - 1 + plans.length) % plans.length;
+                                  } else if (e.key === 'Home') {
+                                    nextIdx = 0;
+                                  } else if (e.key === 'End') {
+                                    nextIdx = plans.length - 1;
+                                  }
+                                  if (nextIdx === null) return;
+                                  e.preventDefault();
+                                  const nextPlan = plans[nextIdx];
+                                  if (!nextPlan) return;
+                                  setSelectedPlanId(nextPlan.id);
+                                  planRefs.current.get(nextPlan.id)?.focus();
+                                }}
                                 className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-start transition-colors ${
                                   selected
                                     ? 'border-primary-strong bg-selected'

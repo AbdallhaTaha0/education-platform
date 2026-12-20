@@ -326,7 +326,7 @@ export async function recordHeartbeat(
   // Current access is re-decided from subscriptions at backend time, exactly
   // like the renewal path: progress/playback rows never grant access.
   const subscriptions = await prisma.subscription.findMany({
-    where: { studentId: input.studentId, courseId: existing.courseId },
+    where: { studentId: input.studentId, courseId: existing.courseId, revokedAt: null },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });
   const decision = evaluateEntitlement(subscriptions, existing.courseId, input.nowMs);

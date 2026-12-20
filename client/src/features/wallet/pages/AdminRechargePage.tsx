@@ -79,6 +79,7 @@ export function AdminRechargePage(): JSX.Element {
   const [date, setDate] = useState('');
   const [channelFilter, setChannelFilter] = useState<'' | AdminRechargeRow['channel']>('');
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
   const [newRowIds, setNewRowIds] = useState<Set<string>>(() => new Set());
   const seenRowIdsRef = useRef<Set<string>>(new Set());
   const realtimeTick = useRealtimeTick();
@@ -89,6 +90,39 @@ export function AdminRechargePage(): JSX.Element {
     return () => clearTimeout(timer);
   }, [search]);
   const shown = channelFilter ? rows.filter((r) => r.channel === channelFilter) : rows;
+  const apiBase: string = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
+
+  async function exportRechargesCsv(): Promise<void> {
+    if (exportBusy) return;
+    setExportBusy(true);
+    try {
+      const params = new URLSearchParams();
+      if (filter) params.set('status', filter);
+      if (channelFilter) params.set('channel', channelFilter);
+      if (debouncedSearch.trim()) params.set('q', debouncedSearch.trim());
+      if (date) {
+        params.set('from', date);
+        params.set('to', date);
+      }
+      const res = await fetch(`${apiBase}/admin/ops/exports/recharge-requests?${params.toString()}`, {
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('EXPORT_FAILED');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `fayq-recharge-requests-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch {
+      setError('SERVICE_ERROR');
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   async function copyPhone(rowId: string, phone: string): Promise<void> {
     try {
@@ -298,8 +332,8 @@ export function AdminRechargePage(): JSX.Element {
                   id="recharge-request-search"
                   label={
                     ar
-                      ? 'ابحث بالاسم أو المرجع'
-                      : 'Search by name or reference'
+                      ? 'ابحث بالاسم أو الهاتف أو المرجع أو بريد الطالب'
+                      : 'Search by sender, phone, reference, or student'
                   }
                   startAdornment={<IconSearch size={16} />}
                   className="!mb-0"
@@ -352,6 +386,17 @@ export function AdminRechargePage(): JSX.Element {
                     onClick={() => void reload()}
                   >
                     {ar ? 'تحديث النتائج' : 'Refresh results'}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="admin-recharge-export-csv"
+                    disabled={exportBusy}
+                    onClick={() => void exportRechargesCsv()}
+                  >
+                    {exportBusy
+                      ? ar ? 'جاري التصدير…' : 'Exporting…'
+                      : ar ? 'تصدير CSV' : 'Export CSV'}
                   </Button>
                 </div>
               </div>

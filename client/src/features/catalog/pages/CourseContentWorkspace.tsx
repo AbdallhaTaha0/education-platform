@@ -5,6 +5,7 @@ import { Button } from '../../../components/ui/Button';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
 import { Field, adornedInputClassName } from '../../../components/ui/Field';
 import { IconCourses, IconSearch } from '../../../components/ui/Icons';
+import { scrollSmoothIfAllowed } from '../../../utils/scroll';
 import type { AdminCourseDetail } from '../types/models';
 import { LessonList } from './LessonEditor';
 import { SectionEditor } from './SectionEditor';
@@ -69,7 +70,7 @@ export function CourseContentWorkspace({
     setSearch('');
     if (selectedId !== createdSection) return;
     sectionHeading.current?.focus({ preventScroll: true });
-    sectionHeading.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    scrollSmoothIfAllowed(sectionHeading.current, { block: 'center' });
     setCreatedSection(null);
   }, [createdSection, course.sections, selectedId]);
 

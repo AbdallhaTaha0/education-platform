@@ -7,9 +7,12 @@ import { Field, textInputClassName } from '../../components/ui/Field';
 import { FayqSelect } from '../../components/ui/FayqSelect';
 import { FayqDatePicker } from '../../components/ui/FayqDatePicker';
 import { Loading, Notice } from '../../components/ui/Notice';
-import { ConfirmDialog } from '../../components/ui/Dialog';
+import { ConfirmDialog, Dialog } from '../../components/ui/Dialog';
+import { Pagination, type PageInfo } from '../../components/ui/Pagination';
 import { formatEgp } from '../catalog/types/models';
-import { IconArrowEnd, IconInfo } from '../../components/ui/Icons';
+import { IconArrowEnd, IconArrowStart, IconInfo } from '../../components/ui/Icons';
+
+const API_BASE: string = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
 
 export type OpsSection = 'analytics' | 'coupons' | 'announcements' | 'audit';
 
@@ -152,13 +155,19 @@ function auditBadgeClass(tone: AuditTone): string {
 }
 
 interface AnalyticsPayload {
+  range?: { from: string; to: string };
   totalRevenue6MonthsPiastres: number;
+  totalRevenueRangePiastres?: number;
   totalApprovedCount?: number;
   pendingRechargesCount?: number;
   currentMonthPiastres?: number;
   previousMonthPiastres?: number;
   totalActiveSubscriptions?: number;
   weeklyActiveLearners: number;
+  totalStudents?: number;
+  newStudentsInRange?: number;
+  lessonCompletionRate?: number | null;
+  assessmentPassRate?: number | null;
   channelTotals?: {
     instapayPiastres: number;
     instapayCount: number;
@@ -281,11 +290,37 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   const meta = SECTION_META[section];
 
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
+  const [analyticsFrom, setAnalyticsFrom] = useState('');
+  const [analyticsTo, setAnalyticsTo] = useState('');
+  const [exportBusy, setExportBusy] = useState<string | null>(null);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
+  const [couponPage, setCouponPage] = useState(1);
+  const [couponPageSize, setCouponPageSize] = useState(10);
+  const [couponPagination, setCouponPagination] = useState<PageInfo>({ page: 1, pageSize: 10, total: 0 });
+  const [couponSearch, setCouponSearch] = useState('');
+  const [couponActiveFilter, setCouponActiveFilter] = useState<'all' | 'true' | 'false'>('all');
+  const [couponTypeFilter, setCouponTypeFilter] = useState<string>('');
+  const [editingCoupon, setEditingCoupon] = useState<CouponRow | null>(null);
+  const [editMaxUses, setEditMaxUses] = useState('');
+  const [editExpiresAt, setEditExpiresAt] = useState('');
+  const [editActive, setEditActive] = useState(true);
+  const [editBusy, setEditBusy] = useState(false);
+  const [deletingCoupon, setDeletingCoupon] = useState<CouponRow | null>(null);
+  const [redemptionsCoupon, setRedemptionsCoupon] = useState<CouponRow | null>(null);
+  const [redemptionsRows, setRedemptionsRows] = useState<
+    Array<{ id: string; studentName: string; studentEmail: string; discountPiastres: number; createdAt: string }>
+  >([]);
+  const [redemptionsLoading, setRedemptionsLoading] = useState(false);
+
   const [auditEvents, setAuditEvents] = useState<AuditRow[]>([]);
   const [auditLoaded, setAuditLoaded] = useState(false);
   const [auditQuery, setAuditQuery] = useState('');
   const [appliedAuditFilter, setAppliedAuditFilter] = useState('');
+  const [auditEntityType, setAuditEntityType] = useState('');
+  const [auditFrom, setAuditFrom] = useState('');
+  const [auditTo, setAuditTo] = useState('');
+  const [auditCursors, setAuditCursors] = useState<Array<string | null>>([null]);
+  const [auditNextCursor, setAuditNextCursor] = useState<string | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
   const [courses, setCourses] = useState<CourseOption[]>([]);
   const [loading, setLoading] = useState(false);
@@ -311,20 +346,65 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   const [annBusy, setAnnBusy] = useState(false);
   const [annConfirmOpen, setAnnConfirmOpen] = useState(false);
 
+  const auditCursor = auditCursors[auditCursors.length - 1] ?? null;
+
+  const downloadExport = useCallback(
+    async (entity: string, paramsObj: Record<string, string | undefined> = {}) => {
+      if (exportBusy) return;
+      setExportBusy(entity);
+      setMsg(null);
+      try {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(paramsObj)) {
+          if (v && v.trim()) params.set(k, v.trim());
+        }
+        const qs = params.toString();
+        const res = await fetch(`${API_BASE}/admin/ops/exports/${entity}${qs ? `?${qs}` : ''}`, {
+          credentials: 'include',
+        });
+        if (!res.ok) throw new Error('EXPORT_FAILED');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `fayq-${entity}-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } catch {
+        setMsg({
+          kind: 'error',
+          text: ar ? 'تعذّر تصدير ملف CSV حاليًا.' : 'Could not export CSV right now.',
+        });
+      } finally {
+        setExportBusy(null);
+      }
+    },
+    [ar, exportBusy],
+  );
+
   const loadAudit = useCallback(
-    async (filterValue: string) => {
+    async (filterValue: string, cursorValue: string | null = null) => {
       if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
       const reqId = ++auditRequestSeq.current;
       setAuditBusy(true);
       setMsg(null);
       try {
+        const params = new URLSearchParams({ limit: '40' });
         const normalized = normalizeAuditQuery(filterValue);
-        const q = normalized ? `?action=${encodeURIComponent(normalized)}` : '';
-        const res = await apiFetch<{ data: { events: AuditRow[] } }>(`/admin/ops/audit-logs${q}`, {
-          retryOnAuth: true,
-        });
+        if (normalized) params.set('action', normalized);
+        if (auditEntityType) params.set('entityType', auditEntityType);
+        if (auditFrom) params.set('from', auditFrom);
+        if (auditTo) params.set('to', auditTo);
+        if (cursorValue) params.set('cursor', cursorValue);
+        const res = await apiFetch<{ data: { events: AuditRow[]; nextCursor?: string | null } }>(
+          `/admin/ops/audit-logs?${params.toString()}`,
+          { retryOnAuth: true },
+        );
         if (reqId !== auditRequestSeq.current) return;
         setAuditEvents(res.data.events);
+        setAuditNextCursor(res.data.nextCursor ?? null);
         setAuditLoaded(true);
       } catch {
         if (reqId !== auditRequestSeq.current) return;
@@ -338,25 +418,48 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
         }
       }
     },
-    [ar, status, user?.role],
+    [ar, auditEntityType, auditFrom, auditTo, status, user?.role],
   );
 
   const loadTab = useCallback(
     async (target: OpsSection) => {
       if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
       if (target === 'audit') {
-        await loadAudit(appliedAuditFilter);
+        await loadAudit(appliedAuditFilter, auditCursor);
         return;
       }
       setLoading(true);
       setMsg(null);
       try {
         if (target === 'analytics') {
-          const res = await apiFetch<{ data: AnalyticsPayload }>('/admin/ops/analytics', { retryOnAuth: true });
+          const params = new URLSearchParams();
+          if (analyticsFrom) params.set('from', analyticsFrom);
+          if (analyticsTo) params.set('to', analyticsTo);
+          const qs = params.toString();
+          const res = await apiFetch<{ data: AnalyticsPayload }>(
+            `/admin/ops/analytics${qs ? `?${qs}` : ''}`,
+            { retryOnAuth: true },
+          );
           setAnalytics(res.data);
         } else if (target === 'coupons') {
-          const res = await apiFetch<{ data: { coupons: CouponRow[] } }>('/admin/ops/coupons', { retryOnAuth: true });
+          const params = new URLSearchParams({
+            page: String(couponPage),
+            pageSize: String(couponPageSize),
+          });
+          if (couponSearch.trim()) params.set('q', couponSearch.trim());
+          if (couponActiveFilter !== 'all') params.set('active', couponActiveFilter);
+          if (couponTypeFilter) params.set('discountType', couponTypeFilter);
+          const res = await apiFetch<{ data: { coupons: CouponRow[]; pagination?: PageInfo } }>(
+            `/admin/ops/coupons?${params.toString()}`,
+            { retryOnAuth: true },
+          );
           setCoupons(res.data.coupons);
+          if (res.data.pagination) {
+            setCouponPagination(res.data.pagination);
+            setCouponPage(res.data.pagination.page);
+          } else {
+            setCouponPagination({ page: 1, pageSize: couponPageSize, total: res.data.coupons.length });
+          }
         } else if (target === 'announcements' && courses.length === 0) {
           const res = await apiFetch<{ data: { courses: CourseOption[] } }>(
             '/admin/catalog/courses?page=1&pageSize=100',
@@ -373,7 +476,22 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
         setLoading(false);
       }
     },
-    [appliedAuditFilter, ar, courses.length, loadAudit, status, user?.role],
+    [
+      analyticsFrom,
+      analyticsTo,
+      appliedAuditFilter,
+      ar,
+      auditCursor,
+      couponActiveFilter,
+      couponPage,
+      couponPageSize,
+      couponSearch,
+      couponTypeFilter,
+      courses.length,
+      loadAudit,
+      status,
+      user?.role,
+    ],
   );
 
   useEffect(() => {
@@ -383,8 +501,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
   function submitAuditSearch(event: FormEvent): void {
     event.preventDefault();
     const trimmed = auditQuery.trim();
+    setAuditCursors([null]);
     if (trimmed === appliedAuditFilter) {
-      void loadAudit(trimmed);
+      void loadAudit(trimmed, null);
       return;
     }
     setAppliedAuditFilter(trimmed);
@@ -392,11 +511,92 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
 
   function selectAuditQuickFilter(value: string): void {
     setAuditQuery('');
+    setAuditCursors([null]);
     if (value === appliedAuditFilter) {
-      void loadAudit(value);
+      void loadAudit(value, null);
       return;
     }
     setAppliedAuditFilter(value);
+  }
+
+  async function saveCouponEdit(): Promise<void> {
+    if (!editingCoupon || editBusy) return;
+    setEditBusy(true);
+    setMsg(null);
+    try {
+      await apiFetch(`/admin/ops/coupons/${editingCoupon.id}`, {
+        method: 'PATCH',
+        retryOnAuth: true,
+        body: {
+          active: editActive,
+          maxRedemptions: editMaxUses.trim() ? Number(editMaxUses) : null,
+          expiresAt: editExpiresAt ? `${editExpiresAt}T23:59:59Z` : null,
+        },
+      });
+      setEditingCoupon(null);
+      setMsg({ kind: 'success', text: ar ? 'تم تحديث بيانات الكوبون.' : 'Coupon updated.' });
+      await loadTab('coupons');
+    } catch (err) {
+      setMsg({
+        kind: 'error',
+        text: err instanceof ApiError ? err.message : ar ? 'تعذّر تحديث الكوبون.' : 'Failed to update coupon.',
+      });
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  async function confirmDeleteCoupon(): Promise<void> {
+    if (!deletingCoupon) return;
+    const target = deletingCoupon;
+    setDeletingCoupon(null);
+    setMsg(null);
+    try {
+      await apiFetch(`/admin/ops/coupons/${target.id}`, {
+        method: 'DELETE',
+        retryOnAuth: true,
+      });
+      setMsg({ kind: 'success', text: ar ? `تم حذف الكوبون ${target.code}.` : `Coupon ${target.code} deleted.` });
+      await loadTab('coupons');
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'COUPON_HAS_REDEMPTIONS') {
+        setMsg({
+          kind: 'error',
+          text: ar
+            ? 'لا يمكن حذف كوبون تم استخدامه سابقًا. يمكنك تعطيله بدلًا من حذفه.'
+            : 'Cannot delete a coupon that has already been redeemed. Disable it instead.',
+        });
+      } else {
+        setMsg({
+          kind: 'error',
+          text: err instanceof ApiError ? err.message : ar ? 'تعذّر حذف الكوبون.' : 'Failed to delete coupon.',
+        });
+      }
+    }
+  }
+
+  async function openCouponRedemptions(row: CouponRow): Promise<void> {
+    setRedemptionsCoupon(row);
+    setRedemptionsRows([]);
+    setRedemptionsLoading(true);
+    try {
+      const res = await apiFetch<{
+        data: {
+          redemptions: Array<{
+            id: string;
+            studentName: string;
+            studentEmail: string;
+            discountPiastres: number;
+            createdAt: string;
+          }>;
+        };
+      }>(`/admin/ops/coupons/${row.id}/redemptions?page=1&pageSize=50`, { retryOnAuth: true });
+      setRedemptionsRows(res.data.redemptions ?? []);
+    } catch {
+      setRedemptionsRows([]);
+    } finally {
+      setRedemptionsLoading(false);
+    }
   }
 
   async function createCoupon(event: FormEvent): Promise<void> {
@@ -609,11 +809,71 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
 
         return (
           <div className="space-y-4">
+            {/* Date range + CSV exports toolbar */}
+            <Card className="rounded-2xl border-border bg-surface !p-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <Field id="analytics-from" label={ar ? 'من تاريخ' : 'From'} className="!mb-0">
+                    <FayqDatePicker id="analytics-from" value={analyticsFrom} onChange={setAnalyticsFrom} />
+                  </Field>
+                  <Field id="analytics-to" label={ar ? 'إلى تاريخ' : 'To'} className="!mb-0">
+                    <FayqDatePicker id="analytics-to" value={analyticsTo} onChange={setAnalyticsTo} />
+                  </Field>
+                  {(analyticsFrom || analyticsTo) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setAnalyticsFrom('');
+                        setAnalyticsTo('');
+                      }}
+                    >
+                      {ar ? 'إعادة ضبط' : 'Reset'}
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={exportBusy !== null}
+                    onClick={() => void downloadExport('purchases', { from: analyticsFrom, to: analyticsTo })}
+                  >
+                    {ar ? 'تصدير المشتريات CSV' : 'Purchases CSV'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={exportBusy !== null}
+                    onClick={() => void downloadExport('subscriptions', { from: analyticsFrom, to: analyticsTo })}
+                  >
+                    {ar ? 'تصدير الاشتراكات CSV' : 'Subscriptions CSV'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={exportBusy !== null}
+                    onClick={() => void downloadExport('course-rosters')}
+                  >
+                    {ar ? 'تصدير كشوف الكورسات CSV' : 'Course rosters CSV'}
+                  </Button>
+                </div>
+              </div>
+            </Card>
+
             {/* KPI Summary Row */}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Card className="rounded-2xl border-border bg-surface !p-4">
                 <p className="text-xs font-bold text-muted">
-                  {ar ? 'إجمالي الإيرادات (6 شهور)' : '6-month revenue'}
+                  {analytics.range
+                    ? ar
+                      ? `إجمالي الإيرادات (${analytics.range.from} → ${analytics.range.to})`
+                      : `Revenue (${analytics.range.from} → ${analytics.range.to})`
+                    : ar ? 'إجمالي الإيرادات (6 شهور)' : '6-month revenue'}
                 </p>
                 <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-primary-strong">
                   {formatEgp(analytics.totalRevenue6MonthsPiastres, lang)}
@@ -689,6 +949,43 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
                   {ar ? 'إجمالي الاشتراكات النشطة: ' : 'Active subscriptions: '}
                   <span dir="ltr" className="inline-block">{groupedCount(totalSubs, ar)}</span>
+                </p>
+              </Card>
+            </div>
+
+            {/* Extra KPIs: Students, Completion & Pass Rates */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Card className="rounded-2xl border-border bg-surface !p-4">
+                <p className="text-xs font-bold text-muted">
+                  {ar ? 'إجمالي الطلاب المسجلين' : 'Total students'}
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
+                  {groupedCount(analytics.totalStudents ?? 0, ar)}
+                </p>
+                <p className="mt-1 text-xs font-semibold tabular-nums text-muted">
+                  {ar
+                    ? `جدد خلال الفترة: ${groupedCount(analytics.newStudentsInRange ?? 0, ar)}`
+                    : `New in range: ${groupedCount(analytics.newStudentsInRange ?? 0, ar)}`}
+                </p>
+              </Card>
+              <Card className="rounded-2xl border-border bg-surface !p-4">
+                <p className="text-xs font-bold text-muted">
+                  {ar ? 'معدل إكمال الدروس' : 'Lesson completion rate'}
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
+                  {analytics.lessonCompletionRate === null || analytics.lessonCompletionRate === undefined
+                    ? '—'
+                    : `${analytics.lessonCompletionRate}%`}
+                </p>
+              </Card>
+              <Card className="rounded-2xl border-border bg-surface !p-4">
+                <p className="text-xs font-bold text-muted">
+                  {ar ? 'نسبة النجاح في التقييمات' : 'Assessment pass rate'}
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
+                  {analytics.assessmentPassRate === null || analytics.assessmentPassRate === undefined
+                    ? '—'
+                    : `${analytics.assessmentPassRate}%`}
                 </p>
               </Card>
             </div>
@@ -934,11 +1231,53 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
           </Card>
 
           <Card className="rounded-2xl border-border bg-surface !p-5">
-            <h3 className="mb-3 text-base font-extrabold text-ink">
-              {ar ? 'الكوبونات الحالية' : 'Existing coupons'}
-            </h3>
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+              <h3 className="text-base font-extrabold text-ink">
+                {ar ? 'الكوبونات الحالية' : 'Existing coupons'}
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  aria-label={ar ? 'بحث بالكود' : 'Search code'}
+                  placeholder={ar ? 'ابحث بالكود…' : 'Search code…'}
+                  value={couponSearch}
+                  onChange={(e) => {
+                    setCouponSearch(e.target.value.toUpperCase());
+                    setCouponPage(1);
+                  }}
+                  className={`${textInputClassName(false, 'font-mono uppercase')} w-40`}
+                />
+                <FayqSelect
+                  ariaLabel={ar ? 'الحالة' : 'Status'}
+                  value={couponActiveFilter}
+                  onChange={(val) => {
+                    setCouponActiveFilter(val as 'all' | 'true' | 'false');
+                    setCouponPage(1);
+                  }}
+                  options={[
+                    { value: 'all', label: ar ? 'الكل' : 'All' },
+                    { value: 'true', label: ar ? 'نشط' : 'Active' },
+                    { value: 'false', label: ar ? 'معطّل' : 'Disabled' },
+                  ]}
+                />
+                <FayqSelect
+                  ariaLabel={ar ? 'النوع' : 'Type'}
+                  value={couponTypeFilter}
+                  onChange={(val) => {
+                    setCouponTypeFilter(val);
+                    setCouponPage(1);
+                  }}
+                  options={[
+                    { value: '', label: ar ? 'كل الأنواع' : 'All types' },
+                    { value: 'PERCENT', label: ar ? 'نسبة' : 'Percent' },
+                    { value: 'FIXED_PIASTRES', label: ar ? 'مبلغ ثابت' : 'Fixed' },
+                    { value: 'WALLET_CREDIT_PIASTRES', label: ar ? 'شحن محفظة' : 'Wallet credit' },
+                  ]}
+                />
+              </div>
+            </div>
             {coupons.length === 0 ? (
-              <p className="text-sm text-muted">{ar ? 'لا توجد كوبونات حتى الآن.' : 'No coupons yet.'}</p>
+              <p className="text-sm text-muted">{ar ? 'لا توجد كوبونات مطابقة.' : 'No matching coupons.'}</p>
             ) : (
               <ul className="divide-y divide-border/70">
                 {coupons.map((c) => {
@@ -981,24 +1320,152 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                           {c.maxRedemptions ? `/${groupedCount(c.maxRedemptions, ar)}` : ''}
                         </p>
                       </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        className="w-full sm:w-auto"
-                        disabled={togglingCouponId === c.id}
-                        onClick={() => void toggleCoupon(c)}
-                      >
-                        {togglingCouponId === c.id
-                          ? ar ? 'جاري التحديث…' : 'Updating…'
-                          : c.active ? (ar ? 'تعطيل' : 'Disable') : ar ? 'تفعيل' : 'Enable'}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void openCouponRedemptions(c)}
+                        >
+                          {ar ? 'الاستخدامات' : 'Redemptions'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setEditingCoupon(c);
+                            setEditActive(c.active);
+                            setEditMaxUses(c.maxRedemptions !== null ? String(c.maxRedemptions) : '');
+                            setEditExpiresAt(c.expiresAt ? c.expiresAt.slice(0, 10) : '');
+                          }}
+                        >
+                          {ar ? 'تعديل' : 'Edit'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={togglingCouponId === c.id}
+                          onClick={() => void toggleCoupon(c)}
+                        >
+                          {togglingCouponId === c.id
+                            ? ar ? 'جاري التحديث…' : 'Updating…'
+                            : c.active ? (ar ? 'تعطيل' : 'Disable') : ar ? 'تفعيل' : 'Enable'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="danger"
+                          onClick={() => setDeletingCoupon(c)}
+                        >
+                          {ar ? 'حذف' : 'Delete'}
+                        </Button>
+                      </div>
                     </li>
                   );
                 })}
               </ul>
             )}
+            {couponPagination.total > couponPagination.pageSize ? (
+              <div className="mt-4">
+                <Pagination
+                  {...couponPagination}
+                  id="admin-coupons"
+                  disabled={loading}
+                  onPage={setCouponPage}
+                  onSize={(size) => {
+                    setCouponPageSize(size);
+                    setCouponPage(1);
+                  }}
+                />
+              </div>
+            ) : null}
           </Card>
+
+          <Dialog
+            open={editingCoupon !== null}
+            title={ar ? `تعديل الكوبون ${editingCoupon?.code ?? ''}` : `Edit coupon ${editingCoupon?.code ?? ''}`}
+            onClose={() => setEditingCoupon(null)}
+          >
+            <div className="space-y-3 text-start">
+              <Field id="edit-coupon-max" label={ar ? 'الحد الأقصى للاستخدام (فارغ = غير محدود)' : 'Max redemptions (blank = unlimited)'}>
+                <input
+                  id="edit-coupon-max"
+                  type="number"
+                  min={editingCoupon ? Math.max(1, editingCoupon.redeemedCount) : 1}
+                  value={editMaxUses}
+                  onChange={(e) => setEditMaxUses(e.target.value)}
+                  className={textInputClassName(false, 'tabular-nums')}
+                />
+              </Field>
+              <Field id="edit-coupon-exp" label={ar ? 'تاريخ الانتهاء' : 'Expiry date'}>
+                <FayqDatePicker id="edit-coupon-exp" value={editExpiresAt} onChange={setEditExpiresAt} />
+              </Field>
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
+                <input
+                  type="checkbox"
+                  checked={editActive}
+                  onChange={(e) => setEditActive(e.target.checked)}
+                />
+                <span>{ar ? 'الكوبون نشط' : 'Active'}</span>
+              </label>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button type="button" size="sm" variant="admin" disabled={editBusy} onClick={() => void saveCouponEdit()}>
+                  {editBusy ? (ar ? 'جاري الحفظ…' : 'Saving…') : ar ? 'حفظ التعديلات' : 'Save changes'}
+                </Button>
+                <Button type="button" size="sm" variant="secondary" onClick={() => setEditingCoupon(null)}>
+                  {ar ? 'إلغاء' : 'Cancel'}
+                </Button>
+              </div>
+            </div>
+          </Dialog>
+
+          <Dialog
+            open={redemptionsCoupon !== null}
+            title={ar ? `استخدامات الكوبون ${redemptionsCoupon?.code ?? ''}` : `Redemptions for ${redemptionsCoupon?.code ?? ''}`}
+            onClose={() => setRedemptionsCoupon(null)}
+          >
+            <div className="space-y-3 text-start">
+              {redemptionsLoading ? (
+                <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} />
+              ) : redemptionsRows.length === 0 ? (
+                <p className="text-sm text-muted">{ar ? 'لا توجد استخدامات مسجّلة.' : 'No redemptions yet.'}</p>
+              ) : (
+                <ul className="max-h-72 divide-y divide-border/70 overflow-y-auto text-sm">
+                  {redemptionsRows.map((r) => (
+                    <li key={r.id} className="flex items-center justify-between gap-2 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-ink">{r.studentName}</p>
+                        <p dir="ltr" className="truncate font-mono text-xs text-muted">{r.studentEmail}</p>
+                      </div>
+                      <div className="shrink-0 text-end tabular-nums">
+                        <p className="font-bold text-primary-strong">{formatEgp(r.discountPiastres, lang)}</p>
+                        <p className="text-[11px] text-muted">{formatAuditTime(r.createdAt, ar)}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button type="button" size="sm" variant="secondary" onClick={() => setRedemptionsCoupon(null)}>
+                {ar ? 'إغلاق' : 'Close'}
+              </Button>
+            </div>
+          </Dialog>
+
+          <ConfirmDialog
+            open={deletingCoupon !== null}
+            title={ar ? 'حذف الكوبون' : 'Delete coupon'}
+            body={
+              ar
+                ? `هل تريد حذف الكوبون ${deletingCoupon?.code ?? ''} نهائيًا؟ (الكوبونات المستخدمة لا يمكن حذفها)`
+                : `Permanently delete coupon ${deletingCoupon?.code ?? ''}? (Redeemed coupons cannot be deleted.)`
+            }
+            confirmLabel={ar ? 'حذف' : 'Delete'}
+            cancelLabel={ar ? 'إلغاء' : 'Cancel'}
+            onConfirm={() => void confirmDeleteCoupon()}
+            onCancel={() => setDeletingCoupon(null)}
+          />
         </div>
       ) : null}
 
@@ -1152,7 +1619,7 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
               </div>
               <form
                 onSubmit={submitAuditSearch}
-                className="flex w-full items-center gap-2 sm:w-auto"
+                className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
               >
                 <input
                   type="search"
@@ -1160,12 +1627,63 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   value={auditQuery}
                   onChange={(e) => setAuditQuery(e.target.value)}
                   placeholder={ar ? 'ابحث في السجل…' : 'Search the log…'}
-                  className={`${textInputClassName(false)} min-w-0 flex-1 sm:w-[240px]`}
+                  className={`${textInputClassName(false)} min-w-0 flex-1 sm:w-[200px]`}
                 />
                 <Button type="submit" size="sm" variant="admin" disabled={auditBusy}>
                   {auditBusy ? (ar ? 'جاري البحث…' : 'Searching…') : ar ? 'بحث' : 'Search'}
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={exportBusy !== null}
+                  onClick={() =>
+                    void downloadExport('audit-logs', {
+                      action: normalizeAuditQuery(appliedAuditFilter),
+                      entityType: auditEntityType,
+                      from: auditFrom,
+                      to: auditTo,
+                    })
+                  }
+                >
+                  {ar ? 'تصدير CSV' : 'Export CSV'}
+                </Button>
               </form>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <FayqSelect
+                ariaLabel={ar ? 'نوع العنصر' : 'Entity type'}
+                value={auditEntityType}
+                onChange={(val) => {
+                  setAuditEntityType(val);
+                  setAuditCursors([null]);
+                }}
+                options={[
+                  { value: '', label: ar ? 'كل العناصر' : 'All entities' },
+                  { value: 'User', label: ar ? 'حساب مستخدم' : 'User' },
+                  { value: 'AuthSession', label: ar ? 'جلسة' : 'Session' },
+                  { value: 'Subscription', label: ar ? 'اشتراك' : 'Subscription' },
+                  { value: 'Coupon', label: ar ? 'كوبون' : 'Coupon' },
+                  { value: 'RechargeRequest', label: ar ? 'طلب شحن' : 'Recharge' },
+                  { value: 'Course', label: ar ? 'كورس' : 'Course' },
+                ]}
+              />
+              <FayqDatePicker
+                id="audit-from"
+                value={auditFrom}
+                onChange={(val) => {
+                  setAuditFrom(val);
+                  setAuditCursors([null]);
+                }}
+              />
+              <FayqDatePicker
+                id="audit-to"
+                value={auditTo}
+                onChange={(val) => {
+                  setAuditTo(val);
+                  setAuditCursors([null]);
+                }}
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={ar ? 'تصفية سريعة' : 'Quick filters'}>
@@ -1200,7 +1718,21 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
               <ul className="space-y-2 sm:hidden">
                 {auditEvents.map((ev) => {
                   const actionInfo = formatAuditAction(ev.action, ar);
-                  const isAdminActor = ev.actor.role === 'ADMIN';
+                  const role = ev.actor.role;
+                  const roleLabel =
+                    role === 'ADMIN'
+                      ? ar ? 'إدارة' : 'Admin'
+                      : role === 'STUDENT'
+                        ? ar ? 'طالب' : 'Student'
+                        : role === 'SYSTEM'
+                          ? ar ? 'النظام' : 'System'
+                          : ar ? 'غير معروف' : 'Unknown';
+                  const roleCls =
+                    role === 'ADMIN'
+                      ? 'bg-admin-selected text-admin'
+                      : role === 'SYSTEM'
+                        ? 'bg-primary/10 text-primary-strong'
+                        : 'bg-field text-muted';
                   return (
                     <li key={ev.id} className="rounded-xl border border-border bg-field/40 p-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1216,12 +1748,8 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                         <span className="font-semibold text-ink">{ev.actor.displayName}</span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                            isAdminActor ? 'bg-admin-selected text-admin' : 'bg-field text-muted'
-                          }`}
-                        >
-                          {isAdminActor ? (ar ? 'إدارة' : 'Admin') : ar ? 'طالب' : 'Student'}
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${roleCls}`}>
+                          {roleLabel}
                         </span>
                         <span className="text-muted">· {formatAuditEntity(ev.entityType, ar)}</span>
                       </div>
@@ -1254,7 +1782,21 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 >
                   {auditEvents.map((ev) => {
                     const actionInfo = formatAuditAction(ev.action, ar);
-                    const isAdminActor = ev.actor.role === 'ADMIN';
+                    const role = ev.actor.role;
+                    const roleLabel =
+                      role === 'ADMIN'
+                        ? ar ? 'إدارة' : 'Admin'
+                        : role === 'STUDENT'
+                          ? ar ? 'طالب' : 'Student'
+                          : role === 'SYSTEM'
+                            ? ar ? 'النظام' : 'System'
+                            : ar ? 'غير معروف' : 'Unknown';
+                    const roleCls =
+                      role === 'ADMIN'
+                        ? 'bg-admin-selected text-admin'
+                        : role === 'SYSTEM'
+                          ? 'bg-primary/10 text-primary-strong'
+                          : 'bg-field text-muted';
                     return (
                       <tr key={ev.id} className="hover:bg-field/40">
                         <td className="whitespace-nowrap px-3 py-2.5">
@@ -1270,14 +1812,8 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                         <td className="whitespace-nowrap px-3 py-2.5">
                           <div className="flex items-center gap-1.5">
                             <span className="font-semibold text-ink">{ev.actor.displayName}</span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                isAdminActor
-                                  ? 'bg-admin-selected text-admin'
-                                  : 'bg-field text-muted'
-                              }`}
-                            >
-                              {isAdminActor ? (ar ? 'إدارة' : 'Admin') : ar ? 'طالب' : 'Student'}
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${roleCls}`}>
+                              {roleLabel}
                             </span>
                           </div>
                         </td>
@@ -1293,6 +1829,39 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 </tbody>
               </table>
               </div>
+              {auditCursors.length > 1 || auditNextCursor ? (
+                <nav
+                  aria-label={ar ? 'صفحات سجل العمليات' : 'Audit log pages'}
+                  className="mt-4 flex flex-wrap items-center gap-3 tabular-nums"
+                >
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={auditCursors.length <= 1 || auditBusy}
+                    onClick={() => setAuditCursors((prev) => prev.slice(0, -1))}
+                  >
+                    <IconArrowStart size={16} />
+                    <span>{ar ? 'الأحدث' : 'Newer'}</span>
+                  </Button>
+                  <span className="text-xs font-semibold text-muted">
+                    {ar ? `صفحة ${groupedCount(auditCursors.length, ar)}` : `Page ${groupedCount(auditCursors.length, ar)}`}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!auditNextCursor || auditBusy}
+                    onClick={() => {
+                      if (!auditNextCursor) return;
+                      setAuditCursors((prev) => [...prev, auditNextCursor]);
+                    }}
+                  >
+                    <span>{ar ? 'الأقدم' : 'Older'}</span>
+                    <IconArrowEnd size={16} />
+                  </Button>
+                </nav>
+              ) : null}
             </>
           )}
         </Card>

@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { FormActions } from '../../components/ui/FormActions';
 import { Notice, Loading } from '../../components/ui/Notice';
 import { AnimatedCheck } from '../../components/ui/ErrorFeedback';
+import { scrollSmoothIfAllowed } from '../../utils/scroll';
 import {
   IconAlert,
   IconArrowEnd,
@@ -214,7 +215,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   useEffect(() => {
     if ((!persistedPass && !result) || !assessment) return;
     resultRef.current?.focus({ preventScroll: true });
-    resultRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    scrollSmoothIfAllowed(resultRef.current, { block: 'center' });
   }, [persistedPass, result?.id, result?.state, assessment?.courseId, assessment?.lessonId, lang]);
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => {
@@ -433,7 +434,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       requestAnimationFrame(() => {
         const first = questionRefs.current.get(missing[0]);
         first?.focus({ preventScroll: true });
-        first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        scrollSmoothIfAllowed(first, { block: 'center' });
       });
       return;
     }
@@ -843,7 +844,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                               onClick={() => {
                                 setActiveQuestionIndex(idx);
                                 if (viewAllQuestions) {
-                                  questionRefs.current.get(q.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  scrollSmoothIfAllowed(questionRefs.current.get(q.id), { block: 'center' });
                                 }
                               }}
                               className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-control border px-2 text-xs tabular-nums transition-colors sm:min-h-[36px] sm:min-w-[36px] ${

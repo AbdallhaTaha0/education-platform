@@ -115,7 +115,17 @@ type ReviewFilter = { status?: 'PENDING' | 'APPROVED' | 'REJECTED'; channel?: st
 function reviewWhere(filter: ReviewFilter): Prisma.RechargeRequestWhereInput {
   return { ...(filter.status ? { status: filter.status } : {}),
     ...(filter.channel === 'INSTAPAY' || filter.channel === 'BANK_TRANSFER' || filter.channel === 'MOBILE_WALLET' ? { channel: filter.channel } : {}),
-    ...(filter.search ? { OR: [{ senderName: { contains: filter.search } }, { referenceNorm: { contains: filter.search } }] } : {}),
+    ...(filter.search
+      ? {
+          OR: [
+            { senderName: { contains: filter.search } },
+            { senderPhone: { contains: filter.search } },
+            { referenceNorm: { contains: filter.search } },
+            { student: { displayName: { contains: filter.search } } },
+            { student: { email: { contains: filter.search } } },
+          ],
+        }
+      : {}),
     ...(filter.date ? { transferDate: { gte: new Date(`${filter.date}T00:00:00Z`), lt: new Date(Date.parse(`${filter.date}T00:00:00Z`) + 86400000) } } : {}) };
 }
 export async function ownRequestPage(prisma: PrismaClient, studentId: string, input: ListPage) {

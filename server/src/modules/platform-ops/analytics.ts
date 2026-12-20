@@ -1,19 +1,58 @@
 import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { ok } from '../identity/errors.js';
+import { ApiError, ok } from '../identity/errors.js';
 import { adminRead } from './shared.js';
+
+function parseRangeBound(raw: unknown, endOfDay: boolean): Date | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  if (typeof raw !== 'string') throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid date range.');
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? `${trimmed}${endOfDay ? 'T23:59:59.999Z' : 'T00:00:00.000Z'}`
+    : trimmed;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid date range.');
+  }
+  return parsed;
+}
+
+function monthKey(d: Date): string {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
 
 export function createAnalyticsRouter(prisma: PrismaClient): Router {
   const router = Router();
 
-  /** Admin analytics: monthly EGP revenue by channel, top courses, weekly active learners. */
-  router.get('/admin/ops/analytics', ...adminRead, async (_req, res, next) => {
+  /** Admin analytics: EGP revenue by channel, top courses, students, completion/pass rates, date range. */
+  router.get('/admin/ops/analytics', ...adminRead, async (req, res, next) => {
     try {
       const now = new Date();
-      const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+      const parsedFrom = parseRangeBound(req.query['from'], false);
+      const parsedTo = parseRangeBound(req.query['to'], true);
+      const rangeEnd = parsedTo ?? now;
+      const rangeStart = parsedFrom ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+      if (rangeStart > rangeEnd) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'from date must be before or equal to to date.');
+      }
+      if (rangeEnd.getTime() - rangeStart.getTime() > 731 * 86_400_000) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Date range cannot exceed 731 days.');
+      }
       const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
 
-      const [rechargeBuckets, groupedSubs, weeklyLearnerRows, pendingRechargesCount] = await Promise.all([
+      const [
+        rechargeBuckets,
+        groupedSubs,
+        weeklyLearnerRows,
+        pendingRechargesCount,
+        totalStudents,
+        newStudentsInRange,
+        totalProgressCount,
+        completedProgressCount,
+        correctSubmissionsCount,
+        incorrectSubmissionsCount,
+      ] = await Promise.all([
         prisma.$queryRaw<
           Array<{ month: string; channel: string; totalPiastres: number | bigint; cnt: number | bigint }>
         >`
@@ -25,12 +64,13 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
                  COALESCE(SUM("amountPiastres"), 0) AS totalPiastres,
                  COUNT(*) AS cnt
           FROM "RechargeRequest"
-          WHERE "status" = 'APPROVED' AND "reviewedAt" >= ${sixMonthsAgo}
+          WHERE "status" = 'APPROVED' AND "reviewedAt" >= ${rangeStart} AND "reviewedAt" <= ${rangeEnd}
           GROUP BY month, "channel"
         `,
         prisma.subscription.groupBy({
           by: ['courseId'],
           where: {
+            revokedAt: null,
             startsAt: { lte: now },
             OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
           },
@@ -44,6 +84,22 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
         prisma.rechargeRequest.count({
           where: { status: 'PENDING' },
         }),
+        prisma.user.count({
+          where: { role: 'STUDENT' },
+        }),
+        prisma.user.count({
+          where: { role: 'STUDENT', createdAt: { gte: rangeStart, lte: rangeEnd } },
+        }),
+        prisma.lessonProgress?.count ? prisma.lessonProgress.count() : Promise.resolve(0),
+        prisma.lessonProgress?.count
+          ? prisma.lessonProgress.count({ where: { completedAt: { not: null } } })
+          : Promise.resolve(0),
+        prisma.assessmentSubmission?.count
+          ? prisma.assessmentSubmission.count({ where: { state: 'CORRECT' } })
+          : Promise.resolve(0),
+        prisma.assessmentSubmission?.count
+          ? prisma.assessmentSubmission.count({ where: { state: 'INCORRECT' } })
+          : Promise.resolve(0),
       ]);
       const weeklyLearnersCount = Number(weeklyLearnerRows[0]?.cnt ?? 0);
 
@@ -51,9 +107,11 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
         string,
         { month: string; totalPiastres: number; instapayPiastres: number; mobileWalletPiastres: number; bankPiastres: number; count: number }
       >();
-      for (let i = 5; i >= 0; i -= 1) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const cursorMonth = new Date(Date.UTC(rangeStart.getUTCFullYear(), rangeStart.getUTCMonth(), 1));
+      const endMonth = new Date(Date.UTC(rangeEnd.getUTCFullYear(), rangeEnd.getUTCMonth(), 1));
+      let monthSteps = 0;
+      while (cursorMonth <= endMonth && monthSteps < 36) {
+        const key = monthKey(cursorMonth);
         monthlyMap.set(key, {
           month: key,
           totalPiastres: 0,
@@ -62,7 +120,10 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
           bankPiastres: 0,
           count: 0,
         });
+        cursorMonth.setUTCMonth(cursorMonth.getUTCMonth() + 1);
+        monthSteps += 1;
       }
+
       let totalApprovedPiastres = 0;
       let totalApprovedCount = 0;
       const channelTotals = {
@@ -121,17 +182,32 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
       const monthlyRevenue = [...monthlyMap.values()];
       const currentMonthPiastres = monthlyRevenue[monthlyRevenue.length - 1]?.totalPiastres ?? 0;
       const previousMonthPiastres = monthlyRevenue[monthlyRevenue.length - 2]?.totalPiastres ?? 0;
+      const lessonCompletionRate =
+        totalProgressCount > 0 ? Math.round((completedProgressCount / totalProgressCount) * 100) : null;
+      const gradedTotal = correctSubmissionsCount + incorrectSubmissionsCount;
+      const assessmentPassRate =
+        gradedTotal > 0 ? Math.round((correctSubmissionsCount / gradedTotal) * 100) : null;
 
+      res.setHeader('Cache-Control', 'no-store');
       res.json(
         ok({
           asOf: now.toISOString(),
+          range: {
+            from: rangeStart.toISOString().slice(0, 10),
+            to: rangeEnd.toISOString().slice(0, 10),
+          },
           totalRevenue6MonthsPiastres: totalApprovedPiastres,
+          totalRevenueRangePiastres: totalApprovedPiastres,
           totalApprovedCount,
           pendingRechargesCount,
           currentMonthPiastres,
           previousMonthPiastres,
           totalActiveSubscriptions,
           weeklyActiveLearners: weeklyLearnersCount,
+          totalStudents,
+          newStudentsInRange,
+          lessonCompletionRate,
+          assessmentPassRate,
           channelTotals,
           monthlyRevenue,
           topCourses,

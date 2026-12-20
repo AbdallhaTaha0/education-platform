@@ -213,12 +213,41 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
   }));
   admin.get('/:id/preparation', asyncRoute(async (req, res) => { res.json(ok(await preparationStatus(db, uuid(req.params.id)))); }));
   admin.post('/:id/archive', ...adminWrites, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE'))); }));
-  admin.get('/pending-reviews', asyncRoute(async (_req, res) => {
+  admin.get('/pending-reviews', asyncRoute(async (req, res) => {
     const nowMs = now();
+    const courseId =
+      typeof req.query.courseId === 'string' && req.query.courseId.trim()
+        ? uuid(req.query.courseId.trim())
+        : undefined;
+    const lessonId =
+      typeof req.query.lessonId === 'string' && req.query.lessonId.trim()
+        ? uuid(req.query.lessonId.trim())
+        : undefined;
+    const studentId =
+      typeof req.query.studentId === 'string' && req.query.studentId.trim()
+        ? uuid(req.query.studentId.trim())
+        : undefined;
+    const where = {
+      state: 'PENDING_REVIEW' as const,
+      ...(studentId ? { studentId } : {}),
+      ...(lessonId || courseId
+        ? {
+            assessment: {
+              ...(lessonId ? { lessonId } : {}),
+              ...(courseId ? { lesson: { section: { courseId } } } : {}),
+            },
+          }
+        : {}),
+    };
+    const paging = parseListPage(req.query);
+    const pagination = paging
+      ? pageInfo(paging, await db.assessmentSubmission.count({ where }))
+      : undefined;
     const rows = await db.assessmentSubmission.findMany({
-      where: { state: 'PENDING_REVIEW' },
+      where,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: 100,
+      take: pagination?.pageSize ?? 100,
+      skip: pagination ? (pagination.page - 1) * pagination.pageSize : 0,
       select: {
         id: true,
         createdAt: true,
@@ -269,7 +298,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
         courseTitleEn: row.assessment.lesson.section.course.titleEn,
       };
     });
-    res.json(ok({ reviews }));
+    res.set('Cache-Control', 'no-store').json(ok({ reviews, ...(pagination ? { pagination } : {}) }));
   }));
   admin.get('/:id/submissions', asyncRoute(async (req, res) => {
     const nowMs = now();

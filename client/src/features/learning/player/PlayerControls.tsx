@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { IconChevronDown } from '../../../components/ui/Icons';
+import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
 import { useLang } from '../../../i18n';
 import type { PlayerLabels } from './PlayerChrome';
 import { PLAYBACK_SPEEDS, type VideoQualityOption } from './playbackOptions';
@@ -343,6 +344,7 @@ export function PlayerControls({
   }, []);
   useEffect(() => { if (disabled) setSettingsOpen(false); }, [disabled]);
   useEffect(() => { onSettingsOpenChange?.(settingsOpen); }, [settingsOpen, onSettingsOpenChange]);
+  useModalKeyboard(useMobileSheet && settingsOpen, () => setSettingsOpen(false), settingsRef);
   useEffect(() => {
     if (!settingsOpen) return;
     const panel = settingsRef.current;
@@ -354,9 +356,12 @@ export function PlayerControls({
       if (event.key === 'Escape') { setSettingsOpen(false); settingsButtonRef.current?.focus(); }
     };
     document.addEventListener('pointerdown', dismiss);
-    document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
-  }, [settingsOpen, settingsPage]);
+    if (!useMobileSheet) document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      if (!useMobileSheet) document.removeEventListener('keydown', escape);
+    };
+  }, [settingsOpen, settingsPage, useMobileSheet]);
   const [media, setMedia] = useState({ paused: true, time: 0, duration: 0, muted: false, volume: 1, rate: 1 });
   const lastTimeUpdateRef = useRef(0);
   const lastWholeSecondRef = useRef(-1);
@@ -596,6 +601,7 @@ export function PlayerControls({
                 />
                 <div
                   ref={settingsRef}
+                  tabIndex={-1}
                   role="dialog"
                   aria-modal="true"
                   aria-label={lang === 'ar' ? 'إعدادات التشغيل' : 'Playback settings'}

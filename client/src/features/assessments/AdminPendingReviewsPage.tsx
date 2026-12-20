@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAuth } from '../../auth';
+import { apiFetch, useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/Dialog';
+import { FayqSelect } from '../../components/ui/FayqSelect';
+import { Pagination, type PageInfo } from '../../components/ui/Pagination';
 import { IconArrowEnd, IconBook, IconClock, IconSearch } from '../../components/ui/Icons';
 import { EmptyState, Loading, Notice } from '../../components/ui/Notice';
 import { useRealtimeTick } from '../notifications/context';
@@ -39,11 +41,26 @@ export function AdminPendingReviewsPage(): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
   const [reviews, setReviews] = useState<PendingReviewItem[] | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [pagination, setPagination] = useState<PageInfo>({ page: 1, pageSize: 10, total: 0 });
+  const [courseFilter, setCourseFilter] = useState('');
+  const [courses, setCourses] = useState<Array<{ id: string; titleAr: string; titleEn: string }>>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const realtimeTick = useRealtimeTick();
   const lastTickRef = useRef(realtimeTick);
+
+  useEffect(() => {
+    if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
+    void apiFetch<{ data: { courses: Array<{ id: string; titleAr: string; titleEn: string }> } }>(
+      '/admin/catalog/courses?page=1&pageSize=100',
+      { retryOnAuth: true },
+    )
+      .then((res) => setCourses(res.data.courses ?? []))
+      .catch(() => undefined);
+  }, [status, user?.role]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -52,17 +69,28 @@ export function AdminPendingReviewsPage(): JSX.Element {
         setError('');
       }
       try {
-        const res = await assessmentApi<{ reviews: PendingReviewItem[] }>(
-          '/admin/assessments/pending-reviews',
+        const params = new URLSearchParams({
+          page: String(page),
+          pageSize: String(pageSize),
+        });
+        if (courseFilter) params.set('courseId', courseFilter);
+        const res = await assessmentApi<{ reviews: PendingReviewItem[]; pagination?: PageInfo }>(
+          `/admin/assessments/pending-reviews?${params.toString()}`,
         );
         setReviews(res.reviews);
+        if (res.pagination) {
+          setPagination(res.pagination);
+          setPage(res.pagination.page);
+        } else {
+          setPagination({ page: 1, pageSize, total: res.reviews.length });
+        }
       } catch (err) {
         if (!silent) setError(errorLabel(err, ar));
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [ar],
+    [ar, page, pageSize, courseFilter],
   );
 
   const loadRef = useRef(load);
@@ -72,7 +100,7 @@ export function AdminPendingReviewsPage(): JSX.Element {
     if (status === 'authenticated' && user?.role === 'ADMIN') {
       void loadRef.current(false);
     }
-  }, [status, user?.role]);
+  }, [status, user?.role, page, pageSize, courseFilter]);
 
   useEffect(() => {
     if (realtimeTick === lastTickRef.current) return;
@@ -121,12 +149,12 @@ export function AdminPendingReviewsPage(): JSX.Element {
                 <p className="mt-1 text-sm text-muted tabular-nums">
                   <span
                     className={`me-1.5 inline-flex items-center rounded-full border px-2.5 py-0.5 align-middle text-xs font-bold ${
-                      reviews.length === 0
+                      pagination.total === 0
                         ? 'border-border bg-field text-muted'
                         : 'border-pending-fg/50 bg-pending-bg text-pending-fg'
                     }`}
                   >
-                    {reviews.length}
+                    {pagination.total}
                   </span>
                   <span>
                     {ar
@@ -169,23 +197,44 @@ export function AdminPendingReviewsPage(): JSX.Element {
             : reviews;
           return (
           <div className="space-y-4">
-            <div className="max-w-md">
-              <label htmlFor="pending-reviews-filter" className="mb-1.5 block text-sm font-semibold text-ink">
-                {ar ? 'بحث في الواجبات المعلّقة' : 'Filter pending reviews'}
-              </label>
-              <div className="relative">
-                <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">
-                  <IconSearch size={16} />
-                </span>
-                <input
-                  id="pending-reviews-filter"
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Search student, course, or task…'}
-                  className="min-h-[44px] w-full rounded-control border border-border-strong bg-field py-2 pe-3.5 ps-10 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
-                />
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[220px] flex-1 sm:max-w-md">
+                <label htmlFor="pending-reviews-filter" className="mb-1.5 block text-sm font-semibold text-ink">
+                  {ar ? 'بحث في الواجبات المعلّقة' : 'Filter pending reviews'}
+                </label>
+                <div className="relative">
+                  <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">
+                    <IconSearch size={16} />
+                  </span>
+                  <input
+                    id="pending-reviews-filter"
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Search student, course, or task…'}
+                    className="min-h-[44px] w-full rounded-control border border-border-strong bg-field py-2 pe-3.5 ps-10 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
+                  />
+                </div>
               </div>
+              {courses.length > 0 ? (
+                <div className="min-w-[220px]">
+                  <label htmlFor="pending-reviews-course" className="mb-1.5 block text-sm font-semibold text-ink">
+                    {ar ? 'تصفية حسب الكورس' : 'Filter by course'}
+                  </label>
+                  <FayqSelect
+                    id="pending-reviews-course"
+                    value={courseFilter}
+                    onChange={(val) => {
+                      setCourseFilter(val);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: '', label: ar ? 'كل الكورسات' : 'All courses' },
+                      ...courses.map((c) => ({ value: c.id, label: ar ? c.titleAr : c.titleEn })),
+                    ]}
+                  />
+                </div>
+              ) : null}
             </div>
             {filtered.length === 0 ? (
               <EmptyState text={ar ? 'لا توجد نتائج مطابقة للبحث.' : 'No matching pending reviews.'} />
@@ -275,6 +324,18 @@ export function AdminPendingReviewsPage(): JSX.Element {
             })}
           </ul>
             )}
+            {pagination.total > pagination.pageSize ? (
+              <Pagination
+                {...pagination}
+                id="admin-pending-reviews"
+                disabled={loading}
+                onPage={setPage}
+                onSize={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            ) : null}
           </div>
           );
         })() : null}

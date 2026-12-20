@@ -19,7 +19,7 @@ export function quotaWindow(now: number, anchor: Date | null): { start: Date; en
 }
 export async function practiceEligible(db: PrismaClient, studentId: string, now: number): Promise<void> {
   requireCodingIde();
-  const subs = await db.subscription.findMany({ where: { studentId, startsAt: { lte: new Date(now) }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(now) } }] }, select: { courseId: true } });
+  const subs = await db.subscription.findMany({ where: { studentId, revokedAt: null, startsAt: { lte: new Date(now) }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(now) } }] }, select: { courseId: true } });
   const courseIds = [...new Set(subs.map((s) => s.courseId))];
   let course: { id: string } | null = null;
   for (const idChunk of chunkForIn(courseIds, 2)) {

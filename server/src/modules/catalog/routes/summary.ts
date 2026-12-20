@@ -35,7 +35,7 @@ export function createSummaryRouter(ctx: CatalogRouteContext): Router {
         ctx.prisma.wallet.aggregate({ _sum: { balancePiastres: true } }),
         ctx.prisma.$queryRaw<
           { count: number | bigint }[]
-        >`SELECT CAST(COUNT(*) AS INTEGER) AS count FROM (SELECT DISTINCT s."studentId", s."courseId" FROM "Subscription" s JOIN "Course" c ON c.id = s."courseId" WHERE s."expiresAt" IS NULL OR s."expiresAt" > ${now}) AS grants`,
+        >`SELECT CAST(COUNT(*) AS INTEGER) AS count FROM (SELECT DISTINCT s."studentId", s."courseId" FROM "Subscription" s JOIN "Course" c ON c.id = s."courseId" WHERE s."revokedAt" IS NULL AND (s."expiresAt" IS NULL OR s."expiresAt" > ${now})) AS grants`,
       ]);
       const data = {
         asOf: now.toISOString(),

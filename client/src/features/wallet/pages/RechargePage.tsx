@@ -87,6 +87,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const pickGenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const submittingRef = useRef(false);
+  const channelRefs = useRef<Map<RechargeChannel, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
     keyRef.current = null;
@@ -372,16 +373,44 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                         aria-label={t.fieldChannel}
                         id="rch-channel"
                       >
-                        {channelOptions.map((c) => {
+                        {channelOptions.map((c, idx) => {
                           const selected = channel === c;
+                          const focusedIndex = Math.max(0, channelOptions.indexOf(channel as RechargeChannel));
                           return (
                             <button
                               key={c}
+                              ref={(el) => {
+                                if (el) channelRefs.current.set(c, el);
+                                else channelRefs.current.delete(c);
+                              }}
                               type="button"
                               role="radio"
                               aria-checked={selected}
+                              tabIndex={idx === focusedIndex ? 0 : -1}
                               data-testid={`recharge-channel-${c.toLowerCase()}`}
                               onClick={() => setChannel(c)}
+                              onKeyDown={(e) => {
+                                let nextIdx: number | null = null;
+                                if (e.key === 'ArrowDown') {
+                                  nextIdx = (idx + 1) % channelOptions.length;
+                                } else if (e.key === 'ArrowUp') {
+                                  nextIdx = (idx - 1 + channelOptions.length) % channelOptions.length;
+                                } else if (e.key === 'ArrowRight') {
+                                  nextIdx = (idx + (ar ? -1 : 1) + channelOptions.length) % channelOptions.length;
+                                } else if (e.key === 'ArrowLeft') {
+                                  nextIdx = (idx + (ar ? 1 : -1) + channelOptions.length) % channelOptions.length;
+                                } else if (e.key === 'Home') {
+                                  nextIdx = 0;
+                                } else if (e.key === 'End') {
+                                  nextIdx = channelOptions.length - 1;
+                                }
+                                if (nextIdx === null) return;
+                                e.preventDefault();
+                                const nextChannel = channelOptions[nextIdx];
+                                if (!nextChannel) return;
+                                setChannel(nextChannel);
+                                channelRefs.current.get(nextChannel)?.focus();
+                              }}
                               className={`flex min-h-[54px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-primary/40 ${
                                 selected
                                   ? 'border-primary-strong bg-selected text-ink'

@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { ApiError, useAuth } from '../../auth';
 import { useFocusedWorkspace } from '../../components/ui/useFocusedWorkspace';
+import { scrollSmoothIfAllowed } from '../../utils/scroll';
 import { useRealtimeTick } from '../notifications/context';
 import { useLang } from '../../i18n';
 import { Button } from '../../components/ui/Button';
@@ -245,7 +246,7 @@ export function AdminSubmissionReview({
   useEffect(() => {
     if (!selected) return;
     const raf = window.requestAnimationFrame(() => {
-      detailPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scrollSmoothIfAllowed(detailPanel.current, { block: 'start' });
       detailPanel.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(raf);
@@ -403,7 +404,7 @@ export function AdminSubmissionReview({
           : label('تم تسجيل الحل كغير صحيح وإبلاغ الطالب بالملاحظة.', 'Submission marked incorrect with your feedback.'),
       );
       window.requestAnimationFrame(() => {
-        detailPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollSmoothIfAllowed(detailPanel.current, { block: 'start' });
       });
     } catch (e: unknown) {
       if (e instanceof ApiError && e.code === 'REVIEW_CONFLICT' && e.details) {
@@ -449,7 +450,7 @@ export function AdminSubmissionReview({
   function backToList(): void {
     setSelected(null);
     window.requestAnimationFrame(() => {
-      workspace.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scrollSmoothIfAllowed(workspace.current, { block: 'start' });
     });
   }
 

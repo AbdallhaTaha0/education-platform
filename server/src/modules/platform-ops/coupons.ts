@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
 import { rateLimit, requireAuth, requireStudent as requireStudentRole } from '../identity/middleware.js';
+import { pageInfo, parseListPage } from '../../list-pagination.js';
 import { audit } from '../catalog/audit.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { MAX_RECHARGE_PIASTRES } from '../wallet/errors.js';
@@ -14,10 +15,28 @@ import { actorId, adminRead, adminWrite, ALLOWED_DISCOUNT_TYPES, studentWrite } 
 export function createCouponsRouter(prisma: PrismaClient): Router {
   const router = Router();
 
-  /** Admin Coupons CRUD. */
-  router.get('/admin/ops/coupons', ...adminRead, async (_req, res, next) => {
+  /** Admin Coupons CRUD (paginated + filtered). */
+  router.get('/admin/ops/coupons', ...adminRead, async (req, res, next) => {
     try {
-      const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+      const q = typeof req.query['q'] === 'string' ? req.query['q'].trim().toUpperCase() : '';
+      const activeRaw = typeof req.query['active'] === 'string' ? req.query['active'].trim() : '';
+      const typeRaw = typeof req.query['discountType'] === 'string' ? req.query['discountType'].trim() : '';
+      const where: Prisma.CouponWhereInput = {
+        ...(q ? { code: { contains: q } } : {}),
+        ...(activeRaw === 'true' ? { active: true } : activeRaw === 'false' ? { active: false } : {}),
+        ...(ALLOWED_DISCOUNT_TYPES.has(typeRaw) ? { discountType: typeRaw } : {}),
+      };
+      const paging = parseListPage(req.query);
+      const pagination = paging
+        ? pageInfo(paging, await prisma.coupon.count({ where }))
+        : undefined;
+      const coupons = await prisma.coupon.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: pagination?.pageSize ?? 100,
+        skip: pagination ? (pagination.page - 1) * pagination.pageSize : 0,
+      });
+      res.setHeader('Cache-Control', 'no-store');
       res.json(
         ok({
           coupons: coupons.map((c) => ({
@@ -26,6 +45,7 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
             createdAt: c.createdAt.toISOString(),
             updatedAt: c.updatedAt.toISOString(),
           })),
+          ...(pagination ? { pagination } : {}),
         }),
       );
     } catch (err) {
@@ -139,24 +159,79 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
     try {
       const id = String(req.params['id'] ?? '');
       const body = (req.body ?? {}) as Record<string, unknown>;
-      if (typeof body['active'] !== 'boolean') {
-        throw new ApiError(400, 'VALIDATION_ERROR', 'active boolean is required.');
+      const existing = await prisma.coupon.findUnique({ where: { id } });
+      if (!existing) {
+        throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
       }
+
+      const data: Prisma.CouponUpdateInput = {};
+      if ('active' in body) {
+        if (typeof body['active'] !== 'boolean') {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'active boolean is required.', { field: 'active' });
+        }
+        data.active = body['active'];
+      }
+      if ('maxRedemptions' in body) {
+        const raw = body['maxRedemptions'];
+        const maxRedemptions = raw === null || raw === '' ? null : Number(raw);
+        if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions <= 0)) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid max redemptions.', { field: 'maxRedemptions' });
+        }
+        if (maxRedemptions !== null && maxRedemptions < existing.redeemedCount) {
+          throw new ApiError(
+            400,
+            'VALIDATION_ERROR',
+            'maxRedemptions cannot be lower than current redeemedCount.',
+            { field: 'maxRedemptions' },
+          );
+        }
+        data.maxRedemptions = maxRedemptions;
+      }
+      if ('expiresAt' in body) {
+        const raw = body['expiresAt'];
+        if (raw === null || raw === '') {
+          data.expiresAt = null;
+        } else if (typeof raw === 'string') {
+          const parsed = new Date(raw.trim());
+          if (Number.isNaN(parsed.getTime())) {
+            throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid expiry date.', { field: 'expiresAt' });
+          }
+          data.expiresAt = parsed;
+        } else {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid expiry date.', { field: 'expiresAt' });
+        }
+      }
+      if ('courseId' in body) {
+        if (existing.discountType === 'WALLET_CREDIT_PIASTRES') {
+          data.courseId = null;
+        } else if (body['courseId'] === null || body['courseId'] === '') {
+          data.courseId = null;
+        } else if (typeof body['courseId'] === 'string') {
+          data.courseId = body['courseId'].trim() || null;
+        } else {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid courseId.', { field: 'courseId' });
+        }
+      }
+
+      if (Object.keys(data).length === 0) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'No valid fields provided for update.');
+      }
+
       const updated = await prisma.coupon.update({
         where: { id },
-        data: { active: body['active'] },
-      }).catch((err: unknown) => {
-        if ((err as { code?: string })?.code === 'P2025') {
-          throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
-        }
-        throw err;
+        data,
       });
+      const onlyActiveChanged = Object.keys(data).length === 1 && 'active' in data;
       await audit(prisma, {
         actorUserId: actorId(req),
-        action: updated.active ? 'COUPON_ENABLED' : 'COUPON_DISABLED',
+        action: onlyActiveChanged
+          ? updated.active
+            ? 'COUPON_ENABLED'
+            : 'COUPON_DISABLED'
+          : 'COUPON_UPDATED',
         entityType: 'Coupon',
         entityId: updated.id,
-        metadata: { code: updated.code },
+        metadata: { code: updated.code, updatedFields: Object.keys(data) },
       });
       res.json(
         ok({
@@ -164,6 +239,81 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
           expiresAt: updated.expiresAt ? updated.expiresAt.toISOString() : null,
           createdAt: updated.createdAt.toISOString(),
           updatedAt: updated.updatedAt.toISOString(),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/admin/ops/coupons/:id', ...adminWrite, async (req, res, next) => {
+    try {
+      const id = String(req.params['id'] ?? '');
+      const existing = await prisma.coupon.findUnique({ where: { id } });
+      if (!existing) {
+        throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
+      }
+      const redemptionCount = await prisma.couponRedemption.count({ where: { couponId: id } });
+      if (existing.redeemedCount > 0 || redemptionCount > 0) {
+        throw new ApiError(
+          409,
+          'COUPON_HAS_REDEMPTIONS',
+          'Cannot delete a coupon that has already been redeemed. Disable it instead.',
+        );
+      }
+      await prisma.coupon.delete({ where: { id } });
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: 'COUPON_DELETED',
+        entityType: 'Coupon',
+        entityId: id,
+        metadata: { code: existing.code },
+      });
+      res.json(ok({ id, deleted: true }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/admin/ops/coupons/:id/redemptions', ...adminRead, async (req, res, next) => {
+    try {
+      const id = String(req.params['id'] ?? '');
+      const coupon = await prisma.coupon.findUnique({ where: { id }, select: { id: true, code: true } });
+      if (!coupon) {
+        throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
+      }
+      const paging = parseListPage(req.query);
+      const total = await prisma.couponRedemption.count({ where: { couponId: id } });
+      const pagination = paging ? pageInfo(paging, total) : undefined;
+      const rows = await prisma.couponRedemption.findMany({
+        where: { couponId: id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: pagination?.pageSize ?? 50,
+        skip: pagination ? (pagination.page - 1) * pagination.pageSize : 0,
+        select: {
+          id: true,
+          studentId: true,
+          purchaseId: true,
+          discountPiastres: true,
+          createdAt: true,
+          student: { select: { displayName: true, email: true } },
+        },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(
+        ok({
+          couponId: coupon.id,
+          code: coupon.code,
+          redemptions: rows.map((r) => ({
+            id: r.id,
+            studentId: r.studentId,
+            studentName: r.student?.displayName ?? '',
+            studentEmail: r.student?.email ?? '',
+            purchaseId: r.purchaseId,
+            discountPiastres: r.discountPiastres,
+            createdAt: r.createdAt.toISOString(),
+          })),
+          ...(pagination ? { pagination } : {}),
         }),
       );
     } catch (err) {

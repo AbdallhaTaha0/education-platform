@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import type { Route } from '../../../routes';
@@ -18,6 +18,7 @@ import {
   IconWallet,
 } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
+import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
 
 type LinkIcon = 'account' | 'learning' | 'ide' | 'wallet' | 'purchases' | 'notifications' | 'profile';
 
@@ -139,19 +140,13 @@ export function AccountWorkspace({
   const codingEnabled = useCodingIde();
   const ar = lang === 'ar';
   const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSheetOpen(false);
   }, [route]);
 
-  useEffect(() => {
-    if (!sheetOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSheetOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sheetOpen]);
+  useModalKeyboard(sheetOpen, () => setSheetOpen(false), sheetRef);
 
   if (route.startsWith('admin') && status !== 'authenticated') {
     return (
@@ -252,6 +247,8 @@ export function AccountWorkspace({
               onClick={() => setSheetOpen(false)}
             />
             <div
+              ref={sheetRef}
+              tabIndex={-1}
               id="workspace-section-sheet"
               role="dialog"
               aria-modal="true"

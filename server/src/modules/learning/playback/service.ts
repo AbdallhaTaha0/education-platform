@@ -396,7 +396,7 @@ async function recheckEntitlement(
       select: { status: true, deletionRequestedAt: true },
     }),
     prisma.subscription.findMany({
-      where: { studentId, courseId },
+      where: { studentId, courseId, revokedAt: null },
       select: { courseId: true, startsAt: true, expiresAt: true },
     }),
   ]);

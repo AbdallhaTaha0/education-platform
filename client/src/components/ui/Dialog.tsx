@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useLang } from '../../i18n';
 import { Button } from './Button';
 import { FormActions } from './FormActions';
 import { IconAlert, IconCheck, IconClock, IconClose, IconInfo } from './Icons';
+import { useModalKeyboard } from './useModalKeyboard';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -12,39 +13,6 @@ interface ConfirmDialogProps {
   cancelLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
-}
-
-function useModalKeyboard(open: boolean, onClose: () => void, container: RefObject<HTMLDivElement>): void {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    if (!open) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const root = container.current;
-    (root?.querySelector<HTMLElement>('[data-dialog-initial]') ?? root)?.focus();
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        close.current();
-      }
-      if (event.key !== 'Tab' || !container.current) return;
-      const controls = [...container.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-        .filter(element => element.getClientRects().length > 0);
-      if (!controls.length) { event.preventDefault(); container.current.focus(); return; }
-      const first = controls[0], last = controls[controls.length - 1];
-      if (!container.current.contains(document.activeElement)) { event.preventDefault(); first?.focus(); }
-      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [open, container]);
 }
 
 /** Keyboard-operable confirmation dialog with visible focus and sane tab order. */
