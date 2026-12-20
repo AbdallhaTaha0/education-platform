@@ -7,6 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaD1 } from '@prisma/adapter-d1';
 import { createApp } from './app.js';
 import { loadConfig, type ServerConfig } from './config.js';
+import { getLogger } from './logger.js';
 import { CloudflareCache, type KVNamespaceLike, type RateLimiterLike } from './infra/cache.js';
 import { resolveRateLimiterForScope } from './infra/rate-limit-scopes.js';
 import {
@@ -672,18 +673,42 @@ export default {
 
       const run = async () => {
         if (controller.cron === '0 2 * * *') {
+          const logger = getLogger();
+          const runDailyJob = async (job: string, fn: () => Promise<unknown>): Promise<void> => {
+            try {
+              await fn();
+            } catch (err) {
+              const raw = err instanceof Error ? err.message : String(err);
+              const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+              const summary = lines.length > 1 ? (lines[lines.length - 1] ?? raw) : raw;
+              const errMessage = summary.slice(0, 300);
+              logger.error({ job, errMessage }, 'daily cron job failed');
+            }
+          };
           await withEntityLocks(['cron:daily-cleanup'], async (signal) => {
-            await cleanupExpiredProofs(prisma, 100, 'system', storage).catch(() => undefined);
+            await runDailyJob('cleanupExpiredProofs', () =>
+              cleanupExpiredProofs(prisma, 100, 'system', storage),
+            );
             if (signal.aborted) return;
-            await reconcileOrphanWalletEntries(prisma).catch(() => undefined);
+            await runDailyJob('reconcileOrphanWalletEntries', () =>
+              reconcileOrphanWalletEntries(prisma),
+            );
             if (signal.aborted) return;
-            await cleanupNotifications(prisma).catch(() => undefined);
+            await runDailyJob('cleanupNotifications', () =>
+              cleanupNotifications(prisma),
+            );
             if (signal.aborted) return;
-            await cleanupExpiredPasswordResetTokens(prisma).catch(() => undefined);
+            await runDailyJob('cleanupExpiredPasswordResetTokens', () =>
+              cleanupExpiredPasswordResetTokens(prisma),
+            );
             if (signal.aborted) return;
-            await cleanupExpiredAuthSessions(prisma).catch(() => undefined);
+            await runDailyJob('cleanupExpiredAuthSessions', () =>
+              cleanupExpiredAuthSessions(prisma),
+            );
             if (signal.aborted) return;
-            await cleanupOperationalRetention(prisma).catch(() => undefined);
+            await runDailyJob('cleanupOperationalRetention', () =>
+              cleanupOperationalRetention(prisma),
+            );
           });
           return;
         }

@@ -226,11 +226,46 @@ export class StorageClient {
     }
   }
 
+  private async runNative<T>(fn: () => Promise<T>, retryable: boolean): Promise<T> {
+    const maxAttempts = retryable ? this.cfg.maxRetries : 0;
+    for (let attempt = 0; attempt <= maxAttempts; attempt++) {
+      if (attempt) {
+        const base = 150 * 2 ** (attempt - 1);
+        const jitter = Math.floor(base * (0.75 + Math.random() * 0.5));
+        await new Promise((r) => setTimeout(r, jitter));
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const timeoutPromise = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            const timeoutErr = new Error('Native R2 operation timed out.');
+            timeoutErr.name = 'AbortError';
+            reject(timeoutErr);
+          }, this.cfg.timeoutMs);
+        });
+        return await Promise.race([fn(), timeoutPromise]);
+      } catch (err) {
+        if (err instanceof ApiError) throw err;
+        const isTimeout = err instanceof Error && err.name === 'AbortError';
+        if (attempt === maxAttempts) {
+          throw new ApiError(
+            503,
+            isTimeout ? 'STORAGE_TIMEOUT' : 'STORAGE_SERVER',
+            isTimeout ? 'Private storage request timed out.' : 'Private storage request failed.',
+          );
+        }
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    }
+    throw new ApiError(503, 'STORAGE_SERVER', 'Private storage request failed.');
+  }
+
   async putObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
     assertSafeStorageKey(key);
     const bucket = this.nativeBucket();
     if (bucket) {
-      await bucket.put(key, body, { httpMetadata: { contentType } });
+      await this.runNative(() => bucket.put(key, body, { httpMetadata: { contentType } }), true);
       return;
     }
     await this.request('PUT', key, body, contentType);
@@ -240,15 +275,17 @@ export class StorageClient {
     assertSafeStorageKey(key);
     const bucket = this.nativeBucket();
     if (bucket) {
-      const obj = await bucket.get(key);
-      if (!obj) throw new ApiError(404, 'STORAGE_NOT_FOUND', 'Private storage object not found.');
-      if (obj.size > 10_485_760) throw new ApiError(503, 'STORAGE_MALFORMED', 'Private storage response exceeds limit.');
-      const buf = new Uint8Array(await obj.arrayBuffer());
-      return {
-        body: buf,
-        contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream',
-        contentLength: buf.byteLength,
-      };
+      return this.runNative(async () => {
+        const obj = await bucket.get(key);
+        if (!obj) throw new ApiError(404, 'STORAGE_NOT_FOUND', 'Private storage object not found.');
+        if (obj.size > 10_485_760) throw new ApiError(503, 'STORAGE_MALFORMED', 'Private storage response exceeds limit.');
+        const buf = new Uint8Array(await obj.arrayBuffer());
+        return {
+          body: buf,
+          contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream',
+          contentLength: buf.byteLength,
+        };
+      }, true);
     }
     return this.request('GET', key);
   }
@@ -257,7 +294,7 @@ export class StorageClient {
     assertSafeStorageKey(key);
     const bucket = this.nativeBucket();
     if (bucket) {
-      await bucket.delete(key);
+      await this.runNative(() => bucket.delete(key), true);
       return;
     }
     await this.request('DELETE', key);
@@ -267,12 +304,14 @@ export class StorageClient {
     assertSafeStorageKey(key);
     const bucket = this.nativeBucket();
     if (bucket) {
-      const head = await bucket.head(key);
-      if (!head) return null;
-      return {
-        contentType: head.httpMetadata?.contentType ?? 'application/octet-stream',
-        contentLength: head.size,
-      };
+      return this.runNative(async () => {
+        const head = await bucket.head(key);
+        if (!head) return null;
+        return {
+          contentType: head.httpMetadata?.contentType ?? 'application/octet-stream',
+          contentLength: head.size,
+        };
+      }, true);
     }
     const result = await this.request('HEAD', key);
     return result.missing ? null : result;

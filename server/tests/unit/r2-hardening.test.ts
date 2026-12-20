@@ -69,6 +69,81 @@ describe('R2, KV & Backups Hardening', () => {
       expect(del).toHaveBeenCalledWith('resources/l1/f1');
     });
 
+    it('maps raw native R2 errors to 503 STORAGE_SERVER, timeouts to 503 STORAGE_TIMEOUT, and retries boundedly', async () => {
+      const failingBucket: R2BucketLike = {
+        put: vi.fn().mockRejectedValue(new Error('R2 internal put failure')),
+        get: vi.fn().mockRejectedValue(new Error('R2 internal get failure')),
+        delete: vi.fn().mockRejectedValue(new Error('R2 internal delete failure')),
+        head: vi.fn().mockRejectedValue(new Error('R2 internal head failure')),
+      };
+      setWorkerR2BucketResolver(() => failingBucket);
+
+      const client = new StorageClient({ ...testCfg, maxRetries: 0 });
+      await expect(client.putObject('a/b', new Uint8Array([1]), 'text/plain')).rejects.toMatchObject({
+        status: 503,
+        code: 'STORAGE_SERVER',
+      });
+      await expect(client.getObject('a/b')).rejects.toMatchObject({ status: 503, code: 'STORAGE_SERVER' });
+      await expect(client.deleteObject('a/b')).rejects.toMatchObject({ status: 503, code: 'STORAGE_SERVER' });
+      await expect(client.headObject('a/b')).rejects.toMatchObject({ status: 503, code: 'STORAGE_SERVER' });
+
+      // Timeout mapping
+      const hangingBucket: R2BucketLike = {
+        put: vi.fn().mockImplementation(() => new Promise(() => undefined)),
+        get: vi.fn().mockImplementation(() => new Promise(() => undefined)),
+        delete: vi.fn().mockImplementation(() => new Promise(() => undefined)),
+        head: vi.fn().mockImplementation(() => new Promise(() => undefined)),
+      };
+      setWorkerR2BucketResolver(() => hangingBucket);
+      const fastTimeoutClient = new StorageClient({ ...testCfg, timeoutMs: 25, maxRetries: 0 });
+      await expect(fastTimeoutClient.headObject('a/b')).rejects.toMatchObject({
+        status: 503,
+        code: 'STORAGE_TIMEOUT',
+      });
+
+      // Bounded retry succeeds on second attempt; ApiError (404 / oversized) is never retried
+      const flakyHead = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('transient R2 blip'))
+        .mockResolvedValueOnce({ size: 42, httpMetadata: { contentType: 'application/pdf' } });
+      const missingGet = vi.fn().mockResolvedValue(null);
+      const oversizedGet = vi.fn().mockResolvedValue({
+        size: 10_485_761,
+        httpMetadata: { contentType: 'application/octet-stream' },
+        arrayBuffer: async () => new ArrayBuffer(0),
+      });
+      setWorkerR2BucketResolver(() => ({
+        put: vi.fn().mockResolvedValue(undefined),
+        get: missingGet,
+        delete: vi.fn().mockResolvedValue(undefined),
+        head: flakyHead,
+      }));
+      const retryClient = new StorageClient({ ...testCfg, maxRetries: 1, timeoutMs: 500 });
+      await expect(retryClient.headObject('a/b')).resolves.toEqual({
+        contentType: 'application/pdf',
+        contentLength: 42,
+      });
+      expect(flakyHead).toHaveBeenCalledTimes(2);
+
+      await expect(retryClient.getObject('missing/key')).rejects.toMatchObject({
+        status: 404,
+        code: 'STORAGE_NOT_FOUND',
+      });
+      expect(missingGet).toHaveBeenCalledTimes(1);
+
+      setWorkerR2BucketResolver(() => ({
+        put: vi.fn().mockResolvedValue(undefined),
+        get: oversizedGet,
+        delete: vi.fn().mockResolvedValue(undefined),
+        head: vi.fn().mockResolvedValue(null),
+      }));
+      await expect(retryClient.getObject('huge/key')).rejects.toMatchObject({
+        status: 503,
+        code: 'STORAGE_MALFORMED',
+      });
+      expect(oversizedGet).toHaveBeenCalledTimes(1);
+    });
+
     it('maps 401/403 to STORAGE_UNAUTHORIZED and 412 to STORAGE_CONFLICT on SigV4 HTTP', async () => {
       const client = new StorageClient(testCfg);
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));

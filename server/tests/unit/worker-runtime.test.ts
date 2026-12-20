@@ -434,4 +434,60 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
     ]);
     expect(mutex.fetchCalls.filter((u) => u.endsWith('/ratelimit'))).toHaveLength(0);
   });
+
+  it('logs structured errors on daily cron job failure and continues running remaining daily jobs', async () => {
+    const { getLogger } = await import('../../src/logger.js');
+    const errorSpy = vi.spyOn(getLogger(), 'error').mockImplementation(() => undefined as never);
+    const { default: worker } = await import('../../src/worker.js');
+
+    let firstQuery = true;
+    const seenTables: string[] = [];
+    const env = makeEnv();
+    env.env.DB = {
+      prepare(sql: string) {
+        seenTables.push(sql);
+        return {
+          bind(..._args: unknown[]) {
+            return {
+              async raw() {
+                if (firstQuery) {
+                  firstQuery = false;
+                  throw new Error('simulated D1 daily proof cleanup failure');
+                }
+                return [[]];
+              },
+              async run() {
+                return { meta: { changes: 0 } };
+              },
+            };
+          },
+        };
+      },
+    };
+
+    const waitPromises: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (p: Promise<unknown>) => {
+        waitPromises.push(p);
+      },
+      passThroughOnException: () => undefined,
+    };
+
+    try {
+      await worker.scheduled({ cron: '0 2 * * *', scheduledTime: Date.now() }, env.env, ctx);
+      await Promise.all(waitPromises);
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          job: 'cleanupExpiredProofs',
+          errMessage: expect.stringContaining('simulated D1 daily proof cleanup failure'),
+        }),
+        'daily cron job failed',
+      );
+      // Subsequent daily jobs still executed after cleanupExpiredProofs failed
+      expect(seenTables.length).toBeGreaterThan(2);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });
