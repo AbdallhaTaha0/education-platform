@@ -9,6 +9,7 @@ export interface HealthRouteOptions {
   checkPostgres: CheckFn;
   checkRedis: CheckFn;
   startedAt: number;
+  env?: NodeJS.ProcessEnv;
 }
 
 export function createHealthRouter(options: HealthRouteOptions): Router {
@@ -43,7 +44,7 @@ export function createHealthRouter(options: HealthRouteOptions): Router {
       version: options.serviceVersion,
       time: new Date().toISOString(),
       checks,
-      drm: describeDrmConnection(process.env),
+      drm: describeDrmConnection(options.env ?? process.env),
     });
   });
 

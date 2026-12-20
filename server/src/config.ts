@@ -11,8 +11,8 @@ import { parseCodingIdeEnabled } from './modules/assessments/availability.js';
 import { parseStudentDataKeys, type StudentDataKeys } from './modules/identity/student-data.js';
 import type { Argon2Params } from './modules/identity/password.js';
 import {
-  ARGON2_MAXIMUMS,
-  ARGON2_MINIMUMS,
+  PBKDF2_PRODUCTION_ITERATIONS,
+  PBKDF2_TEST_ITERATIONS,
   PRODUCTION_ARGON2,
 } from './modules/identity/password.js';
 
@@ -95,6 +95,11 @@ export interface ServerConfig {
   allowedOrigins: string[];
   /** Secure cookie flag. Production requires explicit true. */
   cookieSecure: boolean;
+  /**
+   * PBKDF2-SHA256 iteration count (OD-4=B: PBKDF2-only; 100_000 prod / 1_000 test).
+   * `argon2` carries the matching compatibility descriptor for existing callers.
+   */
+  pbkdf2Iterations?: number;
   argon2: Argon2Params;
   /** Optional Google OAuth client for verifying student Gmail accounts on registration. */
   googleOAuth?: { clientId: string; clientSecret: string };
@@ -282,48 +287,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   if (cookieSecureRaw !== '' && cookieSecureRaw !== 'true' && cookieSecureRaw !== 'false') {
     throw new Error("Invalid COOKIE_SECURE (expected 'true' or 'false').");
   }
-  const argon2: Argon2Params = {
-    memoryKb: parsePositiveInt(
-      env['ARGON2_MEMORY_KB'],
-      PRODUCTION_ARGON2.memoryKb,
-      'ARGON2_MEMORY_KB',
-    ),
-    timeCost: parsePositiveInt(
-      env['ARGON2_TIME_COST'],
-      PRODUCTION_ARGON2.timeCost,
-      'ARGON2_TIME_COST',
-    ),
-    parallelism: parsePositiveInt(
-      env['ARGON2_PARALLELISM'],
-      PRODUCTION_ARGON2.parallelism,
-      'ARGON2_PARALLELISM',
-    ),
-  };
-  // Reduced hashing cost is allowed ONLY under explicit NODE_ENV=test
-  // (isolated automated suites). Development and production enforce the
-  // approved minimums; every environment enforces upper bounds against
-  // resource-exhaustion misconfiguration.
+  // Password hashing is WebCrypto PBKDF2-SHA256 only (OD-4=B): 100_000
+  // iterations outside NODE_ENV=test and 1_000 iterations under explicit
+  // NODE_ENV=test. Legacy ARGON2_* env vars are accepted and ignored so
+  // existing tests and deployments do not break.
   const isTest = nodeEnv === 'test';
-  if (!isTest) {
-    if (
-      argon2.memoryKb < ARGON2_MINIMUMS.memoryKb ||
-      argon2.timeCost < ARGON2_MINIMUMS.timeCost ||
-      argon2.parallelism < ARGON2_MINIMUMS.parallelism
-    ) {
-      throw new Error(
-        `Invalid Argon2 cost (minimum ${ARGON2_MINIMUMS.memoryKb}/${ARGON2_MINIMUMS.timeCost}/${ARGON2_MINIMUMS.parallelism} memory-KiB/time/parallelism outside NODE_ENV=test).`,
-      );
-    }
-  }
-  if (
-    argon2.memoryKb > ARGON2_MAXIMUMS.memoryKb ||
-    argon2.timeCost > ARGON2_MAXIMUMS.timeCost ||
-    argon2.parallelism > ARGON2_MAXIMUMS.parallelism
-  ) {
-    throw new Error(
-      `Invalid Argon2 cost (maximum ${ARGON2_MAXIMUMS.memoryKb}/${ARGON2_MAXIMUMS.timeCost}/${ARGON2_MAXIMUMS.parallelism} memory-KiB/time/parallelism).`,
-    );
-  }
+  const pbkdf2Iterations = isTest ? PBKDF2_TEST_ITERATIONS : PBKDF2_PRODUCTION_ITERATIONS;
+  const argon2: Argon2Params = isTest
+    ? { memoryKb: 1024, timeCost: 1, parallelism: 1, iterations: pbkdf2Iterations }
+    : { ...PRODUCTION_ARGON2, iterations: pbkdf2Iterations };
   // No DRM configuration is read on this branch.
   const drmBaseUrl = undefined;
   const drmClientId = undefined;
@@ -462,6 +434,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     authAudience: parseIdentifierValue(env['AUTH_AUDIENCE'], 'AUTH_AUDIENCE'),
     allowedOrigins,
     cookieSecure: cookieSecureRaw === 'true',
+    pbkdf2Iterations,
     argon2,
     ...(googleOAuth !== undefined ? { googleOAuth } : {}),
     email,

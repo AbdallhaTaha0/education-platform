@@ -61,9 +61,16 @@ jobs:
       - name: Server unit tests
         run: npm --prefix server run test:unit
 
+      - name: Production dependency audit (high severity gate)
+        # Gate fails CI on high/critical vulnerabilities in runtime dependencies;
+        # devDependencies are excluded to avoid blocking on non-deployed tooling.
+        run: |
+          npm --prefix client audit --omit=dev --audit-level=high
+          npm --prefix server audit --omit=dev --audit-level=high
+
       - name: Server D1 integration tests
         working-directory: server
-        run: npx vitest run tests/integration/cloudflare-d1-platform.test.ts tests/integration/password-recovery.test.ts tests/integration/coupon-d1.test.ts
+        run: npx vitest run tests/integration/cloudflare-d1-platform.test.ts tests/integration/password-recovery.test.ts tests/integration/coupon-d1.test.ts tests/integration/d1-hardening-integration.test.ts
 
       - name: Upload built client artifacts for deploy
         if: github.ref == 'refs/heads/deployment' && github.event_name != 'pull_request'
@@ -135,5 +142,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --prefix server wrangler deploy --config wrangler.toml
 
-      - name: Verify live readiness endpoint
-        run: curl -fsS https://fayqedu.com/api/health/ready
+      - name: Verify live SSR and API smoke endpoints
+        run: |
+          curl -fsS https://fayqedu.com/ar > /dev/null
+          curl -fsS https://fayqedu.com/api/health/ready
+          curl -fsS https://fayqedu.com/api/catalog/courses > /dev/null

@@ -5,8 +5,10 @@ import {
   createCourse,
   getCourseAdmin,
   listCoursesAdmin,
+  listCoursesAdminPage,
   updateCourse,
 } from '../courses/service.js';
+import { parseListPage } from '../../../list-pagination.js';
 import { archiveCourse, requestTransition, unarchiveCourse } from '../lifecycle/service.js';
 import { availableLifecycleActions } from '../lifecycle/policy.js';
 import type { CatalogRouteContext } from '../types.js';
@@ -24,7 +26,12 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
   router.get(
     '/catalog/courses',
     [...readGuard],
-    asyncRoute(async (_req, res) => {
+    asyncRoute(async (req, res) => {
+      const paging = parseListPage(req.query);
+      if (paging) {
+        res.status(200).json(ok(await listCoursesAdminPage(ctx.prisma, paging)));
+        return;
+      }
       res.status(200).json(ok({ courses: await listCoursesAdmin(ctx.prisma) }));
     }),
   );

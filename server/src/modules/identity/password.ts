@@ -1,16 +1,23 @@
 import { timingSafeEqual } from 'node:crypto';
 
 /**
- * Worker-compatible password hashing using WebCrypto PBKDF2-SHA256.
+ * Worker-compatible password hashing using WebCrypto PBKDF2-SHA256 only (OD-4=B).
+ *
+ * Uses `PBKDF2_PRODUCTION_ITERATIONS` (100_000) outside test mode and
+ * `PBKDF2_TEST_ITERATIONS` (1_000) under `NODE_ENV=test` (or explicit
+ * `iterations` override in `params`). Existing `$pbkdf2-sha256$` hashes stay
+ * 100% compatible.
  *
  * Keeps Argon2Params / PRODUCTION_ARGON2 / ARGON2_MINIMUMS / ARGON2_MAXIMUMS
- * exported as compatibility aliases so existing callers and config loaders
- * remain unchanged while removing the native C++ argon2 dependency.
+ * exported as legacy compatibility aliases so existing callers/tests compile
+ * without churn while legacy `ARGON2_*` env vars are ignored in config.ts.
  */
 export interface Argon2Params {
   memoryKb: number;
   timeCost: number;
   parallelism: number;
+  /** Optional explicit PBKDF2-SHA256 iteration override (1_000..1_000_000). */
+  iterations?: number;
 }
 
 export const PRODUCTION_ARGON2: Argon2Params = {
@@ -55,6 +62,14 @@ function fromBase64Url(encoded: string): Buffer | null {
 }
 
 function resolveIterations(params: Argon2Params): number {
+  if (
+    typeof params.iterations === 'number' &&
+    Number.isInteger(params.iterations) &&
+    params.iterations >= 1_000 &&
+    params.iterations <= 1_000_000
+  ) {
+    return params.iterations;
+  }
   if (params.memoryKb < ARGON2_MINIMUMS.memoryKb || params.timeCost < ARGON2_MINIMUMS.timeCost) {
     return PBKDF2_TEST_ITERATIONS;
   }

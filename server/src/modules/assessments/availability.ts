@@ -2,15 +2,15 @@ import { ApiError } from '../identity/errors.js';
 import type { Content, Answer } from './contracts.js';
 
 /** Release switch. Disabled unless an operator explicitly re-enables execution. */
-export function codingIdeEnabled(): boolean {
-  return parseCodingIdeEnabled(process.env.CODING_IDE_ENABLED);
+export function codingIdeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return parseCodingIdeEnabled(env['CODING_IDE_ENABLED']);
 }
 export function parseCodingIdeEnabled(value: string | undefined): boolean {
   if (value !== undefined && value !== 'true' && value !== 'false') throw new Error('Invalid CODING_IDE_ENABLED (true or false required).');
   return value === 'true';
 }
-export function requireCodingIde(): void {
-  if (!codingIdeEnabled()) throw new ApiError(503, 'IDE_DISABLED', 'Coding practice and assessments are temporarily unavailable.');
+export function requireCodingIde(env: NodeJS.ProcessEnv = process.env): void {
+  if (!codingIdeEnabled(env)) throw new ApiError(503, 'IDE_DISABLED', 'Coding practice and assessments are temporarily unavailable.');
 }
 export function choiceOnly(value: unknown): value is Content {
   const questions = (value as Partial<Content> | null)?.questions;

@@ -5,8 +5,12 @@ import { withCourseLock } from '../courseTx.js';
 import { nonBlankString, rejectUnknownFields, validateSlug, assertUuid } from '../validation.js';
 import type { PublicCourse } from '../types.js';
 import { academicPlacement, type AcademicPlacement } from '../academic.js';
+import { pageInfo, type ListPage } from '../../../list-pagination.js';
 import { effectiveHierarchy } from './revisions.js';
 import { validateCourseCover } from './cover.js';
+
+const DEFAULT_LIST_LIMIT = 100;
+const MAX_BOUNDED_COURSES = 500;
 
 const CREATE_FIELDS = new Set([
   'slug',
@@ -108,10 +112,7 @@ function toPublicCourse(row: {
   };
 }
 
-export async function listPublishedCourses(
-  prisma: PrismaClient,
-  filters: Record<string, unknown> = {},
-): Promise<PublicCourse[]> {
+function buildPublishedCourseWhere(filters: Record<string, unknown>): Record<string, unknown> {
   rejectUnknownFields(
     filters,
     new Set([
@@ -160,12 +161,55 @@ export async function listPublishedCourses(
   if (filters.teacherSlug !== undefined) {
     where.teacher = { slug: validateSlug(filters.teacherSlug), active: true };
   }
+  return { status: 'PUBLISHED', deletionRequestedAt: null, ...where };
+}
+
+export async function listPublishedCoursesBounded(
+  prisma: PrismaClient,
+  take = DEFAULT_LIST_LIMIT,
+): Promise<PublicCourse[]> {
+  const limit = Math.max(1, Math.min(MAX_BOUNDED_COURSES, Math.trunc(take)));
   const rows = await prisma.course.findMany({
-    where: { status: 'PUBLISHED', deletionRequestedAt: null, ...where },
+    where: { status: 'PUBLISHED', deletionRequestedAt: null },
     orderBy: { createdAt: 'desc' },
     include: { plans: true, subject: true, teacher: true },
+    take: limit,
   });
   return rows.map(toPublicCourse);
+}
+
+export async function listPublishedCourses(
+  prisma: PrismaClient,
+  filters: Record<string, unknown> = {},
+  paging?: Pick<ListPage, 'page' | 'pageSize'>,
+): Promise<PublicCourse[]> {
+  const where = buildPublishedCourseWhere(filters);
+  const rows = await prisma.course.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    include: { plans: true, subject: true, teacher: true },
+    take: paging ? paging.pageSize : DEFAULT_LIST_LIMIT,
+    ...(paging ? { skip: (paging.page - 1) * paging.pageSize } : {}),
+  });
+  return rows.map(toPublicCourse);
+}
+
+export async function listPublishedCoursesPage(
+  prisma: PrismaClient,
+  filters: Record<string, unknown>,
+  paging: ListPage,
+): Promise<{ courses: PublicCourse[]; pagination: { page: number; pageSize: number; total: number } }> {
+  const where = buildPublishedCourseWhere(filters);
+  const total = await prisma.course.count({ where });
+  const pagination = pageInfo(paging, total);
+  const rows = await prisma.course.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    include: { plans: true, subject: true, teacher: true },
+    take: pagination.pageSize,
+    skip: (pagination.page - 1) * pagination.pageSize,
+  });
+  return { courses: rows.map(toPublicCourse), pagination };
 }
 
 export async function getPublishedCourseBySlug(
@@ -183,12 +227,28 @@ export async function getPublishedCourseBySlug(
   return toPublicCourse(row);
 }
 
-export async function listCoursesAdmin(prisma: PrismaClient) {
+export async function listCoursesAdmin(
+  prisma: PrismaClient,
+  paging?: Pick<ListPage, 'page' | 'pageSize'>,
+) {
   return prisma.course.findMany({
     where: { revisionOwnerId: null },
     orderBy: { createdAt: 'desc' },
     include: { plans: true, subject: true, teacher: true, _count: { select: { sections: true } } },
+    take: paging ? paging.pageSize : DEFAULT_LIST_LIMIT,
+    ...(paging ? { skip: (paging.page - 1) * paging.pageSize } : {}),
   });
+}
+
+export async function listCoursesAdminPage(prisma: PrismaClient, paging: ListPage) {
+  const where = { revisionOwnerId: null };
+  const total = await prisma.course.count({ where });
+  const pagination = pageInfo(paging, total);
+  const courses = await listCoursesAdmin(prisma, {
+    page: pagination.page,
+    pageSize: pagination.pageSize,
+  });
+  return { courses, pagination };
 }
 
 export async function getCourseAdmin(prisma: PrismaClient, courseId: string) {

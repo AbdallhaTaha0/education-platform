@@ -1,16 +1,22 @@
 import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
-import { listPackages, savePackage } from '../packages.js';
+import { listPackages, listPackagesPage, savePackage } from '../packages.js';
 import type { CatalogRouteContext } from '../types.js';
 import { readGuard, writeGuard, limit } from './guards.js';
 import { asyncRoute, authOf } from './shared.js';
+import { parseListPage } from '../../../list-pagination.js';
 
 export function createPackageAdminRouter(ctx: CatalogRouteContext) {
   const router = Router();
   router.get(
     '/catalog/packages',
     [...readGuard],
-    asyncRoute(async (_req, res) => {
+    asyncRoute(async (req, res) => {
+      const paging = parseListPage(req.query);
+      if (paging) {
+        res.json(ok(await listPackagesPage(ctx.prisma, true, paging)));
+        return;
+      }
       res.json(ok({ packages: await listPackages(ctx.prisma, true) }));
     }),
   );

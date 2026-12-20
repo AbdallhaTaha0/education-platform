@@ -131,21 +131,28 @@ describe('loadConfig', () => {
     expect(config.cookieSecure).toBe(false);
   });
 
-  it('rejects reduced Argon2 cost outside NODE_ENV=test', () => {
-    const weak = { ARGON2_MEMORY_KB: '1', ARGON2_TIME_COST: '1', ARGON2_PARALLELISM: '1' };
-    expect(() =>
-      loadConfig({ ...baseEnv, NODE_ENV: 'production', COOKIE_SECURE: 'true', ...weak }),
-    ).toThrow(/Argon2/);
-    expect(() => loadConfig({ ...baseEnv, ...weak })).toThrow(/Argon2/);
-    const testEnv = loadConfig({ ...baseEnv, NODE_ENV: 'test', ...weak });
-    expect(testEnv.argon2).toEqual({ memoryKb: 1, timeCost: 1, parallelism: 1 });
-  });
+  it('uses PBKDF2-SHA256 prod/test iterations and ignores legacy ARGON2_* env vars', () => {
+    const legacyWeak = { ARGON2_MEMORY_KB: '1', ARGON2_TIME_COST: '1', ARGON2_PARALLELISM: '1' };
+    const legacyHuge = { ARGON2_MEMORY_KB: '99999999', ARGON2_TIME_COST: '99' };
 
-  it('rejects absurd Argon2 cost in every environment', () => {
-    const huge = { ARGON2_MEMORY_KB: '99999999' };
-    expect(() => loadConfig({ ...baseEnv, ...huge })).toThrow(/Argon2/);
-    expect(() => loadConfig({ ...baseEnv, NODE_ENV: 'test', ...huge })).toThrow(/Argon2/);
-    expect(() => loadConfig({ ...baseEnv, ARGON2_TIME_COST: '99' })).toThrow(/Argon2/);
+    const prod = loadConfig({
+      ...baseEnv,
+      ...storageEnv,
+      ...studentDataEnv,
+      NODE_ENV: 'production',
+      COOKIE_SECURE: 'true',
+      ...legacyWeak,
+    });
+    expect(prod.pbkdf2Iterations).toBe(100_000);
+    expect(prod.argon2.iterations).toBe(100_000);
+
+    const dev = loadConfig({ ...baseEnv, ...legacyHuge });
+    expect(dev.pbkdf2Iterations).toBe(100_000);
+    expect(dev.argon2.iterations).toBe(100_000);
+
+    const testEnv = loadConfig({ ...baseEnv, NODE_ENV: 'test', ...legacyHuge });
+    expect(testEnv.pbkdf2Iterations).toBe(1_000);
+    expect(testEnv.argon2.iterations).toBe(1_000);
   });
 });
 

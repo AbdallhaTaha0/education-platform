@@ -33,6 +33,8 @@ export interface AppDependencies {
   postgresPool?: DbHealthTarget | null;
   redisClient: PlatformCache;
   prisma: PrismaClient;
+  /** Optional explicit runtime environment (falls back to process.env when omitted). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface AppTunables {
@@ -86,9 +88,10 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   // in browser/shared caches. Public-only discovery can explicitly override.
   app.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use((_req, res, next) => { res.set('X-Robots-Tag', 'noindex'); next(); });
-  app.use('/seo', createSeoRouter(deps.prisma, readSeoSettings()));
+  const env = deps.env ?? process.env;
+  app.use('/seo', createSeoRouter(deps.prisma, readSeoSettings(env)));
   app.use(cors({ origin: false }));
-  app.get('/features', (_req, res) => { res.json({ data: { codingIdeEnabled: codingIdeEnabled() } }); });
+  app.get('/features', (_req, res) => { res.json({ data: { codingIdeEnabled: codingIdeEnabled(env) } }); });
   // Proof submission is the only JSON route allowed above the global 256 KiB
   // ceiling. Select the parser before any body has been consumed; mounting a
   // second parser inside the wallet router would be too late.
@@ -219,6 +222,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
       checkPostgres: tunables.checkPostgresFn ?? (() => checkPostgres(deps.postgresPool ?? deps.prisma)),
       checkRedis: tunables.checkRedisFn ?? (() => checkRedis(deps.redisClient)),
       startedAt,
+      env,
     }),
   );
 

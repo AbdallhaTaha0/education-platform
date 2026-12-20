@@ -5,6 +5,7 @@ import { audit } from './audit.js';
 import { cairoDeadline, invalid } from './academic.js';
 import { lockCourseRowShared } from './locks.js';
 import { assertUuid, nonBlankString, rejectUnknownFields, validatePrice } from './validation.js';
+import { pageInfo, type ListPage } from '../../list-pagination.js';
 import type { TxClient } from './types.js';
 
 const fields = new Set([
@@ -268,12 +269,32 @@ export function publicPackage(row: Awaited<ReturnType<typeof lockPackage>>) {
   };
 }
 
-export async function listPackages(prisma: PrismaClient, admin = false) {
+export async function listPackages(
+  prisma: PrismaClient,
+  admin = false,
+  paging?: Pick<ListPage, 'page' | 'pageSize'>,
+) {
   const rows = await prisma.coursePackage.findMany({
     where: admin ? {} : { status: 'PUBLISHED' },
     include: memberInclude,
     orderBy: { createdAt: 'desc' },
-    take: 100,
+    take: paging ? paging.pageSize : 100,
+    ...(paging ? { skip: (paging.page - 1) * paging.pageSize } : {}),
   });
   return admin ? rows : rows.map(publicPackage);
+}
+
+export async function listPackagesPage(
+  prisma: PrismaClient,
+  admin: boolean,
+  paging: ListPage,
+) {
+  const where = admin ? {} : { status: 'PUBLISHED' };
+  const total = await prisma.coursePackage.count({ where });
+  const pagination = pageInfo(paging, total);
+  const packages = await listPackages(prisma, admin, {
+    page: pagination.page,
+    pageSize: pagination.pageSize,
+  });
+  return { packages, pagination };
 }

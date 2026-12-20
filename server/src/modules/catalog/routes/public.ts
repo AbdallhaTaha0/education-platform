@@ -1,15 +1,20 @@
 import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
-import { getPublishedCourseBySlug, listPublishedCourses } from '../courses/service.js';
-import type { CatalogRouteContext } from '../types.js';
+import {
+  getPublishedCourseBySlug,
+  listPublishedCourses,
+  listPublishedCoursesPage,
+} from '../courses/service.js';
+import type { CatalogRouteContext, PublicPlan } from '../types.js';
 import { asyncRoute } from './shared.js';
-import { listPackages, memberInclude, publicPackage } from '../packages.js';
-import { assertUuid } from '../validation.js';
+import { listPackages, listPackagesPage, memberInclude, publicPackage } from '../packages.js';
+import { assertUuid, UUID_PATTERN } from '../validation.js';
 import { ApiError } from '../../identity/errors.js';
 import { readCourseCover } from '../courses/cover.js';
 import { createStorageClient } from '../../../infra/storage.js';
 import { listPublicSubjects } from '../subjects.js';
 import { listPublicTeachers } from '../teachers.js';
+import { parseListPage } from '../../../list-pagination.js';
 
 export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
   const router = Router();
@@ -35,7 +40,12 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
   }));
   router.get(
     '/packages',
-    asyncRoute(async (_req, res) => {
+    asyncRoute(async (req, res) => {
+      const paging = parseListPage(req.query);
+      if (paging) {
+        res.json(ok(await listPackagesPage(ctx.prisma, false, paging)));
+        return;
+      }
       res.json(ok({ packages: await listPackages(ctx.prisma) }));
     }),
   );
@@ -53,9 +63,79 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
     }),
   );
   router.get(
+    '/plans/:planId',
+    asyncRoute(async (req, res) => {
+      const planId = String(req.params['planId'] ?? '');
+      if (!UUID_PATTERN.test(planId)) {
+        throw new ApiError(404, 'NOT_FOUND', 'Plan not found.');
+      }
+      const row = await ctx.prisma.subscriptionPlan.findUnique({
+        where: { id: planId },
+        select: {
+          id: true,
+          currentPricePiastres: true,
+          previousPricePiastres: true,
+          durationDays: true,
+          accessMode: true,
+          accessEndsAt: true,
+          course: {
+            select: {
+              id: true,
+              slug: true,
+              titleAr: true,
+              titleEn: true,
+              status: true,
+              historical: true,
+              deletionRequestedAt: true,
+              subject: { select: { id: true, slug: true, nameAr: true, nameEn: true } },
+              teacher: { select: { id: true, slug: true, nameAr: true, nameEn: true } },
+            },
+          },
+        },
+      });
+      if (
+        !row ||
+        row.course.status !== 'PUBLISHED' ||
+        row.course.historical ||
+        row.course.deletionRequestedAt !== null
+      ) {
+        throw new ApiError(404, 'NOT_FOUND', 'Plan not found.');
+      }
+      const plan: PublicPlan = {
+        id: row.id,
+        currentPricePiastres: row.currentPricePiastres,
+        previousPricePiastres: row.previousPricePiastres,
+        durationDays: row.durationDays,
+        accessMode: row.accessMode,
+        accessEndsAt: row.accessEndsAt?.toISOString() ?? null,
+      };
+      res.status(200).json(
+        ok({
+          plan,
+          course: {
+            id: row.course.id,
+            slug: row.course.slug,
+            titleAr: row.course.titleAr,
+            titleEn: row.course.titleEn,
+            subject: row.course.subject,
+            teacher: row.course.teacher,
+          },
+        }),
+      );
+    }),
+  );
+  router.get(
     '/courses',
     asyncRoute(async (req, res) => {
-      res.status(200).json(ok({ courses: await listPublishedCourses(ctx.prisma, req.query) }));
+      const paging = parseListPage(req.query);
+      const filters = { ...(req.query as Record<string, unknown>) };
+      delete filters['page'];
+      delete filters['pageSize'];
+      if (paging) {
+        res.status(200).json(ok(await listPublishedCoursesPage(ctx.prisma, filters, paging)));
+        return;
+      }
+      res.status(200).json(ok({ courses: await listPublishedCourses(ctx.prisma, filters) }));
     }),
   );
   router.get(

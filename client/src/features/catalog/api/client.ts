@@ -7,6 +7,7 @@ import type {
   DeletionOperation,
   LifecycleAction,
   PublicCourse,
+  PublicPlan,
   PublicSubject,
   PublicTeacher,
 } from '../types/models';
@@ -122,6 +123,28 @@ export async function fetchPublicCourses(): Promise<PublicCourse[]> {
     retryOnAuth: false,
   });
   return body.data.courses;
+}
+
+export interface PublicPlanLookup {
+  plan: PublicPlan;
+  course: {
+    id: string;
+    slug: string;
+    titleAr: string;
+    titleEn: string;
+    subject: PublicSubject | null;
+    teacher: Pick<PublicTeacher, 'id' | 'slug' | 'nameAr' | 'nameEn'> | null;
+  };
+}
+
+export async function fetchPublicPlan(planId: string): Promise<PublicPlanLookup> {
+  const body = await apiFetch<{ data: PublicPlanLookup }>(
+    `/catalog/plans/${encodeURIComponent(planId)}`,
+    {
+      retryOnAuth: false,
+    },
+  );
+  return body.data;
 }
 
 export async function fetchPublicCourse(slug: string): Promise<PublicCourse> {

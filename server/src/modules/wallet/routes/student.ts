@@ -174,7 +174,21 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
   router.get('/subscriptions', ...authed, async (req, res, next) => {
     try {
       const { userId } = authOf(req);
-      res.json(ok({ subscriptions: await listMySubscriptions(deps.prisma, userId) }));
+      const paging = parseListPage(req.query);
+      const pagination = paging
+        ? pageInfo(paging, await deps.prisma.subscription.count({ where: { studentId: userId } }))
+        : undefined;
+      res.json(
+        ok({
+          subscriptions: await listMySubscriptions(
+            deps.prisma,
+            userId,
+            pagination?.pageSize,
+            pagination ? (pagination.page - 1) * pagination.pageSize : 0,
+          ),
+          ...(pagination ? { pagination } : {}),
+        }),
+      );
     } catch (err) {
       next(err);
     }
