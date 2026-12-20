@@ -10,6 +10,8 @@ export interface GoogleOAuthConfig {
   clientSecret: string;
 }
 
+export type GoogleAuthIntent = 'register' | 'login';
+
 export const GOOGLE_STATE_COOKIE = 'edu_google_oauth_state';
 export const GOOGLE_VERIFIED_COOKIE = 'edu_google_verified_email';
 
@@ -90,13 +92,15 @@ export function buildGoogleAuthStart(
   tokenCfg: TokenConfig,
   flags: CookieFlags,
   origin: string,
+  intent: GoogleAuthIntent = 'register',
 ): { redirectUrl: string; cookie: string } {
+  const safeIntent: GoogleAuthIntent = intent === 'login' ? 'login' : 'register';
   const state = randomBytes(24).toString('base64url');
   const codeVerifier = randomBytes(32).toString('base64url');
   const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
   const redirectUri = `${origin}/api/auth/google/callback`;
   const signedState = jwt.sign(
-    { purpose: 'google-oauth-state', state, redirectUri, codeVerifier },
+    { purpose: 'google-oauth-state', state, redirectUri, codeVerifier, intent: safeIntent },
     tokenCfg.secret,
     {
       algorithm: 'HS256',
@@ -175,6 +179,32 @@ function safeEqual(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
+export function readGoogleStateIntent(
+  tokenCfg: TokenConfig,
+  cookieHeader: string | undefined,
+): GoogleAuthIntent {
+  const stateCookie = readCookie(cookieHeader, GOOGLE_STATE_COOKIE);
+  if (!stateCookie) return 'register';
+  try {
+    const payload = jwt.verify(stateCookie, tokenCfg.secret, {
+      algorithms: ['HS256'],
+      issuer: tokenCfg.issuer,
+      audience: tokenCfg.audience,
+    });
+    if (
+      typeof payload === 'object' &&
+      payload !== null &&
+      payload['purpose'] === 'google-oauth-state' &&
+      payload['intent'] === 'login'
+    ) {
+      return 'login';
+    }
+  } catch {
+    // Fall back to register intent when cookie is missing/expired/invalid.
+  }
+  return 'register';
+}
+
 export async function completeGoogleCallback(
   oauth: GoogleOAuthConfig,
   tokenCfg: TokenConfig,
@@ -182,7 +212,7 @@ export async function completeGoogleCallback(
   query: { code?: unknown; state?: unknown },
   cookieHeader: string | undefined,
   fetchFn: typeof fetch = fetch,
-): Promise<{ email: string; cookies: string[] }> {
+): Promise<{ email: string; intent: GoogleAuthIntent; cookies: string[] }> {
   const code = typeof query.code === 'string' ? query.code.trim() : '';
   const state = typeof query.state === 'string' ? query.state.trim() : '';
   const stateCookie = readCookie(cookieHeader, GOOGLE_STATE_COOKIE);
@@ -193,6 +223,7 @@ export async function completeGoogleCallback(
   let expectedState = '';
   let redirectUri = '';
   let codeVerifier = '';
+  let intent: GoogleAuthIntent = 'register';
   try {
     const payload = jwt.verify(stateCookie, tokenCfg.secret, {
       algorithms: ['HS256'],
@@ -209,6 +240,11 @@ export async function completeGoogleCallback(
       payload['codeVerifier'].length < 32
     ) {
       throw new Error('invalid state payload');
+    }
+    if (payload['intent'] === 'login') {
+      intent = 'login';
+    } else if (payload['intent'] !== undefined && payload['intent'] !== 'register') {
+      throw new Error('invalid state intent');
     }
     expectedState = payload['state'];
     redirectUri = payload['redirectUri'];
@@ -265,6 +301,7 @@ export async function completeGoogleCallback(
   );
   return {
     email,
+    intent,
     cookies: [
       clearGoogleStateCookie(flags),
       formatLaxCookie(

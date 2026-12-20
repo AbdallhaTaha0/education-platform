@@ -7,18 +7,21 @@ import { localizeCode, useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
 import {
   IconArrowEnd,
-  IconArrowStart,
   IconBook,
   IconCheck,
+  IconClock,
   IconPlay,
   IconSpark,
   IconUser,
 } from '../../../components/ui/Icons';
-import { Loading, Notice } from '../../../components/ui/Notice';
+import { Notice } from '../../../components/ui/Notice';
+import { CourseDetailSkeleton } from '../../../components/ui/Skeletons';
+import { fetchPublicCourseOutline, type PublicCourseOutlineSection } from '../api/client';
 import { PriceDisplay } from '../components/PriceDisplay';
 import { formatEgp, type PublicCourse, type PublicPlan } from '../types/models';
 import { CoursePlan } from '../../learning/components/CoursePlan';
 import { useOutline } from '../../learning/hooks/useLearning';
+import { formatClock, isKnownDuration } from '../../learning/materials/duration';
 import { ErrorBlock } from '../../learning/components/Learning';
 import { CourseCover } from '../components/CourseCover';
 import { displayDeadline, gradeLabel, localizeTeachingMonth } from '../../academic/model';
@@ -31,8 +34,9 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   const [loading, setLoading] = useState(initial === undefined);
   const [course, setCourse] = useState<PublicCourse | null>(initial ?? null);
   const [error, setError] = useState<string | null>(null);
-  const { user } = useAuth();
+  const { status: authStatus, user } = useAuth();
   const [owned, setOwned] = useState(false);
+  const [ownershipResolved, setOwnershipResolved] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const planRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [previewPlaying, setPreviewPlaying] = useState(false);
@@ -41,12 +45,52 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
     Array<{ lessonId: string; titleAr: string; titleEn: string; streamUrl: string }>
   >([]);
 
+  const needsOwnershipCheck = user?.role === 'STUDENT' && course !== null;
+  const ownershipChecking =
+    authStatus === 'loading' || (needsOwnershipCheck && !ownershipResolved);
+
   useEffect(() => {
     setPreviewIdx(0);
     setPreviewPlaying(false);
   }, [slug, previews]);
 
   useEffect(() => {
+    let live = true;
+    setOwned(false);
+    if (authStatus === 'loading') {
+      setOwnershipResolved(false);
+      return;
+    }
+    if (user?.role === 'STUDENT' && course) {
+      setOwnershipResolved(false);
+      void fetchMySubscriptions()
+        .then((rows) => {
+          if (!live) return;
+          setOwned(
+            rows.some(
+              (s) => s.courseId === course.id && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()),
+            ),
+          );
+          setOwnershipResolved(true);
+        })
+        .catch(() => {
+          if (live) setOwnershipResolved(true);
+        });
+    } else if (user?.role === 'STUDENT' && !course) {
+      setOwnershipResolved(false);
+    } else {
+      setOwnershipResolved(true);
+    }
+    return () => {
+      live = false;
+    };
+  }, [authStatus, user?.id, user?.role, course?.id]);
+
+  useEffect(() => {
+    if (ownershipChecking || owned) {
+      if (owned) setPreviews([]);
+      return;
+    }
     let live = true;
     void apiFetch<{
       data: {
@@ -62,28 +106,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
     return () => {
       live = false;
     };
-  }, [slug]);
-
-  useEffect(() => {
-    let live = true;
-    setOwned(false);
-    if (user?.role === 'STUDENT' && course) {
-      void fetchMySubscriptions()
-        .then((rows) => {
-          if (live) {
-            setOwned(
-              rows.some(
-                (s) => s.courseId === course.id && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()),
-              ),
-            );
-          }
-        })
-        .catch(() => undefined);
-    }
-    return () => {
-      live = false;
-    };
-  }, [user?.id, course?.id]);
+  }, [slug, ownershipChecking, owned]);
 
   useEffect(() => {
     if (initial !== undefined) {
@@ -148,18 +171,38 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
         <Container>
           <nav
             aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'}
-            className="mb-4 flex items-center text-sm text-muted"
+            className="mb-4 text-sm text-muted"
           >
-            <a
-              href={publicHref('#/courses', lang)}
-              className="footer-discovery inline-flex min-h-[44px] items-center gap-1.5 font-semibold hover:text-primary-strong"
-            >
-              <IconArrowStart size={16} />
-              <span>{t.courseDetailBack}</span>
-            </a>
+            <ol className="flex flex-wrap items-center gap-1.5">
+              <li>
+                <a
+                  href={publicHref('#/', lang)}
+                  className="inline-flex min-h-[44px] items-center font-semibold hover:text-primary-strong"
+                >
+                  {t.navHome}
+                </a>
+              </li>
+              <li aria-hidden="true" className="text-border-strong">/</li>
+              <li>
+                <a
+                  href={publicHref('#/courses', lang)}
+                  className="footer-discovery inline-flex min-h-[44px] items-center font-semibold hover:text-primary-strong"
+                >
+                  {t.navCourses}
+                </a>
+              </li>
+              {title ? (
+                <>
+                  <li aria-hidden="true" className="text-border-strong">/</li>
+                  <li aria-current="page" className="min-w-0 truncate font-bold text-ink">
+                    {title}
+                  </li>
+                </>
+              ) : null}
+            </ol>
           </nav>
 
-          {loading ? <Loading text={t.loading} /> : null}
+          {loading ? <CourseDetailSkeleton label={t.loading} /> : null}
           {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
 
           {course !== null ? (
@@ -324,7 +367,11 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                   </Card>
                 ) : null}
 
-                {owned ? <OwnedCurriculum key={course.id} slug={course.slug} /> : null}
+                {owned ? (
+                  <OwnedCurriculum key={course.id} slug={course.slug} />
+                ) : (
+                  <PublicCurriculumOutline key={course.slug} slug={course.slug} />
+                )}
               </div>
 
               <aside className="min-w-0 lg:sticky lg:top-24">
@@ -339,16 +386,27 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                       <IconSpark size={17} className="text-primary-strong" />
                     )}
                     <span>
-                      {owned
+                      {ownershipChecking
                         ? ar
-                          ? 'اشتراكك نشط'
-                          : 'Active subscription'
-                        : ar
-                          ? 'تفاصيل الاشتراك'
-                          : 'Enrollment details'}
+                          ? 'جاري التحقق من اشتراكك…'
+                          : 'Checking enrollment…'
+                        : owned
+                          ? ar
+                            ? 'اشتراكك نشط'
+                            : 'Active subscription'
+                          : ar
+                            ? 'تفاصيل الاشتراك'
+                            : 'Enrollment details'}
                     </span>
                   </h2>
-                  {owned ? (
+                  {ownershipChecking ? (
+                    <div className="mt-4 space-y-3" aria-busy="true" role="status">
+                      <span className="sr-only">{t.loading}</span>
+                      <div className="fayq-skeleton h-10 w-32 rounded-full" />
+                      <div className="fayq-skeleton h-12 w-full rounded-xl" />
+                      <div className="fayq-skeleton h-4 w-4/5 rounded-full" />
+                    </div>
+                  ) : owned ? (
                     <div className="mt-4 space-y-4">
                       <p className="text-sm leading-relaxed text-muted">
                         {ar
@@ -497,11 +555,139 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   );
 }
 
+/** Read-only syllabus outline shown to visitors who are not enrolled. */
+function PublicCurriculumOutline({ slug }: { slug: string }): JSX.Element | null {
+  const { lang } = useLang();
+  const ar = lang === 'ar';
+  const [sections, setSections] = useState<PublicCourseOutlineSection[] | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    setSections(null);
+    void fetchPublicCourseOutline(slug)
+      .then((data) => {
+        if (live) setSections(data.sections ?? []);
+      })
+      .catch(() => {
+        if (live) setSections([]);
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+
+  if (loading) {
+    return (
+      <Card className="rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6" aria-busy="true">
+        <div className="fayq-skeleton h-5 w-36 rounded-full" />
+        <div className="mt-4 space-y-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="fayq-skeleton h-12 w-full rounded-xl" />
+          ))}
+        </div>
+      </Card>
+    );
+  }
+
+  if (!sections || sections.length === 0) return null;
+  const totalLessons = sections.reduce((sum, s) => sum + s.lessons.length, 0);
+
+  return (
+    <Card
+      data-testid="course-public-outline"
+      className="rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6"
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-ink sm:text-lg">
+          <IconBook size={18} className="text-primary-strong" />
+          <span>{ar ? 'محتوى الدورة' : 'Course syllabus'}</span>
+        </h2>
+        <span className="text-xs font-bold tabular-nums text-muted">
+          {ar
+            ? `${sections.length} أقسام · ${totalLessons} دروس`
+            : `${sections.length} section${sections.length === 1 ? '' : 's'} · ${totalLessons} lesson${totalLessons === 1 ? '' : 's'}`}
+        </span>
+      </div>
+
+      <div className="space-y-4">
+        {sections.map((section, sIdx) => (
+          <div key={section.id} className="overflow-hidden rounded-xl border border-border bg-field/40">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-elevated/70 px-4 py-3">
+              <h3 className="text-sm font-extrabold text-ink sm:text-base">
+                <span className="me-1.5 tabular-nums text-primary-strong">{sIdx + 1}.</span>
+                {ar ? section.titleAr : section.titleEn}
+              </h3>
+              <span className="text-xs font-semibold tabular-nums text-muted">
+                {ar
+                  ? `${section.lessons.length} دروس`
+                  : `${section.lessons.length} lesson${section.lessons.length === 1 ? '' : 's'}`}
+              </span>
+            </div>
+            <ul className="divide-y divide-border/70">
+              {section.lessons.map((lesson) => (
+                <li
+                  key={lesson.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <span className="min-w-0 font-semibold text-ink">
+                      {ar ? lesson.titleAr : lesson.titleEn}
+                    </span>
+                    {lesson.isFreePreview ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-selected px-2 py-0.5 text-[11px] font-bold text-primary-strong">
+                        <IconPlay size={11} />
+                        <span>{ar ? 'معاينة مجانية' : 'Free preview'}</span>
+                      </span>
+                    ) : null}
+                    {lesson.quizCount > 0 ? (
+                      <span className="inline-flex items-center rounded-full border border-border-strong bg-surface px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted">
+                        {ar
+                          ? `${lesson.quizCount} ${lesson.quizCount === 1 ? 'اختبار' : 'اختبارات'}`
+                          : `${lesson.quizCount} quiz${lesson.quizCount === 1 ? '' : 'zes'}`}
+                      </span>
+                    ) : null}
+                  </div>
+                  {isKnownDuration(lesson.durationSeconds) ? (
+                    <span
+                      dir="ltr"
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-muted"
+                    >
+                      <IconClock size={12} />
+                      <span>{formatClock(lesson.durationSeconds)}</span>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 /** The outline is fetched only for a subscribed student; the API enforces access. */
 function OwnedCurriculum({ slug }: { slug: string }): JSX.Element {
   const { t, lang } = useLang();
   const { data, loading, errorCode, reload } = useOutline(slug);
-  if (loading) return <Loading text={t.loading} />;
+  if (loading) {
+    return (
+      <Card className="rounded-2xl border-border bg-surface !p-5 sm:!p-6" aria-busy="true" role="status">
+        <span className="sr-only">{t.loading}</span>
+        <div className="fayq-skeleton h-5 w-40 rounded-full" />
+        <div className="mt-4 space-y-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="fayq-skeleton h-12 w-full rounded-xl" />
+          ))}
+        </div>
+      </Card>
+    );
+  }
   if (errorCode || !data) {
     return (
       <ErrorBlock

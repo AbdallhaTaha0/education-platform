@@ -56,6 +56,6 @@ export function PaginatedCollection({ children, as: Wrapper = 'div', className =
   return <><Wrapper className={className} data-testid={`paged-list-${id}`}>
     {items.slice((page - 1) * state.size, page * state.size)}
   </Wrapper>{items.length > 10 ? <Pagination id={id} page={page} pageSize={state.size} total={items.length} disabled={disabled} hrefForPage={hrefForPage}
-    onPage={next => { if (confirmLeave()) setState({ ...state, key: resetKey, page: next }); }}
-    onSize={size => { if (!confirmLeave()) return; if (crawlPath) { window.location.assign(crawlPath + (size === 10 ? "" : "?size=" + size)); return; } setState({ key: resetKey, page: 1, size }); }} /> : null}</>;
+    onPage={next => { void confirmLeave().then(ok => { if (ok) setState({ ...state, key: resetKey, page: next }); }); }}
+    onSize={size => { void confirmLeave().then(ok => { if (!ok) return; if (crawlPath) { window.location.assign(crawlPath + (size === 10 ? "" : "?size=" + size)); return; } setState({ key: resetKey, page: 1, size }); }); }} /> : null}</>;
 }

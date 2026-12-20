@@ -157,6 +157,36 @@ export async function fetchPublicCourse(slug: string): Promise<PublicCourse> {
   return body.data.course;
 }
 
+export interface PublicCourseOutlineLesson {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  durationSeconds: number | null;
+  isFreePreview: boolean;
+  quizCount: number;
+}
+
+export interface PublicCourseOutlineSection {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  lessons: PublicCourseOutlineLesson[];
+}
+
+export interface PublicCourseOutline {
+  sections: PublicCourseOutlineSection[];
+}
+
+export async function fetchPublicCourseOutline(slug: string): Promise<PublicCourseOutline> {
+  const body = await apiFetch<{ data: PublicCourseOutline }>(
+    `/catalog/courses/${encodeURIComponent(slug)}/outline`,
+    {
+      retryOnAuth: false,
+    },
+  );
+  return body.data;
+}
+
 export async function fetchAdminCourses(): Promise<AdminCourseSummary[]> {
   const body = await apiFetch<{ data: { courses: AdminCourseSummary[] } }>(
     '/admin/catalog/courses',

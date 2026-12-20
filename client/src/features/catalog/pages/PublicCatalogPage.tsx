@@ -45,6 +45,7 @@ export function PublicCatalogSections({
   const [year, setYear] = useState(() => (compact ? '' : readInitialParam('year')));
   const [kind, setKind] = useState(() => (compact ? '' : readInitialParam('kind')));
   const [query, setQuery] = useState(() => (compact ? '' : readInitialParam('q')));
+  const [sortBy, setSortBy] = useState<'newest' | 'title' | 'price_asc'>('newest');
 
   useEffect(() => {
     if (!deferQuerySync || typeof window === 'undefined') return;
@@ -127,6 +128,30 @@ export function PublicCatalogSections({
               .toLowerCase()
               .includes(query.toLowerCase())),
       );
+
+  const sorted = compact
+    ? filtered
+    : [...filtered].sort((a, b) => {
+        if (sortBy === 'title') {
+          const at = lang === 'ar' ? a.titleAr : a.titleEn;
+          const bt = lang === 'ar' ? b.titleAr : b.titleEn;
+          return at.localeCompare(bt, lang === 'ar' ? 'ar' : 'en');
+        }
+        if (sortBy === 'price_asc') {
+          const ap = a.plans.length > 0 ? Math.min(...a.plans.map((p) => p.currentPricePiastres)) : Number.POSITIVE_INFINITY;
+          const bp = b.plans.length > 0 ? Math.min(...b.plans.map((p) => p.currentPricePiastres)) : Number.POSITIVE_INFINITY;
+          return ap - bp;
+        }
+        const aTime = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+        const bTime = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+        return bTime - aTime;
+      });
+
+  const kindLabel = (value: string): string => {
+    if (value === 'MONTHLY_EXPLANATION') return lang === 'ar' ? 'شرح شهري' : 'Monthly course';
+    if (value === 'REVISION') return lang === 'ar' ? 'مراجعات' : 'Revision';
+    return value;
+  };
 
   function clearAllFilters(): void {
     setQuery('');
@@ -301,12 +326,27 @@ export function PublicCatalogSections({
                     ? `${filtered.length} من ${courses.length} كورس`
                     : `${filtered.length} of ${courses.length} courses`}
                 </p>
-                {hasActiveFilters ? (
-                  <Button variant="secondary" size="sm" onClick={clearAllFilters}>
-                    <IconClose size={15} />
-                    <span>{lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters'}</span>
-                  </Button>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <FayqSelect
+                    id="catalog-sort"
+                    ariaLabel={lang === 'ar' ? 'ترتيب الكورسات' : 'Sort courses'}
+                    size="sm"
+                    className="min-w-[165px]"
+                    value={sortBy}
+                    onChange={(v) => setSortBy(v as 'newest' | 'title' | 'price_asc')}
+                    options={[
+                      { value: 'newest', label: lang === 'ar' ? 'الأحدث' : 'Newest' },
+                      { value: 'title', label: lang === 'ar' ? 'الاسم' : 'Title' },
+                      { value: 'price_asc', label: lang === 'ar' ? 'السعر: الأقل أولاً' : 'Price: low to high' },
+                    ]}
+                  />
+                  {hasActiveFilters ? (
+                    <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                      <IconClose size={15} />
+                      <span>{lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters'}</span>
+                    </Button>
+                  ) : null}
+                </div>
               </div>
               {hasActiveFilters ? (
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -379,17 +419,20 @@ export function PublicCatalogSections({
                       <IconClose size={12} />
                     </button>
                   ) : null}
-                  {kind ? (
-                    <button
-                      type="button"
-                      onClick={() => setKind('')}
-                      aria-label={lang === 'ar' ? `إزالة تصفية ${kind}` : `Remove ${kind} filter`}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
-                    >
-                      <span>{kind}</span>
-                      <IconClose size={12} />
-                    </button>
-                  ) : null}
+                  {kind ? (() => {
+                    const label = kindLabel(kind);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setKind('')}
+                        aria-label={lang === 'ar' ? `إزالة تصفية ${label}` : `Remove ${label} filter`}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-primary-strong/40 bg-selected px-3 py-1 text-xs font-bold text-primary-strong hover:bg-interactive"
+                      >
+                        <span>{label}</span>
+                        <IconClose size={12} />
+                      </button>
+                    );
+                  })() : null}
                   {query.trim() ? (
                     <button
                       type="button"
@@ -518,12 +561,12 @@ export function PublicCatalogSections({
 
           <PaginatedCollection
             id="public-courses"
-            resetKey={JSON.stringify([query, grade, subjectId, teacherId, term, year, kind, compactGrade])}
+            resetKey={JSON.stringify([query, grade, subjectId, teacherId, term, year, kind, compactGrade, sortBy])}
             className={`fayq-fade-in mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 ${
-              !compact && filtered.length === 4 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'
+              !compact && sorted.length === 4 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'
             } lg:gap-6`}
           >
-            {filtered.slice(0, compact ? 3 : filtered.length).map((c) => (
+            {sorted.slice(0, compact ? 3 : sorted.length).map((c) => (
               <CourseCard key={c.id} course={c} lang={lang} compact={compact} />
             ))}
           </PaginatedCollection>

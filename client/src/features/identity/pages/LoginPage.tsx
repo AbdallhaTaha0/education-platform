@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
@@ -23,7 +23,28 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [googleNotice, setGoogleNotice] = useState<'error' | 'disabled' | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
+
+  useEffect(() => {
+    let active = true;
+    if (typeof window !== 'undefined') {
+      const hashQuery = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+      const googleParam = hashQuery.get('google');
+      if (googleParam === 'error' || googleParam === 'disabled') {
+        setGoogleNotice(googleParam);
+      }
+    }
+    void apiFetch<{ data: { enabled: boolean } }>('/auth/google/status', { retryOnAuth: false })
+      .then((res) => {
+        if (active) setGoogleEnabled(Boolean(res.data.enabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -73,7 +94,19 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
           </h1>
         </div>
 
-        {lastAuthCode === 'ACCOUNT_DISABLED' && errorCode === null ? (
+        {googleNotice === 'error' && errorCode === null ? (
+          <Notice kind="error" inline>
+            {ar
+              ? 'تعذّر تسجيل الدخول بحساب جوجل. يرجى المحاولة مرة أخرى.'
+              : 'Could not sign in with Google. Please try again.'}
+          </Notice>
+        ) : googleNotice === 'disabled' && errorCode === null ? (
+          <Notice kind="info" inline>
+            {ar
+              ? 'تسجيل الدخول بحساب جوجل غير مفعّل حاليًا. استخدم البريد الإلكتروني أو رقم الهاتف وكلمة المرور.'
+              : 'Google sign-in is currently unavailable. Use your email or phone and password.'}
+          </Notice>
+        ) : lastAuthCode === 'ACCOUNT_DISABLED' && errorCode === null ? (
           <Notice kind="error" inline>
             {localize(t, 'ACCOUNT_DISABLED')}
           </Notice>
@@ -83,6 +116,29 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               ? 'انتهت جلستك لحماية حسابك — سجّل الدخول لتعود إلى الصفحة التي كنت فيها.'
               : 'Your session ended for your account safety — sign in to return right where you left off.'}
           </Notice>
+        ) : null}
+
+        {googleEnabled ? (
+          <div className="mb-6 flex flex-col items-center gap-3 rounded-xl border border-border bg-field/60 px-4 py-3.5">
+            <a
+              href="/api/auth/google/start?intent=login"
+              data-testid="login-google-signin"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-control border border-border bg-surface px-5 py-2 text-sm font-bold text-ink no-underline shadow-rest transition-colors hover:border-primary-strong/45 hover:bg-interactive"
+            >
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z" />
+                <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24Z" />
+                <path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.2C.4 8.2 0 10 0 12s.4 3.8 1.2 5.4l4-3.1Z" />
+                <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.6l4 3.1c1-2.9 3.7-4.9 6.8-4.9Z" />
+              </svg>
+              <span>{ar ? 'تسجيل الدخول بحساب جوجل' : 'Sign in with Google'}</span>
+            </a>
+            <div className="flex w-full items-center gap-3 text-xs font-semibold text-muted" aria-hidden="true">
+              <span className="h-px flex-1 bg-border" />
+              <span>{ar ? 'أو' : 'or'}</span>
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          </div>
         ) : null}
 
         <div id="login-error">

@@ -141,7 +141,11 @@ export function CourseContentWorkspace({
                       : 'border-border bg-surface text-ink hover:border-admin-border'
                   }`}
                   onClick={() => {
-                    if (s.id !== section?.id && confirmLeave()) setSelected(s.id);
+                    if (s.id !== section?.id) {
+                      void confirmLeave().then((ok) => {
+                        if (ok) setSelected(s.id);
+                      });
+                    }
                   }}
                 >
                   <span className="block font-bold tabular-nums">

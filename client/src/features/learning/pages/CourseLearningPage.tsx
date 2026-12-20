@@ -1,6 +1,7 @@
 /** Protected course learning page (M5): outline + player + expiry states. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useAuth } from '../../../auth';
 import { Container } from '../../../components/ui/Card';
 import {
   IconAlert,
@@ -24,7 +25,7 @@ import { CoursePlan, useLearningLabels } from '../components/CoursePlan';
 import { LessonNotes } from '../components/LessonNotes';
 import { ResourcesPanel } from '../materials/LessonMaterials';
 import { useLessonMaterials } from '../materials/useLessonMaterials';
-import { formatDuration } from '../materials/duration';
+import { formatClock, formatDuration } from '../materials/duration';
 import { OwnSessionRecovery } from '../sessions/OwnSessionRecovery';
 import { Button } from '../../../components/ui/Button';
 import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
@@ -46,6 +47,7 @@ export function CourseLearningPage({
 }: CourseLearningPageProps): JSX.Element {
   const t = useTranslate();
   const { lang } = useLang();
+  const { user } = useAuth();
   const { data, loading, errorCode, reload } = useOutline(courseSlug);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(initialLessonId ?? null);
   // No outline reload on progress: a reload would put the page into its loading
@@ -577,7 +579,7 @@ export function CourseLearningPage({
                             <>
                               <span>متابعة من</span>
                               <bdi dir="ltr" className="inline-block">
-                                {`${Math.floor(selectedLesson.resumePositionSeconds / 60)}:${String(Math.floor(selectedLesson.resumePositionSeconds % 60)).padStart(2, '0')}`}
+                                {formatClock(selectedLesson.resumePositionSeconds)}
                               </bdi>
                               {selectedDuration ? (
                                 <>
@@ -590,7 +592,7 @@ export function CourseLearningPage({
                           ) : (
                             <>
                               <span>
-                                {`Resume at ${Math.floor(selectedLesson.resumePositionSeconds / 60)}:${String(Math.floor(selectedLesson.resumePositionSeconds % 60)).padStart(2, '0')}`}
+                                {`Resume at ${formatClock(selectedLesson.resumePositionSeconds)}`}
                               </span>
                               {selectedDuration ? (
                                 <>
@@ -801,6 +803,7 @@ export function CourseLearningPage({
                   className={belowPlayerTab !== 'notes' ? 'max-lg:hidden' : ''}
                 >
                   <LessonNotes
+                    userId={user?.id ?? null}
                     lessonId={selectedLesson.lessonId}
                     lang={lang}
                     getCurrentSeconds={() => timeGetterRef.current()}

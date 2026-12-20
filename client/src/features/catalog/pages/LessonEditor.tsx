@@ -192,7 +192,11 @@ export function LessonList({
                     : 'border-border bg-field/50 text-ink hover:border-admin-border'
                 }`}
                 onClick={() => {
-                  if (l.id !== selectedLesson?.id && confirmLeave()) setSelected(l.id);
+                  if (l.id !== selectedLesson?.id) {
+                  void confirmLeave().then((ok) => {
+                    if (ok) setSelected(l.id);
+                  });
+                }
                 }}
               >
                 <span className="block break-words font-bold tabular-nums">

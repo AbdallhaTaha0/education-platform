@@ -153,4 +153,28 @@ describe('shared-cookie session refresh', () => {
       '/api/auth/me',
     ]);
   });
+
+  it('classifies network failures as NETWORK_ERROR without retrying writes', async () => {
+    vi.stubGlobal('document', { cookie: 'edu_csrf=csrf' });
+    const fetch = vi.fn(async () => { throw new TypeError('offline'); });
+    vi.stubGlobal('fetch', fetch);
+    const { apiFetch } = await import('./auth');
+    await expect(apiFetch('/submit', { method: 'POST', body: {}, retryOnAuth: true }))
+      .rejects.toMatchObject({ code: 'NETWORK_ERROR', status: 0 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('classifies request timeouts as TIMEOUT_ERROR without retrying writes', async () => {
+    vi.stubGlobal('document', { cookie: 'edu_csrf=csrf' });
+    const fetch = vi.fn((_path: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        reject(new DOMException('Aborted', 'AbortError'));
+      });
+    }));
+    vi.stubGlobal('fetch', fetch);
+    const { apiFetch } = await import('./auth');
+    await expect(apiFetch('/slow', { method: 'POST', body: {}, timeoutMs: 15 }))
+      .rejects.toMatchObject({ code: 'TIMEOUT_ERROR', status: 0 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

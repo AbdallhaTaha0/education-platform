@@ -261,10 +261,12 @@ export function SupportSettings(): JSX.Element {
                           className="w-full sm:w-auto"
                           disabled={busy || loading}
                           onClick={() => {
-                            if (confirmLeave()) {
-                              setSaved(false);
-                              setRetry((n) => n + 1);
-                            }
+                            void confirmLeave().then((ok) => {
+                              if (ok) {
+                                setSaved(false);
+                                setRetry((n) => n + 1);
+                              }
+                            });
                           }}
                         >
                           {label('إعادة تحميل البيانات', 'Reload details')}
@@ -279,10 +281,12 @@ export function SupportSettings(): JSX.Element {
                       className="w-full sm:w-auto"
                       disabled={busy || loading}
                       onClick={() => {
-                        if (confirmLeave()) {
-                          setSaved(false);
-                          setRetry((n) => n + 1);
-                        }
+                        void confirmLeave().then((ok) => {
+                          if (ok) {
+                            setSaved(false);
+                            setRetry((n) => n + 1);
+                          }
+                        });
                       }}
                     >
                       {label('إعادة تحميل البيانات', 'Reload details')}

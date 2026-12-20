@@ -132,7 +132,7 @@ export function AdminWorkspace({
   const confirmLeave = useConfirmNavigation();
 
   async function signOut(): Promise<void> {
-    if (signingOut || !confirmLeave()) return;
+    if (signingOut || !(await confirmLeave())) return;
     setSigningOut(true);
     try {
       await logout();

@@ -79,8 +79,8 @@ export function AdminPackagesPage(): JSX.Element {
     if (status === 'authenticated' && user?.role === 'ADMIN') void load();
   }, [status, user?.role, load]);
 
-  function edit(p: AdminPackage) {
-    if (!confirmDiscard()) return;
+  async function edit(p: AdminPackage) {
+    if (!(await confirmDiscard())) return;
     setShowForm(true);
     setEditing(p);
     setError('');
@@ -285,13 +285,15 @@ export function AdminPackagesPage(): JSX.Element {
                   disabled={busy || !hasThreeInSameGroup}
                   disabledReason={createDisabledReason}
                   onClick={() => {
-                    if (!confirmDiscard()) return;
-                    setEditing(null);
-                    baseline.current = blank;
-                    setForm(blank);
-                    setFieldError(null);
-                    setError('');
-                    setShowForm(true);
+                    void confirmDiscard().then((ok) => {
+                      if (!ok) return;
+                      setEditing(null);
+                      baseline.current = blank;
+                      setForm(blank);
+                      setFieldError(null);
+                      setError('');
+                      setShowForm(true);
+                    });
                   }}
                 >
                   <IconPlus size={16} />
@@ -594,13 +596,15 @@ export function AdminPackagesPage(): JSX.Element {
                           type="button"
                           variant="secondary"
                           onClick={() => {
-                            if (!confirmDiscard()) return;
-                            setEditing(null);
-                            setForm(blank);
-                            baseline.current = blank;
-                            setFieldError(null);
-                            setShowForm(false);
-                            setError('');
+                            void confirmDiscard().then((ok) => {
+                              if (!ok) return;
+                              setEditing(null);
+                              setForm(blank);
+                              baseline.current = blank;
+                              setFieldError(null);
+                              setShowForm(false);
+                              setError('');
+                            });
                           }}
                         >
                           {t.cancel}
@@ -636,13 +640,15 @@ export function AdminPackagesPage(): JSX.Element {
                       disabled={busy || !hasThreeInSameGroup}
                       disabledReason={createDisabledReason}
                       onClick={() => {
-                        if (!confirmDiscard()) return;
-                        setEditing(null);
-                        baseline.current = blank;
-                        setForm(blank);
-                        setFieldError(null);
-                        setError('');
-                        setShowForm(true);
+                        void confirmDiscard().then((ok) => {
+                          if (!ok) return;
+                          setEditing(null);
+                          baseline.current = blank;
+                          setForm(blank);
+                          setFieldError(null);
+                          setError('');
+                          setShowForm(true);
+                        });
                       }}
                     >
                       <IconPlus size={15} />

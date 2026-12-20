@@ -733,26 +733,20 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                       </div>
                       {uploadStage !== 'idle' ? (
                         <div role="status" className="mt-2.5 space-y-1.5" data-testid="recharge-upload-progress">
-                          <div className="flex items-center justify-between text-xs font-bold text-primary-strong">
-                            <span>
-                              {uploadStage === 'compressing'
+                          <p className="text-xs font-bold text-primary-strong">
+                            {uploadStage === 'compressing'
+                              ? ar
+                                ? 'جاري تجهيز وضغط صورة الإيصال…'
+                                : 'Optimizing receipt image…'
+                              : uploadStage === 'encoding'
                                 ? ar
-                                  ? 'جاري تجهيز وضغط صورة الإيصال…'
-                                  : 'Optimizing receipt image…'
-                                : uploadStage === 'encoding'
-                                  ? ar
-                                    ? 'جاري تجهيز الملف للرفع…'
-                                    : 'Preparing receipt for upload…'
-                                  : ar
-                                    ? 'جاري إرسال طلب الشحن…'
-                                    : 'Uploading recharge request…'}
-                            </span>
-                            <span className="tabular-nums">
-                              {uploadStage === 'compressing' ? '35%' : uploadStage === 'encoding' ? '65%' : '90%'}
-                            </span>
-                          </div>
+                                  ? 'جاري تجهيز الملف للرفع…'
+                                  : 'Preparing receipt for upload…'
+                                : ar
+                                  ? 'جاري إرسال طلب الشحن…'
+                                  : 'Uploading recharge request…'}
+                          </p>
                           <ProgressBar
-                            value={uploadStage === 'compressing' ? 35 : uploadStage === 'encoding' ? 65 : 90}
                             label={ar ? 'تقدم رفع الإيصال' : 'Receipt upload progress'}
                           />
                         </div>

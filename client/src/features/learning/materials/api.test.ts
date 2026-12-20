@@ -151,7 +151,7 @@ describe("material requests share cookie-session refresh", () => {
         { labelAr: "ع", labelEn: "E" },
         new File(["x"], "x.txt"),
       ),
-    ).rejects.toMatchObject({ code: "UNKNOWN" });
+    ).rejects.toMatchObject({ code: "NETWORK_ERROR" });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
