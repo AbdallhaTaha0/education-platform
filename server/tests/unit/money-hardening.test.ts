@@ -225,11 +225,28 @@ describe('MONEY hardening regressions', () => {
 
   it('MONEY-15: purchasePackage blocks when student already owns all package courses', async () => {
     const pkgId = '00000000-0000-4000-8000-000000000030';
+    const makeCourse = (id: string, teachingMonth: string) => ({
+      id,
+      slug: id,
+      status: 'PUBLISHED',
+      historical: false,
+      revisionOwnerId: null,
+      archivedAt: null,
+      deletionRequestedAt: null,
+      courseKind: 'MONTHLY_EXPLANATION',
+      grade: 'FIRST_SECONDARY',
+      academicYear: '2026/2027',
+      term: 1,
+      teachingMonth,
+      titleAr: id,
+      titleEn: id,
+      subjectId: 's1',
+      teacherId: 't1',
+      subject: { active: true, nameAr: 's', nameEn: 's' },
+      teacher: { active: true, nameAr: 't', nameEn: 't' },
+    });
     const prisma = {
-      user: { findUnique: vi.fn().mockResolvedValue({ role: 'STUDENT' }) },
-      packageMember: {
-        findMany: vi.fn().mockResolvedValue([{ courseId: 'c1' }, { courseId: 'c2' }, { courseId: 'c3' }]),
-      },
+      user: { findUnique: vi.fn().mockResolvedValue({ role: 'STUDENT', disabledAt: null }) },
       coursePackage: {
         findUnique: vi.fn().mockResolvedValue({
           id: pkgId,
@@ -239,20 +256,26 @@ describe('MONEY hardening regressions', () => {
           endsAt: new Date(Date.now() + 86_400_000),
           titleAr: 'P',
           titleEn: 'P',
-          members: [{ courseId: 'c1' }, { courseId: 'c2' }, { courseId: 'c3' }],
+          grade: 'FIRST_SECONDARY',
+          subjectId: 's1',
+          teacherId: 't1',
+          academicYear: '2026/2027',
+          term: 1,
+          mixedScope: false,
+          subject: { id: 's1', slug: 's1', nameAr: 's', nameEn: 's', active: true },
+          teacher: { id: 't1', slug: 't1', nameAr: 't', nameEn: 't', bioAr: null, bioEn: null, active: true },
+          members: [
+            { position: 1, teachingMonth: '2026-10', courseId: 'c1', scopeException: false, course: makeCourse('c1', '2026-10') },
+            { position: 2, teachingMonth: '2026-11', courseId: 'c2', scopeException: false, course: makeCourse('c2', '2026-11') },
+            { position: 3, teachingMonth: '2026-12', courseId: 'c3', scopeException: false, course: makeCourse('c3', '2026-12') },
+          ],
         }),
-      },
-      course: {
-        findMany: vi.fn().mockResolvedValue([
-          { id: 'c1', status: 'PUBLISHED', deletionRequestedAt: null, courseKind: 'MONTHLY_EXPLANATION', grade: 'GRADE_12', academicYear: '2026-2027', teachingMonth: 1, titleAr: '1', titleEn: '1', subjectId: 's1', teacherId: 't1', subject: { active: true, nameAr: 's', nameEn: 's' }, teacher: { active: true, nameAr: 't', nameEn: 't' } },
-          { id: 'c2', status: 'PUBLISHED', deletionRequestedAt: null, courseKind: 'MONTHLY_EXPLANATION', grade: 'GRADE_12', academicYear: '2026-2027', teachingMonth: 2, titleAr: '2', titleEn: '2', subjectId: 's1', teacherId: 't1', subject: { active: true, nameAr: 's', nameEn: 's' }, teacher: { active: true, nameAr: 't', nameEn: 't' } },
-          { id: 'c3', status: 'PUBLISHED', deletionRequestedAt: null, courseKind: 'MONTHLY_EXPLANATION', grade: 'GRADE_12', academicYear: '2026-2027', teachingMonth: 3, titleAr: '3', titleEn: '3', subjectId: 's1', teacherId: 't1', subject: { active: true, nameAr: 's', nameEn: 's' }, teacher: { active: true, nameAr: 't', nameEn: 't' } },
-        ]),
       },
       wallet: {
         findUnique: vi.fn().mockResolvedValue({ id: 'w1', balancePiastres: 50000 }),
       },
       packagePurchase: { findUnique: vi.fn().mockResolvedValue(null) },
+      packagePurchaseItem: { findMany: vi.fn().mockResolvedValue([]) },
       purchase: { findUnique: vi.fn().mockResolvedValue(null) },
       subscription: {
         findMany: vi.fn().mockResolvedValue([{ courseId: 'c1' }, { courseId: 'c2' }, { courseId: 'c3' }]),

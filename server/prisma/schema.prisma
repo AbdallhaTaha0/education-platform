@@ -188,6 +188,7 @@ model Subject {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   courses   Course[]
+  packages  CoursePackage[]
 
   @@index([active, position])
 }
@@ -205,6 +206,7 @@ model Teacher {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   courses   Course[]
+  packages  CoursePackage[]
 
   @@index([active, position])
 }
@@ -750,20 +752,29 @@ enum AccessMode {
 }
 
 model CoursePackage {
-  id String @id @default(uuid())
-  titleAr String
-  titleEn String
+  id            String          @id @default(uuid())
+  titleAr       String
+  titleEn       String
   descriptionAr String
   descriptionEn String
-  status String @default("DRAFT")
+  grade         String?
+  subjectId     String?
+  subject       Subject?        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  teacherId     String?
+  teacher       Teacher?        @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  academicYear  String?
+  term          Int?
+  mixedScope    Boolean         @default(false)
+  status        String          @default("DRAFT")
   pricePiastres Int
-  endsAt DateTime
-  version Int @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  members PackageMember[]
+  endsAt        DateTime
+  version       Int             @default(1)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  members       PackageMember[]
 
   @@index([status, createdAt])
+  @@index([grade, subjectId, teacherId, academicYear, term, status], map: "CoursePackage_scope_status_idx")
 }
 
 /// Owner-editable public support details. No credentials or recovery tokens.
@@ -777,50 +788,91 @@ model SupportContact {
   updatedAt DateTime @default(now()) @updatedAt
 }
 
+/// One monthly slot (position 1..3) inside a 3-month CoursePackage.
+/// SQLite partial unique index in 0012_auto_linked_packages.sql:
+///   UNIQUE("packageId", "courseId") WHERE "courseId" IS NOT NULL
 model PackageMember {
-  packageId String
-  package CoursePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  courseId String
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  position Int
-  @@id([packageId, courseId])
-  @@unique([packageId, position])
+  packageId          String
+  package            CoursePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  position           Int
+  teachingMonth      String
+  courseId           String?
+  course             Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  bindingMode        String        @default("AUTO")
+  scopeException     Boolean       @default(false)
+  legacyGrade        String?
+  legacySubjectId    String?
+  legacyTeacherId    String?
+  legacyAcademicYear String?
+  legacyTerm         Int?
+  boundAt            DateTime?
+
+  @@id([packageId, position])
+  @@unique([packageId, teachingMonth])
+  @@index([teachingMonth, courseId])
+  @@index([courseId])
 }
 
 // Historical snapshots intentionally have no live package/course foreign keys.
+// NEVER table-rebuild PackagePurchase: Subscription.packagePurchaseId has ON DELETE CASCADE.
+// SQLite partial index in 0012_auto_linked_packages.sql:
+//   INDEX "PackagePurchase_incomplete_createdAt_idx" ON "PackagePurchase"("createdAt") WHERE "completedAt" IS NULL
 model PackagePurchase {
-  id String @id @default(uuid())
-  studentId String
-  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  packageId String
-  version Int
-  titleAr String
-  titleEn String
-  pricePiastres Int
-  endsAt DateTime
+  id             String                @id @default(uuid())
+  studentId      String
+  student        User                  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  packageId      String
+  version        Int
+  titleAr        String
+  titleEn        String
+  pricePiastres  Int
+  endsAt         DateTime
   idempotencyKey String
-  createdAt DateTime @default(now())
-  items PackagePurchaseItem[]
-  subscriptions Subscription[]
+  completedAt    DateTime?
+  createdAt      DateTime              @default(now())
+  items          PackagePurchaseItem[]
+  subscriptions  Subscription[]
+
   @@unique([studentId, idempotencyKey])
   @@index([studentId, createdAt])
 }
 
+/// Immutable 3-slot purchase snapshot. No live FK to Course.
+/// SQLite partial indexes in 0012_auto_linked_packages.sql:
+///   UNIQUE("purchaseId", "courseId") WHERE "courseId" IS NOT NULL
+///   INDEX "PackagePurchaseItem_fulfill_scan_idx" ON ("grade", "subjectId", "teacherId", "academicYear", "term", "teachingMonth", "purchaseId", "position") WHERE "courseId" IS NULL AND "skipReason" IS NULL
+///   INDEX "PackagePurchaseItem_bound_unfulfilled_idx" ON ("purchaseId", "position") WHERE "courseId" IS NOT NULL AND "fulfilledAt" IS NULL AND "skipReason" IS NULL
 model PackagePurchaseItem {
   purchaseId    String
   purchase      PackagePurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
-  courseId      String
-  titleAr       String
-  titleEn       String
   position      Int
+  courseId      String?
+  titleAr       String?
+  titleEn       String?
+  grade         String?
   subjectId     String?
   subjectNameAr String?
   subjectNameEn String?
   teacherId     String?
   teacherNameAr String?
   teacherNameEn String?
-  @@id([purchaseId, courseId])
-  @@unique([purchaseId, position])
+  academicYear  String?
+  term          Int?
+  teachingMonth String?
+  fulfilledAt   DateTime?
+  skipReason    String?
+
+  @@id([purchaseId, position])
+  @@unique([purchaseId, teachingMonth])
+}
+
+/// Minimal key/value cursor store for every-15-minute package reconciliation sweeps
+/// (keys: "pkg.slotSweep", "pkg.fulfillSweep", "pkg.incompletePurchaseSweep").
+/// Cursor loss is harmless: sweeps restart cleanly from the beginning.
+model ReconcileState {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 /// Sanitized audit trail. metadata is JSON but must never contain cookies,

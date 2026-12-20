@@ -2,8 +2,10 @@ import { Prisma } from '@prisma/client';
 import type { PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
 import { chunkForIn } from '../../../infra/d1-chunk.js';
+import { getLogger } from '../../../logger.js';
 import { audit } from '../audit.js';
 import { advisoryLock, deletionAdvisoryKey, lockCourseRow } from '../locks.js';
+import { onCourseInvalidated } from '../packages-hooks.js';
 import type { TxClient } from '../types.js';
 
 /** Mark all LessonResource and essay-image MaterialObjects under the deleted lessons as DELETE so R2 objects are reclaimed. */
@@ -105,6 +107,15 @@ export async function finalizeNoMediaTarget(
   const targetType = op.targetType as string;
   const targetId = op.targetId;
   const courseId = (op as { courseId?: string | null }).courseId ?? null;
+  if (targetType === 'COURSE') {
+    await onCourseInvalidated(prisma, targetId, {
+      trigger: 'delete',
+      reason: 'HARD_DELETE',
+      excludeCourseId: targetId,
+    }).catch((err) => {
+      getLogger().warn({ err, courseId: targetId }, 'package_invalidate_before_delete_failed');
+    });
+  }
   const lockKeys = await resolveFinalizerLockKeys(prisma, targetType, targetId, courseId);
   await withEntityLocks(lockKeys, () =>
     prisma.$transaction(async (tx) => {
@@ -180,6 +191,15 @@ export async function finalizeMediaBackedTarget(
   const targetId = op.targetId;
   const courseId =
     (op as { courseId?: string | null }).courseId ?? (targetType === 'COURSE' ? targetId : null);
+  if (targetType === 'COURSE') {
+    await onCourseInvalidated(prisma, targetId, {
+      trigger: 'delete',
+      reason: 'HARD_DELETE',
+      excludeCourseId: targetId,
+    }).catch((err) => {
+      getLogger().warn({ err, courseId: targetId }, 'package_invalidate_before_delete_failed');
+    });
+  }
   const lockKeys = await resolveFinalizerLockKeys(prisma, targetType, targetId, courseId);
   await withEntityLocks(lockKeys, () =>
     prisma.$transaction(async (tx) => {

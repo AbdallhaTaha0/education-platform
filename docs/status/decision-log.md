@@ -4,7 +4,7 @@ status: approved
 inputs:
   - PROJECT.md
   - docs/04-risk/risk-register.md
-version: 1.0
+version: 1.1
 date: 2026-12-20
 ---
 
@@ -18,3 +18,4 @@ date: 2026-12-20
 | D-004 | 2026-12-20 | Tier 2 | Owner approved recommended Option A for all 5 security/privacy findings (`RISK-01` encrypted daily isolated R2 backups & remove CI SQL artifact; `RISK-02` block Admin Google OAuth + Cloudflare Access Zero Trust policy; `RISK-03` ADR exception for Workers PBKDF2 100k + backward-compatible `PASSWORD_PEPPER` secret; `RISK-04` patch `semver` + targeted CI High-CVE gate allowing only dated CLI-only `GHSA-7589-6fvf-x4pw`; `RISK-05` audited step-up Admin student anonymization endpoint) plus Tier 0/1 hardening (`RISK-06`–`RISK-12`) | Closes all Critical, High, Medium, and Low onboarding security & privacy risks with minimal production disruption | Owner (explicit session approval) | `docs/03-architecture/adr/adr-0001-password-hashing-pbkdf2-pepper.md`, `docs/04-risk/threat-model.md`, `docs/07-operations/` |
 | D-005 | 2026-12-20 | Tier 1 | Owner confirmed `https://github.com/AbdallhaTaha0/education-platform.git` is Private on GitHub | Satisfies Company OS private-repository rule (`T-010`, `RISK-06`) while `gh` CLI is not installed on this host | Owner | `docs/04-risk/risk-register.md` |
 | D-006 | 2026-12-20 | Tier 3 | Owner authorized pushing verified commits to private `origin/main` and deploying to production (`https://fayqedu.com`) via local `wrangler deploy` ONLY after all specialist reviews and `role-judge` `ACCEPTED` pass | Prevents double-deployment from `deployment` branch auto-deploy and enforces full Company OS release gate before touching production | Owner (explicit session approval) | `docs/06-release/` |
+| D-007 | 2026-12-20 | Tier 2 | Owner approved Option A for Auto-Linked Pre-Creation Course Packages: `ADR-0002` v1.1 slot-based architecture (`PackageMember` & `PackagePurchaseItem` PK rebuild to `(parentId, position)` with nullable `courseId`, `Subscription.courseId NOT NULL` preserved, `PackagePurchase` never rebuilt), forward-only D1 migration `0012_auto_linked_packages.sql`, auto-rebind on archive/delete, snapshot-protected post-sale edits, and additive `PackagePurchase.completedAt` marker; implementation on branch `feat/auto-linked-packages` only (production D1 migration & deploy remain Tier 3 after staging backup/restore rehearsal `APK-13`) | Meets all 30 PRD acceptance criteria, avoids blast radius across 12+ `Subscription` consumers, and closes all 8 design-stage High risks to Low once implemented | Owner (explicit session approval: "Approve Option A") | `docs/03-architecture/adr/adr-0002-auto-linked-package-slots.md`, `docs/03-architecture/auto-linked-packages-migration.md`, `docs/handoffs/judge-design-001.md` |

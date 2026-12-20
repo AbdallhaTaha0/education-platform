@@ -18,6 +18,7 @@ import { fetchMyPurchases, fetchPurchasePage } from '../api/client';
 import { packageHistoryPage, type PackageReceipt } from '../../academic/api';
 import { Pagination, type PageInfo } from '../../../components/ui/Pagination';
 import { displayDeadline } from '../../academic/model';
+import { PackageReceiptItems } from '../../academic/PackageReceiptItems';
 import { learningApi } from '../../learning/api/client';
 
 function accessModeChip(
@@ -210,19 +211,7 @@ export function PurchaseHistoryPage(): JSX.Element {
                               ? 'عملية شراء واحدة للباقة بأكملها، وليست ثلاث رسوم منفصلة.'
                               : 'One package payment, not three separate charges.'}
                           </p>
-                          <ul className="my-3 divide-y divide-border/60 rounded-control border border-border/70 bg-field px-3 text-sm text-ink">
-                            {p.items.map((c) => (
-                              <li key={c.courseId} className="py-1">
-                                <a
-                                  href={`#/learn/${c.courseId}`}
-                                  className="flex min-h-[44px] items-center justify-between gap-2 text-sm font-semibold text-ink no-underline transition-colors hover:text-primary-strong"
-                                >
-                                  <span>{ar ? c.titleAr : c.titleEn}</span>
-                                  <IconArrowEnd size={15} className="shrink-0 text-primary-strong" />
-                                </a>
-                              </li>
-                            ))}
-                          </ul>
+                          <PackageReceiptItems items={p.items} endsAt={p.endsAt} lang={lang} />
                           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3.5 text-xs text-muted sm:text-sm">
                             <div className="space-y-1">
                               <p className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">

@@ -14,6 +14,8 @@ import { getLogger } from '../../../logger.js';
 import { createStorageClient } from '../../../infra/storage.js';
 import { withEntityLocks } from '../../../infra/locks-do.js';
 import { chunkForCreateMany, chunkForIn } from '../../../infra/d1-chunk.js';
+import { onCourseInvalidated } from '../packages-hooks.js';
+import { schedulePackageHook } from '../packages-public.js';
 
 function confirmationFor(
   targetType: DeletionTargetType,
@@ -182,10 +184,29 @@ export async function requestPermanentDeletion(
 
   if (!created.needsStorage) {
     await finalizeNoMediaTarget(prisma, actorId, created.op.id);
+    if (targetType === 'COURSE') {
+      await schedulePackageHook('course-deletion-requested', () =>
+        onCourseInvalidated(prisma, created.scope.courseId, {
+          trigger: 'delete',
+          reason: 'DELETION_REQUESTED',
+          excludeCourseId: created.scope.courseId,
+        }),
+      );
+    }
     return prisma.catalogDeletionOperation.findUnique({
       where: { id: created.op.id },
       include: { assets: true },
     });
+  }
+
+  if (targetType === 'COURSE') {
+    await schedulePackageHook('course-deletion-requested', () =>
+      onCourseInvalidated(prisma, created.scope.courseId, {
+        trigger: 'delete',
+        reason: 'DELETION_REQUESTED',
+        excludeCourseId: created.scope.courseId,
+      }),
+    );
   }
 
   // All external work — initial scheduling included — runs through the same

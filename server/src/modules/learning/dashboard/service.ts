@@ -71,9 +71,22 @@ export interface DashboardSubscription {
   nextAction: DashboardNextAction | null;
 }
 
+export interface UpcomingPackageSlot {
+  purchaseId: string;
+  position: number;
+  packageId: string;
+  packageTitleAr: string;
+  packageTitleEn: string;
+  teachingMonth: string | null;
+  subject: { nameAr: string | null; nameEn: string | null };
+  teacher: { nameAr: string | null; nameEn: string | null };
+  endsAt: string;
+}
+
 export interface DashboardPayload {
   active: DashboardSubscription[];
   expired: DashboardSubscription[];
+  upcomingPackageSlots: UpcomingPackageSlot[];
   walletBalancePiastres: number | null;
   studySummary: DashboardStudySummary;
 }
@@ -581,9 +594,61 @@ export async function loadDashboard(
     passedDates: allPasses.map((p) => p.passedAt),
   });
 
+  const nowDate = new Date(nowMs);
+  const upcomingRows =
+    typeof prisma.packagePurchaseItem?.findMany === 'function'
+      ? await prisma.packagePurchaseItem.findMany({
+          where: {
+            fulfilledAt: null,
+            skipReason: null,
+            purchase: {
+              studentId,
+              completedAt: { not: null },
+              endsAt: { gt: nowDate },
+            },
+          },
+          select: {
+            purchaseId: true,
+            position: true,
+            teachingMonth: true,
+            subjectNameAr: true,
+            subjectNameEn: true,
+            teacherNameAr: true,
+            teacherNameEn: true,
+            purchase: {
+              select: {
+                packageId: true,
+                titleAr: true,
+                titleEn: true,
+                endsAt: true,
+              },
+            },
+          },
+          orderBy: [
+            { purchase: { endsAt: 'asc' } },
+            { teachingMonth: 'asc' },
+            { position: 'asc' },
+          ],
+          take: 60,
+        })
+      : [];
+
+  const upcomingPackageSlots: UpcomingPackageSlot[] = upcomingRows.map((row) => ({
+    purchaseId: row.purchaseId,
+    position: row.position,
+    packageId: row.purchase.packageId,
+    packageTitleAr: row.purchase.titleAr,
+    packageTitleEn: row.purchase.titleEn,
+    teachingMonth: row.teachingMonth,
+    subject: { nameAr: row.subjectNameAr, nameEn: row.subjectNameEn },
+    teacher: { nameAr: row.teacherNameAr, nameEn: row.teacherNameEn },
+    endsAt: row.purchase.endsAt.toISOString(),
+  }));
+
   return {
     active,
     expired,
+    upcomingPackageSlots,
     walletBalancePiastres: wallet?.balancePiastres ?? null,
     studySummary,
   };

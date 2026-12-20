@@ -7,7 +7,7 @@ import {
 } from '../courses/service.js';
 import type { CatalogRouteContext, PublicPlan } from '../types.js';
 import { asyncRoute } from './shared.js';
-import { listPackages, listPackagesPage, memberInclude, publicPackage } from '../packages.js';
+import { listPackages, listPackagesPage, memberInclude, publicPackageView } from '../packages.js';
 import { assertUuid, UUID_PATTERN } from '../validation.js';
 import { ApiError } from '../../identity/errors.js';
 import { readCourseCover } from '../courses/cover.js';
@@ -60,7 +60,7 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
       });
       if (!row || row.status !== 'PUBLISHED')
         throw new ApiError(404, 'NOT_FOUND', 'Package not found.');
-      res.json(ok({ package: publicPackage(row) }));
+      res.json(ok({ package: publicPackageView(row) }));
     }),
   );
   router.get(

@@ -1,51 +1,373 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../../infra/locks-do.js';
+import { getLogger } from '../../../logger.js';
 import { ApiError } from '../../identity/errors.js';
 import { assertUuid, rejectUnknownFields } from '../../catalog/validation.js';
-import { lockedMembers, lockPackage } from '../../catalog/packages.js';
-import { audit } from '../../catalog/audit.js';
+import { auditBestEffort } from '../../catalog/audit.js';
+import { memberInclude, loadPackageWithMembers } from '../../catalog/packages.js';
+import { effectiveSlotTuple, hasCompleteScope, isSlotBindingValid } from '../../catalog/packages-eligibility.js';
+import { publicSlotView, type PublicSlotView } from '../../catalog/packages-public.js';
+import { fulfillItem } from '../../catalog/packages-hooks.js';
 import { compensateEntry, lockWallet, postEntry } from '../ledger.js';
 import { assertIdempotencyKey } from '../money.js';
 import { computeCouponDiscount, deterministicPurchaseId } from './service.js';
 
-const purchaseInclude = { items: { orderBy: { position: 'asc' as const } }, subscriptions: true };
-export async function requireStudent(prisma: PrismaClient, studentId: string) {
-  const user = await prisma.user.findUnique({ where: { id: studentId }, select: { role: true } });
-  if (user?.role !== 'STUDENT') throw new ApiError(403, 'FORBIDDEN', 'Student access required.');
+const purchaseInclude = {
+  items: { orderBy: { position: 'asc' as const } },
+  subscriptions: true,
+};
+
+export interface PackagePurchaseItemView {
+  position: number;
+  teachingMonth: string | null;
+  state: 'FULFILLED' | 'PENDING' | 'EXPIRED';
+  courseId: string | null;
+  slug: string | null;
+  titleAr: string | null;
+  titleEn: string | null;
+  subjectNameAr: string | null;
+  subjectNameEn: string | null;
+  teacherNameAr: string | null;
+  teacherNameEn: string | null;
+  fulfilledAt: Date | null;
 }
 
-export async function packageReview(prisma: PrismaClient, studentId: string, packageId: string) {
+export interface PackagePurchaseReceipt {
+  id: string;
+  packageId: string;
+  version: number;
+  titleAr: string;
+  titleEn: string;
+  pricePiastres: number;
+  endsAt: Date;
+  createdAt: Date;
+  completedAt: Date | null;
+  items: PackagePurchaseItemView[];
+  subscriptions: Array<{
+    id: string;
+    studentId: string;
+    courseId: string;
+    packagePurchaseId: string | null;
+    startsAt: Date;
+    expiresAt: Date | null;
+    revokedAt: Date | null;
+  }>;
+}
+
+function deriveItemState(
+  item: { courseId: string | null; fulfilledAt: Date | null },
+  endsAt: Date,
+  now: Date,
+): 'FULFILLED' | 'PENDING' | 'EXPIRED' {
+  if (item.courseId !== null && item.fulfilledAt !== null) return 'FULFILLED';
+  if (endsAt > now) return 'PENDING';
+  return 'EXPIRED';
+}
+
+type RawPurchaseRow = {
+  id: string;
+  packageId: string;
+  version: number;
+  titleAr: string;
+  titleEn: string;
+  pricePiastres: number;
+  endsAt: Date;
+  createdAt: Date;
+  completedAt: Date | null;
+  items: Array<{
+    position: number;
+    courseId: string | null;
+    titleAr: string | null;
+    titleEn: string | null;
+    subjectNameAr: string | null;
+    subjectNameEn: string | null;
+    teacherNameAr: string | null;
+    teacherNameEn: string | null;
+    teachingMonth: string | null;
+    fulfilledAt: Date | null;
+  }>;
+  subscriptions: Array<{
+    id: string;
+    studentId: string;
+    courseId: string;
+    packagePurchaseId: string | null;
+    startsAt: Date;
+    expiresAt: Date | null;
+    revokedAt: Date | null;
+  }>;
+};
+
+async function loadCourseSlugMap(
+  prisma: PrismaClient,
+  rows: readonly RawPurchaseRow[],
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (typeof prisma.course?.findMany !== 'function') return map;
+  const courseIds = [
+    ...new Set(
+      rows.flatMap((r) => r.items.map((it) => it.courseId).filter((id): id is string => Boolean(id))),
+    ),
+  ];
+  for (const idChunk of chunkForIn(courseIds, 2)) {
+    const found = await prisma.course.findMany({
+      where: { id: { in: idChunk } },
+      select: { id: true, slug: true },
+    });
+    for (const c of found) map.set(c.id, c.slug);
+  }
+  return map;
+}
+
+/** Explicit student-safe receipt projection (SEC-MIN-02 / CR-09(b): omits internal skipReason & tuple IDs; includes course slug). */
+function formatPurchaseRow(
+  row: RawPurchaseRow,
+  slugByCourseId: ReadonlyMap<string, string>,
+  now: Date = new Date(),
+): PackagePurchaseReceipt {
+  return {
+    id: row.id,
+    packageId: row.packageId,
+    version: row.version,
+    titleAr: row.titleAr,
+    titleEn: row.titleEn,
+    pricePiastres: row.pricePiastres,
+    endsAt: row.endsAt,
+    createdAt: row.createdAt,
+    completedAt: row.completedAt,
+    items: [...row.items]
+      .sort((a, b) => a.position - b.position)
+      .map((it) => ({
+        position: it.position,
+        teachingMonth: it.teachingMonth,
+        state: deriveItemState(it, row.endsAt, now),
+        courseId: it.courseId,
+        slug: it.courseId ? (slugByCourseId.get(it.courseId) ?? null) : null,
+        titleAr: it.titleAr,
+        titleEn: it.titleEn,
+        subjectNameAr: it.subjectNameAr,
+        subjectNameEn: it.subjectNameEn,
+        teacherNameAr: it.teacherNameAr,
+        teacherNameEn: it.teacherNameEn,
+        fulfilledAt: it.fulfilledAt,
+      })),
+    subscriptions: row.subscriptions,
+  };
+}
+
+export async function requireStudent(prisma: PrismaClient, studentId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: studentId },
+    select: { role: true, disabledAt: true },
+  });
+  if (user?.role !== 'STUDENT') throw new ApiError(403, 'FORBIDDEN', 'Student access required.');
+  if (user.disabledAt != null) {
+    throw new ApiError(403, 'ACCOUNT_DISABLED', 'Account is disabled.');
+  }
+}
+
+interface CoverageResult {
+  ownedCourseIds: string[];
+  coveredSlotPositions: number[];
+  purchasable: boolean;
+}
+
+async function evaluateCoverage(
+  prisma: PrismaClient,
+  studentId: string,
+  pkg: Awaited<ReturnType<typeof loadPackageWithMembers>>,
+  now: Date,
+): Promise<CoverageResult> {
+  const ordered = [...pkg.members].sort((a, b) => a.position - b.position);
+  const validBoundCourseIds = ordered
+    .filter((m) => isSlotBindingValid(pkg, m, m.course))
+    .map((m) => m.courseId!)
+    .filter(Boolean);
+
+  const [activeSubs, coveringPurchases] = await Promise.all([
+    validBoundCourseIds.length > 0
+      ? prisma.subscription.findMany({
+          where: {
+            studentId,
+            courseId: { in: validBoundCourseIds },
+            revokedAt: null,
+            startsAt: { lte: now },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          select: { courseId: true },
+        })
+      : Promise.resolve([]),
+    typeof prisma.packagePurchaseItem?.findMany === 'function'
+      ? prisma.packagePurchaseItem.findMany({
+          where: {
+            skipReason: null,
+            purchase: {
+              studentId,
+              completedAt: { not: null },
+              endsAt: { gt: now, gte: pkg.endsAt },
+            },
+          },
+          select: {
+            grade: true,
+            subjectId: true,
+            teacherId: true,
+            academicYear: true,
+            term: true,
+            teachingMonth: true,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const ownedSet = new Set(activeSubs.map((s) => s.courseId));
+  const coveredTupleKeys = new Set(
+    coveringPurchases
+      .map((it) =>
+        it.grade && it.subjectId && it.teacherId && it.academicYear && it.term !== null && it.teachingMonth
+          ? `${it.grade}|${it.subjectId}|${it.teacherId}|${it.academicYear}|${it.term}|${it.teachingMonth}`
+          : null,
+      )
+      .filter((k): k is string => k !== null),
+  );
+
+  const coveredSlotPositions: number[] = [];
+  for (const m of ordered) {
+    const valid = isSlotBindingValid(pkg, m, m.course);
+    const owned = valid && m.courseId !== null && ownedSet.has(m.courseId);
+    // CR-10: honor legacy* tuple on scopeException slots consistently with isSlotBindingValid.
+    const tuple = effectiveSlotTuple(pkg, m);
+    const tupleKey = tuple
+      ? `${tuple.grade}|${tuple.subjectId}|${tuple.teacherId}|${tuple.academicYear}|${tuple.term}|${tuple.teachingMonth}`
+      : null;
+    const coveredByPurchase = tupleKey !== null && coveredTupleKeys.has(tupleKey);
+    if (owned || coveredByPurchase) {
+      coveredSlotPositions.push(m.position);
+    }
+  }
+
+  return {
+    ownedCourseIds: [...ownedSet],
+    coveredSlotPositions,
+    purchasable: ordered.length === 3 ? coveredSlotPositions.length < 3 : true,
+  };
+}
+
+async function validateCouponForPackage(
+  prisma: PrismaClient,
+  studentId: string,
+  pricePiastres: number,
+  couponCode: string,
+  now: Date,
+): Promise<{ id: string; code: string; discountPiastres: number; effectivePrice: number }> {
+  const coupon = await prisma.coupon.findUnique({ where: { code: couponCode } });
+  if (
+    !coupon ||
+    !coupon.active ||
+    (coupon.expiresAt !== null && coupon.expiresAt <= now) ||
+    coupon.courseId !== null
+  ) {
+    throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
+  }
+  if (coupon.discountType === 'WALLET_CREDIT_PIASTRES') {
+    throw new ApiError(
+      400,
+      'COUPON_WALLET_ONLY',
+      'This code is a wallet recharge voucher. Redeem it on your Wallet page.',
+    );
+  }
+  if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
+    throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+  }
+  const alreadyUsed = await prisma.couponRedemption.findUnique({
+    where: { couponId_studentId: { couponId: coupon.id, studentId } },
+  });
+  if (alreadyUsed) {
+    throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already used this coupon.');
+  }
+  const discountPiastres = computeCouponDiscount(pricePiastres, coupon.discountType, coupon.discountValue);
+  return {
+    id: coupon.id,
+    code: coupon.code,
+    discountPiastres,
+    effectivePrice: Math.max(0, pricePiastres - discountPiastres),
+  };
+}
+
+export async function packageReview(
+  prisma: PrismaClient,
+  studentId: string,
+  packageId: string,
+  rawCouponCode?: string | null,
+) {
   await requireStudent(prisma, studentId);
   assertUuid(packageId);
   const row = await prisma.coursePackage.findUnique({
     where: { id: packageId },
-    include: { members: true },
+    include: memberInclude,
   });
-  if (!row || row.status !== 'PUBLISHED')
-    throw new ApiError(404, 'NOT_FOUND', 'Package not found.');
+  if (!row) throw new ApiError(404, 'NOT_FOUND', 'Package not found.');
+  if (row.status !== 'PUBLISHED') {
+    throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'Package is not published.');
+  }
   const now = new Date();
-  const existing = await prisma.subscription.findMany({
-    where: {
-      studentId,
-      courseId: { in: row.members.map((m) => m.courseId) },
-      revokedAt: null,
-      startsAt: { lte: now },
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-    },
-    select: { courseId: true, expiresAt: true },
-  });
+  if (row.endsAt <= now) {
+    throw new ApiError(409, 'OFFER_EXPIRED', 'The package deadline has passed.');
+  }
+
+  const coverage = await evaluateCoverage(prisma, studentId, row, now);
+  if (!coverage.purchasable) {
+    throw new ApiError(
+      409,
+      'ALREADY_SUBSCRIBED',
+      'You already have active access to all courses in this package. No payment was taken.',
+    );
+  }
+
+  const couponCode =
+    typeof rawCouponCode === 'string' && rawCouponCode.trim().length > 0
+      ? rawCouponCode.trim().toUpperCase()
+      : null;
+  let discountPiastres = 0;
+  let effectivePricePiastres = row.pricePiastres;
+  if (couponCode) {
+    const applied = await validateCouponForPackage(prisma, studentId, row.pricePiastres, couponCode, now);
+    discountPiastres = applied.discountPiastres;
+    effectivePricePiastres = applied.effectivePrice;
+  }
+
+  const slots: PublicSlotView[] = [...row.members]
+    .sort((a, b) => a.position - b.position)
+    .map((m) => publicSlotView(row, m));
+  const presale = slots.some((s) => s.state === 'COMING_SOON');
+
   return {
     packageId,
     version: row.version,
     pricePiastres: row.pricePiastres,
+    effectivePricePiastres,
+    discountPiastres,
     endsAt: row.endsAt.toISOString(),
-    warnings: existing.length
-      ? [{ code: 'EXISTING_ACCESS', courseIds: [...new Set(existing.map((s) => s.courseId))] }]
+    presale,
+    slots,
+    existingAccess: { courseIds: coverage.ownedCourseIds },
+    coveredSlotPositions: coverage.coveredSlotPositions,
+    warnings: coverage.ownedCourseIds.length
+      ? [{ code: 'EXISTING_ACCESS', courseIds: coverage.ownedCourseIds }]
       : [],
   };
 }
 
-export async function purchasePackage(prisma: PrismaClient, studentId: string, raw: unknown) {
+/**
+ * Purchase a 3-month presale package (ADR-0002 v1.1 §2.2–§2.3).
+ * Outer lock: `['coupon:{code}?', 'package:{packageId}', 'user:{studentId}', 'wallet:{studentId}']` (<= 4 keys).
+ * Releases outer lock AFTER stamping `completedAt`, then calls `fulfillItem` sequentially per bound slot
+ * under `['sub:{studentId}:{courseId}', 'user:{studentId}']`.
+ */
+export async function purchasePackage(
+  prisma: PrismaClient,
+  studentId: string,
+  raw: unknown,
+): Promise<PackagePurchaseReceipt> {
   await requireStudent(prisma, studentId);
   rejectUnknownFields(raw, new Set(['packageId', 'expectedVersion', 'idempotencyKey', 'couponCode']));
   const body = raw as Record<string, unknown>;
@@ -59,276 +381,184 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
     typeof body.expectedVersion !== 'number' ||
     !Number.isInteger(body.expectedVersion) ||
     body.expectedVersion < 1
-  )
+  ) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'expectedVersion is required.');
+  }
+
+  // Pre-lock idempotency fast-path (no DO lock acquisition on replay).
   const replay = await prisma.packagePurchase.findUnique({
     where: { studentId_idempotencyKey: { studentId, idempotencyKey: key } },
     include: purchaseInclude,
   });
   if (replay) {
-    if (replay.packageId !== packageId)
+    if (replay.packageId !== packageId) {
       throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Key used for another package.');
-    // Only fast-return when all 3 items and 3 subscriptions are present; otherwise
-    // fall through into the lock to repair a crash-partial nested create.
-    if (replay.items.length >= 3 && replay.subscriptions.length >= 3) {
-      return replay;
+    }
+    if (replay.completedAt !== null) {
+      const slugs = await loadCourseSlugMap(prisma, [replay]);
+      return formatPurchaseRow(replay, slugs);
     }
   }
-  const initialMemberCourseIds = (
-    await prisma.packageMember.findMany({
-      where: { packageId },
-      select: { courseId: true },
-    })
-  ).map((m) => m.courseId);
-  const buildLockKeys = (courseIds: string[]) => [
+
+  // Canonical sorted outer lock set (max 4 keys; zero sub:* keys inside outer lock).
+  const lockKeys = [
     `package:${packageId}`,
+    `user:${studentId}`,
     `wallet:${studentId}`,
-    ...courseIds.map((cid) => `course:${cid}`),
     ...(couponCode ? [`coupon:${couponCode}`] : []),
   ];
-  const executePurchase = async (
-    lockedCourseIds: string[],
-    allowRelock: boolean,
-  ): Promise<NonNullable<typeof replay> | { __relock: string[] }> =>
-    withEntityLocks(buildLockKeys(lockedCourseIds), (signal) =>
-      prisma.$transaction(async (tx) => {
-      if (signal.aborted) {
-        throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
-      }
-      const pkg = await lockPackage(tx, packageId);
-      const repairIfIncomplete = async (
-        existing: NonNullable<typeof replay>,
-      ): Promise<NonNullable<typeof replay>> => {
-        // Prefer snapshotted existing.items over live pkg.members once all slots are
-        // snapshotted; if crashed mid-item-creation, fill remaining slots from pkg.members.
-        const snapshottedCourseIds = existing.items.map((it) => it.courseId);
-        const targetCourseIds =
-          snapshottedCourseIds.length >= pkg.members.length
-            ? snapshottedCourseIds
-            : [
-                ...snapshottedCourseIds,
-                ...pkg.members
-                  .map((m) => m.courseId)
-                  .filter((cid) => !snapshottedCourseIds.includes(cid)),
-              ];
-        const existingItemCourses = new Set(existing.items.map((it) => it.courseId));
-        const existingSubCourses = new Set(existing.subscriptions.map((s) => s.courseId));
-        const missingItems = targetCourseIds.filter((cid) => !existingItemCourses.has(cid));
-        const missingSubs = targetCourseIds.filter((cid) => !existingSubCourses.has(cid));
-        if (missingItems.length === 0 && missingSubs.length === 0) return existing;
 
-        const rawCourses = await tx.course.findMany({
-          where: { id: { in: targetCourseIds } },
-          include: {
-            subject: { select: { nameAr: true, nameEn: true } },
-            teacher: { select: { nameAr: true, nameEn: true } },
-          },
-        });
-        const byCourseId = new Map(rawCourses.map((c) => [c.id, c]));
-        const memberCourses = targetCourseIds
-          .map((cid) => byCourseId.get(cid))
-          .filter((c): c is NonNullable<typeof c> => Boolean(c));
-        if (missingItems.length > 0) {
-          for (let i = 0; i < memberCourses.length; i += 1) {
-            const c = memberCourses[i]!;
-            if (existingItemCourses.has(c.id)) continue;
-            await tx.packagePurchaseItem
-              .create({
-                data: {
-                  purchaseId: existing.id,
-                  courseId: c.id,
-                  titleAr: c.titleAr,
-                  titleEn: c.titleEn,
-                  position: i + 1,
-                  subjectId: c.subjectId,
-                  subjectNameAr: c.subject?.nameAr ?? null,
-                  subjectNameEn: c.subject?.nameEn ?? null,
-                  teacherId: c.teacherId,
-                  teacherNameAr: c.teacher?.nameAr ?? null,
-                  teacherNameEn: c.teacher?.nameEn ?? null,
-                },
-              })
-              .catch(() => undefined);
-          }
-        }
-        if (missingSubs.length > 0) {
-          for (const c of memberCourses) {
-            if (existingSubCourses.has(c.id)) continue;
-            await tx.subscription
-              .create({
-                data: {
-                  studentId,
-                  courseId: c.id,
-                  packagePurchaseId: existing.id,
-                  startsAt: existing.createdAt,
-                  expiresAt: existing.endsAt,
-                },
-              })
-              .catch(() => undefined);
-          }
-        }
-        return tx.packagePurchase.findUniqueOrThrow({
-          where: { id: existing.id },
-          include: purchaseInclude,
-        });
-      };
-      const afterLock = await tx.packagePurchase.findUnique({
-        where: { studentId_idempotencyKey: { studentId, idempotencyKey: key } },
-        include: purchaseInclude,
-      });
-      if (afterLock) {
-        if (afterLock.packageId !== packageId)
-          throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Key used for another package.');
-        return repairIfIncomplete(afterLock);
-      }
-      const actualCourseIds = pkg.members.map((m) => m.courseId);
-      const lockedSet = new Set(lockedCourseIds);
-      if (actualCourseIds.some((cid) => !lockedSet.has(cid))) {
-        if (allowRelock) {
-          return { __relock: actualCourseIds } as const;
-        }
-        throw new ApiError(409, 'OFFER_CHANGED', 'Package members changed; please retry.');
-      }
-      const courses = await lockedMembers(tx, actualCourseIds, false);
-    const wallet = await lockWallet(tx, studentId);
-    const settled = await tx.packagePurchase.findUnique({
+  const outerResult = await withEntityLocks(lockKeys, async (signal) => {
+    if (signal.aborted) {
+      throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
+    }
+    const now = new Date();
+
+    // Re-check account state under user:{studentId} lock.
+    const buyer = await prisma.user.findUnique({
+      where: { id: studentId },
+      select: { role: true, disabledAt: true },
+    });
+    if (buyer?.role !== 'STUDENT') throw new ApiError(403, 'FORBIDDEN', 'Student access required.');
+    if (buyer.disabledAt != null) {
+      throw new ApiError(403, 'ACCOUNT_DISABLED', 'Account is disabled.');
+    }
+
+    const existing = await prisma.packagePurchase.findUnique({
       where: { studentId_idempotencyKey: { studentId, idempotencyKey: key } },
       include: purchaseInclude,
     });
-    if (settled) {
-      if (settled.packageId !== packageId)
+    if (existing) {
+      if (existing.packageId !== packageId) {
         throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Key used for another package.');
-      return repairIfIncomplete(settled);
+      }
+      if (existing.completedAt !== null) {
+        return { kind: 'REPLAY' as const, purchase: existing, boundItems: [] as Array<{ position: number; courseId: string }>, createdNow: false };
+      }
     }
+
     if (
-      await tx.purchase.findUnique({
+      await prisma.purchase.findUnique({
         where: { studentId_idempotencyKey: { studentId, idempotencyKey: key } },
       })
-    )
+    ) {
       throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Key used for a course.');
-    const now = new Date();
-    if (pkg.status !== 'PUBLISHED')
-      throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'Package is not published.');
-    if (pkg.version !== body.expectedVersion)
-      throw new ApiError(409, 'OFFER_CHANGED', 'Review the latest terms.');
-    if (pkg.endsAt <= now)
-      throw new ApiError(409, 'OFFER_EXPIRED', 'The package deadline has passed.');
-    const activeSubs = await tx.subscription.findMany({
-      where: {
-        studentId,
-        courseId: { in: actualCourseIds },
-        revokedAt: null,
-        startsAt: { lte: now },
-        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-      },
-      select: { courseId: true },
-    });
-    const ownedCourses = new Set(activeSubs.map((s) => s.courseId));
-    if (actualCourseIds.every((cid) => ownedCourses.has(cid))) {
-      throw new ApiError(
-        409,
-        'ALREADY_SUBSCRIBED',
-        'You already have active access to all courses in this package. No payment was taken.',
-      );
     }
-    let appliedCoupon: { id: string; code: string; discountPiastres: number } | null = null;
-    let effectivePrice = pkg.pricePiastres;
-    if (couponCode) {
-      const coupon = await tx.coupon.findUnique({ where: { code: couponCode } });
-      if (
-        !coupon ||
-        !coupon.active ||
-        (coupon.expiresAt !== null && coupon.expiresAt <= now) ||
-        coupon.courseId !== null
-      ) {
-        throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
+
+    const pkg = await loadPackageWithMembers(prisma, packageId);
+    if (!existing) {
+      if (pkg.status !== 'PUBLISHED') {
+        throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'Package is not published.');
       }
-      if (coupon.discountType === 'WALLET_CREDIT_PIASTRES') {
+      if (pkg.version !== body.expectedVersion) {
+        throw new ApiError(409, 'OFFER_CHANGED', 'Review the latest terms.');
+      }
+      if (pkg.endsAt <= now) {
+        throw new ApiError(409, 'OFFER_EXPIRED', 'The package deadline has passed.');
+      }
+      if (!hasCompleteScope(pkg) || pkg.members.length !== 3) {
+        throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'Package configuration is incomplete.');
+      }
+      const coverage = await evaluateCoverage(prisma, studentId, pkg, now);
+      if (!coverage.purchasable) {
         throw new ApiError(
-          400,
-          'COUPON_WALLET_ONLY',
-          'This code is a wallet recharge voucher. Redeem it on your Wallet page.',
+          409,
+          'ALREADY_SUBSCRIBED',
+          'You already have active access to all courses in this package. No payment was taken.',
         );
       }
-      if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
-        throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
-      }
-      const alreadyUsed = await tx.couponRedemption.findUnique({
-        where: { couponId_studentId: { couponId: coupon.id, studentId } },
-      });
-      if (alreadyUsed) {
-        throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already used this coupon.');
-      }
-      const discountPiastres = computeCouponDiscount(
-        pkg.pricePiastres,
-        coupon.discountType,
-        coupon.discountValue,
-      );
-      effectivePrice = Math.max(0, pkg.pricePiastres - discountPiastres);
-      appliedCoupon = { id: coupon.id, code: coupon.code, discountPiastres };
     }
-    if (wallet.balancePiastres < effectivePrice)
-      throw new ApiError(402, 'INSUFFICIENT_FUNDS', 'Wallet balance is insufficient.');
-    const purchaseId = deterministicPurchaseId('package-purchase', studentId, key);
-    const existingDebit = await tx.walletLedgerEntry.findUnique({
+
+    const orderedSlots = [...pkg.members].sort((a, b) => a.position - b.position);
+    const snapshotItems = orderedSlots.map((m) => {
+      const valid = isSlotBindingValid(pkg, m, m.course);
+      // CR-01: snapshot effectiveSlotTuple(pkg, m) so legacy scopeException courses pass fulfillItem's ELIGIBLE check.
+      const effTuple = effectiveSlotTuple(pkg, m);
+      return {
+        position: m.position,
+        courseId: valid && m.course ? m.course.id : null,
+        titleAr: valid && m.course ? m.course.titleAr : null,
+        titleEn: valid && m.course ? m.course.titleEn : null,
+        grade: effTuple?.grade ?? pkg.grade,
+        subjectId: effTuple?.subjectId ?? pkg.subjectId,
+        subjectNameAr: m.course?.subject?.nameAr ?? pkg.subject?.nameAr ?? null,
+        subjectNameEn: m.course?.subject?.nameEn ?? pkg.subject?.nameEn ?? null,
+        teacherId: effTuple?.teacherId ?? pkg.teacherId,
+        teacherNameAr: m.course?.teacher?.nameAr ?? pkg.teacher?.nameAr ?? null,
+        teacherNameEn: m.course?.teacher?.nameEn ?? pkg.teacher?.nameEn ?? null,
+        academicYear: effTuple?.academicYear ?? pkg.academicYear,
+        term: effTuple?.term ?? pkg.term,
+        teachingMonth: m.teachingMonth,
+      };
+    });
+
+    // If resuming a crash-partial incomplete purchase, keep existing committed price/terms
+    // and ensure a discounted/100%-coupon purchase cannot bypass coupon redemption (CR-08 / SEC-MIN-01).
+    const purchaseId = existing?.id ?? deterministicPurchaseId('package-purchase', studentId, key);
+    let appliedCoupon: { id: string; code: string; discountPiastres: number; effectivePrice: number } | null = null;
+    let effectivePrice = existing ? existing.pricePiastres : pkg.pricePiastres;
+    const wallet = await lockWallet(prisma, studentId);
+    const existingDebit = await prisma.walletLedgerEntry.findUnique({
       where: { refType_refId: { refType: 'PACKAGE_PURCHASE', refId: purchaseId } },
       select: { id: true, amountPiastres: true },
     });
+    const existingRedemption =
+      typeof prisma.couponRedemption?.findFirst === 'function'
+        ? await prisma.couponRedemption.findFirst({
+            where: { purchaseId },
+            select: { id: true, couponId: true },
+          })
+        : null;
+
+    if (!existing && couponCode) {
+      appliedCoupon = await validateCouponForPackage(prisma, studentId, pkg.pricePiastres, couponCode, now);
+      effectivePrice = appliedCoupon.effectivePrice;
+    } else if (existing && !existingRedemption && existing.pricePiastres < pkg.pricePiastres) {
+      // Crash occurred between Step 2 (create purchase) and Step 4 (insert CouponRedemption).
+      // Re-validate coupon if supplied and matches the discounted price; otherwise abort unpaid row or raise conflict.
+      if (couponCode) {
+        const candidate = await validateCouponForPackage(prisma, studentId, pkg.pricePiastres, couponCode, now);
+        if (candidate.effectivePrice === existing.pricePiastres) {
+          appliedCoupon = candidate;
+        } else if (!existingDebit) {
+          await prisma.packagePurchaseItem.deleteMany({ where: { purchaseId } }).catch((err) => {
+            getLogger().warn({ err, purchaseId }, 'package_purchase_item_cleanup_failed');
+          });
+          await prisma.packagePurchase.deleteMany({ where: { id: purchaseId, completedAt: null } }).catch((err) => {
+            getLogger().warn({ err, purchaseId }, 'package_purchase_cleanup_failed');
+          });
+          throw new ApiError(409, 'OFFER_CHANGED', 'Coupon discount changed; please retry checkout.');
+        }
+      } else if (!existingDebit) {
+        await prisma.packagePurchaseItem.deleteMany({ where: { purchaseId } }).catch((err) => {
+          getLogger().warn({ err, purchaseId }, 'package_purchase_item_cleanup_failed');
+        });
+        await prisma.packagePurchase.deleteMany({ where: { id: purchaseId, completedAt: null } }).catch((err) => {
+          getLogger().warn({ err, purchaseId }, 'package_purchase_cleanup_failed');
+        });
+        throw new ApiError(409, 'OFFER_CHANGED', 'Incomplete discounted checkout requires the original coupon code.');
+      }
+    }
+
     let alreadyDebited = Boolean(
       effectivePrice > 0 && existingDebit && existingDebit.amountPiastres === -effectivePrice,
     );
-    if (existingDebit && !alreadyDebited) {
-      await compensateEntry(tx, wallet.id, existingDebit.amountPiastres, 'PACKAGE_PURCHASE', purchaseId);
+    if (existingDebit && !alreadyDebited && !existing) {
+      await compensateEntry(prisma, wallet.id, existingDebit.amountPiastres, 'PACKAGE_PURCHASE', purchaseId);
       alreadyDebited = false;
     }
-    let couponBurned = false;
-    let debitedNow = false;
-    if (!alreadyDebited) {
-      if (appliedCoupon) {
-        const updatedCoupon = await tx.$executeRaw(
-          Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${appliedCoupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
-        );
-        if (updatedCoupon !== 1) {
-          throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
-        }
-        couponBurned = true;
-      }
-      if (effectivePrice > 0) {
-        try {
-          await postEntry(
-            tx,
-            wallet.id,
-            -effectivePrice,
-            'DEBIT_PURCHASE',
-            'PACKAGE_PURCHASE',
-            purchaseId,
-          );
-          debitedNow = true;
-        } catch (err) {
-          if (appliedCoupon && couponBurned) {
-            await tx.$executeRaw(
-              Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
-            ).catch(() => undefined);
-          }
-          throw err;
-        }
-      }
+    if (!alreadyDebited && wallet.balancePiastres < effectivePrice) {
+      throw new ApiError(402, 'INSUFFICIENT_FUNDS', 'Wallet balance is insufficient.');
     }
+
     if (signal.aborted) {
-      if (debitedNow && effectivePrice > 0) {
-        await compensateEntry(tx, wallet.id, -effectivePrice, 'PACKAGE_PURCHASE', purchaseId).catch(() => undefined);
-      }
-      if (appliedCoupon && couponBurned) {
-        await tx.$executeRaw(
-          Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
-        ).catch(() => undefined);
-      }
       throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
     }
-    let purchase;
-    let redemptionCreated = false;
-    try {
-      purchase = await tx.packagePurchase.create({
+
+    // Steps 1-2: Ensure PackagePurchase (completedAt = NULL) and all 3 immutable snapshot items exist.
+    let purchaseRow = existing;
+    if (!purchaseRow) {
+      purchaseRow = await prisma.packagePurchase.create({
         data: {
           id: purchaseId,
           studentId,
@@ -339,103 +569,197 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
           pricePiastres: effectivePrice,
           endsAt: pkg.endsAt,
           idempotencyKey: key,
-          items: {
-            create: courses.map((c, i) => ({
-              courseId: c.id,
-              titleAr: c.titleAr,
-              titleEn: c.titleEn,
-              position: i + 1,
-              subjectId: c.subjectId,
-              subjectNameAr: c.subject?.nameAr ?? null,
-              subjectNameEn: c.subject?.nameEn ?? null,
-              teacherId: c.teacherId,
-              teacherNameAr: c.teacher?.nameAr ?? null,
-              teacherNameEn: c.teacher?.nameEn ?? null,
-            })),
-          },
-          subscriptions: {
-            create: courses.map((c) => ({
-              studentId,
-              courseId: c.id,
-              startsAt: now,
-              expiresAt: pkg.endsAt,
-            })),
-          },
+          completedAt: null,
         },
         include: purchaseInclude,
       });
-      if (appliedCoupon) {
-        await tx.couponRedemption.create({
+    }
+
+    const existingPositions = new Set(purchaseRow.items.map((it) => it.position));
+    try {
+      for (const item of snapshotItems) {
+        if (existingPositions.has(item.position)) continue;
+        await prisma.packagePurchaseItem.create({
           data: {
-            couponId: appliedCoupon.id,
-            studentId,
-            purchaseId: purchase.id,
-            discountPiastres: appliedCoupon.discountPiastres,
+            purchaseId,
+            ...item,
           },
         });
-        redemptionCreated = true;
       }
     } catch (err) {
-      // Compensate partial nested create + debit + coupon ONLY if packagePurchase is confirmed absent.
-      await tx.subscription.deleteMany({ where: { packagePurchaseId: purchaseId } }).catch(() => undefined);
-      await tx.packagePurchaseItem.deleteMany({ where: { purchaseId } }).catch(() => undefined);
-      await tx.packagePurchase.deleteMany({ where: { id: purchaseId } }).catch(() => undefined);
-      const surviving = await tx.packagePurchase
-        .findUnique({ where: { id: purchaseId }, select: { id: true } })
-        .catch(() => ({ id: purchaseId }));
-      if (!surviving) {
-        if (appliedCoupon && redemptionCreated) {
-          await tx.couponRedemption
-            .deleteMany({ where: { couponId: appliedCoupon.id, studentId } })
-            .catch(() => undefined);
-        }
-        if (debitedNow && effectivePrice > 0) {
-          await compensateEntry(tx, wallet.id, -effectivePrice, 'PACKAGE_PURCHASE', purchaseId).catch(() => undefined);
-        }
-        if (appliedCoupon && couponBurned) {
-          await tx.$executeRaw(
-            Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
-          ).catch(() => undefined);
-        }
+      // Only void if neither debited nor coupon-redeemed.
+      if (!alreadyDebited && !existingRedemption) {
+        await prisma.packagePurchaseItem.deleteMany({ where: { purchaseId } }).catch((cleanupErr) => {
+          getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_item_cleanup_failed');
+        });
+        await prisma.packagePurchase.deleteMany({ where: { id: purchaseId, completedAt: null } }).catch((cleanupErr) => {
+          getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_cleanup_failed');
+        });
       }
       throw err;
     }
-    await audit(tx, {
-      actorUserId: studentId,
-      action: 'PACKAGE_PURCHASED',
-      entityType: 'PackagePurchase',
-      entityId: purchase.id,
-      metadata: {
-        packageId: pkg.id,
-        version: pkg.version,
-        pricePiastres: effectivePrice,
-        originalPricePiastres: pkg.pricePiastres,
-        ...(appliedCoupon
-          ? { couponCode: appliedCoupon.code, discountPiastres: appliedCoupon.discountPiastres }
-          : {}),
-        courseIds: courses.map((c) => c.id),
-      },
-    });
-    return purchase;
-  }),
-  );
-  const firstAttempt = await executePurchase(initialMemberCourseIds, true);
-  if ('__relock' in firstAttempt) {
-    const secondAttempt = await executePurchase(firstAttempt.__relock, false);
-    if ('__relock' in secondAttempt) {
-      throw new ApiError(409, 'OFFER_CHANGED', 'Package members changed; please retry.');
+
+    // Step 3: Conditional coupon increment + conditional wallet debit.
+    // On resume of a debited purchase missing CouponRedemption (CR-08), still burn coupon & insert redemption.
+    let couponBurned = false;
+    let debitedNow = false;
+    if (appliedCoupon && !existingRedemption) {
+      const updatedCoupon = await prisma.$executeRaw(
+        Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${appliedCoupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+      );
+      if (updatedCoupon !== 1) {
+        if (!alreadyDebited) {
+          await prisma.packagePurchaseItem.deleteMany({ where: { purchaseId } }).catch((cleanupErr) => {
+            getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_item_cleanup_failed');
+          });
+          await prisma.packagePurchase.deleteMany({ where: { id: purchaseId, completedAt: null } }).catch((cleanupErr) => {
+            getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_cleanup_failed');
+          });
+        }
+        throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+      }
+      couponBurned = true;
     }
-    return secondAttempt;
+    if (!alreadyDebited && !existingRedemption && effectivePrice > 0) {
+      try {
+        await postEntry(prisma, wallet.id, -effectivePrice, 'DEBIT_PURCHASE', 'PACKAGE_PURCHASE', purchaseId);
+        debitedNow = true;
+      } catch (err) {
+        if (appliedCoupon && couponBurned) {
+          await prisma.$executeRaw(
+            Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
+          ).catch((cleanupErr) => {
+            getLogger().warn({ err: cleanupErr, couponId: appliedCoupon!.id }, 'coupon_redeem_rollback_failed');
+          });
+        }
+        await prisma.packagePurchaseItem.deleteMany({ where: { purchaseId } }).catch((cleanupErr) => {
+          getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_item_cleanup_failed');
+        });
+        await prisma.packagePurchase.deleteMany({ where: { id: purchaseId, completedAt: null } }).catch((cleanupErr) => {
+          getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_cleanup_failed');
+        });
+        throw err;
+      }
+    }
+
+    // Step 4: Record CouponRedemption if applied.
+    if (appliedCoupon && !existingRedemption) {
+      try {
+        await prisma.couponRedemption.create({
+          data: {
+            couponId: appliedCoupon.id,
+            studentId,
+            purchaseId,
+            discountPiastres: appliedCoupon.discountPiastres,
+          },
+        });
+      } catch (err) {
+        if (!debitedNow && !alreadyDebited) {
+          if (couponBurned) {
+            await prisma.$executeRaw(
+              Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = MAX(0, "redeemedCount" - 1) WHERE "id" = ${appliedCoupon.id}`,
+            ).catch((cleanupErr) => {
+              getLogger().warn({ err: cleanupErr, couponId: appliedCoupon!.id }, 'coupon_redeem_rollback_failed');
+            });
+          }
+          await prisma.packagePurchaseItem.deleteMany({ where: { purchaseId } }).catch((cleanupErr) => {
+            getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_item_cleanup_failed');
+          });
+          await prisma.packagePurchase.deleteMany({ where: { id: purchaseId, completedAt: null } }).catch((cleanupErr) => {
+            getLogger().warn({ err: cleanupErr, purchaseId }, 'package_purchase_cleanup_failed');
+          });
+        }
+        throw err;
+      }
+    }
+
+    if (signal.aborted) {
+      // Purchase is already durably written with debit/coupon if applicable; let retry/cron complete it safely.
+      throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
+    }
+
+    // Step 5: Conditional completion stamp.
+    await prisma.packagePurchase.updateMany({
+      where: { id: purchaseId, completedAt: null },
+      data: { completedAt: now },
+    });
+
+    const completed = await prisma.packagePurchase.findUniqueOrThrow({
+      where: { id: purchaseId },
+      include: purchaseInclude,
+    });
+    const boundItems = completed.items
+      .filter((it) => it.courseId !== null && it.fulfilledAt === null && it.skipReason === null)
+      .map((it) => ({ position: it.position, courseId: it.courseId! }));
+
+    return {
+      kind: 'COMPLETED' as const,
+      purchase: completed,
+      boundItems,
+      createdNow: true,
+      couponApplied: Boolean(appliedCoupon || existingRedemption),
+      now,
+    };
+  });
+
+  if (outerResult.kind === 'REPLAY') {
+    const slugs = await loadCourseSlugMap(prisma, [outerResult.purchase]);
+    return formatPurchaseRow(outerResult.purchase, slugs);
   }
-  return firstAttempt;
+
+  // Step 6 (OUTSIDE outer purchase lock): fulfill each bound slot under its own 2-key lock.
+  for (const bound of outerResult.boundItems) {
+    await fulfillItem(prisma, outerResult.purchase.id, bound.position, bound.courseId, {
+      trigger: 'save',
+      startsAt: outerResult.purchase.createdAt,
+      now: outerResult.now,
+      emitNotification: false,
+    });
+  }
+
+  const finalRow = await prisma.packagePurchase.findUniqueOrThrow({
+    where: { id: outerResult.purchase.id },
+    include: purchaseInclude,
+  });
+
+  // Strict allowlisted audit metadata (zero PII, zero coupon code).
+  const boundCount = finalRow.items.filter((it) => it.courseId !== null).length;
+  const pendingCount = finalRow.items.length - boundCount;
+  await auditBestEffort(prisma, {
+    actorUserId: studentId,
+    action: 'PACKAGE_PURCHASED',
+    entityType: 'PackagePurchase',
+    entityId: finalRow.id,
+    metadata: {
+      packageId: finalRow.packageId,
+      version: finalRow.version,
+      pricePiastres: finalRow.pricePiastres,
+      boundCount,
+      pendingCount,
+      couponApplied: outerResult.couponApplied,
+    },
+  });
+
+  const slugs = await loadCourseSlugMap(prisma, [finalRow]);
+  return formatPurchaseRow(finalRow, slugs, outerResult.now);
 }
 
-export async function listPackagePurchases(prisma: PrismaClient, studentId: string, limit = 100, skip = 0) {
+/** Strict ownership-scoped completed purchase history (APK-11). */
+export async function listPackagePurchases(
+  prisma: PrismaClient,
+  studentId: string,
+  limit = 100,
+  skip = 0,
+): Promise<PackagePurchaseReceipt[]> {
   await requireStudent(prisma, studentId);
-  return prisma.packagePurchase.findMany({
-    where: { studentId },
+  const rows = await prisma.packagePurchase.findMany({
+    where: { studentId, completedAt: { not: null } },
     include: purchaseInclude,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: limit, skip,
+    take: limit,
+    skip,
   });
+  const now = new Date();
+  const slugs = await loadCourseSlugMap(prisma, rows);
+  return rows.map((r) => formatPurchaseRow(r, slugs, now));
 }

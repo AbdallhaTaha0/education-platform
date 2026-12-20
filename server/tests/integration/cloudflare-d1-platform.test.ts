@@ -270,7 +270,7 @@ describe('Cloudflare D1 + Multi-Teacher/Subject + Concurrency Integration', () =
     expect(filtered.body.data.courses[0].subject.nameEn).toBe('Mathematics');
     expect(filtered.body.data.courses[0].teacher.nameEn).toBe('Mr. Ali');
 
-    // 3-course package validation: subject mismatch -> 409 PACKAGE_SUBJECT_MISMATCH
+    // 3-course package validation: subject mismatch override -> 409 PACKAGE_SLOT_OVERRIDE_INVALID
     const endsAt = '2027-01-31T23:59:59+02:00';
     const badSubPkg = await request(app)
       .post('/admin/catalog/packages')
@@ -285,12 +285,22 @@ describe('Cloudflare D1 + Multi-Teacher/Subject + Concurrency Integration', () =
         pricePiastres: 25000,
         endsAt,
         status: 'PUBLISHED',
-        courseIds: [c1.id, c2.id, cMath.id],
+        grade: 'FIRST_SECONDARY',
+        subjectId: subProg.id,
+        teacherId: teacherAli.id,
+        academicYear: '2026/2027',
+        term: 1,
+        slots: [
+          { teachingMonth: '2026-09', overrideCourseId: cMath.id },
+          { teachingMonth: '2026-10', overrideCourseId: c2.id },
+          { teachingMonth: '2026-11', overrideCourseId: c3.id },
+        ],
       });
     expect(badSubPkg.status).toBe(409);
-    expect(badSubPkg.body.error.code).toBe('PACKAGE_SUBJECT_MISMATCH');
+    expect(badSubPkg.body.error.code).toBe('PACKAGE_SLOT_OVERRIDE_INVALID');
+    expect(badSubPkg.body.error.details.reason).toBe('TUPLE_MISMATCH');
 
-    // Teacher mismatch -> 409 PACKAGE_TEACHER_MISMATCH
+    // Teacher mismatch override -> 409 PACKAGE_SLOT_OVERRIDE_INVALID
     const badTeaPkg = await request(app)
       .post('/admin/catalog/packages')
       .set('Origin', ORIGIN)
@@ -304,12 +314,22 @@ describe('Cloudflare D1 + Multi-Teacher/Subject + Concurrency Integration', () =
         pricePiastres: 25000,
         endsAt,
         status: 'PUBLISHED',
-        courseIds: [c1.id, c2.id, cTaha.id],
+        grade: 'FIRST_SECONDARY',
+        subjectId: subProg.id,
+        teacherId: teacherAli.id,
+        academicYear: '2026/2027',
+        term: 1,
+        slots: [
+          { teachingMonth: '2026-09', overrideCourseId: cTaha.id },
+          { teachingMonth: '2026-10', overrideCourseId: c2.id },
+          { teachingMonth: '2026-11', overrideCourseId: c3.id },
+        ],
       });
     expect(badTeaPkg.status).toBe(409);
-    expect(badTeaPkg.body.error.code).toBe('PACKAGE_TEACHER_MISMATCH');
+    expect(badTeaPkg.body.error.code).toBe('PACKAGE_SLOT_OVERRIDE_INVALID');
+    expect(badTeaPkg.body.error.details.reason).toBe('TUPLE_MISMATCH');
 
-    // Valid homogeneous package succeeds
+    // Valid homogeneous package succeeds and auto-links all 3 published monthly courses
     const goodPkg = await request(app)
       .post('/admin/catalog/packages')
       .set('Origin', ORIGIN)
@@ -323,9 +343,23 @@ describe('Cloudflare D1 + Multi-Teacher/Subject + Concurrency Integration', () =
         pricePiastres: 25000,
         endsAt,
         status: 'PUBLISHED',
-        courseIds: [c1.id, c2.id, c3.id],
+        grade: 'FIRST_SECONDARY',
+        subjectId: subProg.id,
+        teacherId: teacherAli.id,
+        academicYear: '2026/2027',
+        term: 1,
+        slots: [
+          { teachingMonth: '2026-09' },
+          { teachingMonth: '2026-10' },
+          { teachingMonth: '2026-11' },
+        ],
       });
     expect(goodPkg.status).toBe(201);
+    expect(goodPkg.body.data.package.slots.map((s: { course: { id: string } | null }) => s.course?.id)).toEqual([
+      c1.id,
+      c2.id,
+      c3.id,
+    ]);
 
     // Working copy creation & publication preserves and swaps subjectId & teacherId
     const draftRes = await request(app)

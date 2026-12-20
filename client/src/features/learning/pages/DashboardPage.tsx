@@ -3,8 +3,9 @@ import { useMemo, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { FormActions } from '../../../components/ui/FormActions';
-import { IconAlert, IconBook, IconCheck, IconClock, IconCourses, IconLock, IconPlay } from '../../../components/ui/Icons';
+import { IconAlert, IconBook, IconCheck, IconClock, IconCourses, IconLock, IconPackage, IconPlay } from '../../../components/ui/Icons';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
+import { displayDeadline, localizeTeachingMonth } from '../../academic/model';
 import { formatDuration } from '../materials/duration';
 import { useDashboard } from '../hooks/useLearning';
 import {
@@ -441,7 +442,76 @@ export function DashboardPage({
               </section>
             ) : null}
 
-            {data.active.length === 0 && data.expired.length === 0 ? (
+            {(() => {
+              const upcomingSlots = data.upcomingPackageSlots ?? [];
+              if (upcomingSlots.length === 0) return null;
+              return (
+                <section
+                  aria-labelledby="upcoming-package-slots-heading"
+                  data-testid="dashboard-upcoming-package-slots"
+                >
+                  <SectionHeading count={upcomingSlots.length}>
+                    <span id="upcoming-package-slots-heading">
+                      {t('upcomingPackageSlotsHeading')}
+                    </span>
+                  </SectionHeading>
+                  <p className="mb-3 text-xs text-muted sm:text-sm">
+                    {t('upcomingPackageSlotsHint')}
+                  </p>
+                  <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {upcomingSlots.map((slot) => {
+                      const monthLabel =
+                        localizeTeachingMonth(slot.teachingMonth, lang) ??
+                        slot.teachingMonth ??
+                        (lang === 'ar' ? `الشهر ${slot.position}` : `Month ${slot.position}`);
+                      const metaParts = [
+                        slot.subject ? (lang === 'ar' ? slot.subject.nameAr : slot.subject.nameEn) : null,
+                        slot.teacher ? (lang === 'ar' ? slot.teacher.nameAr : slot.teacher.nameEn) : null,
+                      ].filter(Boolean);
+                      return (
+                        <li
+                          key={`${slot.purchaseId}:${slot.position}`}
+                          className="flex flex-col gap-2.5 rounded-2xl border border-dashed border-pending-fg/45 bg-surface p-4 text-start"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-bold text-ink">
+                              <IconPackage size={13} className="text-primary-strong" />
+                              <span>{monthLabel}</span>
+                            </span>
+                            <span className="inline-flex items-center rounded-full border border-pending-fg/40 bg-pending-bg px-2.5 py-0.5 text-xs font-bold text-pending-fg">
+                              {t('packageSlotComingSoon')}
+                            </span>
+                          </div>
+                          <div>
+                            <h3 className="text-base font-extrabold text-ink">
+                              {lang === 'ar' ? slot.packageTitleAr : slot.packageTitleEn}
+                            </h3>
+                            {metaParts.length > 0 ? (
+                              <p className="mt-0.5 text-xs font-semibold text-muted">
+                                {metaParts.join(' · ')}
+                              </p>
+                            ) : null}
+                          </div>
+                          <p className="mt-auto inline-flex items-center gap-1.5 border-t border-border/60 pt-2.5 text-xs font-semibold tabular-nums text-muted">
+                            <IconClock size={13} className="shrink-0" />
+                            <span>
+                              {t('validUntil')}:{' '}
+                              <span dir={lang === 'ar' ? 'rtl' : 'ltr'} className="inline-block">
+                                {displayDeadline(slot.endsAt, lang)} ({lang === 'ar' ? 'بتوقيت القاهرة' : 'Cairo'})
+                              </span>
+                            </span>
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })()}
+
+            {data.active.length === 0 &&
+            data.expired.length === 0 &&
+            (data.upcomingPackageSlots?.length ?? 0) === 0 ? (
               <div
                 data-testid="learning-empty"
                 className="flex flex-col items-center rounded-2xl border border-dashed border-border-strong bg-surface/70 px-6 py-8 text-center"

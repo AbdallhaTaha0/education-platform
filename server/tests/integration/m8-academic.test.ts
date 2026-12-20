@@ -17,11 +17,21 @@ import { evaluateEntitlement } from '../../src/modules/learning/access/entitleme
 import { recordExpiry } from '../../src/modules/notifications/producers.js';
 
 let world: WalletWorld;
+let subjectId: string;
+let teacherId: string;
 const ids: string[] = [];
 const packages: string[] = [];
 const endsAt = '2027-07-15T18:00:00+03:00';
 beforeAll(async () => {
   world = await createWalletWorld(true);
+  const subject = await world.prisma.subject.create({
+    data: { slug: `m8-sub-${randomUUID()}`, nameAr: 'فيزياء', nameEn: 'Physics', active: true },
+  });
+  const teacher = await world.prisma.teacher.create({
+    data: { slug: `m8-tch-${randomUUID()}`, nameAr: 'أحمد', nameEn: 'Ahmed', active: true },
+  });
+  subjectId = subject.id;
+  teacherId = teacher.id;
   // Synthetic catalog fixtures live ONLY in the disposable automated-test DB.
   for (let i = 0; i < 3; i++) {
     const row = await world.prisma.course.create({
@@ -34,6 +44,8 @@ beforeAll(async () => {
         status: 'PUBLISHED',
         publishedAt: new Date(),
         grade: 'FIRST_SECONDARY',
+        subjectId,
+        teacherId,
         academicYear: '2026/2027',
         term: 1,
         courseKind: 'MONTHLY_EXPLANATION',
@@ -74,7 +86,16 @@ async function pkg() {
     descriptionEn: 'Three monthly courses',
     pricePiastres: 90000,
     endsAt,
-    courseIds: ids,
+    grade: 'FIRST_SECONDARY',
+    subjectId,
+    teacherId,
+    academicYear: '2026/2027',
+    term: 1,
+    slots: [
+      { teachingMonth: '2026-10' },
+      { teachingMonth: '2026-11' },
+      { teachingMonth: '2026-12' },
+    ],
     status: 'PUBLISHED',
   });
   expect(res.status).toBe(201);
@@ -127,7 +148,7 @@ describe('M8 academic and atomic package purchase', () => {
     ids.pop();
     await world.prisma.course.delete({ where: { id: created.body.data.course.id } });
   });
-  it('rejects invalid member counts, duplicate IDs and unauthorized writes', async () => {
+  it('rejects invalid slot counts, duplicate months and unauthorized writes', async () => {
     const p = {
       titleAr: 'باقة',
       titleEn: 'Package',
@@ -135,7 +156,16 @@ describe('M8 academic and atomic package purchase', () => {
       descriptionEn: 'Description',
       pricePiastres: 1,
       endsAt,
-      courseIds: [ids[0], ids[0], ids[1]],
+      grade: 'FIRST_SECONDARY',
+      subjectId,
+      teacherId,
+      academicYear: '2026/2027',
+      term: 1,
+      slots: [
+        { teachingMonth: '2026-10' },
+        { teachingMonth: '2026-10' },
+        { teachingMonth: '2026-11' },
+      ],
     };
     expect((await adminPost(world.app, '/admin/catalog/packages', world.adminJar, p)).status).toBe(
       400,
@@ -144,7 +174,7 @@ describe('M8 academic and atomic package purchase', () => {
       (
         await adminPost(world.app, '/admin/catalog/packages', world.adminJar, {
           ...p,
-          courseIds: ids.slice(0, 2),
+          slots: [{ teachingMonth: '2026-10' }, { teachingMonth: '2026-11' }],
         })
       ).status,
     ).toBe(400);
@@ -155,7 +185,7 @@ describe('M8 academic and atomic package purchase', () => {
       201,
     );
   });
-  it('rejects packages whose monthly courses belong to different grades', async () => {
+  it('rejects manual slot overrides whose monthly course belongs to a different grade', async () => {
     const otherGrade = await world.prisma.course.create({
       data: {
         slug: `m8-other-grade-${randomUUID()}`,
@@ -166,6 +196,8 @@ describe('M8 academic and atomic package purchase', () => {
         status: 'PUBLISHED',
         publishedAt: new Date(),
         grade: 'SECOND_SECONDARY',
+        subjectId,
+        teacherId,
         academicYear: '2026/2027',
         term: 1,
         courseKind: 'MONTHLY_EXPLANATION',
@@ -180,11 +212,20 @@ describe('M8 academic and atomic package purchase', () => {
         descriptionEn: 'Test only',
         pricePiastres: 90000,
         endsAt,
-        courseIds: [ids[0], ids[1], otherGrade.id],
+        grade: 'FIRST_SECONDARY',
+        subjectId,
+        teacherId,
+        academicYear: '2026/2027',
+        term: 1,
+        slots: [
+          { teachingMonth: '2026-10' },
+          { teachingMonth: '2026-11', overrideCourseId: otherGrade.id },
+          { teachingMonth: '2026-12' },
+        ],
         status: 'PUBLISHED',
       });
       expect(response.status).toBe(409);
-      expect(response.body.error.code).toBe('PACKAGE_GRADE_MISMATCH');
+      expect(response.body.error.code).toBe('PACKAGE_SLOT_OVERRIDE_INVALID');
     } finally {
       await world.prisma.course.delete({ where: { id: otherGrade.id } });
     }
@@ -527,21 +568,21 @@ describe('M8 academic and atomic package purchase', () => {
     expect(extended.body.error.code).toBe('COURSE_ALREADY_SUBSCRIBED');
     expect(await balance()).toBe(before);
   });
-  it('offers unpublished monthly members with a clear label but no learning access', async () => {
+  it('exposes unpublished slots as COMING_SOON without leaking course data or granting premature access', async () => {
     await world.prisma.course.update({ where: { id: ids[2] }, data: { status: 'DRAFT' } });
     try {
       const p = await pkg();
       const view = await request(world.app).get(`/catalog/packages/${p.id}`);
       expect(view.body.data.package.available).toBe(true);
-      expect(
-        view.body.data.package.courses.find((c: { id: string }) => c.id === ids[2]).published,
-      ).toBe(false);
+      expect(view.body.data.package.presale).toBe(true);
+      expect(view.body.data.package.slots[2].state).toBe('COMING_SOON');
+      expect(view.body.data.package.slots[2]).not.toHaveProperty('course');
       const bought = await purchasePackage(world.prisma, world.studentUser.id, {
         packageId: p.id,
         expectedVersion: p.version,
         idempotencyKey: uniqueKey('m8-unpublished'),
       });
-      expect(bought.subscriptions).toHaveLength(3);
+      expect(bought.subscriptions).toHaveLength(2);
       expect(
         (await studentGet(world.app, `/learning/courses/${ids[2]}/outline`, world.studentJar))
           .status,

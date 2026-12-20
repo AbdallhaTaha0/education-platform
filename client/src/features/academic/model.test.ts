@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cairoDeadlineInput, cairoWallTime, moneyInput } from './model';
+import {
+  buildPackagePayload,
+  cairoDeadlineInput,
+  cairoWallTime,
+  deriveReceiptItemState,
+  isValidAcademicYear,
+  isValidTeachingMonth,
+  localizeTeachingMonth,
+  moneyInput,
+  resolvePublicSlots,
+} from './model';
 describe('academic checkout inputs', () => {
   it('converts Cairo wall time with the seasonal offset regardless of browser timezone', () => {
     expect(cairoDeadlineInput('2027-01-15T18:00')).toBe('2027-01-15T18:00:00+02:00');
@@ -18,5 +28,144 @@ describe('academic checkout inputs', () => {
     expect(moneyInput('0.01')).toBe(1);
     for (const value of ['0', '-1', '1.001', '1e3', 'NaN', '20000000.01'])
       expect(() => moneyInput(value)).toThrow();
+  });
+});
+
+describe('auto-linked package helpers', () => {
+  it('localizes YYYY-MM teaching months in Arabic and English', () => {
+    expect(localizeTeachingMonth('2026-10', 'ar')).toBe('أكتوبر 2026');
+    expect(localizeTeachingMonth('2026-10', 'en')).toBe('October 2026');
+    expect(localizeTeachingMonth('2027-01', 'ar')).toBe('يناير 2027');
+    expect(localizeTeachingMonth('أكتوبر', 'en')).toBe('October');
+    expect(localizeTeachingMonth(null, 'ar')).toBeNull();
+  });
+
+  it('validates academicYear and teachingMonth formats strictly', () => {
+    expect(isValidAcademicYear('2026/2027')).toBe(true);
+    expect(isValidAcademicYear('2026/2028')).toBe(false);
+    expect(isValidAcademicYear('2026-2027')).toBe(false);
+    expect(isValidTeachingMonth('2026-01')).toBe(true);
+    expect(isValidTeachingMonth('2026-12')).toBe(true);
+    expect(isValidTeachingMonth('2026-13')).toBe(false);
+    expect(isValidTeachingMonth('2026-00')).toBe(false);
+  });
+
+  it('builds create payload with sorted months and zero existing courses', () => {
+    const payload = buildPackagePayload(
+      {
+        titleAr: 'باقة الفيزياء',
+        titleEn: 'Physics Bundle',
+        descriptionAr: 'وصف',
+        descriptionEn: 'Desc',
+        price: '450',
+        deadline: '2027-01-31T23:59:59',
+        status: 'PUBLISHED',
+        grade: 'FIRST_SECONDARY',
+        subjectId: 'sub-1',
+        teacherId: 'tch-1',
+        academicYear: '2026/2027',
+        term: 1,
+        slots: [
+          { teachingMonth: '2026-12', overrideCourseId: '' },
+          { teachingMonth: '2026-10', overrideCourseId: 'course-oct' },
+          { teachingMonth: '2026-11', overrideCourseId: '' },
+        ],
+      },
+      null,
+    );
+
+    expect(payload['pricePiastres']).toBe(45000);
+    expect(payload['endsAt']).toBe('2027-01-31T23:59:59+02:00');
+    expect(payload['expectedVersion']).toBeUndefined();
+    expect(payload['slots']).toEqual([
+      { teachingMonth: '2026-10', overrideCourseId: 'course-oct' },
+      { teachingMonth: '2026-11' },
+      { teachingMonth: '2026-12' },
+    ]);
+  });
+
+  it('emits explicit null when clearing a prior MANUAL pin on edit with unchanged scope', () => {
+    const payload = buildPackagePayload(
+      {
+        titleAr: 'باقة',
+        titleEn: 'Bundle',
+        descriptionAr: 'وصف',
+        descriptionEn: 'Desc',
+        price: '300',
+        deadline: '2027-01-31T23:59:59',
+        status: 'PUBLISHED',
+        grade: 'FIRST_SECONDARY',
+        subjectId: 'sub-1',
+        teacherId: 'tch-1',
+        academicYear: '2026/2027',
+        term: 1,
+        slots: [
+          { teachingMonth: '2026-10', overrideCourseId: '' },
+          { teachingMonth: '2026-11', overrideCourseId: '' },
+          { teachingMonth: '2026-12', overrideCourseId: '' },
+        ],
+      },
+      {
+        version: 4,
+        scope: {
+          grade: 'FIRST_SECONDARY',
+          subjectId: 'sub-1',
+          teacherId: 'tch-1',
+          academicYear: '2026/2027',
+          term: 1,
+        },
+        slots: [
+          { teachingMonth: '2026-10', bindingMode: 'MANUAL', courseId: 'c-oct' },
+          { teachingMonth: '2026-11', bindingMode: 'AUTO', courseId: null },
+          { teachingMonth: '2026-12', bindingMode: 'AUTO', courseId: 'c-dec' },
+        ],
+      },
+    );
+
+    expect(payload['expectedVersion']).toBe(4);
+    expect(payload['slots']).toEqual([
+      { teachingMonth: '2026-10', overrideCourseId: null },
+      { teachingMonth: '2026-11' },
+      { teachingMonth: '2026-12' },
+    ]);
+  });
+
+  it('falls back to legacy courses when slots are absent and never exposes unpublished course details', () => {
+    const legacy = resolvePublicSlots({
+      courses: [
+        {
+          id: 'c2',
+          slug: 'nov-secret',
+          titleAr: 'نوفمبر غير منشور',
+          titleEn: 'Unpublished Nov',
+          position: 2,
+          published: false,
+          teachingMonth: '2026-11',
+        },
+        {
+          id: 'c1',
+          slug: 'oct-pub',
+          titleAr: 'أكتوبر منشور',
+          titleEn: 'Published Oct',
+          position: 1,
+          published: true,
+          teachingMonth: '2026-10',
+        },
+      ],
+    });
+    expect(legacy).toHaveLength(2);
+    expect(legacy[0]?.state).toBe('AVAILABLE');
+    expect(legacy[0]?.course?.slug).toBe('oct-pub');
+    expect(legacy[1]?.state).toBe('COMING_SOON');
+    expect(legacy[1]?.course).toBeUndefined();
+  });
+
+  it('derives receipt item states accurately for fulfilled, pending, and expired slots', () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    expect(deriveReceiptItemState({ courseId: 'c1', fulfilledAt: past }, past)).toBe('FULFILLED');
+    expect(deriveReceiptItemState({ courseId: null, fulfilledAt: null }, future)).toBe('PENDING');
+    expect(deriveReceiptItemState({ courseId: null, fulfilledAt: null }, past)).toBe('EXPIRED');
+    expect(deriveReceiptItemState({ courseId: null, fulfilledAt: null, state: 'EXPIRED' }, future)).toBe('EXPIRED');
   });
 });

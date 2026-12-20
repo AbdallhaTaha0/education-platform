@@ -8,7 +8,7 @@ import {
   listPublishedCoursesBounded,
   getPublishedCourseBySlug,
 } from '../catalog/courses/service';
-import { listPackages, memberInclude, publicPackage } from '../catalog/packages';
+import { listPackages, memberInclude, publicPackageView } from '../catalog/packages';
 import type { SeoSettings } from './config';
 
 export interface SiteData {
@@ -20,9 +20,9 @@ export interface SiteData {
   origin?: string;
   indexing: boolean;
   courses?: Awaited<ReturnType<typeof listPublishedCourses>>;
-  packages?: Awaited<ReturnType<typeof publicPackage>>[];
+  packages?: ReturnType<typeof publicPackageView>[];
   course?: Awaited<ReturnType<typeof getPublishedCourseBySlug>>;
-  pkg?: ReturnType<typeof publicPackage>;
+  pkg?: ReturnType<typeof publicPackageView>;
   contact?: { email: string; phone: string; addressAr?: string | null; addressEn?: string | null; version: number } | null;
 }
 export type SiteRenderer = (data: SiteData) => Promise<string>;
@@ -178,7 +178,7 @@ export function createSeoRouter(
         '/courses',
         '/support',
         ...courses.map((c) => '/courses/' + encodeURIComponent(c.slug)),
-        ...packages.filter((p) => publicPackage(p).available).map((p) => '/package/' + p.id),
+        ...packages.filter((p) => publicPackageView(p).available).map((p) => '/package/' + p.id),
       ];
       const pageCount = Math.max(
         1,
@@ -347,7 +347,7 @@ export function createSeoRouter(
         });
         if (!row || row.status !== 'PUBLISHED') status = 404;
         else {
-          data.pkg = publicPackage(row);
+          data.pkg = publicPackageView(row);
           data.page = 'package';
         }
       } else if (match[2] === 'support' && !match[3]) {
