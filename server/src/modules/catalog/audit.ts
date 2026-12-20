@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { sanitizeForLog } from '../../logger.js';
+import { getLogger, sanitizeForLog } from '../../logger.js';
 import type { DbClient } from './types.js';
 
 export interface AuditEntry {
@@ -26,4 +26,24 @@ export async function audit(prisma: DbClient, entry: AuditEntry): Promise<void> 
       ...(metadata === undefined ? {} : { metadata }),
     },
   });
+}
+
+/** Structured error logging for non-fatal best-effort audit writes (never silently swallowed). */
+export function logAuditWriteFailure(
+  err: unknown,
+  entry: Pick<AuditEntry, 'action' | 'entityType' | 'entityId'>,
+): void {
+  getLogger().error(
+    { err, action: entry.action, entityType: entry.entityType, entityId: entry.entityId },
+    'audit_write_failed',
+  );
+}
+
+/** Write a best-effort audit event and log a structured error if the insert fails. */
+export async function auditBestEffort(prisma: DbClient, entry: AuditEntry): Promise<void> {
+  try {
+    await audit(prisma, entry);
+  } catch (err) {
+    logAuditWriteFailure(err, entry);
+  }
 }

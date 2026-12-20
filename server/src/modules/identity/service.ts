@@ -7,6 +7,8 @@ import { ensureRedis } from '../../infra/redis.js';
 import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { ApiError, ok } from './errors.js';
 import type { EmailConfig } from '../../infra/email.js';
+import type { StorageClient } from '../../infra/storage.js';
+import { logAuditWriteFailure } from '../catalog/audit.js';
 import type { GoogleOAuthConfig } from './google-oauth.js';
 import { protectNationalId, validateStudentDetails, type StudentDataKeys } from './student-data.js';
 import {
@@ -65,6 +67,7 @@ export interface IdentityContext {
   prisma: PrismaClient;
   redis: Redis;
   auth: AuthConfig;
+  storage?: StorageClient | null;
   clock?: Clock;
 }
 
@@ -117,7 +120,8 @@ let dummyHashPromise: Promise<string> | null = null;
 
 function dummyHash(ctx: IdentityContext): Promise<string> {
   if (!dummyHashPromise) {
-    dummyHashPromise = hashPassword(`dummy:${randomUUID()}`, ctx.auth.argon2);
+    const { pepper: _omitPepper, ...unpepperedParams } = ctx.auth.argon2;
+    dummyHashPromise = hashPassword(`dummy:${randomUUID()}`, unpepperedParams);
   }
   return dummyHashPromise;
 }
@@ -198,6 +202,9 @@ export interface RegisterInput {
   password: unknown;
 }
 
+const REGISTRATION_CONFLICT_MESSAGE =
+  'Unable to complete registration with the provided details.';
+
 async function assertNoRegistrationConflict(
   prisma: PrismaClient,
   email: string,
@@ -216,15 +223,8 @@ async function assertNoRegistrationConflict(
         })
       : Promise.resolve(null),
   ]);
-  if (conflict) {
-    if (conflict.email === email)
-      throw new ApiError(409, 'EMAIL_TAKEN', 'Email is already registered.');
-    throw new ApiError(409, 'PHONE_TAKEN', 'Phone is already registered.');
-  }
-  if (profileConflict) {
-    throw new ApiError(409, 'NATIONAL_ID_TAKEN', 'National ID is already registered.', {
-      field: 'nationalId',
-    });
+  if (conflict || profileConflict) {
+    throw new ApiError(409, 'REGISTRATION_CONFLICT', REGISTRATION_CONFLICT_MESSAGE);
   }
 }
 
@@ -308,7 +308,9 @@ export async function register(
         // remove any partially created row for this fresh userId so failed registrations never leave orphans.
         await ctx.prisma.user.deleteMany({ where: { id: userId } }).catch(() => undefined);
         const mapped = mapUniqueViolation(err);
-        if (mapped) throw mapped;
+        if (mapped) {
+          throw new ApiError(409, 'REGISTRATION_CONFLICT', REGISTRATION_CONFLICT_MESSAGE);
+        }
         throw new ApiError(500, 'STUDENT_PROFILE_UNAVAILABLE', 'Could not create your account.');
       }
     },
@@ -385,8 +387,9 @@ export async function login(
       : phone !== null
         ? await ctx.prisma.user.findUnique({ where: { phone } })
         : null;
+  const pepper = ctx.auth.argon2.pepper;
   const verified = user
-    ? await verifyPassword(user.passwordHash, password)
+    ? await verifyPassword(user.passwordHash, password, pepper)
     : await verifyPassword(await dummyHash(ctx), password).then(() => false);
   if (!user || !verified) {
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email/phone or password is incorrect.');
@@ -405,11 +408,13 @@ export async function login(
   if (needsPasswordRehash(user.passwordHash, ctx.auth.argon2)) {
     try {
       const upgraded = await hashPassword(password, ctx.auth.argon2);
-      await ctx.prisma.user.update({
-        where: { id: user.id },
+      const rehashed = await ctx.prisma.user.updateMany({
+        where: { id: user.id, passwordHash: user.passwordHash, disabledAt: null },
         data: { passwordHash: upgraded },
       });
-      effectivePasswordHash = upgraded;
+      if (rehashed.count === 1) {
+        effectivePasswordHash = upgraded;
+      }
     } catch {
       // Non-fatal: login still succeeds and rehash will retry on next login.
     }
@@ -428,7 +433,14 @@ export async function loginWithGoogle(
   if (!user) {
     return null;
   }
-  if (user.role !== 'STUDENT' && user.role !== 'ADMIN') {
+  if (user.role === 'ADMIN') {
+    throw new ApiError(
+      403,
+      'ADMIN_GOOGLE_LOGIN_DISABLED',
+      'Admin accounts must sign in with password.',
+    );
+  }
+  if (user.role !== 'STUDENT') {
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email/phone or password is incorrect.');
   }
   if (user.disabledAt !== null && user.disabledAt !== undefined) {
@@ -611,7 +623,13 @@ export async function createAdmin(
             metadata: { role: 'ADMIN' },
           },
         })
-        .catch(() => undefined);
+        .catch((err) => {
+          logAuditWriteFailure(err, {
+            action: 'ADMIN_USER_CREATED',
+            entityType: 'User',
+            entityId: created.id,
+          });
+        });
     }
     getLogger().info({ userId: created.id }, 'admin created');
     return toSafeUser(created);

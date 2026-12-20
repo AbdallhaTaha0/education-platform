@@ -105,6 +105,8 @@ export interface WorkerEnv {
   RL_PLAYBACK?: RateLimiterLike;
   RL_HEARTBEAT?: RateLimiterLike;
   RL_MATERIALS?: RateLimiterLike;
+  PASSWORD_PEPPER?: string;
+  AUTH_JWT_SECRET_PREVIOUS?: string;
   [key: string]: unknown;
 }
 
@@ -252,8 +254,16 @@ function getRequestPrisma(): PrismaClient {
   return store.prisma;
 }
 
+let warnedMissingPasswordPepper = false;
+
 function buildIsolateRuntime(env: WorkerEnv) {
   const config = buildConfig(env);
+  if (config.isProduction && !config.argon2.pepper && !warnedMissingPasswordPepper) {
+    warnedMissingPasswordPepper = true;
+    getLogger().warn(
+      'PASSWORD_PEPPER is not configured in production; password hashing is running without an application pepper',
+    );
+  }
   const lockProvider = new DurableObjectLockProvider(
     scopedBindingProxy((e) => e.MUTEX_DO as unknown as object) as unknown as DurableObjectNamespaceLike,
   );
@@ -507,6 +517,7 @@ export default {
           prisma,
           cache,
           jwtSecret: config.jwtSecret,
+          ...(config.jwtSecretPrevious ? { jwtSecretPrevious: config.jwtSecretPrevious } : {}),
           authIssuer: config.authIssuer,
           authAudience: config.authAudience,
           allowedOrigins: config.allowedOrigins,

@@ -352,6 +352,14 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
     });
     expect(frozenTx.authSession.create).not.toHaveBeenCalled();
 
+    const adminUser = makeUser({ id: 'admin-direct', role: 'ADMIN', email: 'admin-direct@gmail.com' });
+    const { prisma: adminDirectPrisma, tx: adminDirectTx } = makeAuthPrisma(adminUser);
+    await expect(loginWithGoogle(makeIdentityCtx(adminDirectPrisma), adminUser.email)).rejects.toMatchObject({
+      status: 403,
+      code: 'ADMIN_GOOGLE_LOGIN_DISABLED',
+    });
+    expect(adminDirectTx.authSession.create).not.toHaveBeenCalled();
+
     const { prisma: missingPrisma } = makeAuthPrisma(null);
     const missingRes = await loginWithGoogle(makeIdentityCtx(missingPrisma), 'new@gmail.com');
     expect(missingRes).toBeNull();
@@ -396,9 +404,9 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
     expect(hasCookieWithValue(sCookies, CSRF_COOKIE)).toBe(true);
     expect(hasCookieWithValue(sCookies, GOOGLE_VERIFIED_COOKIE)).toBe(false);
 
-    // Valid admin login -> redirects to /#/admin
+    // Admin Google login is blocked (RISK-02) -> 302 /#/login?google=disabled with ZERO session cookies
     const admin = makeUser({ id: 'admin-1', role: 'ADMIN', email: 'admin@gmail.com' });
-    const { prisma: adminPrisma } = makeAuthPrisma(admin);
+    const { prisma: adminPrisma, tx: adminTx } = makeAuthPrisma(admin);
     const adminApp = createTestApp(makeIdentityCtx(adminPrisma));
     const aStart = buildGoogleAuthStart(oauth, tokenCfg, cookieFlags, 'https://fayq.example', 'login');
     const aState = new URL(aStart.redirectUrl).searchParams.get('state')!;
@@ -407,7 +415,13 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
       .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(aState)}`)
       .set('Cookie', aStart.cookie.split(';')[0]!);
     expect(aCb.status).toBe(302);
-    expect(aCb.headers['location']).toBe('/#/admin');
+    expect(aCb.headers['location']).toBe('/#/login?google=disabled');
+    const aCookies = collectCookieStrings(aCb.headers['set-cookie']);
+    expect(hasCookieWithValue(aCookies, ACCESS_COOKIE)).toBe(false);
+    expect(hasCookieWithValue(aCookies, REFRESH_COOKIE)).toBe(false);
+    expect(hasCookieWithValue(aCookies, CSRF_COOKIE)).toBe(false);
+    expect(hasCookieWithValue(aCookies, GOOGLE_VERIFIED_COOKIE)).toBe(false);
+    expect(adminTx.authSession.create).not.toHaveBeenCalled();
 
     // mustChangePassword login -> establishes session, redirects to /#/account
     const forced = makeUser({ id: 'forced-1', mustChangePassword: true, email: 'forced@gmail.com' });

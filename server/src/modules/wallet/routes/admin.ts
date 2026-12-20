@@ -15,7 +15,7 @@ import { reviewRecharge } from '../recharge/service.js';
 import type { RechargeReviewInput } from '../types.js';
 import { authOf } from './auth.js';
 import type { ServerConfig } from '../../../config.js';
-import { audit } from '../../catalog/audit.js';
+import { auditBestEffort } from '../../catalog/audit.js';
 import { getInstaPay, saveInstaPay, getVodafoneCash, saveVodafoneCash } from '../payment-settings.js';
 import { readQr, saveQr, removeQr } from '../payment-qr.js';
 import { createStorageClient } from '../../../infra/storage.js';
@@ -37,13 +37,13 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
   for (const method of ['post', 'delete'] as const) router[method]('/payment-settings/instapay/qr', ...writeGuard, rateLimit('payment-qr-write', { windowSec: 60, max: 20 }), async (req, res, next) => {
     try {
       if (method === 'post') await saveQr(deps.prisma, req.body); else await removeQr(deps.prisma, req.body);
-      await audit(deps.prisma, {
+      await auditBestEffort(deps.prisma, {
         actorUserId: authOf(req).userId,
         action: method === 'post' ? 'PAYMENT_QR_UPDATED' : 'PAYMENT_QR_REMOVED',
         entityType: 'PaymentSetting',
         entityId: 'INSTAPAY_QR',
         metadata: {},
-      }).catch(() => undefined);
+      });
       res.set('Cache-Control', 'no-store').json(ok(await getInstaPay(deps.prisma, deps.config.paymentChannels)));
     } catch (error) { next(error); }
   });
@@ -53,13 +53,13 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
   router.put('/payment-settings/instapay', ...writeGuard, rateLimit('admin-payment-settings', { windowSec: 60, max: 30 }), async (req, res, next) => {
     try {
       await saveInstaPay(deps.prisma, req.body);
-      await audit(deps.prisma, {
+      await auditBestEffort(deps.prisma, {
         actorUserId: authOf(req).userId,
         action: 'PAYMENT_SETTINGS_UPDATED',
         entityType: 'PaymentSetting',
         entityId: 'INSTAPAY',
         metadata: {},
-      }).catch(() => undefined);
+      });
       res.set('Cache-Control', 'no-store').json(ok(await getInstaPay(deps.prisma, deps.config.paymentChannels)));
     } catch (error) { next(error); }
   });
@@ -70,13 +70,13 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
   router.put('/payment-settings/vodafone-cash', ...writeGuard, rateLimit('admin-payment-settings', { windowSec: 60, max: 30 }), async (req, res, next) => {
     try {
       const saved = await saveVodafoneCash(deps.prisma, req.body);
-      await audit(deps.prisma, {
+      await auditBestEffort(deps.prisma, {
         actorUserId: authOf(req).userId,
         action: 'PAYMENT_SETTINGS_UPDATED',
         entityType: 'PaymentSetting',
         entityId: 'VODAFONE_CASH',
         metadata: { enabled: saved.enabled },
-      }).catch(() => undefined);
+      });
       res.set('Cache-Control', 'no-store').json(ok({ enabled: saved.enabled, accountLabel: saved.accountLabel, instructionsAr: saved.instructionsAr, instructionsEn: saved.instructionsEn, version: saved.version }));
     } catch (error) { next(error); }
   });

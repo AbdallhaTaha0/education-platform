@@ -19,7 +19,10 @@ class FakeWebSocket {
   close = vi.fn(() => {
     this.readyState = FakeWebSocket.CLOSED;
   });
-  constructor(public readonly url: string) {
+  constructor(
+    public readonly url: string,
+    public readonly protocols?: string | string[],
+  ) {
     mock.sockets.push(this);
   }
 }
@@ -70,10 +73,20 @@ describe('notification realtime lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
-  it('connects to same-origin /api/notifications/ws with readable CSRF synchronizer', () => {
+  it('connects to same-origin /api/notifications/ws with CSRF token in Sec-WebSocket-Protocol, never query string', () => {
     start();
     expect(mock.sockets).toHaveLength(1);
-    expect(mock.sockets[0]!.url).toBe('wss://fayq.example/api/notifications/ws?csrf=fixture-csrf');
+    expect(mock.sockets[0]!.url).toBe('wss://fayq.example/api/notifications/ws');
+    expect(mock.sockets[0]!.url).not.toContain('?csrf=');
+    expect(mock.sockets[0]!.protocols).toEqual(['fayq.realtime', 'fayq.csrf.fixture-csrf']);
+  });
+
+  it('sends only fayq.realtime subprotocol when CSRF cookie is absent', () => {
+    mock.csrf.mockReturnValueOnce('');
+    start();
+    expect(mock.sockets).toHaveLength(1);
+    expect(mock.sockets[0]!.url).toBe('wss://fayq.example/api/notifications/ws');
+    expect(mock.sockets[0]!.protocols).toEqual(['fayq.realtime']);
   });
 
   it('coalesces duplicate signals and always resynchronizes after reconnect', async () => {

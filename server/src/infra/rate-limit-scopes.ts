@@ -121,6 +121,14 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
     backing: 'durable_object',
     reason: 'Keyed per adminUserId (10/hour).',
   },
+  'admin-student-anonymize': {
+    backing: 'durable_object',
+    reason: 'Destructive admin student anonymization uses a strict long window.',
+  },
+  'admin-student-anonymize:actor': {
+    backing: 'durable_object',
+    reason: 'Keyed per adminUserId (10/hour).',
+  },
   'login:id': {
     backing: 'durable_object',
     reason: 'Keyed by normalized identifier hash with a 900s window.',

@@ -17,6 +17,8 @@ export interface AccessTokenClaims {
 
 export interface TokenConfig {
   secret: string;
+  /** Optional previous signing secret accepted during zero-downtime key rotation. */
+  previousSecret?: string;
   issuer: string;
   audience: string;
 }
@@ -51,14 +53,15 @@ export function verifyAccessToken(
   config: TokenConfig,
   nowMs: number = Date.now(),
 ): AccessTokenClaims {
+  const verifyOptions = {
+    algorithms: ['HS256' as const],
+    issuer: config.issuer,
+    audience: config.audience,
+    clockTimestamp: Math.floor(nowMs / 1000),
+  };
   let payload: JwtPayload;
   try {
-    const decoded = jwt.verify(token, config.secret, {
-      algorithms: ['HS256'],
-      issuer: config.issuer,
-      audience: config.audience,
-      clockTimestamp: Math.floor(nowMs / 1000),
-    });
+    const decoded = jwt.verify(token, config.secret, verifyOptions);
     if (typeof decoded === 'string' || decoded === null) {
       throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
     }
@@ -67,7 +70,21 @@ export function verifyAccessToken(
     if (err instanceof jwt.TokenExpiredError) {
       throw new ApiError(401, 'SESSION_EXPIRED', 'Session has expired.');
     }
-    throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
+    if (!config.previousSecret) {
+      throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
+    }
+    try {
+      const decodedPrev = jwt.verify(token, config.previousSecret, verifyOptions);
+      if (typeof decodedPrev === 'string' || decodedPrev === null) {
+        throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
+      }
+      payload = decodedPrev;
+    } catch (prevErr) {
+      if (prevErr instanceof jwt.TokenExpiredError) {
+        throw new ApiError(401, 'SESSION_EXPIRED', 'Session has expired.');
+      }
+      throw new ApiError(401, 'TOKEN_INVALID', 'Session is invalid.');
+    }
   }
   const { sub, role, sid, jti } = payload as Record<string, unknown>;
   if (typeof sub !== 'string' || typeof sid !== 'string' || typeof jti !== 'string') {

@@ -22,6 +22,16 @@ interface DurableObjectStateLike {
   };
 }
 
+const WS_REALTIME_SUBPROTOCOL = 'fayq.realtime';
+const WS_CSRF_SUBPROTOCOL_PREFIX = 'fayq.csrf.';
+
+function parseWebSocketSubprotocols(header: string | null): string[] {
+  if (!header) return [];
+  return header
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
 const MAX_SOCKETS_PER_USER = 10;
 const MAX_WS_LIFETIME_MS = 6 * 60 * 60 * 1000;
 
@@ -150,7 +160,16 @@ export class UserRealtimeDurableObject {
         return new Response('WebSocket handshake failed', { status: 500 });
       }
       await this.scheduleEarliestAlarm();
-      return new Response(null, { status: 101, webSocket: client } as unknown as ResponseInit);
+      const wsSubprotocol = request.headers.get('X-Ws-Subprotocol');
+      const responseHeaders =
+        wsSubprotocol === WS_REALTIME_SUBPROTOCOL
+          ? { 'Sec-WebSocket-Protocol': WS_REALTIME_SUBPROTOCOL }
+          : undefined;
+      return new Response(null, {
+        status: 101,
+        ...(responseHeaders ? { headers: responseHeaders } : {}),
+        webSocket: client,
+      } as unknown as ResponseInit);
     }
 
     return new Response('Not found', { status: 404 });
@@ -228,6 +247,7 @@ export interface WsAuthDeps {
   prisma: PrismaClient;
   cache: PlatformCache;
   jwtSecret: string;
+  jwtSecretPrevious?: string;
   authIssuer: string;
   authAudience: string;
   allowedOrigins: string[];
@@ -236,8 +256,8 @@ export interface WsAuthDeps {
 }
 
 /**
- * Authenticate GET /api/notifications/ws?csrf=<token> before forwarding the
- * WebSocket upgrade to the recipient's UserRealtimeDurableObject.
+ * Authenticate GET /api/notifications/ws (CSRF token in Sec-WebSocket-Protocol)
+ * before forwarding the WebSocket upgrade to the recipient's UserRealtimeDurableObject.
  */
 export async function handleNotificationsWebSocket(
   request: Request,
@@ -282,7 +302,12 @@ export async function handleNotificationsWebSocket(
   try {
     identity = verifyAccessToken(
       accessToken,
-      { secret: deps.jwtSecret, issuer: deps.authIssuer, audience: deps.authAudience },
+      {
+        secret: deps.jwtSecret,
+        ...(deps.jwtSecretPrevious ? { previousSecret: deps.jwtSecretPrevious } : {}),
+        issuer: deps.authIssuer,
+        audience: deps.authAudience,
+      },
       nowMs,
     );
   } catch {
@@ -331,11 +356,14 @@ export async function handleNotificationsWebSocket(
     });
   }
 
-  const url = new URL(request.url);
-  const csrfParam = url.searchParams.get('csrf') ?? undefined;
+  const protocols = parseWebSocketSubprotocols(request.headers.get('Sec-WebSocket-Protocol'));
+  const csrfSubprotocol = protocols.find((token) => token.startsWith(WS_CSRF_SUBPROTOCOL_PREFIX));
+  const csrfToken = csrfSubprotocol
+    ? csrfSubprotocol.slice(WS_CSRF_SUBPROTOCOL_PREFIX.length)
+    : undefined;
   const csrfCookie = cookies[CSRF_COOKIE];
   try {
-    verifySessionCsrf(csrfParam, csrfCookie, active.csrfHash);
+    verifySessionCsrf(csrfToken, csrfCookie, active.csrfHash);
   } catch {
     return new Response(JSON.stringify({ error: { code: 'CSRF_INVALID' } }), {
       status: 403,
@@ -351,13 +379,20 @@ export async function handleNotificationsWebSocket(
   const headers = new Headers(request.headers);
   headers.delete('Cookie');
   headers.delete('Authorization');
+  headers.delete('Sec-WebSocket-Protocol');
+  headers.delete('X-Ws-Subprotocol');
+  if (protocols.includes(WS_REALTIME_SUBPROTOCOL)) {
+    headers.set('X-Ws-Subprotocol', WS_REALTIME_SUBPROTOCOL);
+  }
   const cappedExpMs = Math.min(active.absoluteExpiresAt.getTime(), nowMs + MAX_WS_LIFETIME_MS);
   headers.set('X-Session-Id', identity.sid);
   headers.set('X-Session-Exp-Ms', String(cappedExpMs));
   headers.set('X-Inbox-Revision', inbox ? inbox.revision.toString() : '0');
 
+  const forwardUrl = new URL(request.url);
+  forwardUrl.search = '';
   const stub = deps.userRealtimeDo.get(deps.userRealtimeDo.idFromName(identity.sub));
-  return stub.fetch(new Request(request.url, { method: request.method, headers }));
+  return stub.fetch(new Request(forwardUrl.toString(), { method: request.method, headers }));
 }
 
 export function createDurableObjectPublisher(

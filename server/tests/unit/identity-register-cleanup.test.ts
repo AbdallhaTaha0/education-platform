@@ -64,13 +64,13 @@ function makeCtx(overrides: {
 }
 
 describe('register conflict checks and D1 orphan cleanup', () => {
-  it('rejects duplicate email, phone, and nationalId before any insert', async () => {
+  it('rejects duplicate email, phone, and nationalId with unified non-enumerating REGISTRATION_CONFLICT before any insert', async () => {
     const emailCase = makeCtx({
       userFindFirst: vi.fn().mockResolvedValue({ email: 'ahmed@example.com', phone: '+201099999999' }),
     });
     await expect(register(emailCase.ctx, validBody, 'csrf-1')).rejects.toMatchObject({
       status: 409,
-      code: 'EMAIL_TAKEN',
+      code: 'REGISTRATION_CONFLICT',
     });
     expect(emailCase.userCreate).not.toHaveBeenCalled();
 
@@ -79,7 +79,7 @@ describe('register conflict checks and D1 orphan cleanup', () => {
     });
     await expect(register(phoneCase.ctx, validBody, 'csrf-2')).rejects.toMatchObject({
       status: 409,
-      code: 'PHONE_TAKEN',
+      code: 'REGISTRATION_CONFLICT',
     });
     expect(phoneCase.userCreate).not.toHaveBeenCalled();
 
@@ -88,7 +88,7 @@ describe('register conflict checks and D1 orphan cleanup', () => {
     });
     await expect(register(nidCase.ctx, validBody, 'csrf-3')).rejects.toMatchObject({
       status: 409,
-      code: 'NATIONAL_ID_TAKEN',
+      code: 'REGISTRATION_CONFLICT',
     });
     expect(nidCase.userCreate).not.toHaveBeenCalled();
   });
@@ -108,7 +108,7 @@ describe('register conflict checks and D1 orphan cleanup', () => {
 
     await expect(register(ctx, validBody, 'csrf-4')).rejects.toMatchObject({
       status: 409,
-      code: 'NATIONAL_ID_TAKEN',
+      code: 'REGISTRATION_CONFLICT',
     });
     expect(createdUserId).toBeTruthy();
     expect(userDeleteMany).toHaveBeenCalledWith({ where: { id: createdUserId } });

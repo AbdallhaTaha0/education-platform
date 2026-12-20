@@ -10,6 +10,10 @@ import { compensateEntry, postEntry, reconciledBalance } from '../../src/modules
 import { materializeNotificationsBatch } from '../../src/modules/notifications/store.js';
 import { cleanupNotifications } from '../../src/modules/notifications/delivery.js';
 import { assertLessonUnlocked, lessonLocks } from '../../src/modules/assessments/progression.js';
+import { InMemoryCache } from '../../src/infra/cache.js';
+import { hashPassword } from '../../src/modules/identity/password.js';
+import { anonymizeStudent } from '../../src/modules/identity/profile.js';
+import type { IdentityContext } from '../../src/modules/identity/service.js';
 
 function splitSqlStatements(sql: string): string[] {
   return sql
@@ -358,5 +362,280 @@ describe('D1 Hardening End-to-End SQLite Integration (migrations 0001..0009)', (
     await prisma.preservedLessonUnlock.create({ data: { studentId: student.id, lessonId: l2.id } });
     await expect(assertLessonUnlocked(prisma, student.id, course.id, l2.id)).resolves.toBeUndefined();
     await expect(assertLessonUnlocked(prisma, student.id, course.id, l3.id)).resolves.toBeUndefined();
+  });
+
+  it('RISK-05: anonymizeStudent enforces step-up auth, scrubs PII, revokes access, preserves financial ledger, and audits cleanly', async () => {
+    const pepper = 'integration-pepper-secret-at-least-32-chars';
+    const argon2 = { memoryKb: 1024, timeCost: 1, parallelism: 1, iterations: 1000, pepper };
+    const adminPassword = 'AdminStepUpPassword123!';
+    const adminHash = await hashPassword(adminPassword, argon2);
+    const studentHash = await hashPassword('StudentPassword123!', argon2);
+
+    const admin = await prisma.user.create({
+      data: {
+        email: `admin-anon-${randomUUID()}@test.local`,
+        phone: `+2010${Math.floor(10000000 + Math.random() * 89999999)}`,
+        displayName: 'Admin Operator',
+        passwordHash: adminHash,
+        role: 'ADMIN',
+      },
+    });
+    const student = await prisma.user.create({
+      data: {
+        email: `student-anon-${randomUUID()}@test.local`,
+        phone: `+2011${Math.floor(10000000 + Math.random() * 89999999)}`,
+        displayName: 'Real Student Name',
+        passwordHash: studentHash,
+        role: 'STUDENT',
+        studentProfile: {
+          create: {
+            parentPhone: '+201299998888',
+            nationalIdCipher: 'encrypted-secret-blob',
+            nationalIdFingerprint: `fp-${randomUUID()}`,
+            nationalIdLast4: '4567',
+            schoolYear: 'SECONDARY_3',
+            governorate: 'CAIRO',
+            schoolName: 'Al-Orman High School',
+          },
+        },
+      },
+    });
+
+    // Active session + refresh token + wallet + ledger + purchase + subscription + playback + proof
+    const session = await prisma.authSession.create({
+      data: {
+        userId: student.id,
+        csrfHash: 'csrf-hash',
+        absoluteExpiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    await prisma.refreshToken.create({
+      data: { sessionId: session.id, tokenHash: `rt-${randomUUID()}` },
+    });
+    const resetTok = await prisma.passwordResetToken.create({
+      data: {
+        userId: student.id,
+        tokenHash: `prt-${randomUUID()}`,
+        expiresAt: new Date(Date.now() + 1_800_000),
+        requestedIp: '203.0.113.42',
+      },
+    });
+
+    const wallet = await prisma.wallet.create({
+      data: { userId: student.id, balancePiastres: 60000 },
+    });
+    await prisma.walletLedgerEntry.create({
+      data: {
+        walletId: wallet.id,
+        amountPiastres: 100000,
+        entryType: 'CREDIT_RECHARGE',
+        refType: 'RECHARGE',
+        refId: `rec-${randomUUID()}`,
+      },
+    });
+    await prisma.walletLedgerEntry.create({
+      data: {
+        walletId: wallet.id,
+        amountPiastres: -40000,
+        entryType: 'DEBIT_PURCHASE',
+        refType: 'PURCHASE',
+        refId: `pur-${randomUUID()}`,
+      },
+    });
+
+    const course = await prisma.course.create({
+      data: {
+        slug: `anon-course-${randomUUID()}`,
+        titleAr: 'دورة',
+        titleEn: 'Course',
+        descriptionAr: 'وصف',
+        descriptionEn: 'Desc',
+        status: 'PUBLISHED',
+      },
+    });
+    const sec = await prisma.courseSection.create({
+      data: { courseId: course.id, titleAr: 'قسم', titleEn: 'Sec', position: 1 },
+    });
+    const les = await prisma.lesson.create({
+      data: { sectionId: sec.id, titleAr: 'درس', titleEn: 'Lesson', position: 1 },
+    });
+    const plan = await prisma.subscriptionPlan.create({
+      data: {
+        courseId: course.id,
+        currentPricePiastres: 40000,
+        durationDays: 30,
+        accessMode: 'DURATION',
+      },
+    });
+    const purchase = await prisma.purchase.create({
+      data: {
+        studentId: student.id,
+        planId: plan.id,
+        courseId: course.id,
+        pricePiastres: 40000,
+        durationDays: 30,
+        accessMode: 'DURATION',
+        idempotencyKey: `anon-pur-${randomUUID()}`,
+      },
+    });
+    const sub = await prisma.subscription.create({
+      data: {
+        studentId: student.id,
+        courseId: course.id,
+        purchaseId: purchase.id,
+        startsAt: new Date(Date.now() - 1000),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const playback = await prisma.playbackReference.create({
+      data: {
+        studentId: student.id,
+        lessonId: les.id,
+        courseId: course.id,
+        externalSessionId: `ext-sess-${randomUUID()}`,
+        externalAssetId: `ext-asset-${randomUUID()}`,
+        provider: 'NO_DRM',
+        status: 'ACTIVE',
+        tokenExpiresAt: new Date(Date.now() + 300_000),
+        sessionExpiresAt: new Date(Date.now() + 600_000),
+      },
+    });
+    const proofKey = `recharge-proofs/${randomUUID()}`;
+    await prisma.materialObject.create({ data: { storageKey: proofKey, state: 'LIVE' } });
+    const reqRow = await prisma.rechargeRequest.create({
+      data: {
+        studentId: student.id,
+        amountPiastres: 100000,
+        channel: 'INSTAPAY',
+        referenceNorm: `REF-ANON-${randomUUID()}`,
+        senderName: 'Real Student Name',
+        senderPhone: '+201100000001',
+        transferDate: new Date(),
+        proofFilename: 'proof.jpg',
+        proofMime: 'image/jpeg',
+        proofSize: 42,
+        proofHash: 'abc123',
+        status: 'APPROVED',
+        idempotencyKey: `anon-rec-${randomUUID()}`,
+        proof: {
+          create: {
+            bytes: Buffer.from('raw-proof-bytes'),
+            storageKey: proofKey,
+            mime: 'image/jpeg',
+            size: 15,
+            hash: 'abc123',
+          },
+        },
+      },
+    });
+
+    const deletedStorageKeys: string[] = [];
+    const ctx: IdentityContext = {
+      prisma,
+      redis: new InMemoryCache(),
+      storage: {
+        deleteObject: async (k: string) => {
+          deletedStorageKeys.push(k);
+        },
+      } as unknown as IdentityContext['storage'],
+      auth: {
+        secret: 'test-secret-that-is-at-least-32-chars-long',
+        issuer: 'test',
+        audience: 'test',
+        allowedOrigins: ['https://fayqedu.com'],
+        cookieSecure: true,
+        argon2,
+      },
+    };
+
+    // Wrong admin password rejected with 403 INVALID_ADMIN_PASSWORD
+    await expect(
+      anonymizeStudent(ctx, admin.id, student.id, {
+        adminPassword: 'WrongPassword123!',
+        reason: 'Guardian requested deletion',
+      }),
+    ).rejects.toMatchObject({ status: 403, code: 'INVALID_ADMIN_PASSWORD' });
+
+    // Non-student target (admin) rejected with 403 FORBIDDEN
+    await expect(
+      anonymizeStudent(ctx, admin.id, admin.id, {
+        adminPassword,
+        reason: 'Invalid attempt on admin',
+      }),
+    ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+
+    // Valid anonymization succeeds
+    const res = await anonymizeStudent(ctx, admin.id, student.id, {
+      adminPassword,
+      reason: 'Student data deletion request #42',
+    });
+    expect(res.studentId).toBe(student.id);
+    expect(res.revokedSessions).toBe(1);
+    expect(res.revokedSubscriptions).toBe(1);
+    expect(res.deletedProofCount).toBe(1);
+    expect(deletedStorageKeys).toEqual([proofKey]);
+
+    // Repeat call returns 409 STUDENT_ALREADY_ANONYMIZED
+    await expect(
+      anonymizeStudent(ctx, admin.id, student.id, {
+        adminPassword,
+        reason: 'Duplicate request',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'STUDENT_ALREADY_ANONYMIZED' });
+
+    // Verify User + StudentProfile scrubbed
+    const scrubbedUser = await prisma.user.findUniqueOrThrow({ where: { id: student.id } });
+    expect(scrubbedUser.email).toBe(`deleted-${student.id}@anonymized.invalid`);
+    expect(scrubbedUser.phone).toMatch(/^\+20000\d{10}$/);
+    expect(scrubbedUser.displayName).toBe('Deleted Student');
+    expect(scrubbedUser.disabledAt).not.toBeNull();
+    expect(scrubbedUser.disabledReason).toBe('anonymized');
+    expect(scrubbedUser.passwordHash).not.toBe(studentHash);
+
+    const scrubbedProfile = await prisma.studentProfile.findUniqueOrThrow({ where: { userId: student.id } });
+    expect(scrubbedProfile.parentPhone).toBe('+20000000000');
+    expect(scrubbedProfile.nationalIdCipher).toBeNull();
+    expect(scrubbedProfile.nationalIdFingerprint).toBeNull();
+    expect(scrubbedProfile.nationalIdLast4).toBeNull();
+    expect(scrubbedProfile.schoolName).toBeNull();
+
+    // Verify sessions, refresh tokens, subscriptions, and playback revoked/terminated
+    const freshSession = await prisma.authSession.findUniqueOrThrow({ where: { id: session.id } });
+    expect(freshSession.revokedAt).not.toBeNull();
+    const unconsumed = await prisma.refreshToken.count({ where: { sessionId: session.id, consumed: false } });
+    expect(unconsumed).toBe(0);
+    const freshResetTok = await prisma.passwordResetToken.findUniqueOrThrow({ where: { id: resetTok.id } });
+    expect(freshResetTok.usedAt).not.toBeNull();
+    expect(freshResetTok.requestedIp).toBeNull();
+    const freshSub = await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } });
+    expect(freshSub.revokedAt).not.toBeNull();
+    expect(freshSub.revokedReason).toBe('account_anonymized');
+    const freshPlayback = await prisma.playbackReference.findUniqueOrThrow({ where: { id: playback.id } });
+    expect(freshPlayback.status).toBe('TERMINATED');
+
+    // Verify RechargeProof cleared & RechargeRequest PII scrubbed while financial ledger/purchases preserved
+    const freshProof = await prisma.rechargeProof.findUniqueOrThrow({ where: { requestId: reqRow.id } });
+    expect(freshProof.bytes).toBeNull();
+    expect(freshProof.storageKey).toBeNull();
+    expect(freshProof.cleanedAt).not.toBeNull();
+    const freshReq = await prisma.rechargeRequest.findUniqueOrThrow({ where: { id: reqRow.id } });
+    expect(freshReq.senderName).toBe('Deleted Student');
+    expect(freshReq.senderPhone).toBe('+20000000000');
+    expect(freshReq.proofFilename).toBe('redacted');
+    expect(await prisma.materialObject.findUnique({ where: { storageKey: proofKey } })).toBeNull();
+
+    expect(await reconciledBalance(prisma, wallet.id)).toBe(60000);
+    expect(await prisma.purchase.count({ where: { studentId: student.id } })).toBe(1);
+
+    // Verify AuditEvent recorded with entityType='User' and zero PII
+    const auditRow = await prisma.auditEvent.findFirst({
+      where: { action: 'STUDENT_ANONYMIZED', entityType: 'User', entityId: student.id },
+    });
+    expect(auditRow).not.toBeNull();
+    expect(auditRow!.actorUserId).toBe(admin.id);
+    const serializedAudit = JSON.stringify(auditRow);
+    expect(serializedAudit).not.toContain('Real Student Name');
+    expect(serializedAudit).not.toContain('Al-Orman');
+    expect(serializedAudit).not.toContain('+201299998888');
   });
 });

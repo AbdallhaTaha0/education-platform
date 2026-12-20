@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { rateLimit, requireAdmin, requireAuth, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
-import { audit } from '../catalog/audit.js';
+import { auditBestEffort } from '../catalog/audit.js';
 import { ApiError } from '../identity/errors.js';
 import { normalizeEmail, normalizePhone } from '../identity/validation.js';
 import { ok } from '../identity/service.js';
@@ -64,13 +64,13 @@ export function createSupportRouter(prisma: PrismaClient): Router {
     });
     const updatedFields = ['email', 'phone', ...(hasAddressAr ? ['addressAr'] : []), ...(hasAddressEn ? ['addressEn'] : [])];
     if (prisma.auditEvent) {
-      await audit(prisma, {
+      await auditBestEffort(prisma, {
         actorUserId: req.auth!.userId,
         action: 'SUPPORT_CONTACT_UPDATED',
         entityType: 'SupportContact',
         entityId: '1',
         metadata: { version: contact.version, updatedFields },
-      }).catch(() => undefined);
+      });
     }
     res.set('Cache-Control', 'no-store').json(ok({ contact }));
   }));

@@ -89,6 +89,8 @@ export const en = {
   err_VALIDATION_ERROR: 'Check the entered fields.',
   err_EMAIL_TAKEN: 'This email is already registered.',
   err_PHONE_TAKEN: 'This phone is already registered.',
+  err_REGISTRATION_CONFLICT:
+    'Unable to create an account with these details. If you already have an account, sign in or use password recovery.',
   err_PARENT_PHONE_SAME_AS_STUDENT: 'Parent/guardian phone number cannot be the same as the student phone number.',
   err_RATE_LIMITED: 'Too many attempts. Wait a little, then retry.',
   err_SESSION_EXPIRED: 'Session expired. Sign in again.',

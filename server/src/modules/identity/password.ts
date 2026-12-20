@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /**
  * Worker-compatible password hashing using WebCrypto PBKDF2-SHA256 only (OD-4=B).
@@ -18,6 +18,8 @@ export interface Argon2Params {
   parallelism: number;
   /** Optional explicit PBKDF2-SHA256 iteration override (1_000..1_000_000). */
   iterations?: number;
+  /** Optional server-only application pepper applied via HMAC-SHA256 before PBKDF2. */
+  pepper?: string;
 }
 
 export const PRODUCTION_ARGON2: Argon2Params = {
@@ -47,6 +49,11 @@ const HASH_BITS = 256;
 const HASH_BYTES = 32;
 
 const ENVELOPE_PREFIX = '$pbkdf2-sha256$';
+const PEPPERED_ENVELOPE_PREFIX = '$pbkdf2-sha256-p1$';
+
+function hmacSha256Hex(pepper: string, password: string): string {
+  return createHmac('sha256', pepper).update(password, 'utf8').digest('hex');
+}
 
 function toBase64Url(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64url');
@@ -100,28 +107,47 @@ async function derivePbkdf2(password: string, salt: Uint8Array, iterations: numb
 export async function hashPassword(password: string, params: Argon2Params): Promise<string> {
   const iterations = resolveIterations(params);
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
-  const derived = await derivePbkdf2(password, salt, iterations);
-  return `${ENVELOPE_PREFIX}i=${iterations}$${toBase64Url(salt)}$${toBase64Url(derived)}`;
+  const usePepper = typeof params.pepper === 'string' && params.pepper.length > 0;
+  const input = usePepper ? hmacSha256Hex(params.pepper!, password) : password;
+  const derived = await derivePbkdf2(input, salt, iterations);
+  const prefix = usePepper ? PEPPERED_ENVELOPE_PREFIX : ENVELOPE_PREFIX;
+  return `${prefix}i=${iterations}$${toBase64Url(salt)}$${toBase64Url(derived)}`;
 }
 
-/** Return true when a stored PBKDF2 hash uses fewer iterations than the current policy. */
+/** Return true when a stored PBKDF2 hash uses fewer iterations than the current policy
+ * or is an unpeppered legacy hash while a server pepper is configured. */
 export function needsPasswordRehash(hash: string, params: Argon2Params): boolean {
-  if (!hash.startsWith(ENVELOPE_PREFIX)) return false;
+  const isLegacy = hash.startsWith(ENVELOPE_PREFIX);
+  const isPeppered = hash.startsWith(PEPPERED_ENVELOPE_PREFIX);
+  if (!isLegacy && !isPeppered) return false;
   const parts = hash.split('$');
-  if (parts.length !== 5 || parts[1] !== 'pbkdf2-sha256') return false;
+  if (parts.length !== 5) return false;
+  if (isLegacy && parts[1] !== 'pbkdf2-sha256') return false;
+  if (isPeppered && parts[1] !== 'pbkdf2-sha256-p1') return false;
   const iterPart = parts[2];
   if (!iterPart.startsWith('i=')) return false;
   const iterations = Number(iterPart.slice(2));
   if (!Number.isInteger(iterations)) return false;
+  if (typeof params.pepper === 'string' && params.pepper.length > 0 && isLegacy) {
+    return true;
+  }
   return iterations < resolveIterations(params);
 }
 
-export async function verifyPassword(hash: string, password: string): Promise<boolean> {
+export async function verifyPassword(
+  hash: string,
+  password: string,
+  pepper?: string,
+): Promise<boolean> {
   try {
-    if (!hash.startsWith(ENVELOPE_PREFIX)) return false;
+    const isLegacy = hash.startsWith(ENVELOPE_PREFIX);
+    const isPeppered = hash.startsWith(PEPPERED_ENVELOPE_PREFIX);
+    if (!isLegacy && !isPeppered) return false;
     const parts = hash.split('$');
-    // Expected: ['', 'pbkdf2-sha256', 'i=<iterations>', '<salt>', '<hash>']
-    if (parts.length !== 5 || parts[1] !== 'pbkdf2-sha256') return false;
+    // Expected: ['', 'pbkdf2-sha256' | 'pbkdf2-sha256-p1', 'i=<iterations>', '<salt>', '<hash>']
+    if (parts.length !== 5) return false;
+    if (isLegacy && parts[1] !== 'pbkdf2-sha256') return false;
+    if (isPeppered && parts[1] !== 'pbkdf2-sha256-p1') return false;
     const iterPart = parts[2];
     if (!iterPart.startsWith('i=')) return false;
     const iterations = Number(iterPart.slice(2));
@@ -129,7 +155,12 @@ export async function verifyPassword(hash: string, password: string): Promise<bo
     const salt = fromBase64Url(parts[3]);
     const expected = fromBase64Url(parts[4]);
     if (!salt || !expected || expected.length !== HASH_BYTES) return false;
-    const actual = await derivePbkdf2(password, salt, iterations);
+    let input = password;
+    if (isPeppered) {
+      if (typeof pepper !== 'string' || pepper.length === 0) return false;
+      input = hmacSha256Hex(pepper, password);
+    }
+    const actual = await derivePbkdf2(input, salt, iterations);
     if (actual.length !== expected.length) return false;
     return timingSafeEqual(actual, expected);
   } catch {

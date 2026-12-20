@@ -5,7 +5,9 @@ export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 
 /**
  * Native WebSocket client for Cloudflare UserRealtimeDurableObject
- * (`/api/notifications/ws?csrf=<token>`) with exponential backoff reconnect
+ * (`/api/notifications/ws`), passing the CSRF synchronizer token via
+ * `Sec-WebSocket-Protocol` subprotocols (`fayq.realtime`, `fayq.csrf.<token>`)
+ * rather than the URL query string, with exponential backoff reconnect
  * and automatic HTTP polling fallback when WebSockets are unavailable.
  */
 export function connectInbox(
@@ -89,10 +91,11 @@ export function connectInbox(
     openedCurrentSocket = false;
     const csrf = readCsrfCookie() ?? '';
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${wsProtocol}//${window.location.host}/api/notifications/ws?csrf=${encodeURIComponent(csrf)}`;
+    const wsUrl = `${wsProtocol}//${window.location.host}/api/notifications/ws`;
+    const protocols = csrf ? ['fayq.realtime', `fayq.csrf.${csrf}`] : ['fayq.realtime'];
     connection('connecting');
     try {
-      const socket = new WebSocket(wsUrl);
+      const socket = new WebSocket(wsUrl, protocols);
       ws = socket;
       socket.onopen = () => {
         if (disposed) {

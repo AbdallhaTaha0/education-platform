@@ -4,7 +4,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
 import { rateLimit, requireAuth, requireStudent as requireStudentRole } from '../identity/middleware.js';
 import { pageInfo, parseListPage } from '../../list-pagination.js';
-import { audit } from '../catalog/audit.js';
+import { audit, auditBestEffort } from '../catalog/audit.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { MAX_RECHARGE_PIASTRES } from '../wallet/errors.js';
 import { lockWallet, postEntry } from '../wallet/ledger.js';
@@ -467,13 +467,13 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
                 'COUPON_VOUCHER',
                 refId,
               );
-              await audit(tx, {
+              await auditBestEffort(tx, {
                 actorUserId: studentId,
                 action: 'WALLET_VOUCHER_REDEEMED',
                 entityType: 'Coupon',
                 entityId: coupon.id,
                 metadata: { code: coupon.code, amountPiastres: creditAmount, resumed: true },
-              }).catch(() => undefined);
+              });
               return {
                 code: coupon.code,
                 creditedPiastres: creditAmount,

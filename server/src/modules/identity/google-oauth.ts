@@ -147,6 +147,22 @@ function readCookie(header: string | undefined, targetName: string): string | un
   return undefined;
 }
 
+function verifyGoogleJwt(token: string, tokenCfg: TokenConfig): string | jwt.JwtPayload {
+  const verifyOptions = {
+    algorithms: ['HS256' as const],
+    issuer: tokenCfg.issuer,
+    audience: tokenCfg.audience,
+  };
+  try {
+    return jwt.verify(token, tokenCfg.secret, verifyOptions);
+  } catch (err) {
+    if (err instanceof jwt.TokenExpiredError || !tokenCfg.previousSecret) {
+      throw err;
+    }
+    return jwt.verify(token, tokenCfg.previousSecret, verifyOptions);
+  }
+}
+
 export function readVerifiedGoogleEmail(
   tokenCfg: TokenConfig,
   cookieHeader: string | undefined,
@@ -154,11 +170,7 @@ export function readVerifiedGoogleEmail(
   const raw = readCookie(cookieHeader, GOOGLE_VERIFIED_COOKIE);
   if (!raw) return null;
   try {
-    const payload = jwt.verify(raw, tokenCfg.secret, {
-      algorithms: ['HS256'],
-      issuer: tokenCfg.issuer,
-      audience: tokenCfg.audience,
-    });
+    const payload = verifyGoogleJwt(raw, tokenCfg);
     if (
       typeof payload !== 'object' ||
       payload === null ||
@@ -186,11 +198,7 @@ export function readGoogleStateIntent(
   const stateCookie = readCookie(cookieHeader, GOOGLE_STATE_COOKIE);
   if (!stateCookie) return 'register';
   try {
-    const payload = jwt.verify(stateCookie, tokenCfg.secret, {
-      algorithms: ['HS256'],
-      issuer: tokenCfg.issuer,
-      audience: tokenCfg.audience,
-    });
+    const payload = verifyGoogleJwt(stateCookie, tokenCfg);
     if (
       typeof payload === 'object' &&
       payload !== null &&
@@ -225,11 +233,7 @@ export async function completeGoogleCallback(
   let codeVerifier = '';
   let intent: GoogleAuthIntent = 'register';
   try {
-    const payload = jwt.verify(stateCookie, tokenCfg.secret, {
-      algorithms: ['HS256'],
-      issuer: tokenCfg.issuer,
-      audience: tokenCfg.audience,
-    });
+    const payload = verifyGoogleJwt(stateCookie, tokenCfg);
     if (
       typeof payload !== 'object' ||
       payload === null ||

@@ -62,11 +62,12 @@ jobs:
         run: npm --prefix server run test:unit
 
       - name: Production dependency audit (runtime gate)
-        # Client gates on high/critical (0 vulns). Server gates on critical while upstream
-        # @prisma/config -> effect <=3.22.0 (GHSA-7589-6fvf-x4pw) remains open in Prisma 6.19.3.
+        # Client gates on high/critical (0 vulns). Server gates on high/critical with a
+        # time-boxed allowlist for CLI-only Prisma advisory GHSA-7589-6fvf-x4pw (not bundled in Worker).
         run: |
           npm --prefix client audit --omit=dev --audit-level=high
-          npm --prefix server audit --omit=dev --audit-level=critical
+          node --test scripts/audit-server-prod.test.mjs
+          node scripts/audit-server-prod.mjs
 
       - name: Server D1 integration tests
         working-directory: server
@@ -117,18 +118,34 @@ jobs:
           npm --prefix server ci
           npx --prefix server prisma generate --schema=server/prisma/schema.prisma
 
-      - name: Export pre-migration Cloudflare D1 backup
+      - name: Export and upload encrypted pre-migration Cloudflare D1 backup
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --prefix server wrangler d1 export fayq-platform-db --remote --output pre-deploy-backup.sql --config wrangler.toml
-
-      - name: Upload pre-migration D1 backup artifact
-        uses: actions/upload-artifact@v5
-        with:
-          name: pre-deploy-d1-backup-${{ github.run_id }}
-          retention-days: 14
-          path: pre-deploy-backup.sql
+          D1_BACKUP_AGE_PUBLIC_KEY: ${{ secrets.D1_BACKUP_AGE_PUBLIC_KEY }}
+          D1_BACKUP_R2_BUCKET: ${{ vars.D1_BACKUP_R2_BUCKET || 'fayq-db-backups-prod' }}
+        run: |
+          set -euo pipefail
+          AGE_KEY="$(printf '%s' "${D1_BACKUP_AGE_PUBLIC_KEY:-}" | tr -d '[:space:]')"
+          if [ -z "${AGE_KEY}" ]; then
+            echo "::warning::D1_BACKUP_AGE_PUBLIC_KEY is not configured; skipping pre-deploy D1 export and relying on Cloudflare D1 Time Travel rather than writing unencrypted dumps."
+            exit 0
+          fi
+          trap 'rm -f pre-deploy-backup.sql*' EXIT
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends age
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          npx --prefix server wrangler d1 export fayq-platform-db --remote --output pre-deploy-backup.sql --config wrangler.toml
+          gzip -9 pre-deploy-backup.sql
+          age -r "${AGE_KEY}" -o pre-deploy-backup.sql.gz.age pre-deploy-backup.sql.gz
+          rm -f pre-deploy-backup.sql pre-deploy-backup.sql.gz
+          R2_KEY="backups/d1/pre-deploy/fayq-platform-db-${GITHUB_RUN_ID}-${STAMP}.sql.gz.age"
+          npx --prefix server wrangler r2 object put "${D1_BACKUP_R2_BUCKET}/${R2_KEY}" \
+            --file pre-deploy-backup.sql.gz.age \
+            --content-type "application/octet-stream" \
+            --remote \
+            --config wrangler.toml
+          rm -f pre-deploy-backup.sql*
 
       - name: Apply remote Cloudflare D1 migrations
         env:

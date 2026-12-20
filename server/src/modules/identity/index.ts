@@ -1,20 +1,22 @@
 import type { PrismaClient } from '@prisma/client';
 import type { PlatformCache as Redis } from '../../infra/cache.js';
+import type { StorageClient } from '../../infra/storage.js';
 import type { Clock } from './tokens.js';
-import type { AuthConfig } from './service.js';
+import type { AuthConfig, IdentityContext } from './service.js';
 import { createAdminRouter, createAuthRouter } from './routes.js';
 
 export interface IdentityModuleOptions {
   prisma: PrismaClient;
   redis: Redis;
   auth: AuthConfig;
+  storage?: StorageClient | null;
   clock?: Clock;
 }
 
 export interface IdentityModule {
   authRouter: ReturnType<typeof createAuthRouter>;
   adminRouter: ReturnType<typeof createAdminRouter>;
-  context: { prisma: PrismaClient; redis: Redis; auth: AuthConfig; clock?: Clock };
+  context: IdentityContext;
 }
 
 /**
@@ -24,10 +26,11 @@ export interface IdentityModule {
  * traffic reaches the backend, so it is not repeated here.
  */
 export function createIdentityModule(options: IdentityModuleOptions): IdentityModule {
-  const context = {
+  const context: IdentityContext = {
     prisma: options.prisma,
     redis: options.redis,
     auth: options.auth,
+    ...(options.storage !== undefined ? { storage: options.storage } : {}),
     ...(options.clock ? { clock: options.clock } : {}),
   };
   return {

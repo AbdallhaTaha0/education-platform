@@ -111,15 +111,15 @@ describe('registration', () => {
     }
   });
 
-  it('rejects conflicts with distinct codes', async () => {
+  it('rejects conflicts with unified non-enumerating REGISTRATION_CONFLICT', async () => {
     const first = await registerStudent(world.app);
     expect(first.status).toBe(201);
     const dupEmail = await registerStudent(world.app, { email: first.user.email });
     expect(dupEmail.status).toBe(409);
-    expect((dupEmail.body as { error: { code: string } }).error.code).toBe('EMAIL_TAKEN');
+    expect((dupEmail.body as { error: { code: string } }).error.code).toBe('REGISTRATION_CONFLICT');
     const dupPhone = await registerStudent(world.app, { phone: first.user.phone });
     expect(dupPhone.status).toBe(409);
-    expect((dupPhone.body as { error: { code: string } }).error.code).toBe('PHONE_TAKEN');
+    expect((dupPhone.body as { error: { code: string } }).error.code).toBe('REGISTRATION_CONFLICT');
   });
 
   it('validates email, phone, and password policy', async () => {

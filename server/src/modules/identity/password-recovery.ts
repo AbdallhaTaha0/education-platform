@@ -12,6 +12,7 @@ import { ensureRedis } from '../../infra/redis.js';
 import { getLogger } from '../../logger.js';
 import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { recordPasswordChanged } from '../notifications/producers.js';
+import { logAuditWriteFailure } from '../catalog/audit.js';
 import { ApiError } from './errors.js';
 import { hashPassword, verifyPassword } from './password.js';
 import {
@@ -157,7 +158,11 @@ export async function adminResetStudentPassword(
   if (!admin || admin.role !== 'ADMIN') {
     throw new ApiError(403, 'FORBIDDEN', 'Admin access is required.');
   }
-  const verified = await verifyPassword(admin.passwordHash, adminPassword);
+  const verified = await verifyPassword(
+    admin.passwordHash,
+    adminPassword,
+    ctx.auth.argon2.pepper,
+  );
   if (!verified) {
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Admin password is incorrect.');
   }
@@ -239,7 +244,13 @@ export async function adminResetStudentPassword(
             },
           },
         })
-        .catch(() => undefined);
+        .catch((err) => {
+          logAuditWriteFailure(err, {
+            action: 'ADMIN_PASSWORD_RESET',
+            entityType: 'User',
+            entityId: studentId,
+          });
+        });
       return activeSessions.map((s) => s.id);
     }),
   );
@@ -483,7 +494,13 @@ export async function confirmPasswordReset(
             },
           },
         })
-        .catch(() => undefined);
+        .catch((err) => {
+          logAuditWriteFailure(err, {
+            action: 'PASSWORD_RESET_CONFIRMED',
+            entityType: 'User',
+            entityId: tokenRow.userId,
+          });
+        });
       return revokedSessionIds;
     }),
   );

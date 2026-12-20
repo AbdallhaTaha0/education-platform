@@ -103,6 +103,29 @@ describe('loadConfig', () => {
     );
   });
 
+  it('parses optional PASSWORD_PEPPER and AUTH_JWT_SECRET_PREVIOUS and rejects weak values', () => {
+    const withoutOptional = loadConfig({ ...baseEnv });
+    expect(withoutOptional.argon2.pepper).toBeUndefined();
+    expect(withoutOptional.jwtSecretPrevious).toBeUndefined();
+
+    const strongPepper = 'pepper-secret-that-is-at-least-32-chars!';
+    const strongPrev = 'prev-jwt-secret-that-is-at-least-32-chars';
+    const withOptional = loadConfig({
+      ...baseEnv,
+      PASSWORD_PEPPER: strongPepper,
+      AUTH_JWT_SECRET_PREVIOUS: strongPrev,
+    });
+    expect(withOptional.argon2.pepper).toBe(strongPepper);
+    expect(withOptional.jwtSecretPrevious).toBe(strongPrev);
+
+    expect(() => loadConfig({ ...baseEnv, PASSWORD_PEPPER: 'too-short' })).toThrow(
+      /PASSWORD_PEPPER/,
+    );
+    expect(() => loadConfig({ ...baseEnv, AUTH_JWT_SECRET_PREVIOUS: 'too-short' })).toThrow(
+      /AUTH_JWT_SECRET_PREVIOUS/,
+    );
+  });
+
   it('fails closed when issuer or audience is missing or wildcarded', () => {
     const { AUTH_ISSUER: _i, ...noIssuer } = baseEnv;
     expect(() => loadConfig(noIssuer)).toThrow(/AUTH_ISSUER/);

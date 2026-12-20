@@ -37,6 +37,7 @@ import {
 import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
 import { sha256Hex, verifyAccessToken } from './tokens.js';
 import {
+  anonymizeStudent,
   updateProfile,
   studentDirectory,
   setStudentAccountStatus,
@@ -276,7 +277,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
           res.redirect(302, '/#/account');
           return;
         }
-        res.redirect(302, session.user.role === 'ADMIN' ? '/#/admin' : '/#/account');
+        res.redirect(302, '/#/account');
         return;
       }
       setCookies(res, result.cookies);
@@ -290,7 +291,9 @@ export function createAuthRouter(ctx: IdentityContext): Router {
         ]);
         res.redirect(
           302,
-          code === 'ACCOUNT_DISABLED' ? '/#/login?google=disabled' : '/#/login?google=error',
+          code === 'ACCOUNT_DISABLED' || code === 'ADMIN_GOOGLE_LOGIN_DISABLED'
+            ? '/#/login?google=disabled'
+            : '/#/login?google=error',
         );
         return;
       }
@@ -495,6 +498,25 @@ export function createAdminRouter(ctx: IdentityContext): Router {
         String(req.params.studentId),
         req.body,
         req.ip,
+      );
+      res.status(200).json(ok(result));
+    }),
+  );
+
+  router.post(
+    '/students/:studentId/anonymize',
+    limit('admin-student-anonymize', ADMIN_PASSWORD_RESET_LIMIT),
+    requireOrigin,
+    requireAuth,
+    requireAdmin,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const result = await anonymizeStudent(
+        ctx,
+        req.auth!.userId,
+        String(req.params.studentId),
+        req.body,
       );
       res.status(200).json(ok(result));
     }),

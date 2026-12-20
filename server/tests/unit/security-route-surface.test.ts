@@ -354,6 +354,10 @@ const routes = [
   ],
   [
     "post",
+    "/admin/students/11111111-1111-1111-1111-111111111111/anonymize"
+  ],
+  [
+    "post",
     "/admin/users"
   ],
   [
@@ -907,6 +911,10 @@ const adminRoutes = [
   [
     "post",
     "/admin/students/11111111-1111-1111-1111-111111111111/password-reset"
+  ],
+  [
+    "post",
+    "/admin/students/11111111-1111-1111-1111-111111111111/anonymize"
   ],
   [
     "post",

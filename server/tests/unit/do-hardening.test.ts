@@ -362,32 +362,33 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
       Upgrade: 'websocket',
       Cookie: `edu_access=${token}; edu_csrf=${csrf}`,
       Authorization: 'Bearer leaked',
+      'Sec-WebSocket-Protocol': `fayq.realtime, fayq.csrf.${csrf}`,
     };
 
     // Non-GET -> 405
     const rMethod = await handleNotificationsWebSocket(
-      new Request(`https://fayqedu.com/api/notifications/ws?csrf=${csrf}`, { method: 'POST', headers: baseHeaders }),
+      new Request('https://fayqedu.com/api/notifications/ws', { method: 'POST', headers: baseHeaders }),
       makeDeps(),
     );
     expect(rMethod.status).toBe(405);
 
     // Missing Upgrade -> 426
     const rUpgrade = await handleNotificationsWebSocket(
-      new Request(`https://fayqedu.com/api/notifications/ws?csrf=${csrf}`, { headers: { Origin: 'https://fayqedu.com' } }),
+      new Request('https://fayqedu.com/api/notifications/ws', { headers: { Origin: 'https://fayqedu.com' } }),
       makeDeps(),
     );
     expect(rUpgrade.status).toBe(426);
 
     // User ID mismatch -> 401
     const rSub = await handleNotificationsWebSocket(
-      new Request(`https://fayqedu.com/api/notifications/ws?csrf=${csrf}`, { headers: baseHeaders }),
+      new Request('https://fayqedu.com/api/notifications/ws', { headers: baseHeaders }),
       makeDeps({ id: 'u-other' }),
     );
     expect(rSub.status).toBe(401);
 
     // Disabled user -> 403 ACCOUNT_DISABLED
     const rDisabled = await handleNotificationsWebSocket(
-      new Request(`https://fayqedu.com/api/notifications/ws?csrf=${csrf}`, { headers: baseHeaders }),
+      new Request('https://fayqedu.com/api/notifications/ws', { headers: baseHeaders }),
       makeDeps({ disabledAt: new Date(nowMs - 1000) }),
     );
     expect(rDisabled.status).toBe(403);
@@ -395,14 +396,25 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
 
     // mustChangePassword -> 403 PASSWORD_CHANGE_REQUIRED
     const rForcePwd = await handleNotificationsWebSocket(
-      new Request(`https://fayqedu.com/api/notifications/ws?csrf=${csrf}`, { headers: baseHeaders }),
+      new Request('https://fayqedu.com/api/notifications/ws', { headers: baseHeaders }),
       makeDeps({ mustChangePassword: true }),
     );
     expect(rForcePwd.status).toBe(403);
 
-    // Valid upgrade strips Cookie/Authorization and caps X-Session-Exp-Ms to 6 hours
+    // Legacy ?csrf= query parameter without Sec-WebSocket-Protocol is rejected (RISK-09)
+    const { 'Sec-WebSocket-Protocol': _dropProto, ...headersWithoutSubprotocol } = baseHeaders;
+    const rQueryCsrf = await handleNotificationsWebSocket(
+      new Request(`https://fayqedu.com/api/notifications/ws?csrf=${csrf}`, {
+        headers: headersWithoutSubprotocol,
+      }),
+      makeDeps(),
+    );
+    expect(rQueryCsrf.status).toBe(403);
+    expect(((await rQueryCsrf.json()) as { error: { code: string } }).error.code).toBe('CSRF_INVALID');
+
+    // Valid upgrade strips Cookie/Authorization/Sec-WebSocket-Protocol, forwards X-Ws-Subprotocol, and caps X-Session-Exp-Ms to 6 hours
     const rOk = await handleNotificationsWebSocket(
-      new Request(`https://fayqedu.com/api/notifications/ws?csrf=${csrf}`, { headers: baseHeaders }),
+      new Request('https://fayqedu.com/api/notifications/ws', { headers: baseHeaders }),
       makeDeps(),
     );
     expect(rOk.status).toBe(200);
@@ -410,9 +422,26 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
     const fwd = forwardedRequests[0]!;
     expect(fwd.headers.get('Cookie')).toBeNull();
     expect(fwd.headers.get('Authorization')).toBeNull();
+    expect(fwd.headers.get('Sec-WebSocket-Protocol')).toBeNull();
+    expect(fwd.headers.get('X-Ws-Subprotocol')).toBe('fayq.realtime');
     expect(fwd.headers.get('X-Session-Id')).toBe('s-1');
     expect(fwd.headers.get('X-Inbox-Revision')).toBe('7');
     expect(Number(fwd.headers.get('X-Session-Exp-Ms'))).toBe(nowMs + 6 * 60 * 60 * 1000);
+
+    // Spoofed X-Ws-Subprotocol from external client is stripped when fayq.realtime was not negotiated
+    const rSpoof = await handleNotificationsWebSocket(
+      new Request('https://fayqedu.com/api/notifications/ws', {
+        headers: {
+          ...baseHeaders,
+          'Sec-WebSocket-Protocol': `fayq.csrf.${csrf}`,
+          'X-Ws-Subprotocol': 'fayq.realtime',
+        },
+      }),
+      makeDeps(),
+    );
+    expect(rSpoof.status).toBe(200);
+    expect(forwardedRequests).toHaveLength(2);
+    expect(forwardedRequests[1]!.headers.get('X-Ws-Subprotocol')).toBeNull();
   });
 
   it('DO-04: createDurableObjectPublisher throws on non-OK response and cancels response body', async () => {
@@ -447,7 +476,7 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
           init?: ResponseInit & { webSocket?: unknown },
         ) {
           if (init?.status === 101) {
-            super(null, { status: 200 });
+            super(null, { status: 200, headers: init.headers });
             Object.defineProperty(this, 'status', { value: 101 });
             Object.defineProperty(this, 'webSocket', { value: init.webSocket });
           } else {
@@ -496,15 +525,35 @@ describe('Durable Objects & Realtime WebSockets hardening', () => {
     );
     expect(badSid.status).toBe(400);
 
-    // DO-05: Accept socket, then webSocketClose clears alarm when last socket closes
+    // DO-05: Accept socket, echo fayq.realtime subprotocol (never fayq.csrf.*), then webSocketClose clears alarm
     const futureExp = Date.now() + 60_000;
     const upRes = await hub.fetch(
       new Request('https://realtime.internal/ws', {
-        headers: { Upgrade: 'websocket', 'X-Session-Id': 's1', 'X-Session-Exp-Ms': String(futureExp) },
+        headers: {
+          Upgrade: 'websocket',
+          'X-Session-Id': 's1',
+          'X-Session-Exp-Ms': String(futureExp),
+          'X-Ws-Subprotocol': 'fayq.realtime',
+        },
       }),
     );
     expect((upRes as unknown as { status: number }).status).toBe(101);
+    expect(upRes.headers.get('Sec-WebSocket-Protocol')).toBe('fayq.realtime');
     expect(setAlarm).toHaveBeenCalledWith(futureExp);
+
+    // Reject arbitrary non-allowlisted X-Ws-Subprotocol (never echoes fayq.csrf.*)
+    const csrfEchoAttempt = await hub.fetch(
+      new Request('https://realtime.internal/ws', {
+        headers: {
+          Upgrade: 'websocket',
+          'X-Session-Id': 's1-b',
+          'X-Session-Exp-Ms': String(futureExp),
+          'X-Ws-Subprotocol': 'fayq.csrf.secret-token',
+        },
+      }),
+    );
+    expect((csrfEchoAttempt as unknown as { status: number }).status).toBe(101);
+    expect(csrfEchoAttempt.headers.get('Sec-WebSocket-Protocol')).toBeNull();
 
     const activeWs = sockets[0]!.ws;
     // Simulate runtime removing closed socket before/during webSocketClose

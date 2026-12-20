@@ -1,0 +1,13 @@
+title = "Fayq Education Platform gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore synthetic test/Docker fixtures and generated client build outputs only"
+paths = [
+  '''(?:^|/)server/tests/''',
+  '''(?:^|/)docker/''',
+  '''(?:^|/)client/dist/''',
+  '''(?:^|/)client/dist-ssr/''',
+]

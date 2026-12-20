@@ -89,6 +89,8 @@ export interface ServerConfig {
   isProduction: boolean;
   /** Strong server-only access-token signing secret (min 32 chars). */
   jwtSecret: string;
+  /** Optional previous access-token signing secret for zero-downtime key rotation (min 32 chars). */
+  jwtSecretPrevious?: string;
   authIssuer: string;
   authAudience: string;
   /** Exact approved origins for state-changing identity requests. */
@@ -280,6 +282,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   if (jwtSecret.length < 32) {
     throw new Error('Invalid AUTH_JWT_SECRET (at least 32 characters are required).');
   }
+  const jwtSecretPrevious = optionalEnv(env, 'AUTH_JWT_SECRET_PREVIOUS');
+  if (jwtSecretPrevious !== undefined && jwtSecretPrevious.length < 32) {
+    throw new Error('Invalid AUTH_JWT_SECRET_PREVIOUS (at least 32 characters are required when set).');
+  }
+  const passwordPepper = optionalEnv(env, 'PASSWORD_PEPPER');
+  if (passwordPepper !== undefined && passwordPepper.length < 32) {
+    throw new Error('Invalid PASSWORD_PEPPER (at least 32 characters are required when set).');
+  }
   const cookieSecureRaw = (env['COOKIE_SECURE'] ?? '').trim().toLowerCase();
   if (isProduction && cookieSecureRaw !== 'true') {
     throw new Error('Invalid COOKIE_SECURE (production requires explicit COOKIE_SECURE=true).');
@@ -294,8 +304,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const isTest = nodeEnv === 'test';
   const pbkdf2Iterations = isTest ? PBKDF2_TEST_ITERATIONS : PBKDF2_PRODUCTION_ITERATIONS;
   const argon2: Argon2Params = isTest
-    ? { memoryKb: 1024, timeCost: 1, parallelism: 1, iterations: pbkdf2Iterations }
-    : { ...PRODUCTION_ARGON2, iterations: pbkdf2Iterations };
+    ? {
+        memoryKb: 1024,
+        timeCost: 1,
+        parallelism: 1,
+        iterations: pbkdf2Iterations,
+        ...(passwordPepper !== undefined ? { pepper: passwordPepper } : {}),
+      }
+    : {
+        ...PRODUCTION_ARGON2,
+        iterations: pbkdf2Iterations,
+        ...(passwordPepper !== undefined ? { pepper: passwordPepper } : {}),
+      };
   // No DRM configuration is read on this branch.
   const drmBaseUrl = undefined;
   const drmClientId = undefined;
@@ -430,6 +450,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     storageMaxRetries,
     isProduction,
     jwtSecret,
+    ...(jwtSecretPrevious !== undefined ? { jwtSecretPrevious } : {}),
     authIssuer: parseIdentifierValue(env['AUTH_ISSUER'], 'AUTH_ISSUER'),
     authAudience: parseIdentifierValue(env['AUTH_AUDIENCE'], 'AUTH_AUDIENCE'),
     allowedOrigins,

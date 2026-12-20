@@ -113,8 +113,10 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   const identity = createIdentityModule({
     prisma: deps.prisma,
     redis: deps.redisClient,
+    storage: createStorageClient(deps.config),
     auth: {
       secret: deps.config.jwtSecret,
+      ...(deps.config.jwtSecretPrevious ? { previousSecret: deps.config.jwtSecretPrevious } : {}),
       issuer: deps.config.authIssuer,
       audience: deps.config.authAudience,
       allowedOrigins: deps.config.allowedOrigins,
@@ -131,6 +133,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
     redis: deps.redisClient,
     auth: {
       secret: deps.config.jwtSecret,
+      ...(deps.config.jwtSecretPrevious ? { previousSecret: deps.config.jwtSecretPrevious } : {}),
       issuer: deps.config.authIssuer,
       audience: deps.config.authAudience,
       allowedOrigins: deps.config.allowedOrigins,

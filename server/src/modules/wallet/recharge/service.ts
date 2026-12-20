@@ -9,7 +9,7 @@ import {
 import { pushLiveSignalToAdmins } from '../../notifications/live-signal.js';
 import { Prisma } from '@prisma/client';
 import { ApiError } from '../../identity/errors.js';
-import { audit } from '../../catalog/audit.js';
+import { auditBestEffort } from '../../catalog/audit.js';
 import type { PaymentChannelConfig } from '../../../config.js';
 import type { StorageClient } from '../../../infra/storage.js';
 import { compensateEntry, getOrCreateWallet, lockWallet, postEntry } from '../ledger.js';
@@ -207,13 +207,13 @@ export async function submitRecharge(
             data: { state: 'COMMITTED' },
           });
         }
-        await audit(tx, {
+        await auditBestEffort(tx, {
           actorUserId: studentId,
           action: 'RECHARGE_SUBMITTED',
           entityType: 'RechargeRequest',
           entityId: request.id,
           metadata: { amountPiastres, channel: input.channel },
-        }).catch(() => undefined);
+        });
         return request;
       }),
     );
@@ -401,20 +401,16 @@ export async function reviewRecharge(
     const request = await tx.rechargeRequest.findUniqueOrThrow({ where: { id: requestId } });
     // Recharge is already credited + flipped; isolate audit/notification errors so
     // an audit glitch never drops the student notification or fails the committed approval.
-    try {
-      await audit(tx, {
-        actorUserId: reviewerId,
-        action: input.decision === 'APPROVE' ? 'RECHARGE_APPROVED' : 'RECHARGE_REJECTED',
-        entityType: 'RechargeRequest',
-        entityId: request.id,
-        metadata:
-          input.decision === 'APPROVE'
-            ? { amountPiastres: request.amountPiastres, channel: request.channel }
-            : { channel: request.channel },
-      });
-    } catch {
-      // Best-effort audit after committed state flip.
-    }
+    await auditBestEffort(tx, {
+      actorUserId: reviewerId,
+      action: input.decision === 'APPROVE' ? 'RECHARGE_APPROVED' : 'RECHARGE_REJECTED',
+      entityType: 'RechargeRequest',
+      entityId: request.id,
+      metadata:
+        input.decision === 'APPROVE'
+          ? { amountPiastres: request.amountPiastres, channel: request.channel }
+          : { channel: request.channel },
+    });
     const pendingNotification = await recordRecharge(tx, request.id).catch(() => null);
     return { request, pendingNotification };
   }));

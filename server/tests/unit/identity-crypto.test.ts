@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { hashPassword, verifyPassword } from '../../src/modules/identity/password.js';
+import {
+  hashPassword,
+  needsPasswordRehash,
+  verifyPassword,
+} from '../../src/modules/identity/password.js';
 import {
   generateRefreshSecret,
   sha256Hex,
@@ -29,6 +33,32 @@ describe('pbkdf2-sha256 password hashing', () => {
     expect(await verifyPassword(hash, 'correct horse battery staple')).toBe(true);
     expect(await verifyPassword(hash, 'wrong password here!')).toBe(false);
     expect(await verifyPassword('not-a-hash', 'whatever password')).toBe(false);
+  });
+
+  it('supports optional HMAC-SHA256 peppered hashes ($pbkdf2-sha256-p1$) and transparent rehash checks', async () => {
+    const pepper = 'p'.repeat(32);
+    const otherPepper = 'q'.repeat(32);
+    const pepperedParams = { ...FAST_ARGON, pepper };
+
+    const legacyHash = await hashPassword('correct horse battery staple', FAST_ARGON);
+    expect(legacyHash.startsWith('$pbkdf2-sha256$')).toBe(true);
+    // Legacy hashes continue verifying whether or not pepper is supplied.
+    expect(await verifyPassword(legacyHash, 'correct horse battery staple')).toBe(true);
+    expect(await verifyPassword(legacyHash, 'correct horse battery staple', pepper)).toBe(true);
+    // Rehash is required when pepper is enabled on an unpeppered legacy hash.
+    expect(needsPasswordRehash(legacyHash, FAST_ARGON)).toBe(false);
+    expect(needsPasswordRehash(legacyHash, pepperedParams)).toBe(true);
+
+    const pepperedHash = await hashPassword('correct horse battery staple', pepperedParams);
+    expect(pepperedHash.startsWith('$pbkdf2-sha256-p1$')).toBe(true);
+    expect(await verifyPassword(pepperedHash, 'correct horse battery staple', pepper)).toBe(true);
+    expect(await verifyPassword(pepperedHash, 'wrong password here!', pepper)).toBe(false);
+    // Fail closed when pepper is missing or mismatched.
+    expect(await verifyPassword(pepperedHash, 'correct horse battery staple')).toBe(false);
+    expect(await verifyPassword(pepperedHash, 'correct horse battery staple', otherPepper)).toBe(false);
+    // Current peppered hash at matching iterations does not need rehash; lower iterations does.
+    expect(needsPasswordRehash(pepperedHash, pepperedParams)).toBe(false);
+    expect(needsPasswordRehash(pepperedHash, { ...pepperedParams, iterations: 100_000 })).toBe(true);
   });
 });
 
@@ -67,6 +97,59 @@ describe('access tokens', () => {
     expect(() => verifyAccessToken('garbage.token.here', TOKEN_CONFIG, at)).toThrowError(
       expect.objectContaining({ code: 'TOKEN_INVALID' }),
     );
+  });
+
+  it('supports zero-downtime dual-secret verification via previousSecret', () => {
+    const at = 1_700_000_000_000;
+    const prevSecret = 'previous-secret-that-is-at-least-32-chars';
+    const nextSecret = 'next-secret-that-is-also-at-least-32-chars';
+    const thirdSecret = 'unrelated-third-secret-at-least-32-chars!';
+    const rotatedConfig = {
+      ...TOKEN_CONFIG,
+      secret: nextSecret,
+      previousSecret: prevSecret,
+    };
+
+    // Tokens signed with previousSecret verify cleanly during rotation.
+    const { token: prevToken, jti: prevJti } = signAccessToken(
+      { sub: 'u-prev', role: 'STUDENT', sid: 's-prev' },
+      { ...TOKEN_CONFIG, secret: prevSecret },
+      at,
+    );
+    expect(verifyAccessToken(prevToken, rotatedConfig, at)).toMatchObject({
+      sub: 'u-prev',
+      role: 'STUDENT',
+      sid: 's-prev',
+      jti: prevJti,
+    });
+
+    // Expired tokens signed with previousSecret still fail with SESSION_EXPIRED.
+    expect(() =>
+      verifyAccessToken(prevToken, rotatedConfig, at + 15 * 60 * 1000 + 1000),
+    ).toThrowError(expect.objectContaining({ code: 'SESSION_EXPIRED' }));
+
+    // Tokens signed with a wrong third secret fail with TOKEN_INVALID.
+    const { token: thirdToken } = signAccessToken(
+      { sub: 'u-third', role: 'STUDENT', sid: 's-third' },
+      { ...TOKEN_CONFIG, secret: thirdSecret },
+      at,
+    );
+    expect(() => verifyAccessToken(thirdToken, rotatedConfig, at)).toThrowError(
+      expect.objectContaining({ code: 'TOKEN_INVALID' }),
+    );
+
+    // Newly signed tokens always use primary secret (not previousSecret).
+    const { token: newToken } = signAccessToken(
+      { sub: 'u-new', role: 'ADMIN', sid: 's-new' },
+      rotatedConfig,
+      at,
+    );
+    expect(verifyAccessToken(newToken, { ...TOKEN_CONFIG, secret: nextSecret }, at)).toMatchObject({
+      sub: 'u-new',
+    });
+    expect(() =>
+      verifyAccessToken(newToken, { ...TOKEN_CONFIG, secret: prevSecret }, at),
+    ).toThrowError(expect.objectContaining({ code: 'TOKEN_INVALID' }));
   });
 });
 

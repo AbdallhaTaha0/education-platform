@@ -182,4 +182,18 @@ describe('initial public HTML and HTTP semantics', () => {
     expect(sitemap.status).toBe(200);
     expect(sitemap.headers['cache-control']).toBe('public, max-age=300');
   });
+  it('emits narrowed HTML CSP without wasm-unsafe-eval or wildcard https: sources', async () => {
+    const res = await request(fixture().app).get('/en');
+    const csp = res.headers['content-security-policy'] ?? '';
+    expect(csp).not.toContain('wasm-unsafe-eval');
+    expect(csp).not.toMatch(/img-src[^;]*\bhttps:;/);
+    expect(csp).not.toMatch(/media-src[^;]*\bhttps:;/);
+    expect(csp).not.toMatch(/connect-src[^;]*\bhttps:;/);
+    expect(csp).toContain("script-src 'self' https://static.cloudflareinsights.com");
+    expect(csp).toContain("img-src 'self' data: blob: https://*.r2.cloudflarestorage.com");
+    expect(csp).toContain("media-src 'self' blob: https://*.r2.cloudflarestorage.com");
+    expect(csp).toContain(
+      "connect-src 'self' wss: https://*.r2.cloudflarestorage.com https://cloudflareinsights.com https://static.cloudflareinsights.com",
+    );
+  });
 });

@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { ApiError } from '../identity/errors.js';
 import { rateLimit } from '../identity/middleware.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
-import { audit } from '../catalog/audit.js';
+import { auditBestEffort } from '../catalog/audit.js';
 import { actorId, adminRead } from './shared.js';
 
 export const CSV_MAX_ROWS = 5000;
@@ -430,13 +430,13 @@ export function createExportsRouter(prisma: PrismaClient): Router {
           }
         }
 
-        await audit(prisma, {
+        await auditBestEffort(prisma, {
           actorUserId: actorId(req),
           action: 'ADMIN_CSV_EXPORTED',
           entityType: 'Export',
           entityId: entity,
           metadata: { entity, rowCount: rows.length, truncated },
-        }).catch(() => undefined);
+        });
 
         const dateStamp = new Date().toISOString().slice(0, 10);
         const csv = buildCsv(headers, rows);

@@ -1,11 +1,20 @@
+import { randomBytes } from 'node:crypto';
 import type { IdentityContext } from './service.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { ensureRedis } from '../../infra/redis.js';
+import { getLogger } from '../../logger.js';
+import { isValidEssayStorageKey } from '../assessments/essay-image.js';
+import { logAuditWriteFailure } from '../catalog/audit.js';
 import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { ApiError } from './errors.js';
-import { checkRateLimit, rateLimited } from './rateLimit.js';
-import { normalizeDisplayName, rejectPrivilegeFields, validatePassword } from './validation.js';
+import { ADMIN_PASSWORD_RESET_LIMIT, checkRateLimit, rateLimited } from './rateLimit.js';
+import {
+  normalizeDisplayName,
+  PASSWORD_MAX_LENGTH,
+  rejectPrivilegeFields,
+  validatePassword,
+} from './validation.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { SESSION_TOMBSTONE_TTL_SEC, tombstoneKey, toSafeUser } from './store.js';
 import { sha256Hex } from './tokens.js';
@@ -44,7 +53,7 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
     if (
       typeof body.currentPassword !== 'string' ||
       body.currentPassword.length > 256 ||
-      !(await verifyPassword(user.passwordHash, body.currentPassword))
+      !(await verifyPassword(user.passwordHash, body.currentPassword, ctx.auth.argon2.pepper))
     ) {
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
     }
@@ -111,7 +120,13 @@ export async function updateProfile(ctx: IdentityContext, userId: string, sessio
                 metadata: { method: 'PROFILE', revokedSessions: toRevoke.length },
               },
             })
-            .catch(() => undefined);
+            .catch((err) => {
+              logAuditWriteFailure(err, {
+                action: 'PASSWORD_CHANGED',
+                entityType: 'User',
+                entityId: userId,
+              });
+            });
         }
       }
       return { user: toSafeUser(updated), revokedIds: toRevoke.map((s) => s.id) };
@@ -650,4 +665,392 @@ export async function setStudentAccountStatus(
     }
   }
   return { student, revokedSessions: revokedIds.length };
+}
+
+function anonymizedPhoneForStudent(studentId: string): string {
+  const hex = studentId.replace(/-/g, '').slice(0, 12);
+  const digits = (BigInt(`0x${hex}`) % 10_000_000_000n).toString().padStart(10, '0');
+  return `+20000${digits}`;
+}
+
+function extractEssayImageKeys(answers: unknown, studentId: string): string[] {
+  if (!Array.isArray(answers)) return [];
+  const prefix = `essay-answers/${studentId}/`;
+  const keys: string[] = [];
+  for (const item of answers) {
+    if (!item || typeof item !== 'object') continue;
+    const image = (item as { image?: unknown }).image;
+    if (!image || typeof image !== 'object') continue;
+    const key = (image as { storageKey?: unknown }).storageKey;
+    if (typeof key === 'string' && key.startsWith(prefix) && isValidEssayStorageKey(key)) {
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+export interface AnonymizeStudentResult {
+  studentId: string;
+  anonymizedAt: string;
+  revokedSessions: number;
+  revokedSubscriptions: number;
+  deletedProofCount: number;
+  deletedEssayImageCount: number;
+}
+
+/**
+ * Audited, step-up verified student account anonymization (privacy deletion).
+ * Scrubs all student PII across User/StudentProfile/RechargeRequest/RechargeProof,
+ * revokes active sessions, subscriptions, and playback, deletes private R2 objects
+ * best-effort, and preserves append-only financial/ledger records.
+ */
+export async function anonymizeStudent(
+  ctx: IdentityContext,
+  adminUserId: string,
+  studentId: string,
+  rawBody: unknown,
+): Promise<AnonymizeStudentResult> {
+  rejectPrivilegeFields(rawBody);
+  if (!UUID_PATTERN.test(studentId)) {
+    throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+  }
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid anonymization request.');
+  }
+  const body = rawBody as Record<string, unknown>;
+  if (Object.keys(body).some((k) => !['adminPassword', 'reason'].includes(k))) {
+    throw new ApiError(400, 'INVALID_FIELD', 'Only adminPassword and reason are permitted.');
+  }
+  const adminPassword = body['adminPassword'];
+  if (
+    typeof adminPassword !== 'string' ||
+    adminPassword.length === 0 ||
+    adminPassword.length > PASSWORD_MAX_LENGTH
+  ) {
+    throw new ApiError(403, 'INVALID_ADMIN_PASSWORD', 'Admin password is incorrect.');
+  }
+  const rawReason = body['reason'];
+  if (typeof rawReason !== 'string') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Reason is required (3 to 300 characters).', {
+      field: 'reason',
+    });
+  }
+  const reason = rawReason.trim();
+  if (reason.length < 3 || reason.length > 300) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Reason must be between 3 and 300 characters.', {
+      field: 'reason',
+    });
+  }
+
+  if (ctx.redis && typeof ctx.redis.checkRateLimit === 'function') {
+    await ensureRedis(ctx.redis);
+    const rl = await checkRateLimit(
+      ctx.redis,
+      'admin-student-anonymize:actor',
+      adminUserId,
+      ADMIN_PASSWORD_RESET_LIMIT,
+    );
+    if (!rl.allowed) {
+      throw rateLimited(rl.retryAfterSec);
+    }
+  }
+
+  // Step-up authentication: verify the acting admin's password.
+  const admin = await ctx.prisma.user.findUnique({
+    where: { id: adminUserId },
+    select: { id: true, role: true, passwordHash: true },
+  });
+  if (!admin || admin.role !== 'ADMIN') {
+    throw new ApiError(403, 'FORBIDDEN', 'Admin access is required.');
+  }
+  const verified = await verifyPassword(
+    admin.passwordHash,
+    adminPassword,
+    ctx.auth.argon2.pepper,
+  );
+  if (!verified) {
+    throw new ApiError(403, 'INVALID_ADMIN_PASSWORD', 'Admin password is incorrect.');
+  }
+
+  // Pre-validate target before hashing an unusable replacement password.
+  const preTarget = await ctx.prisma.user.findUnique({
+    where: { id: studentId },
+    select: { id: true, role: true, email: true, disabledReason: true },
+  });
+  if (!preTarget) {
+    throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+  }
+  if (preTarget.role !== 'STUDENT') {
+    throw new ApiError(403, 'FORBIDDEN', 'Only student accounts can be anonymized.');
+  }
+  if (preTarget.disabledReason === 'anonymized' && preTarget.email.endsWith('@anonymized.invalid')) {
+    throw new ApiError(409, 'STUDENT_ALREADY_ANONYMIZED', 'Student account has already been anonymized.');
+  }
+
+  const anonymizedEmail = `deleted-${studentId}@anonymized.invalid`;
+  const anonymizedPhone = anonymizedPhoneForStudent(studentId);
+  const unusablePasswordHash = await hashPassword(randomBytes(32).toString('hex'), ctx.auth.argon2);
+  const now = new Date(ctx.clock ? ctx.clock() : Date.now());
+
+  const outcome = await withEntityLocks([`user:${studentId}`], async () =>
+    ctx.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: studentId },
+        select: { id: true, role: true, email: true, disabledReason: true },
+      });
+      if (!target) {
+        throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+      }
+      if (target.role !== 'STUDENT') {
+        throw new ApiError(403, 'FORBIDDEN', 'Only student accounts can be anonymized.');
+      }
+      if (target.disabledReason === 'anonymized' && target.email.endsWith('@anonymized.invalid')) {
+        throw new ApiError(
+          409,
+          'STUDENT_ALREADY_ANONYMIZED',
+          'Student account has already been anonymized.',
+        );
+      }
+
+      // Step 1: Freeze account immediately (without setting terminal anonymized markers yet so
+      // a mid-flight failure under non-atomic D1 remains safely retryable) and revoke active
+      // sessions, tokens, playback, and subscriptions.
+      await tx.user.update({
+        where: { id: studentId },
+        data: { disabledAt: now },
+      });
+
+      const activeSessions = await tx.authSession.findMany({
+        where: { userId: studentId, revokedAt: null },
+        select: { id: true },
+      });
+      const revokedIds = activeSessions.map((s) => s.id);
+      if (revokedIds.length > 0) {
+        await tx.authSession.updateMany({
+          where: { userId: studentId, revokedAt: null },
+          data: { revokedAt: now, revokeReason: 'account-anonymized' },
+        });
+        for (const sidChunk of chunkForIn(revokedIds, 4)) {
+          await tx.refreshToken.updateMany({
+            where: { sessionId: { in: sidChunk }, consumed: false },
+            data: { consumed: true, consumedAt: now },
+          });
+        }
+      }
+
+      if (tx.passwordResetToken?.updateMany) {
+        await tx.passwordResetToken.updateMany({
+          where: { userId: studentId, usedAt: null },
+          data: { usedAt: now },
+        });
+        await tx.passwordResetToken.updateMany({
+          where: { userId: studentId, requestedIp: { not: null } },
+          data: { requestedIp: null },
+        });
+      }
+
+      if (tx.playbackReference?.updateMany) {
+        await tx.playbackReference.updateMany({
+          where: { studentId, provider: 'NO_DRM', status: 'ACTIVE' },
+          data: {
+            status: 'TERMINATED',
+            terminationStatus: 'COMPLETED',
+            pendingEndReason: null,
+            nextTerminationAt: null,
+            endedAt: now,
+          },
+        });
+      }
+
+      let revokedSubscriptions = 0;
+      if (tx.subscription?.updateMany) {
+        const subRes = await tx.subscription.updateMany({
+          where: { studentId, revokedAt: null },
+          data: {
+            revokedAt: now,
+            revokedByUserId: adminUserId,
+            revokedReason: 'account_anonymized',
+          },
+        });
+        revokedSubscriptions = subRes.count;
+      }
+
+      // Step 2: Collect all private R2 object keys BEFORE nulling RechargeProof.storageKey and
+      // persist DELETE markers in MaterialObject so cron guarantees eventual R2 cleanup on crash.
+      const proofRows = tx.rechargeProof?.findMany
+        ? await tx.rechargeProof.findMany({
+            where: {
+              request: { studentId },
+              OR: [{ bytes: { not: null } }, { storageKey: { not: null } }],
+            },
+            select: { requestId: true, storageKey: true },
+          })
+        : [];
+      const proofStorageKeys = proofRows
+        .map((p) => p.storageKey)
+        .filter((k): k is string => typeof k === 'string' && k.length > 0);
+
+      const essayKeySet = new Set<string>();
+      if (tx.assessmentSubmission?.findMany) {
+        const submissions = await tx.assessmentSubmission.findMany({
+          where: { studentId },
+          select: { answers: true },
+        });
+        for (const sub of submissions) {
+          for (const key of extractEssayImageKeys(sub.answers, studentId)) {
+            essayKeySet.add(key);
+          }
+        }
+      }
+      if (tx.materialObject?.findMany) {
+        const mats = await tx.materialObject.findMany({
+          where: { storageKey: { startsWith: `essay-answers/${studentId}/` } },
+          select: { storageKey: true },
+        });
+        for (const m of mats) {
+          essayKeySet.add(m.storageKey);
+        }
+      }
+      const essayStorageKeys = [...essayKeySet];
+      const allKeysToMark = [...new Set([...proofStorageKeys, ...essayStorageKeys])];
+      if (allKeysToMark.length > 0 && tx.materialObject) {
+        for (const storageKey of allKeysToMark) {
+          if (typeof tx.materialObject.upsert === 'function') {
+            await tx.materialObject.upsert({
+              where: { storageKey },
+              create: { storageKey, state: 'DELETE' },
+              update: { state: 'DELETE' },
+            });
+          } else if (typeof tx.materialObject.updateMany === 'function') {
+            await tx.materialObject.updateMany({
+              where: { storageKey },
+              data: { state: 'DELETE' },
+            });
+          }
+        }
+      }
+
+      // Step 3: Scrub StudentProfile, RechargeProof, and RechargeRequest PII while preserving
+      // append-only financial/ledger records.
+      if (tx.studentProfile?.updateMany) {
+        await tx.studentProfile.updateMany({
+          where: { userId: studentId },
+          data: {
+            parentPhone: '+20000000000',
+            nationalIdCipher: null,
+            nationalIdFingerprint: null,
+            nationalIdLast4: null,
+            schoolName: null,
+          },
+        });
+      }
+
+      if (proofRows.length > 0 && tx.rechargeProof?.updateMany) {
+        for (const reqChunk of chunkForIn(
+          proofRows.map((p) => p.requestId),
+          4,
+        )) {
+          await tx.rechargeProof.updateMany({
+            where: { requestId: { in: reqChunk } },
+            data: { bytes: null, storageKey: null, cleanedAt: now },
+          });
+        }
+      }
+      if (tx.rechargeRequest?.updateMany) {
+        await tx.rechargeRequest.updateMany({
+          where: { studentId },
+          data: {
+            senderName: 'Deleted Student',
+            senderPhone: '+20000000000',
+            proofFilename: 'redacted',
+          },
+        });
+      }
+
+      // Step 4 (Terminal): Commit User PII scrub + anonymized marker and mandatory AuditEvent.
+      await tx.user.update({
+        where: { id: studentId },
+        data: {
+          email: anonymizedEmail,
+          phone: anonymizedPhone,
+          displayName: 'Deleted Student',
+          passwordHash: unusablePasswordHash,
+          mustChangePassword: false,
+          disabledAt: now,
+          disabledReason: 'anonymized',
+        },
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          actorUserId: adminUserId,
+          action: 'STUDENT_ANONYMIZED',
+          entityType: 'User',
+          entityId: studentId,
+          metadata: {
+            reason,
+            revokedSessions: revokedIds.length,
+            revokedSubscriptions,
+            deletedProofCount: proofRows.length,
+            deletedEssayImageCount: essayStorageKeys.length,
+          },
+        },
+      });
+
+      return {
+        revokedIds,
+        revokedSubscriptions,
+        deletedProofCount: proofRows.length,
+        proofStorageKeys,
+        essayStorageKeys,
+      };
+    }),
+  );
+
+  // Step 5 (Post-commit best-effort): Push session tombstones + WS disconnects, then delete
+  // private R2 objects (leaving MaterialObject in state='DELETE' on failure for cron retry).
+  if (outcome.revokedIds.length > 0) {
+    if (ctx.redis) {
+      try {
+        await ensureRedis(ctx.redis);
+        for (const sid of outcome.revokedIds) {
+          if (typeof ctx.redis.setTombstone === 'function') {
+            await ctx.redis.setTombstone(sid, SESSION_TOMBSTONE_TTL_SEC);
+          } else {
+            await ctx.redis.set(tombstoneKey(sid), '1', 'EX', SESSION_TOMBSTONE_TTL_SEC);
+          }
+        }
+      } catch {
+        // Best-effort cross-replica accelerator; DB revocation + disabledAt are authoritative.
+      }
+    }
+    for (const sid of outcome.revokedIds) {
+      await pushSessionRevoked(studentId, sid).catch(() => undefined);
+    }
+  }
+
+  const allObjectKeys = [...new Set([...outcome.proofStorageKeys, ...outcome.essayStorageKeys])];
+  if (allObjectKeys.length > 0 && ctx.storage) {
+    for (const storageKey of allObjectKeys) {
+      try {
+        await ctx.storage.deleteObject(storageKey);
+        if (ctx.prisma.materialObject?.deleteMany) {
+          await ctx.prisma.materialObject
+            .deleteMany({ where: { storageKey } })
+            .catch(() => undefined);
+        }
+      } catch (err) {
+        getLogger().warn({ err, studentId }, 'anonymize_storage_delete_failed');
+      }
+    }
+  }
+
+  return {
+    studentId,
+    anonymizedAt: now.toISOString(),
+    revokedSessions: outcome.revokedIds.length,
+    revokedSubscriptions: outcome.revokedSubscriptions,
+    deletedProofCount: outcome.deletedProofCount,
+    deletedEssayImageCount: outcome.essayStorageKeys.length,
+  };
 }
