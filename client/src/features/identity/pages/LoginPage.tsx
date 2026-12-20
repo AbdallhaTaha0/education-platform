@@ -114,6 +114,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               value={identifier}
               onChange={(e) => {
                 setIdentifier(e.target.value);
+                if (errorCode !== null) setErrorCode(null);
                 if (fieldErrors.identifier) {
                   setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
                 }
@@ -173,6 +174,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
+                if (errorCode !== null) setErrorCode(null);
                 if (fieldErrors.password) {
                   setFieldErrors((prev) => ({ ...prev, password: undefined }));
                 }
@@ -181,26 +183,10 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
             />
           </Field>
 
-          {!identifier.trim() || !password ? (
-            <p className="mt-3 text-center text-sm text-ink/80">
-              {ar
-                ? 'أدخل البريد الإلكتروني أو رقم الهاتف وكلمة المرور لتفعيل تسجيل الدخول.'
-                : 'Enter your email or mobile number and password to enable sign in.'}
-            </p>
-          ) : null}
-
           <FormActions className="mt-5">
             <Button
               type="submit"
-              disabled={busy || !identifier.trim() || !password}
-              disabledReason={
-                busy
-                  ? undefined
-                  : {
-                      ar: 'أدخل البريد الإلكتروني أو رقم الهاتف وكلمة المرور للمتابعة.',
-                      en: 'Enter your email or mobile number and password to continue.',
-                    }
-              }
+              disabled={busy}
               className="w-full sm:w-auto sm:min-w-[200px]"
             >
               <span key={busy ? 'busy' : 'idle'} className="fayq-label-swap">{busy ? t.loading : t.submitLogin}</span>

@@ -43,44 +43,50 @@ export type Route =
 
 export function routeFromHash(): Route {
   const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || (window.location.pathname === '/' || window.location.pathname === '/index.html' ? '' : '#/unknown');
-  if (hash === '#/admin/support') return 'admin-support';
-  if (hash === '#/admin/students') return 'admin-students';
-  if (hash === '#/admin/policies') return 'admin-policies';
-  if (hash === '#/admin/analytics') return 'admin-analytics';
-  if (hash === '#/admin/coupons') return 'admin-coupons';
-  if (hash === '#/admin/announcements') return 'admin-announcements';
-  if (hash === '#/admin/audit') return 'admin-audit';
-  if (hash === '#/support') return 'support';
-  if (hash === '#/terms') return 'terms';
-  if (hash === '#/privacy') return 'privacy';
-  if (hash === '#/refunds') return 'refunds';
-  if (hash === '#/practice') return 'practice';
-  if (hash === '#/admin/practice') return 'admin-practice';
-  if (hash === '#/admin/reviews') return 'admin-reviews';
-  if (hash.startsWith('#/assessment/')) return 'assessment';
-  if (hash === '#/register' || hash.startsWith('#/register?')) return 'register';
-  if (hash === '#/login' || hash.startsWith('#/login?')) return 'login';
-  if (hash === '#/forgot-password' || hash.startsWith('#/forgot-password?')) return 'forgot-password';
-  if (hash === '#/reset-password' || hash.startsWith('#/reset-password?')) return 'reset-password';
-  if (hash === '#/account/profile') return 'account-profile';
-  if (hash === '#/account') return 'account';
-  if (hash === '#/admin') return 'admin';
-  if (hash.startsWith('#/package/')) return 'package';
-  if (hash === '#/admin/packages') return 'admin-packages';
-  if (hash === '#/admin/summary') return 'admin-summary';
-  if (hash.startsWith('#/purchase/')) return 'purchase';
-  if (hash === '#/purchases') return 'purchases';
-  if (hash === '#/wallet/recharge' || hash.startsWith('#/wallet/recharge?')) return 'wallet-recharge';
-  if (hash === '#/wallet') return 'wallet';
-  if (hash === '#/dashboard') return 'dashboard';
-  if (hash === '#/notifications') return 'notifications';
-  if (hash.startsWith('#/learn/')) return 'learn';
-  if (hash === '#/admin/recharge' || hash.startsWith('#/admin/recharge?')) return 'admin-recharge';
-  if (hash.startsWith('#/courses/')) return 'course-detail';
-  if (hash === '#/courses') return 'courses';
-  if (hash.startsWith('#/admin/courses/')) return 'admin-course';
-  if (hash === '#/admin/catalog') return 'admin-catalog';
-  return !hash || hash==='#/' || hash==='#' ? 'home' : 'not-found';
+  const path = hash.split('?')[0] ?? '';
+  if (path === '#/admin/support') return 'admin-support';
+  if (path === '#/admin/students') return 'admin-students';
+  if (path === '#/admin/policies') return 'admin-policies';
+  if (path === '#/admin/analytics') return 'admin-analytics';
+  if (path === '#/admin/coupons') return 'admin-coupons';
+  if (path === '#/admin/announcements') return 'admin-announcements';
+  if (path === '#/admin/audit') return 'admin-audit';
+  if (path === '#/support') return 'support';
+  if (path === '#/terms') return 'terms';
+  if (path === '#/privacy') return 'privacy';
+  if (path === '#/refunds') return 'refunds';
+  if (path === '#/practice') return 'practice';
+  if (path === '#/admin/practice') return 'admin-practice';
+  if (path === '#/admin/reviews') return 'admin-reviews';
+  if (hash.startsWith('#/assessment/')) return hashSegment(hash, '#/assessment/') ? 'assessment' : 'not-found';
+  if (path === '#/register') return 'register';
+  if (path === '#/login') return 'login';
+  if (path === '#/forgot-password') return 'forgot-password';
+  if (path === '#/reset-password') return 'reset-password';
+  if (path === '#/account/profile') return 'account-profile';
+  if (path === '#/account') return 'account';
+  if (path === '#/admin') return 'admin';
+  if (hash.startsWith('#/package/')) return hashSegment(hash, '#/package/') ? 'package' : 'not-found';
+  if (path === '#/admin/packages') return 'admin-packages';
+  if (path === '#/admin/summary') return 'admin-summary';
+  if (hash.startsWith('#/purchase/')) return hashSegment(hash, '#/purchase/') ? 'purchase' : 'not-found';
+  if (path === '#/purchases') return 'purchases';
+  if (path === '#/wallet/recharge') return 'wallet-recharge';
+  if (path === '#/wallet') return 'wallet';
+  if (path === '#/dashboard') return 'dashboard';
+  if (path === '#/notifications') return 'notifications';
+  if (hash.startsWith('#/learn/')) return hashSegment(hash, '#/learn/') ? 'learn' : 'not-found';
+  if (path === '#/admin/recharge') return 'admin-recharge';
+  if (hash.startsWith('#/courses/')) return hashSegment(hash, '#/courses/') ? 'course-detail' : 'not-found';
+  if (path === '#/courses') return 'courses';
+  if (hash.startsWith('#/admin/courses/')) return hashSegment(hash, '#/admin/courses/') ? 'admin-course' : 'not-found';
+  if (path === '#/admin/catalog') return 'admin-catalog';
+  return !path || path === '#/' || path === '#' ? 'home' : 'not-found';
+}
+
+function hashSegment(hash: string, prefix: string): string {
+  if (!hash.startsWith(prefix)) return '';
+  return safeDecode((hash.slice(prefix.length).split('?')[0] ?? '').trim());
 }
 
 export function safeDecode(value: string): string {
@@ -91,30 +97,26 @@ export function safeDecode(value: string): string {
   }
 }
 
+export function assessmentIdFromHash(): string {
+  return hashSegment(window.location.hash, '#/assessment/');
+}
+
 export function planIdFromHash(): string {
-  const hash = window.location.hash;
-  if (hash.startsWith('#/purchase/')) return safeDecode(hash.slice('#/purchase/'.length));
-  return '';
+  return hashSegment(window.location.hash, '#/purchase/');
 }
 
 export function packageIdFromHash(): string {
   const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || '';
-  return hash.startsWith('#/package/')
-    ? safeDecode(hash.slice('#/package/'.length))
-    : '';
+  return hashSegment(hash, '#/package/');
 }
 
 export function slugFromHash(): string {
   const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || '';
-  if (hash.startsWith('#/courses/')) return safeDecode(hash.slice('#/courses/'.length));
-  return '';
+  return hashSegment(hash, '#/courses/');
 }
 
 export function adminCourseIdFromHash(): string {
-  const hash = window.location.hash;
-  if (hash.startsWith('#/admin/courses/'))
-    return safeDecode(hash.slice('#/admin/courses/'.length).split('?')[0] ?? '');
-  return '';
+  return hashSegment(window.location.hash, '#/admin/courses/');
 }
 
 export function adminCourseTabFromHash(): string | null {
@@ -142,9 +144,7 @@ export function adminCourseDeepLinkFromHash(): AdminCourseDeepLink {
 
 /** Course slug for the protected learning route (#/learn/:slug). */
 export function learnSlugFromHash(): string {
-  const hash = window.location.hash;
-  if (hash.startsWith('#/learn/')) return safeDecode(hash.slice('#/learn/'.length).split('?')[0] ?? '');
-  return '';
+  return hashSegment(window.location.hash, '#/learn/');
 }
 
 export function learnLessonFromHash(): string | null {
