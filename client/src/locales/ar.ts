@@ -293,6 +293,7 @@ export const ar = {
   learningLoadDashboardError: 'تعذّر تحميل دوراتك حاليًا. يرجى المحاولة مرة أخرى.',
   learningRetry: 'إعادة المحاولة',
   learningExpiryWarningHint: 'جدّد اشتراكك أو اشحن محفظتك مبكرًا لضمان استمرار وصولك إلى الدروس.',
+  learningExpiryWarningCourse: 'ينتهي اشتراكك في «{course}» خلال {days}',
   learningContinueWatching: 'استأنف التعلّم من حيث توقفت',
   learningCompleteRequiredAssessment: 'حل الاختبار المطلوب',
   learningReviewCourse: 'مراجعة الدورة',

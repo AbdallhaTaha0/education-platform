@@ -1,15 +1,22 @@
 import { ApiError } from '../identity/errors.js';
 import type { Content, Answer } from './contracts.js';
 
+let configuredCodingIdeEnv: NodeJS.ProcessEnv | undefined;
+
+/** Injects the runtime env used by internal assessment checks without mutating process.env. */
+export function setCodingIdeEnv(env?: NodeJS.ProcessEnv): void {
+  configuredCodingIdeEnv = env;
+}
+
 /** Release switch. Disabled unless an operator explicitly re-enables execution. */
-export function codingIdeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return parseCodingIdeEnabled(env['CODING_IDE_ENABLED']);
+export function codingIdeEnabled(env?: NodeJS.ProcessEnv): boolean {
+  return parseCodingIdeEnabled((env ?? configuredCodingIdeEnv ?? process.env)['CODING_IDE_ENABLED']);
 }
 export function parseCodingIdeEnabled(value: string | undefined): boolean {
   if (value !== undefined && value !== 'true' && value !== 'false') throw new Error('Invalid CODING_IDE_ENABLED (true or false required).');
   return value === 'true';
 }
-export function requireCodingIde(env: NodeJS.ProcessEnv = process.env): void {
+export function requireCodingIde(env?: NodeJS.ProcessEnv): void {
   if (!codingIdeEnabled(env)) throw new ApiError(503, 'IDE_DISABLED', 'Coding practice and assessments are temporarily unavailable.');
 }
 export function choiceOnly(value: unknown): value is Content {

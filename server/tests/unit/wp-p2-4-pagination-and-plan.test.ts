@@ -10,7 +10,8 @@ import { createWalletStudentRouter } from '../../src/modules/wallet/routes/stude
 import { createPlatformOpsRouter } from '../../src/modules/platform-ops/routes.js';
 import { csrfDigest, issueCsrfToken } from '../../src/modules/identity/csrf.js';
 import { signAccessToken } from '../../src/modules/identity/tokens.js';
-import { codingIdeEnabled } from '../../src/modules/assessments/availability.js';
+import { codingIdeEnabled, requireCodingIde, setCodingIdeEnv } from '../../src/modules/assessments/availability.js';
+import { parseListPage } from '../../src/list-pagination.js';
 
 const ADMIN_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const STUDENT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -258,7 +259,7 @@ describe('WP-P2-4: GET /catalog/plans/:planId', () => {
 });
 
 describe('WP-P2-4: additive pagination meta', () => {
-  it('returns pagination metadata for GET /catalog/courses when page/pageSize provided and bounds default to take: 100', async () => {
+  it('returns pagination metadata for GET /catalog/courses when page/pageSize provided and omits take when unpaginated', async () => {
     const courseFindMany = vi.fn(async () => [makeCourseFixture(3), makeCourseFixture(4)]);
     const courseCount = vi.fn(async () => 5);
     const app = makeCatalogApp({
@@ -275,7 +276,15 @@ describe('WP-P2-4: additive pagination meta', () => {
     const defaultRes = await request(app).get('/catalog/courses');
     expect(defaultRes.status).toBe(200);
     expect(defaultRes.body.data).not.toHaveProperty('pagination');
-    expect(courseFindMany).toHaveBeenCalledWith(expect.objectContaining({ take: 100 }));
+    expect(courseFindMany).toHaveBeenCalledTimes(1);
+    const defaultCall = (courseFindMany.mock.calls as unknown[][])[0]?.[0];
+    expect(defaultCall).not.toHaveProperty('take');
+    expect(defaultCall).not.toHaveProperty('skip');
+  });
+
+  it('allows pageSize up to 100 in parseListPage and rejects 101', () => {
+    expect(parseListPage({ pageSize: '100' })).toEqual({ page: 1, pageSize: 100 });
+    expect(() => parseListPage({ pageSize: '101' })).toThrow();
   });
 
   it('returns pagination metadata for GET /catalog/packages when page/pageSize provided', async () => {
@@ -458,5 +467,26 @@ describe('WP-P2-4: explicit env parameter on codingIdeEnabled', () => {
     expect(codingIdeEnabled({ CODING_IDE_ENABLED: 'true' })).toBe(true);
     expect(codingIdeEnabled({ CODING_IDE_ENABLED: 'false' })).toBe(false);
     expect(codingIdeEnabled({})).toBe(false);
+  });
+
+  it('uses injected env from setCodingIdeEnv over process.env for default callers', () => {
+    const original = process.env['CODING_IDE_ENABLED'];
+    process.env['CODING_IDE_ENABLED'] = 'false';
+    try {
+      setCodingIdeEnv({ CODING_IDE_ENABLED: 'true' });
+      expect(codingIdeEnabled()).toBe(true);
+      expect(() => requireCodingIde()).not.toThrow();
+
+      setCodingIdeEnv({ CODING_IDE_ENABLED: 'false' });
+      expect(codingIdeEnabled()).toBe(false);
+      expect(() => requireCodingIde()).toThrow();
+
+      setCodingIdeEnv(undefined);
+      expect(codingIdeEnabled()).toBe(false);
+    } finally {
+      setCodingIdeEnv(undefined);
+      if (original === undefined) delete process.env['CODING_IDE_ENABLED'];
+      else process.env['CODING_IDE_ENABLED'] = original;
+    }
   });
 });

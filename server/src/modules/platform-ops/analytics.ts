@@ -45,6 +45,7 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
         rechargeBuckets,
         groupedSubs,
         weeklyLearnerRows,
+        courseCompletionRows,
         pendingRechargesCount,
         totalStudents,
         newStudentsInRange,
@@ -81,6 +82,33 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
           FROM "LessonProgress"
           WHERE "updatedAt" >= ${sevenDaysAgo}
         `,
+        prisma.$queryRaw<Array<{ totalEnrollments: number | bigint; completedEnrollments: number | bigint }>>`
+          SELECT
+            COUNT(*) AS totalEnrollments,
+            COALESCE(SUM(CASE WHEN COALESCE(lc.totalLessons, 0) > 0 AND COALESCE(pc.completedLessons, 0) >= lc.totalLessons THEN 1 ELSE 0 END), 0) AS completedEnrollments
+          FROM (
+            SELECT DISTINCT s."studentId", s."courseId"
+            FROM "Subscription" s
+            WHERE s."revokedAt" IS NULL
+              AND s."startsAt" <= ${now}
+              AND (s."expiresAt" IS NULL OR s."expiresAt" > ${now})
+          ) ae
+          INNER JOIN "Course" c ON c."id" = ae."courseId" AND c."status" = 'PUBLISHED' AND c."deletionRequestedAt" IS NULL
+          LEFT JOIN (
+            SELECT cs."courseId", COUNT(l."id") AS totalLessons
+            FROM "CourseSection" cs
+            INNER JOIN "Lesson" l ON l."sectionId" = cs."id"
+            GROUP BY cs."courseId"
+          ) lc ON lc."courseId" = ae."courseId"
+          LEFT JOIN (
+            SELECT lp."studentId", cs."courseId", COUNT(DISTINCT lp."lessonId") AS completedLessons
+            FROM "LessonProgress" lp
+            INNER JOIN "Lesson" l ON l."id" = lp."lessonId"
+            INNER JOIN "CourseSection" cs ON cs."id" = l."sectionId"
+            WHERE lp."completedAt" IS NOT NULL
+            GROUP BY lp."studentId", cs."courseId"
+          ) pc ON pc."studentId" = ae."studentId" AND pc."courseId" = ae."courseId"
+        `,
         prisma.rechargeRequest.count({
           where: { status: 'PENDING' },
         }),
@@ -102,6 +130,8 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
           : Promise.resolve(0),
       ]);
       const weeklyLearnersCount = Number(weeklyLearnerRows[0]?.cnt ?? 0);
+      const totalCourseEnrollments = Number(courseCompletionRows[0]?.totalEnrollments ?? 0);
+      const completedCourseEnrollments = Number(courseCompletionRows[0]?.completedEnrollments ?? 0);
 
       const monthlyMap = new Map<
         string,
@@ -184,6 +214,10 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
       const previousMonthPiastres = monthlyRevenue[monthlyRevenue.length - 2]?.totalPiastres ?? 0;
       const lessonCompletionRate =
         totalProgressCount > 0 ? Math.round((completedProgressCount / totalProgressCount) * 100) : null;
+      const courseCompletionRate =
+        totalCourseEnrollments > 0
+          ? Math.round((completedCourseEnrollments / totalCourseEnrollments) * 100)
+          : null;
       const gradedTotal = correctSubmissionsCount + incorrectSubmissionsCount;
       const assessmentPassRate =
         gradedTotal > 0 ? Math.round((correctSubmissionsCount / gradedTotal) * 100) : null;
@@ -207,6 +241,9 @@ export function createAnalyticsRouter(prisma: PrismaClient): Router {
           totalStudents,
           newStudentsInRange,
           lessonCompletionRate,
+          totalCourseEnrollments,
+          completedCourseEnrollments,
+          courseCompletionRate,
           assessmentPassRate,
           channelTotals,
           monthlyRevenue,

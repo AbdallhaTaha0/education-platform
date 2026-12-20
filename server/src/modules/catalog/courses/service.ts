@@ -188,8 +188,7 @@ export async function listPublishedCourses(
     where,
     orderBy: { createdAt: 'desc' },
     include: { plans: true, subject: true, teacher: true },
-    take: paging ? paging.pageSize : DEFAULT_LIST_LIMIT,
-    ...(paging ? { skip: (paging.page - 1) * paging.pageSize } : {}),
+    ...(paging ? { take: paging.pageSize, skip: (paging.page - 1) * paging.pageSize } : {}),
   });
   return rows.map(toPublicCourse);
 }
@@ -235,8 +234,7 @@ export async function listCoursesAdmin(
     where: { revisionOwnerId: null },
     orderBy: { createdAt: 'desc' },
     include: { plans: true, subject: true, teacher: true, _count: { select: { sections: true } } },
-    take: paging ? paging.pageSize : DEFAULT_LIST_LIMIT,
-    ...(paging ? { skip: (paging.page - 1) * paging.pageSize } : {}),
+    ...(paging ? { take: paging.pageSize, skip: (paging.page - 1) * paging.pageSize } : {}),
   });
 }
 

@@ -288,6 +288,7 @@ export const en = {
   learningLoadDashboardError: 'Could not load your courses right now. Please try again.',
   learningRetry: 'Retry',
   learningExpiryWarningHint: 'Renew or top up your wallet early so your lessons stay uninterrupted.',
+  learningExpiryWarningCourse: 'Your access to "{course}" expires in {days}',
   learningContinueWatching: 'Continue watching',
   learningCompleteRequiredAssessment: 'Complete assessment',
   learningReviewCourse: 'Review course',

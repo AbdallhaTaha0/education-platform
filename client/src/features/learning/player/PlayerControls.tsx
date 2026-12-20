@@ -52,7 +52,12 @@ function saveStoredVolume(volume: number): void {
   }
 }
 
-const TIMEUPDATE_THROTTLE_MS = 250;
+/** Emits only when playback crosses into a different whole second. */
+export function shouldEmitTimeTick(prevTimeSec: number, nextTimeSec: number): boolean {
+  if (!Number.isFinite(nextTimeSec)) return false;
+  if (!Number.isFinite(prevTimeSec)) return true;
+  return Math.floor(prevTimeSec) !== Math.floor(nextTimeSec);
+}
 
 const PlayerSettingsMenu = memo(function PlayerSettingsMenu({
   lang,
@@ -359,8 +364,7 @@ export function PlayerControls({
     };
   }, [settingsOpen, settingsPage, useMobileSheet]);
   const [media, setMedia] = useState({ paused: true, time: 0, duration: 0, muted: false, volume: 1, rate: 1 });
-  const lastTimeUpdateRef = useRef(0);
-  const lastWholeSecondRef = useRef(-1);
+  const lastTimeRef = useRef(-1);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -381,8 +385,7 @@ export function PlayerControls({
     };
     const syncImmediate = () => {
       const nextTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      lastTimeUpdateRef.current = performance.now();
-      lastWholeSecondRef.current = Math.floor(Math.max(0, nextTime));
+      lastTimeRef.current = nextTime;
       setMedia({
         paused: video.paused,
         time: nextTime,
@@ -394,16 +397,8 @@ export function PlayerControls({
     };
     const syncTime = () => {
       const nextTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      const wholeSec = Math.floor(Math.max(0, nextTime));
-      const now = performance.now();
-      if (
-        wholeSec === lastWholeSecondRef.current &&
-        now - lastTimeUpdateRef.current < TIMEUPDATE_THROTTLE_MS
-      ) {
-        return;
-      }
-      lastTimeUpdateRef.current = now;
-      lastWholeSecondRef.current = wholeSec;
+      if (!shouldEmitTimeTick(lastTimeRef.current, nextTime)) return;
+      lastTimeRef.current = nextTime;
       setMedia((current) => (current.time === nextTime ? current : { ...current, time: nextTime }));
     };
     const events = [
@@ -444,8 +439,7 @@ export function PlayerControls({
     if (disabled || !video || !Number.isFinite(video.duration) || video.duration <= 0) return;
     const time = Math.min(video.duration, Math.max(0, video.currentTime + seconds));
     video.currentTime = time;
-    lastTimeUpdateRef.current = performance.now();
-    lastWholeSecondRef.current = Math.floor(Math.max(0, time));
+    lastTimeRef.current = time;
     setMedia(current => ({ ...current, time }));
   };
 
@@ -509,8 +503,7 @@ export function PlayerControls({
           if (video) {
             const time = Number(event.currentTarget.value);
             video.currentTime = time;
-            lastTimeUpdateRef.current = performance.now();
-            lastWholeSecondRef.current = Math.floor(Math.max(0, time));
+            lastTimeRef.current = time;
             setMedia(current => ({ ...current, time }));
           }
         }}
