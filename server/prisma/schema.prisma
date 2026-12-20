@@ -727,11 +727,16 @@ model Subscription {
   purchaseId String?   @unique
   packagePurchaseId String?
   packagePurchase PackagePurchase? @relation(fields: [packagePurchaseId], references: [id], onDelete: Cascade)
-  startsAt   DateTime
-  expiresAt  DateTime?
-  createdAt  DateTime @default(now())
+  startsAt        DateTime
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?
+  revokedReason   String?
+  createdAt       DateTime @default(now())
 
   @@index([studentId, courseId])
+  @@index([studentId, revokedAt])
+  @@index([courseId, revokedAt])
   @@index([courseId, expiresAt])
   @@index([expiresAt])
   @@unique([packagePurchaseId, courseId])

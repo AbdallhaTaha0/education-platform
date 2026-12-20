@@ -3,6 +3,7 @@ import { apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { IconShield } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
+import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
 import { useLang } from '../../../i18n';
 import { publicHref } from '../../../seo/paths';
 import { publishedPolicy } from '../pages/HelpPages';
@@ -24,25 +25,19 @@ export function LegalConsentModal({ open, onAccepted, onSignedOut }: LegalConsen
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'accept' | 'logout' | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const allChecked = privacyChecked && termsChecked && refundsChecked;
   const someChecked = privacyChecked || termsChecked || refundsChecked;
   const policy = publishedPolicy('privacy', ar);
+
+  useModalKeyboard(open, () => undefined, dialogRef, { closeOnEscape: false });
 
   useEffect(() => {
     if (selectAllRef.current) {
       selectAllRef.current.indeterminate = someChecked && !allChecked;
     }
   }, [someChecked, allChecked]);
-
-  useEffect(() => {
-    if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
 
   if (!open) return null;
 
@@ -86,6 +81,8 @@ export function LegalConsentModal({ open, onAccepted, onSignedOut }: LegalConsen
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fayq-fade-in fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
@@ -97,7 +94,12 @@ export function LegalConsentModal({ open, onAccepted, onSignedOut }: LegalConsen
             <IconShield size={20} />
           </span>
           <div>
-            <h2 id="legal-consent-title" className="text-lg font-extrabold text-ink sm:text-xl">
+            <h2
+              id="legal-consent-title"
+              data-dialog-initial
+              tabIndex={-1}
+              className="text-lg font-extrabold text-ink sm:text-xl"
+            >
               {ar ? 'سياسة الخصوصية والشروط والأحكام' : 'Privacy Policy & Terms'}
             </h2>
             <p className="text-xs text-muted sm:text-sm">

@@ -356,12 +356,12 @@ export async function recordExpiry(
       if (!installedAt) return false;
       if (
         await tx.subscription.count({
-          where: { studentId, courseId, startsAt: { lte: now }, expiresAt: null },
+          where: { studentId, courseId, revokedAt: null, startsAt: { lte: now }, expiresAt: null },
         })
       )
         return false;
       const group = await tx.subscription.aggregate({
-        where: { studentId, courseId, startsAt: { lte: now } },
+        where: { studentId, courseId, revokedAt: null, startsAt: { lte: now } },
         _max: { expiresAt: true },
       });
       const expiry = group._max.expiresAt;
@@ -418,7 +418,7 @@ export async function scanExpiries(prisma: PrismaClient, clock: Clock = Date.now
     SELECT s."studentId", s."courseId" FROM "Subscription" s
     JOIN "User" u ON u.id = s."studentId" AND u.role = 'STUDENT'
     LEFT JOIN "NotificationExpiryMarker" m ON m."studentId" = s."studentId" AND m."courseId" = s."courseId"
-    WHERE s."startsAt" <= ${now} GROUP BY s."studentId", s."courseId", m."recordedExpiry"
+    WHERE s."startsAt" <= ${now} AND s."revokedAt" IS NULL GROUP BY s."studentId", s."courseId", m."recordedExpiry"
     HAVING COUNT(*) = COUNT(s."expiresAt") AND MAX(s."expiresAt") <= ${now} AND MAX(s."expiresAt") > ${rollout.installedAt}
       AND (m."recordedExpiry" IS NULL OR MAX(s."expiresAt") > m."recordedExpiry")
     ORDER BY s."studentId", s."courseId" LIMIT ${limit}`;

@@ -379,6 +379,7 @@ export async function detectCrossedSubscriptions(
       const rows = await prisma.subscription.findMany({
         where: {
           studentId: { in: studentChunk },
+          revokedAt: null,
           startsAt: { lte: nowDate },
         },
         select: { studentId: true, courseId: true, expiresAt: true },

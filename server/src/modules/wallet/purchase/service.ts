@@ -232,6 +232,7 @@ export async function purchaseCourse(
       const now = new Date();
       if (await tx.subscription.findFirst({ where: {
         studentId, courseId: plan.course.id,
+        revokedAt: null,
         startsAt: { lte: now },
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       }, select: { id: true } })) {
@@ -475,7 +476,7 @@ export async function listMyPurchases(prisma: PrismaClient, studentId: string, l
     take: limit, skip,
   });
   const subs = await prisma.subscription.findMany({
-    where: { studentId, purchaseId: { in: rows.map((p) => p.id) } },
+    where: { studentId, revokedAt: null, purchaseId: { in: rows.map((p) => p.id) } },
   });
   const byPurchase = new Map(subs.map((s) => [s.purchaseId, s]));
   return rows.map((p) => {
@@ -513,7 +514,7 @@ export async function listMySubscriptions(
   skip = 0,
 ) {
   const rows = await prisma.subscription.findMany({
-    where: { studentId },
+    where: { studentId, revokedAt: null },
     orderBy: [{ expiresAt: 'desc' }, { id: 'desc' }],
     take: limit,
     skip,

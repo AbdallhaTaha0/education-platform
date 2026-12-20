@@ -1,5 +1,5 @@
 /** Student learning dashboard (M5). Active and expired subscriptions. */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { FormActions } from '../../../components/ui/FormActions';
@@ -17,6 +17,7 @@ import {
   SubscriptionCard,
 } from '../components/Learning';
 import { useLang, useTranslate } from '../../../i18n';
+import { formatArabicDays } from '../../../utils/arabicPlural';
 import type { LearningLabels } from '../components/Learning';
 
 export interface DashboardPageProps {
@@ -36,6 +37,10 @@ export function DashboardPage({
   const t = useTranslate();
   const { lang } = useLang();
   const [dashTab, setDashTab] = useState<'active' | 'expired'>('active');
+  const dashTabRefs = useRef<Record<'active' | 'expired', HTMLButtonElement | null>>({
+    active: null,
+    expired: null,
+  });
 
   const labels = useMemo<LearningLabels>(
     () => ({
@@ -57,12 +62,7 @@ export function DashboardPage({
     [t],
   );
 
-  const errorMessage =
-    errorCode === null
-      ? ''
-      : lang === 'ar'
-        ? 'تعذّر تحميل دوراتك حاليًا. يرجى المحاولة مرة أخرى.'
-        : t('learningLoadError');
+  const errorMessage = errorCode === null ? '' : t('learningLoadDashboardError');
   const signInLost = [
     'TOKEN_MISSING',
     'TOKEN_INVALID',
@@ -83,7 +83,7 @@ export function DashboardPage({
             </span>
             <div>
               <p className="text-xs font-extrabold text-primary-strong">
-                {lang === 'ar' ? 'مساحة التعلّم' : 'Learning workspace'}
+                {t('learningWorkspaceLabel')}
               </p>
               <h1 className="page-title mt-1 text-ink">{t('learningDashboardTitle')}</h1>
               <p className="mt-1.5 text-sm text-muted sm:text-base">
@@ -100,7 +100,7 @@ export function DashboardPage({
           ) : (
             <ErrorBlock
               message={errorMessage}
-              retryLabel={lang === 'ar' ? 'إعادة المحاولة' : t('retry')}
+              retryLabel={t('learningRetry')}
               onRetry={reload}
             />
           )
@@ -131,13 +131,11 @@ export function DashboardPage({
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold text-ink sm:text-base">
                         {lang === 'ar'
-                          ? `ينتهي اشتراكك في «${first.item.titleAr}» خلال ${first.daysLeft === 1 ? 'يوم واحد' : `${first.daysLeft} أيام`}`
+                          ? `ينتهي اشتراكك في «${first.item.titleAr}» خلال ${formatArabicDays(first.daysLeft, 'genitive')}`
                           : `Your access to "${first.item.titleEn}" expires in ${first.daysLeft} day${first.daysLeft === 1 ? '' : 's'}`}
                       </p>
                       <p className="mt-0.5 text-xs text-muted sm:text-sm">
-                        {lang === 'ar'
-                          ? 'جدّد اشتراكك أو اشحن محفظتك مبكرًا لضمان استمرار وصولك إلى الدروس.'
-                          : 'Renew or top up your wallet early so your lessons stay uninterrupted.'}
+                        {t('learningExpiryWarningHint')}
                       </p>
                     </div>
                   </div>
@@ -190,13 +188,13 @@ export function DashboardPage({
               return (
                 <section
                   data-testid="dashboard-continue-watching"
-                  aria-label={lang === 'ar' ? 'استأنف التعلّم من حيث توقفت' : 'Continue watching'}
+                  aria-label={t('learningContinueWatching')}
                   className="rounded-2xl border border-primary/45 bg-elevated p-5 shadow-rest sm:p-6"
                 >
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-extrabold uppercase tracking-wide text-primary-strong">
-                        {lang === 'ar' ? 'استأنف التعلّم من حيث توقفت' : 'Continue watching'}
+                        {t('learningContinueWatching')}
                       </p>
                       <h2 className="mt-1 break-words text-lg font-extrabold text-ink sm:truncate sm:text-xl">
                         {lang === 'ar' ? featured.titleAr : featured.titleEn}
@@ -242,7 +240,7 @@ export function DashboardPage({
                       >
                         <IconLock size={15} />
                         <span>
-                          {lang === 'ar' ? 'حل الاختبار المطلوب' : 'Complete assessment'}
+                          {t('learningCompleteRequiredAssessment')}
                         </span>
                       </Button>
                     ) : (
@@ -262,9 +260,7 @@ export function DashboardPage({
                         {next?.kind === 'COMPLETED' ? <IconCheck size={16} /> : <IconPlay size={16} />}
                         <span>
                           {next?.kind === 'COMPLETED'
-                            ? lang === 'ar'
-                              ? 'مراجعة الدورة'
-                              : 'Review course'
+                            ? t('learningReviewCourse')
                             : labels.continueLearning}
                         </span>
                       </Button>
@@ -277,34 +273,32 @@ export function DashboardPage({
             {data.studySummary && (data.active.length > 0 || data.expired.length > 0) ? (
               <section
                 data-testid="dashboard-study-summary"
-                aria-label={lang === 'ar' ? 'ملخص مذاكرتك هذا الأسبوع' : 'Your weekly study summary'}
+                aria-label={t('learningStudySummaryLabel')}
                 className="grid grid-cols-2 gap-3 sm:grid-cols-4"
               >
                 <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
                   <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'سلسلة المذاكرة' : 'Study streak'}
+                    {t('learningStreakLabel')}
                   </p>
                   <p className="mt-1 text-lg font-extrabold text-ink">
                     {lang === 'ar'
-                      ? `${data.studySummary.streakDays} ${data.studySummary.streakDays === 1 ? 'يوم' : 'أيام'}`
+                      ? formatArabicDays(data.studySummary.streakDays)
                       : `${data.studySummary.streakDays} day${data.studySummary.streakDays === 1 ? '' : 's'}`}
                   </p>
                 </div>
                 <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
                   <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'وقت المشاهدة (7 أيام)' : 'Watch time (7d)'}
+                    {t('learningWatchTime7d')}
                   </p>
                   <p className="mt-1 text-lg font-extrabold text-ink">
                     {data.studySummary.watchSecondsLast7Days > 0
-                      ? (formatDuration(data.studySummary.watchSecondsLast7Days) ?? (lang === 'ar' ? '0 د' : '0m'))
-                      : lang === 'ar'
-                        ? '0 د'
-                        : '0m'}
+                      ? (formatDuration(data.studySummary.watchSecondsLast7Days) ?? t('learningZeroMinutes'))
+                      : t('learningZeroMinutes')}
                   </p>
                 </div>
                 <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
                   <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'دروس مكتملة (7 أيام)' : 'Lessons done (7d)'}
+                    {t('learningLessonsDone7d')}
                   </p>
                   <p className="mt-1 text-lg font-extrabold text-ink">
                     {data.studySummary.lessonsCompletedLast7Days}
@@ -312,7 +306,7 @@ export function DashboardPage({
                 </div>
                 <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
                   <p className="text-[11px] font-bold text-muted">
-                    {lang === 'ar' ? 'اختبارات ناجحة (7 أيام)' : 'Assessments passed (7d)'}
+                    {t('learningAssessmentsPassed7d')}
                   </p>
                   <p className="mt-1 text-lg font-extrabold text-ink">
                     {data.studySummary.assessmentsPassedLast7Days}
@@ -324,23 +318,40 @@ export function DashboardPage({
             {data.expired.length > 0 ? (
               <div
                 role="tablist"
-                aria-label={lang === 'ar' ? 'أقسام الدورات' : 'Course sections'}
+                aria-label={t('learningCourseSectionsLabel')}
                 className="flex gap-1 rounded-xl border border-border bg-field p-1 md:hidden"
               >
                 {(
                   [
-                    ['active', lang === 'ar' ? 'الدورات الحالية' : 'Current courses', data.active.length],
-                    ['expired', lang === 'ar' ? 'المنتهية' : 'Expired', data.expired.length],
+                    ['active', t('learningTabCurrent'), data.active.length],
+                    ['expired', t('learningTabExpired'), data.expired.length],
                   ] as const
-                ).map(([id, label, tabCount]) => (
+                ).map(([id, label, tabCount], idx, list) => (
                   <button
                     key={id}
+                    ref={(el) => {
+                      dashTabRefs.current[id] = el;
+                    }}
                     type="button"
                     role="tab"
                     id={`dashboard-tab-${id}`}
                     aria-selected={dashTab === id}
                     aria-controls={id === 'active' ? 'dashboard-panel-active' : 'dashboard-panel-expired'}
+                    tabIndex={dashTab === id ? 0 : -1}
                     onClick={() => setDashTab(id)}
+                    onKeyDown={(e) => {
+                      const rtl = lang === 'ar';
+                      let nextIdx: number | null = null;
+                      if (e.key === 'ArrowRight') nextIdx = (idx + (rtl ? -1 : 1) + list.length) % list.length;
+                      else if (e.key === 'ArrowLeft') nextIdx = (idx + (rtl ? 1 : -1) + list.length) % list.length;
+                      else if (e.key === 'Home') nextIdx = 0;
+                      else if (e.key === 'End') nextIdx = list.length - 1;
+                      if (nextIdx === null) return;
+                      e.preventDefault();
+                      const nextId = list[nextIdx][0];
+                      setDashTab(nextId);
+                      dashTabRefs.current[nextId]?.focus();
+                    }}
                     className={`min-h-[44px] flex-1 rounded-lg px-3 py-2 text-sm font-bold tabular-nums transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
                       dashTab === id ? 'bg-primary text-primary-ink' : 'text-muted hover:text-ink'
                     }`}

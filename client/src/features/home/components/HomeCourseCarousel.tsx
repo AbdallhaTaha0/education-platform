@@ -8,6 +8,7 @@ import { gradeLabel } from '../../academic/model';
 import { usePublicCourses } from '../../catalog/hooks/usePublicCourses';
 import type { PublicCourse } from '../../catalog/types/models';
 import { homeHeroImage } from '../../../seo/metadata';
+import { getScrollBehavior, scrollSmoothIfAllowed } from '../../../utils/scroll';
 import learningBanner1280 from '../../../assets/fayq-learning-1280.webp';
 import aliTahaBanner1280 from '../../../assets/fayq-ali-taha-1280.webp';
 import saifBanner1280 from '../../../assets/fayq-saif-1280.webp';
@@ -88,7 +89,7 @@ export function HomeCourseCarousel({
     const firstCard = track.querySelector<HTMLElement>('[data-carousel-card]');
     const step = (firstCard?.offsetWidth ?? 340) + 18;
     const delta = (ar ? -1 : 1) * direction * step;
-    track.scrollBy({ left: delta, behavior: 'smooth' });
+    track.scrollBy({ left: delta, behavior: getScrollBehavior() });
     setActiveIndex((prev) =>
       Math.max(0, Math.min(visibleCourses.length - 1, prev + direction)),
     );
@@ -98,7 +99,7 @@ export function HomeCourseCarousel({
     const track = trackRef.current;
     if (!track) return;
     const cards = track.querySelectorAll<HTMLElement>('[data-carousel-card]');
-    cards[index]?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+    scrollSmoothIfAllowed(cards[index], { inline: 'start', block: 'nearest' });
     setActiveIndex(index);
   }
 
@@ -107,7 +108,6 @@ export function HomeCourseCarousel({
       id="catalog-section"
       className="hl-section"
       aria-labelledby="catalog-title"
-      aria-live="polite"
     >
       <div className="hl-wrap">
         <div className="hl-section__head">
@@ -287,14 +287,13 @@ export function HomeCourseCarousel({
             </div>
 
             {visibleCourses.length > 1 ? (
-              <div className="hl-carousel-dots" role="tablist" aria-label={c('شرائح الكورسات', 'Course slides')}>
+              <div className="hl-carousel-dots" role="group" aria-label={c('شرائح الكورسات', 'Course slides')}>
                 {visibleCourses.map((course, idx) => (
                   <button
                     key={course.id}
                     type="button"
-                    role="tab"
-                    aria-selected={activeIndex === idx}
-                    aria-label={ar ? `كورس ${idx + 1}` : `Course ${idx + 1}`}
+                    aria-current={activeIndex === idx ? 'true' : undefined}
+                    aria-label={ar ? `الانتقال إلى الكورس ${idx + 1}` : `Go to course ${idx + 1}`}
                     onClick={() => scrollToIndex(idx)}
                     className={`hl-dot${activeIndex === idx ? ' hl-dot--active' : ''}`}
                   />

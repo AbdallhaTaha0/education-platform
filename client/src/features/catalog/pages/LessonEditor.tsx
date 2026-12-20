@@ -9,6 +9,7 @@ import { StatusBadge } from '../../../components/ui/Dialog';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import { IconPlus, IconSearch } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
+import { scrollSmoothIfAllowed } from '../../../utils/scroll';
 import { OrderingControls } from '../components/OrderingControls';
 import { createLesson, patchLesson, reorderLessons } from '../api/client';
 import type { AdminLesson } from '../types/models';
@@ -89,7 +90,7 @@ export function LessonList({
     if (!revealCreated || selectedId !== revealCreated) return;
     if (addRef.current) addRef.current.open = false;
     editorRef.current?.focus({ preventScroll: true });
-    editorRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    scrollSmoothIfAllowed(editorRef.current, { block: 'start' });
     setRevealCreated(null);
   }, [revealCreated, selectedId]);
 

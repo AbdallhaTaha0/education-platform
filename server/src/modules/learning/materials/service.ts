@@ -184,7 +184,7 @@ export async function getStudentMaterials(
   }
 
   const subscriptions = await deps.prisma.subscription.findMany({
-    where: { studentId, courseId: course.id },
+    where: { studentId, courseId: course.id, revokedAt: null },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });
   const decision = evaluateEntitlement(subscriptions, course.id, deps.now());
@@ -267,7 +267,7 @@ export async function getResourceContent(
   }
 
   const subscriptions = await deps.prisma.subscription.findMany({
-    where: { studentId, courseId: course.id },
+    where: { studentId, courseId: course.id, revokedAt: null },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });
   const decision = evaluateEntitlement(subscriptions, course.id, deps.now());

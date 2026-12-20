@@ -61,7 +61,7 @@ export async function resolveCourse(opts: ResolveOptions): Promise<ResolvedCours
     throw new LearningError('LESSON_NOT_FOUND');
   }
   const subscriptions = await opts.prisma.subscription.findMany({
-    where: { studentId: opts.studentId, courseId: course.id },
+    where: { studentId: opts.studentId, courseId: course.id, revokedAt: null },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });
   const decision = evaluateEntitlement(subscriptions, course.id, opts.nowMs);

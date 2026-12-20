@@ -33,13 +33,21 @@ export function WebIDE({ value, onChange, beforeRun, disabled = false, disabledR
   const formatter = useRef<Worker | null>(null); const mounted = useRef(true);
   const host = useRef<HTMLDivElement>(null); const view = useRef<EditorView | null>(null); const frame = useRef<HTMLIFrameElement>(null);
   const callback = useRef(onChange); const source = useRef(value); const runId = useRef(''); const syncing = useRef(false);
+  const tabRefs = useRef<Partial<Record<'html' | 'css' | 'javascript', HTMLButtonElement | null>>>({});
+  const editorAriaLabel = (f: typeof activeFile, currentLang: typeof lang): string => {
+    const name = f === 'javascript' ? 'JavaScript' : f === 'python' ? 'Python' : f.toUpperCase();
+    return currentLang === 'ar' ? `محرر ${name}` : `${name} editor`;
+  };
   callback.current = onChange; source.current = value;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; formatter.current?.terminate(); pythonController.current?.abort(); }; }, []);
   useEffect(() => {
     if (!host.current) return;
-    const editor = new EditorView({ parent: host.current, doc: source.current[activeFile] ?? '', extensions: [basicSetup, keymap.of([indentWithTab]), indentUnit.of(activeFile === 'python' ? '    ' : '  '), activeFile === 'python' ? python() : activeFile === 'html' ? html() : activeFile === 'css' ? css() : javascript(), ideHighlight, EditorView.lineWrapping, EditorView.theme({ '&': { backgroundColor: 'transparent', color: 'inherit' }, '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--color-muted)', borderColor: 'var(--color-border)' }, '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--color-interactive)' }, '.cm-cursor': { borderLeftColor: 'var(--color-ink)' }, '.cm-selectionBackground': { backgroundColor: 'var(--ide-selection) !important' }, '.cm-content': { minHeight: '420px', fontFamily: 'monospace' } }), EditorView.contentAttributes.of({ 'aria-label': activeFile + ' editor', spellcheck: 'false' }), EditorView.updateListener.of((update) => { if (update.docChanged && !syncing.current) callback.current({ ...source.current, [activeFile]: update.state.doc.toString() }); })] });
+    const editor = new EditorView({ parent: host.current, doc: source.current[activeFile] ?? '', extensions: [basicSetup, keymap.of([indentWithTab]), indentUnit.of(activeFile === 'python' ? '    ' : '  '), activeFile === 'python' ? python() : activeFile === 'html' ? html() : activeFile === 'css' ? css() : javascript(), ideHighlight, EditorView.lineWrapping, EditorView.theme({ '&': { backgroundColor: 'transparent', color: 'inherit' }, '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--color-muted)', borderColor: 'var(--color-border)' }, '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--color-interactive)' }, '.cm-cursor': { borderLeftColor: 'var(--color-ink)' }, '.cm-selectionBackground': { backgroundColor: 'var(--ide-selection) !important' }, '.cm-content': { minHeight: '420px', fontFamily: 'monospace' } }), EditorView.contentAttributes.of({ 'aria-label': editorAriaLabel(activeFile, lang), spellcheck: 'false' }), EditorView.updateListener.of((update) => { if (update.docChanged && !syncing.current) callback.current({ ...source.current, [activeFile]: update.state.doc.toString() }); })] });
     view.current = editor; return () => { editor.destroy(); view.current = null; };
   }, [activeFile]);
+  useEffect(() => {
+    view.current?.contentDOM.setAttribute('aria-label', editorAriaLabel(activeFile, lang));
+  }, [activeFile, lang]);
   useEffect(() => { const editor = view.current; if (editor && editor.state.doc.toString() !== (value[activeFile] ?? '')) { syncing.current = true; try { editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value[activeFile] ?? '' } }); } finally { syncing.current = false; } } }, [value, activeFile]);
   useEffect(() => {
     const receive = (event: MessageEvent): void => {
@@ -116,9 +124,51 @@ export function WebIDE({ value, onChange, beforeRun, disabled = false, disabledR
       </summary>
       <textarea data-testid="ide-input" aria-label={label('المدخلات', 'Input')} dir="ltr" rows={3} maxLength={8192} value={input} onChange={(event) => setInput(event.target.value)} className="mt-2 w-full rounded-control border border-border bg-elevated p-3 font-mono text-ink" />
     </details>
-    {mode === 'web' ? <div role="tablist" aria-label={label('ملفات المشروع', 'Project files')} dir="ltr" className="mb-3 flex flex-wrap gap-2">{(['html', 'css', 'javascript'] as const).map((name) => <button type="button" role="tab" aria-selected={activeFile === name} key={name} className={`min-h-[44px] rounded-control border px-4 font-semibold ${activeFile === name ? 'border-primary bg-primary text-primary-ink' : 'border-border bg-surface text-ink'}`} onClick={() => setFile(name)}>{name === 'javascript' ? 'JavaScript' : name.toUpperCase()}</button>)}</div> : null}
+    {mode === 'web' ? (
+      <div role="tablist" aria-label={label('ملفات المشروع', 'Project files')} dir="ltr" className="mb-3 flex flex-wrap gap-2">
+        {(['html', 'css', 'javascript'] as const).map((name, idx, list) => (
+          <button
+            key={name}
+            ref={(el) => {
+              tabRefs.current[name] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`ide-tab-${name}`}
+            aria-selected={activeFile === name}
+            aria-controls="ide-editor-panel"
+            tabIndex={activeFile === name ? 0 : -1}
+            className={`min-h-[44px] rounded-control border px-4 font-semibold ${activeFile === name ? 'border-primary bg-primary text-primary-ink' : 'border-border bg-surface text-ink'}`}
+            onClick={() => setFile(name)}
+            onKeyDown={(e) => {
+              let nextIdx: number | null = null;
+              if (e.key === 'ArrowRight') nextIdx = (idx + 1) % list.length;
+              else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + list.length) % list.length;
+              else if (e.key === 'Home') nextIdx = 0;
+              else if (e.key === 'End') nextIdx = list.length - 1;
+              if (nextIdx === null) return;
+              e.preventDefault();
+              const nextName = list[nextIdx];
+              setFile(nextName);
+              tabRefs.current[nextName]?.focus();
+            }}
+          >
+            {name === 'javascript' ? 'JavaScript' : name.toUpperCase()}
+          </button>
+        ))}
+      </div>
+    ) : null}
     <div data-testid="ide-workspace" dir="ltr" className="grid min-w-0 gap-4 lg:grid-cols-2">
-      <div ref={host} data-testid="ide-editor" data-ide-language={activeFile} dir="ltr" className="ide-editor min-h-[420px] min-w-0 overflow-hidden rounded-control border border-border bg-elevated text-ink" />
+      <div
+        ref={host}
+        id="ide-editor-panel"
+        role={mode === 'web' ? 'tabpanel' : undefined}
+        aria-labelledby={mode === 'web' ? `ide-tab-${activeFile}` : undefined}
+        data-testid="ide-editor"
+        data-ide-language={activeFile}
+        dir="ltr"
+        className="ide-editor min-h-[420px] min-w-0 overflow-hidden rounded-control border border-border bg-elevated text-ink"
+      />
       <div data-testid="ide-console" dir={lang === 'ar' ? 'rtl' : 'ltr'} className="flex h-[460px] min-w-0 flex-col rounded-control border border-border bg-elevated p-3">
         <div className="mb-3 flex items-start justify-between gap-2"><h3 className="font-semibold">{label('المخرجات', 'Console')}</h3><IDEAction data-testid="ide-clear" variant="secondary" onClick={() => setLines([])} disabled={lines.length === 0} reason={label('المخرجات فارغة؛ لا يوجد شيء لمسحه.', 'The console is empty; there is nothing to clear.')}>{label('مسح المخرجات', 'Clear console')}</IDEAction></div>
         <pre dir="ltr" role="log" aria-label={label('مخرجات الكود', 'Code output')} aria-live="polite" className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words text-sm">{lines.map((line, i) => <span key={i} className={`block ${line.level === 'error' ? 'text-error-fg' : ''}`}>{line.message}</span>)}</pre>

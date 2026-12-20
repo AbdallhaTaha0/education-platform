@@ -49,6 +49,22 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
     backing: 'durable_object',
     reason: 'Admin operational write quota isolated from public RL_PUBLIC traffic.',
   },
+  'admin-export-csv': {
+    backing: 'durable_object',
+    reason: 'Admin CSV export quota (20/60s) isolated from public RL_PUBLIC traffic.',
+  },
+  'admin-user-status': {
+    backing: 'durable_object',
+    reason: 'Privileged admin account status toggle isolated from RL_LOGIN traffic.',
+  },
+  'admin-session-revoke': {
+    backing: 'durable_object',
+    reason: 'Privileged admin session revocation isolated from RL_LOGIN traffic.',
+  },
+  'admin-student-wallet-read': {
+    backing: 'durable_object',
+    reason: 'Admin read-only student wallet inspection isolated from public RL_PUBLIC traffic.',
+  },
   'support-contact-write': {
     backing: 'durable_object',
     reason: 'Distinct 20/60s admin mutation limit; no matching native binding.',

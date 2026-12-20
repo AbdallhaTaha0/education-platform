@@ -116,6 +116,7 @@ async function generateSnapshot(
     where: {
       studentId: input.studentId,
       courseId: { in: uniqueCourseIds },
+      revokedAt: null,
     },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });

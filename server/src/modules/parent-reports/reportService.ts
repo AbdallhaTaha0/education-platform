@@ -95,7 +95,7 @@ export async function courseRoster(
   if (cursorKey) {
     const cursorStudent = await prisma.user.findFirst({ where: {
       id: cursorKey.id, role: 'STUDENT', displayName: cursorKey.name,
-      subscriptions: { some: { courseId: args.courseId } },
+      subscriptions: { some: { courseId: args.courseId, revokedAt: null } },
     }, select: { id: true } });
     if (!cursorStudent) throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid cursor for this scope.');
   }
@@ -108,6 +108,7 @@ export async function courseRoster(
     FROM "Subscription" s
     JOIN "User" u ON u.id = s."studentId"
     WHERE s."courseId" = ${args.courseId}
+      AND s."revokedAt" IS NULL
       AND u.role = 'STUDENT'
       AND (${q} = '' OR LOWER(u."displayName") LIKE LOWER(${'%' + escapeLike(q) + '%'}) ESCAPE '\\')
       AND (${cursorKey?.name ?? ''} = '' OR (u."displayName" > ${cursorKey?.name ?? ''} OR (u."displayName" = ${cursorKey?.name ?? ''} AND s."studentId" > ${cursorKey?.id ?? ''})))
@@ -185,7 +186,7 @@ export async function studentCourseViews(
   });
   if (!course) throw new ApiError(404, 'NOT_FOUND', 'Course is not available.');
   const membership = await prisma.subscription.findFirst({
-    where: { studentId: args.studentId, courseId: args.courseId },
+    where: { studentId: args.studentId, courseId: args.courseId, revokedAt: null },
     select: { id: true },
   });
   if (!membership) throw new ApiError(404, 'NOT_FOUND', 'Membership is not available.');
@@ -264,6 +265,7 @@ export async function eligibleCoursesForStudent(
   const subs = await prisma.subscription.findMany({
     where: {
       studentId,
+      revokedAt: null,
       ...entitledSubscriptionWhere(nowMs),
     },
     select: { courseId: true },

@@ -24,6 +24,7 @@ async function fetchAnnouncementRecipientIds(
       const subs = await prisma.subscription.findMany({
         where: {
           courseId,
+          revokedAt: null,
           startsAt: { lte: now },
           OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
           student: { role: 'STUDENT', disabledAt: null },

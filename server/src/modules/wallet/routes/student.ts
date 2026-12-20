@@ -176,7 +176,10 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
       const { userId } = authOf(req);
       const paging = parseListPage(req.query);
       const pagination = paging
-        ? pageInfo(paging, await deps.prisma.subscription.count({ where: { studentId: userId } }))
+        ? pageInfo(
+            paging,
+            await deps.prisma.subscription.count({ where: { studentId: userId, revokedAt: null } }),
+          )
         : undefined;
       res.json(
         ok({

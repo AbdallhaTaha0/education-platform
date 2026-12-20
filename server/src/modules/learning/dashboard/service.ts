@@ -316,7 +316,7 @@ export async function loadDashboard(
   nowMs: number,
 ): Promise<DashboardPayload> {
   const subscriptions = await prisma.subscription.findMany({
-    where: { studentId },
+    where: { studentId, revokedAt: null },
     orderBy: { expiresAt: 'desc' },
     select: { courseId: true, startsAt: true, expiresAt: true },
   });

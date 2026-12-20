@@ -28,6 +28,7 @@ export async function packageReview(prisma: PrismaClient, studentId: string, pac
     where: {
       studentId,
       courseId: { in: row.members.map((m) => m.courseId) },
+      revokedAt: null,
       startsAt: { lte: now },
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     },
@@ -216,6 +217,7 @@ export async function purchasePackage(prisma: PrismaClient, studentId: string, r
       where: {
         studentId,
         courseId: { in: actualCourseIds },
+        revokedAt: null,
         startsAt: { lte: now },
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },

@@ -33,7 +33,15 @@ import {
 } from './google-oauth.js';
 import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
 import { sha256Hex, verifyAccessToken } from './tokens.js';
-import { updateProfile, studentDirectory, setStudentAccountStatus } from './profile.js';
+import {
+  updateProfile,
+  studentDirectory,
+  setStudentAccountStatus,
+  listAdmins,
+  setAdminAccountStatus,
+  revokeUserSession,
+  readStudentWalletAdmin,
+} from './profile.js';
 import { readStudentProfile, editStudentProfile } from './student-profile.js';
 import {
   adminResetStudentPassword,
@@ -449,6 +457,51 @@ export function createAdminRouter(ctx: IdentityContext): Router {
         req.ip,
       );
       res.status(200).json(ok(result));
+    }),
+  );
+
+  router.get('/students/:studentId/wallet', limit('admin-student-wallet-read', { windowSec: 60, max: 60 }), requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(ok(await readStudentWalletAdmin(ctx, String(req.params.studentId))));
+  }));
+
+  router.get('/users', requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(ok(await listAdmins(ctx, req.query)));
+  }));
+
+  router.patch(
+    '/users/:userId/status',
+    limit('admin-user-status', LOGIN_LIMIT),
+    requireOrigin,
+    requireAuth,
+    requireAdmin,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(ok(await setAdminAccountStatus(ctx, req.auth!.userId, String(req.params.userId), req.body)));
+    }),
+  );
+
+  router.delete(
+    '/users/:userId/sessions/:sessionId',
+    limit('admin-session-revoke', LOGIN_LIMIT),
+    requireOrigin,
+    requireAuth,
+    requireAdmin,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(
+        ok(
+          await revokeUserSession(
+            ctx,
+            req.auth!.userId,
+            String(req.params.userId),
+            String(req.params.sessionId),
+          ),
+        ),
+      );
     }),
   );
 

@@ -2,13 +2,119 @@ import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
 import { audit } from '../catalog/audit.js';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { pushLiveSignal } from '../notifications/live-signal.js';
 import { recordSubscriptionGranted } from '../notifications/producers.js';
-import { actorId, adminWrite } from './shared.js';
+import { actorId, adminRead, adminWrite } from './shared.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function computeSubState(
+  sub: { startsAt: Date; expiresAt: Date | null; revokedAt: Date | null },
+  now: Date,
+): 'REVOKED' | 'EXPIRED' | 'SCHEDULED' | 'ACTIVE' {
+  if (sub.revokedAt !== null) return 'REVOKED';
+  if (sub.startsAt > now) return 'SCHEDULED';
+  if (sub.expiresAt !== null && sub.expiresAt <= now) return 'EXPIRED';
+  return 'ACTIVE';
+}
+
+async function terminateNoDrmIfNoActiveAccess(
+  prisma: PrismaClient,
+  studentId: string,
+  courseId: string,
+  now: Date,
+): Promise<number> {
+  const remaining = await prisma.subscription.findFirst({
+    where: {
+      studentId,
+      courseId,
+      revokedAt: null,
+      startsAt: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    select: { id: true },
+  });
+  if (remaining) return 0;
+  if (!prisma.playbackReference?.updateMany) return 0;
+  const terminated = await prisma.playbackReference
+    .updateMany({
+      where: { studentId, courseId, provider: 'NO_DRM', status: 'ACTIVE' },
+      data: {
+        status: 'TERMINATED',
+        terminationStatus: 'COMPLETED',
+        pendingEndReason: null,
+        nextTerminationAt: null,
+        endedAt: now,
+      },
+    })
+    .catch(() => ({ count: 0 }));
+  return terminated.count;
+}
 
 export function createEnrollmentRouter(prisma: PrismaClient): Router {
   const router = Router();
+
+  /** Admin list of all subscriptions (including revoked for history) for one student. */
+  router.get('/admin/ops/students/:studentId/subscriptions', ...adminRead, async (req, res, next) => {
+    try {
+      const studentId = String(req.params['studentId'] ?? '');
+      if (!UUID_RE.test(studentId)) {
+        throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+      }
+      const student = await prisma.user.findUnique({
+        where: { id: studentId },
+        select: { id: true, role: true },
+      });
+      if (!student || student.role !== 'STUDENT') {
+        throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+      }
+      const rows = await prisma.subscription.findMany({
+        where: { studentId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 100,
+      });
+      const courseIds = [...new Set(rows.map((r) => r.courseId))];
+      const courseMap = new Map<string, { id: string; slug: string; titleAr: string; titleEn: string }>();
+      for (const idChunk of chunkForIn(courseIds, 1)) {
+        const courses = await prisma.course.findMany({
+          where: { id: { in: idChunk } },
+          select: { id: true, slug: true, titleAr: true, titleEn: true },
+        });
+        for (const c of courses) courseMap.set(c.id, c);
+      }
+      const now = new Date();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(
+        ok({
+          subscriptions: rows.map((s) => {
+            const c = courseMap.get(s.courseId);
+            return {
+              id: s.id,
+              studentId: s.studentId,
+              courseId: s.courseId,
+              courseSlug: c?.slug ?? null,
+              courseTitleAr: c?.titleAr ?? null,
+              courseTitleEn: c?.titleEn ?? null,
+              purchaseId: s.purchaseId,
+              packagePurchaseId: s.packagePurchaseId,
+              packageDerived: s.packagePurchaseId !== null,
+              startsAt: s.startsAt.toISOString(),
+              expiresAt: s.expiresAt ? s.expiresAt.toISOString() : null,
+              revokedAt: s.revokedAt ? s.revokedAt.toISOString() : null,
+              revokedByUserId: s.revokedByUserId,
+              revokedReason: s.revokedReason,
+              createdAt: s.createdAt.toISOString(),
+              state: computeSubState(s, now),
+            };
+          }),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
 
   /** Admin quick-grant / manual enrollment or subscription extension. */
   router.post('/admin/ops/students/:studentId/grant-access', ...adminWrite, async (req, res, next) => {
@@ -48,6 +154,7 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
           where: {
             studentId,
             courseId,
+            revokedAt: null,
             startsAt: { lte: now },
             expiresAt: null,
           },
@@ -58,6 +165,7 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
             where: {
               studentId,
               courseId,
+              revokedAt: null,
               startsAt: { lte: now },
               expiresAt: { gt: now },
             },
@@ -101,6 +209,186 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
           startsAt: sub.startsAt.toISOString(),
           expiresAt: sub.expiresAt ? sub.expiresAt.toISOString() : null,
           extended: Boolean(existing),
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Admin shorten/update expiry on any subscription row (OD-12=A). */
+  router.patch('/admin/ops/subscriptions/:subscriptionId', ...adminWrite, async (req, res, next) => {
+    try {
+      const subscriptionId = String(req.params['subscriptionId'] ?? '');
+      if (!UUID_RE.test(subscriptionId)) {
+        throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const reason = typeof body['reason'] === 'string' ? body['reason'].trim() : '';
+      if (!reason) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'reason is required.', { field: 'reason' });
+      }
+      if (!('expiresAt' in body)) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'expiresAt is required.', { field: 'expiresAt' });
+      }
+      let nextExpiry: Date | null;
+      if (body['expiresAt'] === null || body['expiresAt'] === '') {
+        nextExpiry = null;
+      } else if (typeof body['expiresAt'] === 'string') {
+        const parsed = new Date(body['expiresAt']);
+        if (Number.isNaN(parsed.getTime())) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid expiresAt date.', { field: 'expiresAt' });
+        }
+        nextExpiry = parsed;
+      } else {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid expiresAt date.', { field: 'expiresAt' });
+      }
+
+      const target = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
+      if (!target) {
+        throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
+      }
+      if (target.revokedAt !== null) {
+        throw new ApiError(409, 'SUBSCRIPTION_REVOKED', 'Cannot modify a revoked subscription.');
+      }
+
+      const packageDerived = target.packagePurchaseId !== null;
+      const now = new Date();
+      const { updated, terminatedPlayback } = await withEntityLocks(
+        [`wallet:${target.studentId}`, `course:${target.courseId}`],
+        async () => {
+          const row = await prisma.subscription.update({
+            where: { id: subscriptionId },
+            data: { expiresAt: nextExpiry },
+          });
+          const terminated =
+            nextExpiry !== null && nextExpiry <= now
+              ? await terminateNoDrmIfNoActiveAccess(prisma, target.studentId, target.courseId, now)
+              : 0;
+          return { updated: row, terminatedPlayback: terminated };
+        },
+      );
+
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: 'ADMIN_SUBSCRIPTION_UPDATED',
+        entityType: 'Subscription',
+        entityId: updated.id,
+        metadata: {
+          studentId: updated.studentId,
+          courseId: updated.courseId,
+          previousExpiresAt: target.expiresAt ? target.expiresAt.toISOString() : null,
+          newExpiresAt: updated.expiresAt ? updated.expiresAt.toISOString() : null,
+          packageDerived,
+          packagePurchaseId: updated.packagePurchaseId,
+          reason: reason.slice(0, 240),
+        },
+      });
+      await pushLiveSignal(updated.studentId).catch(() => undefined);
+
+      res.json(
+        ok({
+          id: updated.id,
+          studentId: updated.studentId,
+          courseId: updated.courseId,
+          startsAt: updated.startsAt.toISOString(),
+          expiresAt: updated.expiresAt ? updated.expiresAt.toISOString() : null,
+          revokedAt: updated.revokedAt ? updated.revokedAt.toISOString() : null,
+          packageDerived,
+          terminatedPlayback,
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** Admin soft-revoke/remove access on any subscription row (OD-12=A + owner removal rule). */
+  router.post('/admin/ops/subscriptions/:subscriptionId/revoke', ...adminWrite, async (req, res, next) => {
+    try {
+      const subscriptionId = String(req.params['subscriptionId'] ?? '');
+      if (!UUID_RE.test(subscriptionId)) {
+        throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
+      }
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const reason = typeof body['reason'] === 'string' ? body['reason'].trim() : '';
+      if (!reason) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'reason is required.', { field: 'reason' });
+      }
+      const target = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
+      if (!target) {
+        throw new ApiError(404, 'NOT_FOUND', 'Subscription not found.');
+      }
+      const packageDerived = target.packagePurchaseId !== null;
+      if (target.revokedAt !== null) {
+        res.json(
+          ok({
+            id: target.id,
+            studentId: target.studentId,
+            courseId: target.courseId,
+            revokedAt: target.revokedAt.toISOString(),
+            revokedByUserId: target.revokedByUserId,
+            revokedReason: target.revokedReason,
+            packageDerived,
+            terminatedPlayback: 0,
+            alreadyRevoked: true,
+          }),
+        );
+        return;
+      }
+
+      const now = new Date();
+      const adminUserId = actorId(req);
+      const safeReason = reason.slice(0, 240);
+      const { updated, terminatedPlayback } = await withEntityLocks(
+        [`wallet:${target.studentId}`, `course:${target.courseId}`],
+        async () => {
+          const row = await prisma.subscription.update({
+            where: { id: subscriptionId },
+            data: {
+              revokedAt: now,
+              revokedByUserId: adminUserId,
+              revokedReason: safeReason,
+            },
+          });
+          const terminated = await terminateNoDrmIfNoActiveAccess(
+            prisma,
+            target.studentId,
+            target.courseId,
+            now,
+          );
+          return { updated: row, terminatedPlayback: terminated };
+        },
+      );
+
+      await audit(prisma, {
+        actorUserId: adminUserId,
+        action: 'ADMIN_SUBSCRIPTION_REVOKED',
+        entityType: 'Subscription',
+        entityId: updated.id,
+        metadata: {
+          studentId: updated.studentId,
+          courseId: updated.courseId,
+          packageDerived,
+          packagePurchaseId: updated.packagePurchaseId,
+          purchaseId: updated.purchaseId,
+          reason: safeReason,
+          terminatedPlayback,
+        },
+      });
+      await pushLiveSignal(updated.studentId).catch(() => undefined);
+
+      res.json(
+        ok({
+          id: updated.id,
+          studentId: updated.studentId,
+          courseId: updated.courseId,
+          revokedAt: updated.revokedAt!.toISOString(),
+          revokedByUserId: updated.revokedByUserId,
+          revokedReason: updated.revokedReason,
+          packageDerived,
+          terminatedPlayback,
+          alreadyRevoked: false,
         }),
       );
     } catch (err) {
