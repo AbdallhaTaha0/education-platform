@@ -17,3 +17,9 @@ export function saveLegalConsentCookie(): void {
   const secure = typeof window !== 'undefined' && window.location.protocol === 'https:';
   document.cookie = formatConsentCookie(secure);
 }
+
+export function clearLegalConsentCookie(): void {
+  if (typeof document === 'undefined') return;
+  const secure = typeof window !== 'undefined' && window.location.protocol === 'https:';
+  document.cookie = `${CONSENT_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax${secure ? '; Secure' : ''}`;
+}

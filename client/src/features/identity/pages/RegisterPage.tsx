@@ -7,6 +7,7 @@ import { Field, textInputClassName } from '../../../components/ui/Field';
 import { IconCheck, IconLock, IconUser } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
+import { normalizeArabicDigits } from '../../../utils/digits';
 import { fieldError, localize, useTitleFocus } from '../components/IdentityForm';
 import { PasswordFields } from '../components/PasswordFields';
 import {
@@ -63,11 +64,16 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
   }, []);
 
   function normalizePhoneDigits(raw: string): string {
-    const ascii = raw.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d+]/g, '');
+    const ascii = normalizeArabicDigits(raw).replace(/[^\d+]/g, '');
     if (ascii.startsWith('+20')) return ascii.slice(3);
     if (ascii.startsWith('20') && ascii.length === 12) return ascii.slice(2);
     if (ascii.startsWith('0') && ascii.length === 11) return ascii.slice(1);
     return ascii;
+  }
+
+  function clearServerError(): void {
+    if (errorCode !== null) setErrorCode(null);
+    if (errorField !== undefined) setErrorField(undefined);
   }
 
   function focusFirstInvalid(): void {
@@ -253,6 +259,10 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         ) : null}
 
         <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
+          <fieldset
+            disabled={busy || (googleEnabled && !googleVerifiedEmail)}
+            className="space-y-6 disabled:opacity-60"
+          >
           <div>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink">
               <IconUser size={16} className="text-primary-strong" />
@@ -272,7 +282,10 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   minLength={1}
                   maxLength={50}
                   value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
+                  onChange={(e) => {
+                    setFirstName(e.target.value);
+                    clearServerError();
+                  }}
                   aria-invalid={firstNameInvalid}
                   aria-describedby={firstNameInvalid ? 'reg-first-name-error' : undefined}
                   className={textInputClassName(firstNameInvalid)}
@@ -292,7 +305,10 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   minLength={1}
                   maxLength={50}
                   value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
+                  onChange={(e) => {
+                    setLastName(e.target.value);
+                    clearServerError();
+                  }}
                   aria-invalid={lastNameInvalid}
                   aria-describedby={lastNameInvalid ? 'reg-last-name-error' : undefined}
                   className={textInputClassName(lastNameInvalid)}
@@ -321,7 +337,10 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   readOnly={googleEnabled}
                   value={email}
                   onChange={(e) => {
-                    if (!googleEnabled) setEmail(e.target.value);
+                    if (!googleEnabled) {
+                      setEmail(e.target.value);
+                      clearServerError();
+                    }
                   }}
                   aria-invalid={emailInvalid}
                   aria-describedby={emailInvalid ? 'reg-email-error' : undefined}
@@ -344,7 +363,10 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                   autoComplete="tel"
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    clearServerError();
+                  }}
                   aria-invalid={phoneInvalid}
                   aria-describedby={phoneInvalid ? 'reg-phone-error' : undefined}
                   className={textInputClassName(phoneInvalid)}
@@ -357,8 +379,11 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
             <StudentDetailsFields
               prefix="reg"
               value={details}
-              onChange={setDetails}
-              disabled={busy}
+              onChange={(next) => {
+                setDetails(next);
+                clearServerError();
+              }}
+              disabled={busy || (googleEnabled && !googleVerifiedEmail)}
               errorField={errorField}
               errorCode={errorCode ?? undefined}
             />
@@ -373,8 +398,14 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
               idPrefix="reg"
               password={password}
               confirm={confirm}
-              onPasswordChange={setPassword}
-              onConfirmChange={setConfirm}
+              onPasswordChange={(next) => {
+                setPassword(next);
+                clearServerError();
+              }}
+              onConfirmChange={(next) => {
+                setConfirm(next);
+                clearServerError();
+              }}
               passwordLabel={`${t.fieldPassword} *`}
               confirmLabel={`${t.fieldPasswordConfirm} *`}
               ar={ar}
@@ -384,54 +415,30 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
               }
               passwordInputRef={passwordInputRef}
               confirmInputRef={confirmInputRef}
-              disabled={busy}
+              disabled={busy || (googleEnabled && !googleVerifiedEmail)}
             />
           </div>
-
-          {(!firstName.trim() ||
-            !lastName.trim() ||
-            !email.trim() ||
-            !phone.trim() ||
-            !details.parentPhone.trim() ||
-            !details.schoolYear ||
-            !details.governorate ||
-            !password ||
-            !confirm) ? (
-            <p className="text-center text-sm text-ink/80">
-              {ar
-                ? 'أكمل جميع الحقول المطلوبة (*) وكلمة المرور لتفعيل زر إنشاء الحساب.'
-                : 'Complete all required fields (*) and password to enable account creation.'}
-            </p>
-          ) : null}
 
           <FormActions>
             <Button
               type="submit"
-              disabled={
-                busy ||
-                !firstName.trim() ||
-                !lastName.trim() ||
-                !email.trim() ||
-                !phone.trim() ||
-                !details.parentPhone.trim() ||
-                !details.schoolYear ||
-                !details.governorate ||
-                !password ||
-                !confirm
-              }
+              disabled={busy || (googleEnabled && !googleVerifiedEmail)}
               disabledReason={
                 busy
                   ? undefined
-                  : {
-                      ar: 'أكمل جميع الحقول المطلوبة (*) وكلمة المرور لإنشاء الحساب.',
-                      en: 'Complete all required fields (*) and password to create your account.',
-                    }
+                  : googleEnabled && !googleVerifiedEmail
+                    ? {
+                        ar: 'أكّد حساب جوجل بالأعلى أولًا لتفعيل إنشاء الحساب.',
+                        en: 'Verify your Google account above first to enable account creation.',
+                      }
+                    : undefined
               }
               className="w-full sm:w-auto sm:min-w-[220px]"
             >
               {busy ? t.loading : t.submitRegister}
             </Button>
           </FormActions>
+          </fieldset>
         </form>
 
         <p className="mt-6 border-t border-border/70 pt-5 text-center text-sm">

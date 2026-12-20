@@ -1,29 +1,39 @@
-import { useEffect, useState } from 'react';
-import { apiFetch } from '../../../auth';
+import { useEffect, useRef, useState } from 'react';
+import { apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { IconShield } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { publicHref } from '../../../seo/paths';
 import { publishedPolicy } from '../pages/HelpPages';
-import { saveLegalConsentCookie } from '../consent';
+import { clearLegalConsentCookie, saveLegalConsentCookie } from '../consent';
 
 interface LegalConsentModalProps {
   open: boolean;
   onAccepted: () => Promise<void> | void;
+  onSignedOut?: () => void;
 }
 
-export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps): JSX.Element | null {
+export function LegalConsentModal({ open, onAccepted, onSignedOut }: LegalConsentModalProps): JSX.Element | null {
   const { lang } = useLang();
+  const { logout } = useAuth();
   const ar = lang === 'ar';
   const [privacyChecked, setPrivacyChecked] = useState(false);
   const [termsChecked, setTermsChecked] = useState(false);
   const [refundsChecked, setRefundsChecked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'accept' | 'logout' | null>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const allChecked = privacyChecked && termsChecked && refundsChecked;
+  const someChecked = privacyChecked || termsChecked || refundsChecked;
   const policy = publishedPolicy('privacy', ar);
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someChecked && !allChecked;
+    }
+  }, [someChecked, allChecked]);
 
   useEffect(() => {
     if (!open) return;
@@ -45,13 +55,30 @@ export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps):
   async function handleAccept(): Promise<void> {
     if (!allChecked || busy) return;
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
       await apiFetch('/auth/accept-legal', { method: 'POST' });
       saveLegalConsentCookie();
       await onAccepted();
     } catch {
-      setError(true);
+      setError('accept');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSignOut(): Promise<void> {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const code = await logout();
+      if (code) {
+        setError('logout');
+        return;
+      }
+      clearLegalConsentCookie();
+      onSignedOut?.();
     } finally {
       setBusy(false);
     }
@@ -101,6 +128,7 @@ export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps):
           <div className="space-y-2.5">
             <label className="flex cursor-pointer items-center gap-3 rounded-control border border-primary/35 bg-primary/10 px-3.5 py-2.5 text-sm font-extrabold text-ink">
               <input
+                ref={selectAllRef}
                 type="checkbox"
                 checked={allChecked}
                 onChange={(e) => toggleAll(e.target.checked)}
@@ -180,19 +208,21 @@ export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps):
           </p>
           {error ? (
             <Notice kind="error">
-              {ar
-                ? 'تعذّر حفظ الموافقة حاليًا. يرجى المحاولة مرة أخرى.'
-                : 'Could not save your consent right now. Please try again.'}
+              {error === 'logout'
+                ? ar
+                  ? 'تعذّر تسجيل الخروج حاليًا. يرجى المحاولة مرة أخرى.'
+                  : 'Could not sign out right now. Please try again.'
+                : ar
+                  ? 'تعذّر حفظ الموافقة حاليًا. يرجى المحاولة مرة أخرى.'
+                  : 'Could not save your consent right now. Please try again.'}
             </Notice>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 py-3.5 sm:px-6">
-          {!allChecked ? (
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => toggleAll(true)}>
-              {ar ? 'تحديد الكل' : 'Select all'}
-            </Button>
-          ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-5 py-3.5 sm:px-6">
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => void handleSignOut()}>
+            {ar ? 'تسجيل الخروج / تبديل الحساب' : 'Sign out / Switch account'}
+          </Button>
           <Button type="button" variant="primary" disabled={!allChecked || busy} onClick={() => void handleAccept()}>
             {busy
               ? ar

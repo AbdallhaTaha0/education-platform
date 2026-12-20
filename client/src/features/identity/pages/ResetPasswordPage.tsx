@@ -39,13 +39,16 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
   const invalidToken = !token || errorCode === 'RESET_TOKEN_INVALID';
   const passwordErr = passwordErrorMessage(password, ar);
   const confirmErr = confirmPasswordErrorMessage(password, confirm, ar, true);
-  const canSubmit = !busy && !invalidToken && !passwordErr && !confirmErr;
+  const canSubmit = !busy && !invalidToken;
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setSubmitted(true);
     if (busy || invalidToken) return;
-    if (passwordErr || confirmErr) return;
+    if (passwordErr || confirmErr) {
+      document.getElementById(passwordErr ? 'reset-password' : 'reset-confirm')?.focus();
+      return;
+    }
     setBusy(true);
     setErrorCode(null);
     try {
@@ -104,20 +107,20 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
               idPrefix="reset"
               password={password}
               confirm={confirm}
-              onPasswordChange={setPassword}
-              onConfirmChange={setConfirm}
+              onPasswordChange={(next) => {
+                setPassword(next);
+                if (errorCode && errorCode !== 'RESET_TOKEN_INVALID') setErrorCode(null);
+              }}
+              onConfirmChange={(next) => {
+                setConfirm(next);
+                if (errorCode && errorCode !== 'RESET_TOKEN_INVALID') setErrorCode(null);
+              }}
               passwordLabel={t.fieldPassword}
               confirmLabel={t.fieldPasswordConfirm}
               ar={ar}
               submitted={submitted}
               disabled={busy}
             />
-
-            <p className="mt-4 text-sm leading-relaxed text-ink/85">
-              {ar
-                ? 'يُفعَّل زر الحفظ بعد استيفاء الشروط الأربعة وتطابق كلمتي المرور.'
-                : 'Save activates once all four requirements are met and both passwords match.'}
-            </p>
 
             <FormActions className="mt-5">
               <Button
@@ -126,10 +129,7 @@ export function ResetPasswordPage({ go }: { go: (route: string) => void }): JSX.
                 disabledReason={
                   busy
                     ? { ar: 'جاري حفظ كلمة المرور…', en: 'Saving password…' }
-                    : {
-                        ar: 'استوفِ شروط كلمة المرور وتأكيدها أولًا.',
-                        en: 'Complete all password requirements and confirmation first.',
-                      }
+                    : undefined
                 }
                 className="w-full sm:w-auto sm:min-w-[200px]"
               >

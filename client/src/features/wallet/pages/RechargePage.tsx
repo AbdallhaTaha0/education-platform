@@ -16,18 +16,18 @@ import { RechargeInstructionsSkeleton } from '../../../components/ui/Skeletons';
 import { submitRecharge } from '../api/client';
 import { newIdempotencyKey } from '../../../utils';
 import { compressPhotoIfNeeded } from '../../../utils/compressImage';
+import {
+  isValidSenderPhone,
+  normalizeArabicDigits,
+  normalizeSenderPhone,
+  parseEgpToPiastres,
+} from '../../../utils/digits';
 import { usePaymentInstructions } from '../hooks/useWallet';
 import { Money } from '../components/Money';
 import type { RechargeChannel } from '../types/models';
 import { PaymentDetails } from '../components/PaymentDetails';
 
 type RechargeFieldKey = 'amount' | 'transferDate' | 'senderName' | 'senderPhone';
-
-function egpToPiastres(raw: string): number | null {
-  if (!/^\d+(\.\d{1,2})?$/.test(raw.trim())) return null;
-  const [pounds, frac = ''] = raw.trim().split('.');
-  return Number(pounds) * 100 + Number((frac + '00').slice(0, 2));
-}
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -56,7 +56,7 @@ function todayLocalIsoDate(): string {
 function initialAmountFromHash(): string {
   try {
     const query = window.location.hash.split('?')[1] ?? '';
-    const raw = new URLSearchParams(query).get('amount')?.trim() ?? '';
+    const raw = normalizeArabicDigits(new URLSearchParams(query).get('amount') ?? '').trim();
     if (/^\d+(\.\d{1,2})?$/.test(raw) && Number(raw) > 0) return raw;
   } catch {
     /* ignore */
@@ -110,7 +110,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
     };
   }, [file]);
 
-  const piastres = useMemo(() => egpToPiastres(amount), [amount]);
+  const piastres = useMemo(() => parseEgpToPiastres(amount), [amount]);
   const channelOptions = useMemo(() => (instructions ?? []).map((c) => c.channel), [instructions]);
   const receiving =
     instructions?.find((c) => c.channel === channel) ??
@@ -125,6 +125,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   }
 
   function clearFieldError(key: RechargeFieldKey): void {
+    setErrorCode(null);
     setFieldErrors((prev) => {
       if (!prev[key]) return prev;
       const next = { ...prev };
@@ -152,7 +153,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
         ? 'أدخل اسم صاحب الحساب المُحوَّل منه.'
         : 'Enter the name on the sending account.';
     }
-    if (!senderPhone.trim() || !/^\+?[0-9\s-]{8,16}$/.test(senderPhone.trim())) {
+    if (!isValidSenderPhone(senderPhone)) {
       nextFieldErrors.senderPhone = ar
         ? 'أدخل رقم هاتف صحيحًا، مثل +201012345678 أو 01012345678.'
         : 'Enter a valid phone number, like +201012345678 or 01012345678.';
@@ -200,7 +201,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
         channel,
         reference,
         senderName,
-        senderPhone,
+        senderPhone: normalizeSenderPhone(senderPhone),
         transferDate,
         proofFilename: file.name,
         proofMime: file.type || 'application/octet-stream',

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminCourseIdFromHash, adminRechargeRequestIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, packageIdFromHash, planIdFromHash, resetTokenFromHash, routeFromHash, safeDecode, slugFromHash, type Route } from './routes';
+import { adminCourseIdFromHash, adminRechargeRequestIdFromHash, assessmentIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, packageIdFromHash, planIdFromHash, resetTokenFromHash, routeFromHash, safeDecode, slugFromHash, type Route } from './routes';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -91,5 +91,31 @@ describe('student and admin journey route mapping', () => {
 
     location('#/admin/courses/%E0%A4?tab=lessons');
     expect(adminCourseIdFromHash()).toBe('%E0%A4');
+  });
+  it('strips query parameters from parameterized hash parsers and tolerates queries on exact routes', () => {
+    location('#/purchase/plan-42?utm_source=fb');
+    expect(planIdFromHash()).toBe('plan-42');
+
+    location('#/package/pkg-9?ref=wa');
+    expect(packageIdFromHash()).toBe('pkg-9');
+
+    location('#/courses/algebra-1?utm_campaign=fall');
+    expect(slugFromHash()).toBe('algebra-1');
+
+    location('#/assessment/quiz-7?from=dash');
+    expect(assessmentIdFromHash()).toBe('quiz-7');
+
+    location('#/courses?utm_source=meta');
+    expect(routeFromHash()).toBe('courses');
+
+    location('#/dashboard?utm_medium=email');
+    expect(routeFromHash()).toBe('dashboard');
+
+    location('#/courses/');
+    expect(routeFromHash()).toBe('not-found');
+    location('#/purchase/?utm_source=x');
+    expect(routeFromHash()).toBe('not-found');
+    location('#/assessment/');
+    expect(routeFromHash()).toBe('not-found');
   });
 });
