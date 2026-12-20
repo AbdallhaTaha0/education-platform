@@ -37,6 +37,11 @@ export default defineConfig(({ isSsrBuild }) => ({
   worker: { format: 'es' },
   resolve: {
     alias: {
+      // Keep the unminified ESM build: scripts/patch-dashjs.mjs verifies and
+      // patches the exact ClearKey `cenc` signature in dash.all.debug.js (absent
+      // in dash.all.min.js). Vite minifies the output vendor-dashjs chunk in
+      // production builds, and Player.tsx lazy-imports it only when DASH playback
+      // is needed.
       dashjs: fileURLToPath(
         new URL('./node_modules/dashjs/dist/modern/esm/dash.all.debug.js', import.meta.url),
       ),
