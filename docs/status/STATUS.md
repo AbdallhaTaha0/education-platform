@@ -8,14 +8,14 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 1.4
+version: 1.5
 date: 2026-12-20
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Code Complete — Auto-Linked Pre-Creation Course Packages (`T-014`–`T-019` merged to `main`, awaiting staging rehearsal & Tier 3 production approval)
-- **Health:** On Track (All reviews & `role-judge` **`ACCEPTED`** — `judge-packages-001.md`; `0` leaks in working tree; production D1 `0012` apply & deploy remain paused pending `APK-13` staging backup/restore rehearsal and Tier 3 approval)
+- **Stage:** Ready for Tier 3 Production Cutover — Auto-Linked Pre-Creation Course Packages (`T-014`–`T-019` + `APK-13` Rehearsal & Live Browser E2E **`PASS`**)
+- **Health:** On Track (All reviews, `role-judge` **`ACCEPTED`**, `APK-13` read-only prod snapshot migration/rollback rehearsal **`PASS`**, and live AR/EN local `cf:dev` browser E2E **`PASS`**; awaiting explicit **Tier 3** Owner approval to apply `0012` to remote `fayq-platform-db` and deploy `https://fayqedu.com`)
 - **Last Updated:** 2026-12-20
 
 ## Done
@@ -37,14 +37,19 @@ date: 2026-12-20
   - Bilingual AR/EN Frontend (`T-018`): zero-course Admin package creation/editing with optional `MANUAL` overrides & `mixedScope`/`scopeException`/`AUTO`/`MANUAL` badges, public `PackageCards`/`PackagePage` presale UX, shared `PackageReceiptItems` keyed by `position`, and dashboard `upcomingPackageSlots`.
   - Independent Code Gate (`T-019`): `role-code-reviewer` (`review-packages-001.md` v1.1 **`APPROVED`**), `role-security-risk` (`security-packages-001.md` **`APPROVED`**), `role-qa` (`auto-linked-packages-verification.md` **`PASS`**: server `906/906` unit + `30/30` D1 integration + `typecheck`/`build`/Wrangler dry-run; client `491/491` Vitest + `typecheck`/`build:cloudflare`), and `role-judge` (`judge-packages-001.md` **`ACCEPTED`**).
 
+- Completed `APK-13` rehearsal & live browser E2E (`docs/05-test/apk-13-rehearsal-report.md` **`PASS`**):
+  - Read-only production D1 pre-flight (`fayq-platform-db`, bookmark `0000199c-00000000-00005147-5234bcd55886e90c9b328200e1069190`): `0` legacy package rows (`CoursePackage`/`PackageMember`/`PackagePurchase`/`PackagePurchaseItem` = `0`, `Subscription` = `14`), `PF-01`–`PF-06` all `0`.
+  - Local snapshot rehearsal: `0012` applied in `164 ms`, `V-01`–`V-06` passed (exact parity, `0` FK errors, `10/10` indexes, all 3 query plans use indexed `SEARCH`), rollback restored in `5,844 ms` (`0` FK errors), re-applied in `169 ms`. Backup copy immediately deleted.
+  - Local `cf:dev` live AR/EN browser E2E (`http://127.0.0.1:8787`): Admin created & published 3-month package with 1 existing course (`AUTO` + 2 upcoming), public AR/EN detail rendered cleanly with zero null links, Student purchased presale (`201`, balance `1,000` -> `700 EGP`), `#/purchases` & `#/dashboard` rendered active + 2 `upcomingPackageSlots` with zero JS errors.
+
 ## In Progress
-- None (awaiting staging backup/restore rehearsal `APK-13` and Tier 3 production cutover approval).
+- None (awaiting explicit **Tier 3** Owner approval for production D1 `0012` apply + Worker deploy).
 
 ## Blocked
-- Production D1 migration `0012_auto_linked_packages.sql` & Worker deployment are blocked pending (1) staging backup/restore rehearsal (`APK-13`, `PF-01`..`PF-07`, `V-01`..`V-06`) and (2) explicit **Tier 3** Owner approval.
+- Production D1 migration `0012_auto_linked_packages.sql` & Worker deployment await explicit **Tier 3** Owner approval in this session.
 
 ## Decisions Needed
-- Tier 3 production cutover approval once staging rehearsal (`APK-13`) and live browser E2E checks complete (no blocker decisions open right now).
+- **Tier 3 Production Cutover:** Approve applying `0012_auto_linked_packages.sql` to `fayq-platform-db` and deploying the updated Worker bundle to `https://fayqedu.com` (see `docs/05-test/apk-13-rehearsal-report.md`).
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).
