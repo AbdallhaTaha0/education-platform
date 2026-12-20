@@ -163,7 +163,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.set('Cache-Control', 'no-store').json(ok({ submissions: list, ...(pagination ? { pagination } : {}) }));
   }));
   r.get('/:id', asyncRoute(async (req, res) => { res.json(ok(await studentAssessment(db, student(req), uuid(req.params.id), now()))); }));
-  r.put('/:id/draft', ...writes, asyncRoute(async (req, res) => {
+  r.put('/:id/draft', ...writes, rateLimit('assessment-draft', { windowSec: 60, max: 60 }), asyncRoute(async (req, res) => {
     const id = uuid(req.params.id); const user = student(req); const a = await assessmentAccess(db, user, id, now()); const b = object(req.body);
     if (b.version !== a.version) throw new ApiError(409, 'ASSESSMENT_CHANGED', 'Reload the current assessment.');
     // Incomplete choice selection is valid in a draft, but stored source and
@@ -171,7 +171,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const version = await db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId: id, version: a.version } } });
     res.json(ok(await saveDraft(db, user, id, answers(b.content, version.content as unknown as Content, true, essayStoragePrefix(user, id)), b.revision)));
   }));
-  r.post('/:id/submit', ...writes, asyncRoute(async (req, res) => { res.status(202).json(ok(await submitAssessment(db, student(req), uuid(req.params.id), object(req.body), now()))); }));
+  r.post('/:id/submit', ...writes, rateLimit('assessment-submit', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => { res.status(202).json(ok(await submitAssessment(db, student(req), uuid(req.params.id), object(req.body), now()))); }));
 
   admin.get('/students', asyncRoute(async (req, res) => {
     const search = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
@@ -184,7 +184,8 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const id = uuid(req.params.studentId); if (!await db.user.findFirst({ where: { id, role: 'STUDENT' } })) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
     res.json(ok(await readQuota(db, id, now())));
   }));
-  admin.post('/students/:studentId/quota', ...writes, asyncRoute(async (req, res) => {
+  const adminWrites = [...writes, rateLimit('admin-assessment-write', { windowSec: 60, max: 60 })];
+  admin.post('/students/:studentId/quota', ...adminWrites, asyncRoute(async (req, res) => {
     const b = object(req.body); if (b.action !== 'LIMIT' && b.action !== 'RESET') return invalid();
     if (b.action === 'LIMIT' && b.limit !== null && typeof b.limit !== 'number') return invalid();
     res.json(ok(await adjustQuota(db, req.auth!.userId, uuid(req.params.studentId), b.action, b.action === 'LIMIT' ? b.limit as number | null : null, now(), key(b.idempotencyKey))));
@@ -193,25 +194,25 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const id = uuid(req.params.lessonId); await adminLesson(db, id);
     res.json(ok({ assessments: await db.assessment.findMany({ where: { lessonId: id }, orderBy: { createdAt: 'asc' } }) }));
   }));
-  admin.post('/lessons/:lessonId', ...writes, asyncRoute(async (req, res) => {
+  admin.post('/lessons/:lessonId', ...adminWrites, asyncRoute(async (req, res) => {
     res.status(201).json(ok(await saveAssessment(db, req.auth!.userId, uuid(req.params.lessonId), null, object(req.body))));
   }));
-  admin.post('/lessons/:lessonId/import-json', ...writes, asyncRoute(async (req, res) => {
+  admin.post('/lessons/:lessonId/import-json', ...adminWrites, asyncRoute(async (req, res) => {
     const imported = parseAssessmentJsonImport(req.body);
     res.status(201).json(ok(await saveAssessment(db, req.auth!.userId, uuid(req.params.lessonId), null, { ...imported })));
   }));
-  admin.put('/:id', ...writes, asyncRoute(async (req, res) => {
+  admin.put('/:id', ...adminWrites, asyncRoute(async (req, res) => {
     const id = uuid(req.params.id); const a = await db.assessment.findUnique({ where: { id } }); if (!a) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
     res.json(ok(await saveAssessment(db, req.auth!.userId, a.lessonId, id, object(req.body))));
   }));
-  admin.post('/:id/publish', ...writes, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'PUBLISH'))); }));
-  admin.post('/:id/prepare', ...writes, asyncRoute(async (req, res) => {
+  admin.post('/:id/publish', ...adminWrites, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'PUBLISH'))); }));
+  admin.post('/:id/prepare', ...adminWrites, asyncRoute(async (req, res) => {
     const id = uuid(req.params.id); const a = await db.assessment.findUnique({ where: { id } }); if (!a) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
     await adminLesson(db, a.lessonId);
     res.status(202).json(ok(await requestPreparation(db, req.auth!.userId, id)));
   }));
   admin.get('/:id/preparation', asyncRoute(async (req, res) => { res.json(ok(await preparationStatus(db, uuid(req.params.id)))); }));
-  admin.post('/:id/archive', ...writes, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE'))); }));
+  admin.post('/:id/archive', ...adminWrites, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE'))); }));
   admin.get('/pending-reviews', asyncRoute(async (_req, res) => {
     const nowMs = now();
     const rows = await db.assessmentSubmission.findMany({
@@ -353,14 +354,14 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));
   }));
-  admin.post('/:id/submissions/:submissionId/claim', ...writes, asyncRoute(async (req, res) => {
+  admin.post('/:id/submissions/:submissionId/claim', ...adminWrites, asyncRoute(async (req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
     res.json(ok(await claimSubmissionReview(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), body, now())));
   }));
-  admin.delete('/:id/submissions/:submissionId/claim', ...writes, asyncRoute(async (req, res) => {
+  admin.delete('/:id/submissions/:submissionId/claim', ...adminWrites, asyncRoute(async (req, res) => {
     res.json(ok(await releaseSubmissionReviewClaim(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId))));
   }));
-  admin.post('/:id/submissions/:submissionId/review', ...writes, asyncRoute(async (req, res) => {
+  admin.post('/:id/submissions/:submissionId/review', ...adminWrites, asyncRoute(async (req, res) => {
     res.json(ok(await reviewEssaySubmission(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), object(req.body), now())));
   }));
   return { studentRouter: r, adminRouter: admin };

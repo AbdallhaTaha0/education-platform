@@ -1,7 +1,7 @@
 import { Router, type ErrorRequestHandler } from 'express';
 import { Prisma } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
-import { requireAuth, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
+import { rateLimit, requireAuth, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
 import { assertUuid } from '../catalog/validation.js';
 import {
   listInbox,
@@ -34,7 +34,12 @@ export function createNotificationRouter(ctx: NotificationContext) {
       next(err);
     }
   });
-  const writes = [requireOrigin, requireAuth, requireSessionCsrf];
+  const writes = [
+    requireOrigin,
+    requireAuth,
+    requireSessionCsrf,
+    rateLimit('notifications-write', { windowSec: 60, max: 120 }),
+  ];
   router.put('/:id/read-state', ...writes, async (req, res, next) => {
     try {
       if (Object.keys(req.query).length)

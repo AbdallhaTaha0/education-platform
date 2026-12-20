@@ -23,7 +23,13 @@ import { pushLiveSignal } from '../notifications/live-signal.js';
 import { recordSubscriptionGranted } from '../notifications/producers.js';
 
 const adminRead = [requireAuth, requireAdmin];
-const adminWrite = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+const adminWrite = [
+  requireOrigin,
+  requireAuth,
+  requireAdmin,
+  requireSessionCsrf,
+  rateLimit('admin-ops-write', { windowSec: 60, max: 60 }),
+];
 const studentWrite = [requireOrigin, requireAuth, requireSessionCsrf];
 
 const ALLOWED_DISCOUNT_TYPES = new Set(['PERCENT', 'FIXED_PIASTRES', 'WALLET_CREDIT_PIASTRES']);
@@ -737,12 +743,18 @@ export function createPlatformOpsRouter(deps: {
       }
       const [student, course] = await Promise.all([
         prisma.user.findUnique({ where: { id: studentId }, select: { id: true, role: true } }),
-        prisma.course.findUnique({ where: { id: courseId }, select: { id: true, titleAr: true } }),
+        prisma.course.findUnique({
+          where: { id: courseId },
+          select: { id: true, titleAr: true, status: true, historical: true, deletionRequestedAt: true },
+        }),
       ]);
       if (!student || student.role !== 'STUDENT') {
         throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
       }
       if (!course) throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
+      if (course.status !== 'PUBLISHED' || course.historical || course.deletionRequestedAt !== null) {
+        throw new ApiError(409, 'COURSE_NOT_GRANTABLE', 'Access can only be granted to active published courses.');
+      }
 
       const { sub, existing, grantedAt } = await withEntityLocks([`wallet:${studentId}`, `course:${courseId}`], async () => {
         const now = new Date();
@@ -824,8 +836,12 @@ export function createPlatformOpsRouter(deps: {
           ? body['courseId'].trim()
           : null;
 
-      if (!titleAr || !bodyAr) {
-        throw new ApiError(400, 'VALIDATION_ERROR', 'Arabic title and message body are required.');
+      if (!titleAr || !bodyAr || !titleEn || !bodyEn) {
+        throw new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          'Arabic and English title and message body are required.',
+        );
       }
 
       const now = new Date();
@@ -837,6 +853,7 @@ export function createPlatformOpsRouter(deps: {
             courseId,
             startsAt: { lte: now },
             OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            student: { role: 'STUDENT', disabledAt: null },
           },
           select: { studentId: true },
           distinct: ['studentId'],
@@ -844,13 +861,16 @@ export function createPlatformOpsRouter(deps: {
         recipientIds = subs.map((s) => s.studentId);
       } else if (targetSchoolYear) {
         const profiles = await prisma.studentProfile.findMany({
-          where: { schoolYear: targetSchoolYear },
+          where: {
+            schoolYear: targetSchoolYear,
+            user: { role: 'STUDENT', disabledAt: null },
+          },
           select: { userId: true },
         });
         recipientIds = profiles.map((p) => p.userId);
       } else {
         const students = await prisma.user.findMany({
-          where: { role: 'STUDENT' },
+          where: { role: 'STUDENT', disabledAt: null },
           select: { id: true },
         });
         recipientIds = students.map((s) => s.id);
@@ -871,9 +891,9 @@ export function createPlatformOpsRouter(deps: {
           expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
           nextAttemptAt: now,
           customTitleAr: titleAr.slice(0, 140),
-          customTitleEn: (titleEn || titleAr).slice(0, 140),
+          customTitleEn: titleEn.slice(0, 140),
           customBodyAr: bodyAr.slice(0, 600),
-          customBodyEn: (bodyEn || bodyAr).slice(0, 600),
+          customBodyEn: bodyEn.slice(0, 600),
         },
         select: { id: true },
       });
@@ -945,6 +965,7 @@ export function createPlatformOpsRouter(deps: {
         sectionId?: string;
         lessonIds?: string[];
       };
+      let auditMeta: Record<string, unknown>;
       if (Array.isArray(body.sectionIds) && body.sectionIds.length > 0) {
         const ids = body.sectionIds;
         if (new Set(ids).size !== ids.length) {
@@ -953,6 +974,7 @@ export function createPlatformOpsRouter(deps: {
         await withEntityLocks([`course:${courseId}`], () =>
           reorderCourseSectionsSafely(prisma, courseId, ids),
         );
+        auditMeta = { kind: 'sections', sectionIds: ids };
       } else if (body.sectionId && Array.isArray(body.lessonIds) && body.lessonIds.length > 0) {
         const sectionId = body.sectionId;
         const ids = body.lessonIds;
@@ -962,9 +984,17 @@ export function createPlatformOpsRouter(deps: {
         await withEntityLocks([`course:${courseId}`], () =>
           reorderSectionLessonsSafely(prisma, courseId, sectionId, ids),
         );
+        auditMeta = { kind: 'lessons', sectionId, lessonIds: ids };
       } else {
         throw new ApiError(400, 'VALIDATION_ERROR', 'sectionIds or sectionId + lessonIds required.');
       }
+      await audit(prisma, {
+        actorUserId: actorId(req),
+        action: 'COURSE_CONTENT_REORDERED',
+        entityType: 'Course',
+        entityId: courseId,
+        metadata: auditMeta,
+      });
       res.json(ok({ reordered: true }));
     } catch (err) {
       next(err);
@@ -1011,7 +1041,7 @@ export function createPlatformOpsRouter(deps: {
   });
 
   /** Public free preview metadata for a published course. */
-  router.get('/catalog/courses/:slug/preview', async (req, res, next) => {
+  router.get('/catalog/courses/:slug/preview', rateLimit('preview-meta', { windowSec: 60, max: 60 }), async (req, res, next) => {
     try {
       const slug = String(req.params['slug'] ?? '');
       const course = await prisma.course.findFirst({

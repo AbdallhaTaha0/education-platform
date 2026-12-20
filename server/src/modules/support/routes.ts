@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { requireAdmin, requireAuth, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
+import { rateLimit, requireAdmin, requireAuth, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
+import { audit } from '../catalog/audit.js';
 import { ApiError } from '../identity/errors.js';
 import { normalizeEmail, normalizePhone } from '../identity/validation.js';
 import { ok } from '../identity/service.js';
@@ -23,12 +24,12 @@ function normalizeOptionalAddress(value: unknown): string | null {
 /** Public contact reads and guarded administration in the same Express backend. */
 export function createSupportRouter(prisma: PrismaClient): Router {
   const router = Router();
-  router.get('/contact', asyncRoute(async (_req, res) => {
+  router.get('/contact', rateLimit('support-contact-read', { windowSec: 60, max: 60 }), asyncRoute(async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     const contact = await prisma.supportContact.findUnique({ where: { id: 1 }, select: CONTACT_SELECT });
     res.json(ok({ contact }));
   }));
-  router.put('/contact', requireOrigin, requireAuth, requireAdmin, requireSessionCsrf, asyncRoute(async (req, res) => {
+  router.put('/contact', requireOrigin, requireAuth, requireAdmin, requireSessionCsrf, rateLimit('support-contact-write', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => {
     const body = req.body as unknown;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid contact details.');
     const input = body as Record<string, unknown>;
@@ -61,6 +62,16 @@ export function createSupportRouter(prisma: PrismaClient): Router {
       if (updated.count !== 1) throw new ApiError(409, 'OFFER_CHANGED', 'Contact details changed. Reload before saving.');
       return tx.supportContact.findUniqueOrThrow({ where: { id: 1 }, select: CONTACT_SELECT });
     });
+    const updatedFields = ['email', 'phone', ...(hasAddressAr ? ['addressAr'] : []), ...(hasAddressEn ? ['addressEn'] : [])];
+    if (prisma.auditEvent) {
+      await audit(prisma, {
+        actorUserId: req.auth!.userId,
+        action: 'SUPPORT_CONTACT_UPDATED',
+        entityType: 'SupportContact',
+        entityId: '1',
+        metadata: { version: contact.version, updatedFields },
+      }).catch(() => undefined);
+    }
     res.set('Cache-Control', 'no-store').json(ok({ contact }));
   }));
   return router;
