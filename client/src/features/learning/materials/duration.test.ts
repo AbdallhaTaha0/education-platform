@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatDurationTotal, sumDurations } from './duration';
+import { formatClock, formatDuration, formatDurationTotal, sumDurations } from './duration';
+
+describe('formatClock (floor-based)', () => {
+  it('formats under-hour and hour+ timestamps accurately', () => {
+    expect(formatClock(0)).toBe('0:00');
+    expect(formatClock(59)).toBe('0:59');
+    expect(formatClock(59.9)).toBe('0:59');
+    expect(formatClock(60)).toBe('1:00');
+    expect(formatClock(3599)).toBe('59:59');
+    expect(formatClock(3600)).toBe('1:00:00');
+    expect(formatClock(4505)).toBe('1:15:05');
+  });
+
+  it('clamps non-finite and negative values to 0:00', () => {
+    expect(formatClock(-5)).toBe('0:00');
+    expect(formatClock(NaN)).toBe('0:00');
+    expect(formatClock(Infinity)).toBe('0:00');
+  });
+});
 
 describe('course-learning duration display', () => {
   it('formats subminute values as m:ss', () => {

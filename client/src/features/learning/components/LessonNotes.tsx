@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { IconClock, IconClose, IconPlus } from '../../../components/ui/Icons';
 import { textInputClassName } from '../../../components/ui/Field';
+import { formatClock } from '../materials/duration';
 
 export interface LessonNoteItem {
   id: string;
@@ -12,20 +13,14 @@ export interface LessonNoteItem {
 
 const MAX_NOTES = 50;
 
-function storageKey(lessonId: string): string {
-  return `fayq_lesson_notes_v1:${lessonId}`;
+function storageKey(userId: string, lessonId: string): string {
+  return `fayq_lesson_notes_v1:${userId}:${lessonId}`;
 }
 
-function formatTimestamp(seconds: number): string {
-  const whole = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
-  const mins = Math.floor(whole / 60);
-  const secs = whole % 60;
-  return `${mins}:${String(secs).padStart(2, '0')}`;
-}
-
-function readNotes(lessonId: string): LessonNoteItem[] {
+function readNotes(userId: string | null | undefined, lessonId: string): LessonNoteItem[] {
+  if (!userId) return [];
   try {
-    const raw = window.localStorage.getItem(storageKey(lessonId));
+    const raw = window.localStorage.getItem(storageKey(userId, lessonId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -42,21 +37,24 @@ function readNotes(lessonId: string): LessonNoteItem[] {
   }
 }
 
-function writeNotes(lessonId: string, notes: LessonNoteItem[]): void {
+function writeNotes(userId: string | null | undefined, lessonId: string, notes: LessonNoteItem[]): void {
+  if (!userId) return;
   try {
-    window.localStorage.setItem(storageKey(lessonId), JSON.stringify(notes.slice(0, MAX_NOTES)));
+    window.localStorage.setItem(storageKey(userId, lessonId), JSON.stringify(notes.slice(0, MAX_NOTES)));
   } catch {
     /* ignore storage quota / private mode */
   }
 }
 
 export function LessonNotes({
+  userId,
   lessonId,
   lang,
   getCurrentSeconds,
   onSeek,
   canSeek,
 }: {
+  userId: string | null | undefined;
   lessonId: string;
   lang: 'ar' | 'en';
   getCurrentSeconds: () => number;
@@ -64,18 +62,19 @@ export function LessonNotes({
   canSeek: boolean;
 }): JSX.Element {
   const ar = lang === 'ar';
-  const [notes, setNotes] = useState<LessonNoteItem[]>(() => readNotes(lessonId));
+  const [notes, setNotes] = useState<LessonNoteItem[]>(() => readNotes(userId, lessonId));
   const [draft, setDraft] = useState('');
   const [lastDeleted, setLastDeleted] = useState<LessonNoteItem | null>(null);
 
   useEffect(() => {
-    setNotes(readNotes(lessonId));
+    setNotes(readNotes(userId, lessonId));
     setDraft('');
     setLastDeleted(null);
-  }, [lessonId]);
+  }, [userId, lessonId]);
 
   function addNote(event: FormEvent): void {
     event.preventDefault();
+    if (!userId) return;
     const text = draft.trim();
     if (!text) return;
     const seconds = Math.max(0, Math.floor(getCurrentSeconds()));
@@ -89,23 +88,24 @@ export function LessonNotes({
       ...notes,
     ].slice(0, MAX_NOTES);
     setNotes(next);
-    writeNotes(lessonId, next);
+    writeNotes(userId, lessonId, next);
     setDraft('');
   }
 
   function removeNote(noteId: string): void {
+    if (!userId) return;
     const deleted = notes.find((n) => n.id === noteId) ?? null;
     const next = notes.filter((n) => n.id !== noteId);
     setNotes(next);
-    writeNotes(lessonId, next);
+    writeNotes(userId, lessonId, next);
     setLastDeleted(deleted);
   }
 
   function undoDelete(): void {
-    if (!lastDeleted) return;
+    if (!userId || !lastDeleted) return;
     const next = [lastDeleted, ...notes.filter((n) => n.id !== lastDeleted.id)].slice(0, MAX_NOTES);
     setNotes(next);
-    writeNotes(lessonId, next);
+    writeNotes(userId, lessonId, next);
     setLastDeleted(null);
   }
 
@@ -142,6 +142,7 @@ export function LessonNotes({
               ? 'اكتب ملاحظة سريعة عند اللحظة الحالية في الفيديو…'
               : 'Jot a quick note at the current video timestamp…'
           }
+          disabled={!userId}
           data-testid="lesson-note-input"
           className={`${textInputClassName(false)} min-w-[200px] flex-1`}
         />
@@ -149,7 +150,7 @@ export function LessonNotes({
           type="submit"
           size="sm"
           variant="secondary"
-          disabled={!draft.trim()}
+          disabled={!userId || !draft.trim()}
           data-testid="lesson-note-add"
         >
           <IconPlus size={15} />
@@ -197,7 +198,7 @@ export function LessonNotes({
                   className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-3 py-1 font-mono text-xs font-extrabold tabular-nums text-primary-strong transition-colors hover:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <IconClock size={12} />
-                  <span>{formatTimestamp(note.seconds)}</span>
+                  <span>{formatClock(note.seconds)}</span>
                 </button>
                 <p className="min-w-0 flex-1 break-words py-1 text-ink">{note.text}</p>
               </div>

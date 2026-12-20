@@ -4,6 +4,7 @@ import type { IdentityContext } from './service.js';
 import {
   createAdmin,
   login,
+  loginWithGoogle,
   logout,
   logoutAll,
   ok,
@@ -28,8 +29,10 @@ import {
   clearGoogleStateCookie,
   clearGoogleVerifiedCookie,
   completeGoogleCallback,
+  readGoogleStateIntent,
   readVerifiedGoogleEmail,
   resolveOAuthOrigin,
+  type GoogleAuthIntent,
 } from './google-oauth.js';
 import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
 import { sha256Hex, verifyAccessToken } from './tokens.js';
@@ -223,6 +226,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     if (!ctx.auth.googleOAuth) {
       throw new ApiError(503, 'GOOGLE_AUTH_UNCONFIGURED', 'Google verification is not configured.');
     }
+    const intent: GoogleAuthIntent = req.query['intent'] === 'login' ? 'login' : 'register';
     const origin = resolveOAuthOrigin(
       req.get('host'),
       req.get('x-forwarded-proto'),
@@ -233,6 +237,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
       ctx.auth,
       flagsOf(ctx),
       origin,
+      intent,
     );
     setCookies(res, [cookie]);
     res.redirect(302, redirectUrl);
@@ -240,9 +245,11 @@ export function createAuthRouter(ctx: IdentityContext): Router {
 
   router.get('/google/callback', limit('google-oauth', GOOGLE_OAUTH_LIMIT), asyncRoute(async (req, res) => {
     if (!ctx.auth.googleOAuth) {
-      res.redirect(302, '/#/register?google=error');
+      const fallbackIntent = readGoogleStateIntent(ctx.auth, req.headers.cookie);
+      res.redirect(302, fallbackIntent === 'login' ? '/#/login?google=error' : '/#/register?google=error');
       return;
     }
+    let intent: GoogleAuthIntent = readGoogleStateIntent(ctx.auth, req.headers.cookie);
     try {
       const result = await completeGoogleCallback(
         ctx.auth.googleOAuth,
@@ -251,9 +258,42 @@ export function createAuthRouter(ctx: IdentityContext): Router {
         { code: req.query['code'], state: req.query['state'] },
         req.headers.cookie,
       );
+      intent = result.intent;
+      if (intent === 'login') {
+        const session = await loginWithGoogle(ctx, result.email);
+        if (!session) {
+          // Unknown account: never auto-create; keep verified-email cookie so Register pre-fills it.
+          setCookies(res, result.cookies);
+          res.redirect(302, '/#/register?google=verified');
+          return;
+        }
+        setCookies(res, [
+          clearGoogleStateCookie(flagsOf(ctx)),
+          clearGoogleVerifiedCookie(flagsOf(ctx)),
+          ...session.cookies,
+        ]);
+        if (session.mustChangePassword) {
+          res.redirect(302, '/#/account');
+          return;
+        }
+        res.redirect(302, session.user.role === 'ADMIN' ? '/#/admin' : '/#/account');
+        return;
+      }
       setCookies(res, result.cookies);
       res.redirect(302, '/#/register?google=verified');
-    } catch {
+    } catch (err) {
+      if (intent === 'login') {
+        const code = err instanceof ApiError ? err.code : '';
+        setCookies(res, [
+          clearGoogleStateCookie(flagsOf(ctx)),
+          clearGoogleVerifiedCookie(flagsOf(ctx)),
+        ]);
+        res.redirect(
+          302,
+          code === 'ACCOUNT_DISABLED' ? '/#/login?google=disabled' : '/#/login?google=error',
+        );
+        return;
+      }
       setCookies(res, [clearGoogleStateCookie(flagsOf(ctx))]);
       res.redirect(302, '/#/register?google=error');
     }

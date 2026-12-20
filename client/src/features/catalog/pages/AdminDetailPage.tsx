@@ -298,10 +298,12 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
             disabled={saving}
             onChange={(id) => {
               if (workspace === id) return true;
-              if (!confirmLeave()) return false;
-              setWorkspace(id);
-              setSaveError(null);
-              return true;
+              void confirmLeave().then((ok) => {
+                if (!ok) return;
+                setWorkspace(id);
+                setSaveError(null);
+              });
+              return false;
             }}
           />
           {courseTabs.map((tab) => (

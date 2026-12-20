@@ -7,8 +7,10 @@ import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
 import { textInputClassName } from '../../../components/ui/Field';
 import { StatusBadge } from '../../../components/ui/Dialog';
+import { publicHref } from '../../../seo/paths';
 import { IconBook, IconClock, IconPlay, IconReceipt, IconUser, IconWallet } from '../../../components/ui/Icons';
-import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
+import { Notice, EmptyState } from '../../../components/ui/Notice';
+import { PurchaseSkeleton } from '../../../components/ui/Skeletons';
 import { fetchPublicPlan } from '../../catalog/api/client';
 import { fetchMyRequests, fetchWallet } from '../../wallet/api/client';
 import { useRealtimeTick } from '../../notifications/context';
@@ -81,6 +83,7 @@ export function PurchasePage({
   const [courseMeta, setCourseMeta] = useState<{
     titleAr: string;
     titleEn: string;
+    slug: string;
     subjectAr: string | null;
     subjectEn: string | null;
     teacherAr: string | null;
@@ -160,6 +163,7 @@ export function PurchasePage({
           setCourseMeta({
             titleAr: course.titleAr,
             titleEn: course.titleEn,
+            slug: course.slug,
             subjectAr: course.subject?.nameAr ?? null,
             subjectEn: course.subject?.nameEn ?? null,
             teacherAr: course.teacher?.nameAr ?? null,
@@ -274,7 +278,7 @@ export function PurchasePage({
       <main id="main">
         <section className="py-8">
           <Container>
-            <Loading text={t.loading} />
+            <PurchaseSkeleton label={t.loading} />
           </Container>
         </section>
       </main>
@@ -446,6 +450,47 @@ export function PurchasePage({
     <main id="main">
       <section className="py-4 sm:py-8">
         <Container>
+          <nav
+            aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'}
+            className="mx-auto mb-4 max-w-2xl text-sm text-muted"
+          >
+            <ol className="flex flex-wrap items-center gap-1.5">
+              <li>
+                <a
+                  href={publicHref('#/', lang)}
+                  className="inline-flex min-h-[44px] items-center font-semibold hover:text-primary-strong"
+                >
+                  {t.navHome}
+                </a>
+              </li>
+              <li aria-hidden="true" className="text-border-strong">/</li>
+              <li>
+                <a
+                  href={publicHref('#/courses', lang)}
+                  className="inline-flex min-h-[44px] items-center font-semibold hover:text-primary-strong"
+                >
+                  {t.navCourses}
+                </a>
+              </li>
+              {courseMeta ? (
+                <>
+                  <li aria-hidden="true" className="text-border-strong">/</li>
+                  <li>
+                    <a
+                      href={publicHref(`#/courses/${encodeURIComponent(courseMeta.slug)}`, lang)}
+                      className="inline-flex min-h-[44px] max-w-[16rem] items-center truncate font-semibold hover:text-primary-strong"
+                    >
+                      {courseTitle}
+                    </a>
+                  </li>
+                </>
+              ) : null}
+              <li aria-hidden="true" className="text-border-strong">/</li>
+              <li aria-current="page" className="font-bold text-ink">
+                {t.purchaseTitle}
+              </li>
+            </ol>
+          </nav>
           <Card
             tone="elevated"
             elevated
@@ -727,7 +772,7 @@ export function PurchasePage({
               <FormActions className="mt-4">
                 <Button onClick={() => void confirm()} disabled={phase === 'confirming'}>
                   {phase === 'confirming' ? (
-                    <Loading text={t.confirming} />
+                    t.confirming
                   ) : price === 0 ? (
                     ar ? (
                       'اشترك مجانًا'

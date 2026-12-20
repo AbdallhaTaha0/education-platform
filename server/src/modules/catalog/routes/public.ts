@@ -15,6 +15,7 @@ import { createStorageClient } from '../../../infra/storage.js';
 import { listPublicSubjects } from '../subjects.js';
 import { listPublicTeachers } from '../teachers.js';
 import { parseListPage } from '../../../list-pagination.js';
+import { rateLimit } from '../../identity/middleware.js';
 
 export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
   const router = Router();
@@ -136,6 +137,65 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
         return;
       }
       res.status(200).json(ok({ courses: await listPublishedCourses(ctx.prisma, filters) }));
+    }),
+  );
+  router.get(
+    '/courses/:slug/outline',
+    rateLimit('preview-meta', { windowSec: 60, max: 60 }),
+    asyncRoute(async (req, res) => {
+      const slug = String(req.params['slug'] ?? '').trim().toLowerCase();
+      const course = await ctx.prisma.course.findUnique({
+        where: { slug },
+        select: {
+          status: true,
+          historical: true,
+          deletionRequestedAt: true,
+          sections: {
+            orderBy: { position: 'asc' },
+            select: {
+              id: true,
+              titleAr: true,
+              titleEn: true,
+              lessons: {
+                orderBy: { position: 'asc' },
+                select: {
+                  id: true,
+                  titleAr: true,
+                  titleEn: true,
+                  isFreePreview: true,
+                  media: { select: { durationSeconds: true } },
+                  assessments: {
+                    where: { status: 'PUBLISHED' },
+                    select: { id: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (
+        !course ||
+        course.status !== 'PUBLISHED' ||
+        course.historical ||
+        course.deletionRequestedAt !== null
+      ) {
+        throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
+      }
+      const sections = course.sections.map((section) => ({
+        id: section.id,
+        titleAr: section.titleAr,
+        titleEn: section.titleEn,
+        lessons: section.lessons.map((lesson) => ({
+          id: lesson.id,
+          titleAr: lesson.titleAr,
+          titleEn: lesson.titleEn,
+          durationSeconds: lesson.media?.durationSeconds ?? null,
+          isFreePreview: Boolean(lesson.isFreePreview),
+          quizCount: lesson.assessments.length,
+        })),
+      }));
+      res.status(200).json(ok({ sections }));
     }),
   );
   router.get(

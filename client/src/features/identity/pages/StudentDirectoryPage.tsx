@@ -5,7 +5,8 @@ import { Card, Container } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/Dialog';
 import { FayqSelect } from '../../../components/ui/FayqSelect';
-import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
+import { EmptyState, Notice } from '../../../components/ui/Notice';
+import { StudentDirectorySkeleton } from '../../../components/ui/Skeletons';
 import { Field, adornedInputClassName, textInputClassName } from '../../../components/ui/Field';
 import {
   IconArrowEnd,
@@ -517,7 +518,7 @@ export function StudentDirectoryPage(): JSX.Element {
                   </Button>
                 </div>
               ) : !data ? (
-                <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} />
+                <StudentDirectorySkeleton label={ar ? 'جاري التحميل…' : 'Loading…'} />
               ) : (
                 <>
                   <p className="inline-flex flex-wrap items-center gap-x-2 text-sm font-semibold text-muted tabular-nums">

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { IconChevronDown } from '../../../components/ui/Icons';
 import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
 import { useLang } from '../../../i18n';
+import { formatClock } from '../materials/duration';
 import type { PlayerLabels } from './PlayerChrome';
 import { PLAYBACK_SPEEDS, type VideoQualityOption } from './playbackOptions';
 
@@ -50,11 +51,6 @@ function saveStoredVolume(volume: number): void {
     /* ignore storage quota / private mode */
   }
 }
-
-const clock = (seconds: number) => {
-  const whole = Math.floor(Number.isFinite(seconds) ? Math.max(0, seconds) : 0);
-  return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
-};
 
 const TIMEUPDATE_THROTTLE_MS = 250;
 
@@ -501,7 +497,7 @@ export function PlayerControls({
         type="range"
         data-testid="player-seek"
         aria-label={lang === 'ar' ? 'موضع التشغيل' : 'Playback position'}
-        aria-valuetext={clock(media.time) + ' / ' + clock(media.duration)}
+        aria-valuetext={formatClock(media.time) + ' / ' + formatClock(media.duration)}
         min="0"
         max={media.duration || 0}
         step="0.1"
@@ -550,7 +546,7 @@ export function PlayerControls({
           </button>;
         })}
         <span className="learning-player-controls__time px-1.5 font-semibold tabular-nums text-player-text">
-          {clock(media.time)} / {clock(media.duration)}
+          {formatClock(media.time)} / {formatClock(media.duration)}
         </span>
         <div className="learning-player-controls__spacer" />
         <div className="relative inline-flex">

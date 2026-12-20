@@ -107,15 +107,15 @@ export function AdminAssessmentPanel({
     setIssues([]);
   }
 
-  function closeEditor(): boolean {
-    if (busy || !discard()) return false;
+  async function closeEditor(): Promise<boolean> {
+    if (busy || !(await discard())) return false;
     setEditing(false);
     clearFeedback();
     return true;
   }
 
   useFocusedWorkspace(editing !== false, editor, () => {
-    closeEditor();
+    void closeEditor();
   });
 
   const reload = async (): Promise<void> => {
@@ -143,8 +143,8 @@ export function AdminAssessmentPanel({
     }
   }, [initialAssessmentId, initialSubmissionId, list]);
 
-  function edit(entry?: Entry): void {
-    if (busy || !discard()) return;
+  async function edit(entry?: Entry): Promise<void> {
+    if (busy || !(await discard())) return;
     if (!codingEnabled && entry?.content.questions.some((q) => q.type !== 'CHOICE' && q.type !== 'ESSAY')) return;
     const nextContent = entry?.content ?? {
       titleAr: '',
@@ -423,8 +423,13 @@ export function AdminAssessmentPanel({
         variant="secondary"
         size="sm"
         onClick={() => {
-          if (open && !closeEditor()) return;
-          setOpen(!open);
+          if (open) {
+            void closeEditor().then((ok) => {
+              if (ok) setOpen(false);
+            });
+            return;
+          }
+          setOpen(true);
         }}
       >
         {label('الواجبات والاختبارات', 'Assignments and quizzes')}
@@ -435,10 +440,12 @@ export function AdminAssessmentPanel({
             <ModeTabs
               value={mode}
               onChange={(next) => {
-                if (closeEditor()) {
-                  setMode(next);
-                  setReview(null);
-                }
+                void closeEditor().then((ok) => {
+                  if (ok) {
+                    setMode(next);
+                    setReview(null);
+                  }
+                });
               }}
               label={label('نوع المحرر', 'IDE type')}
             />
@@ -501,14 +508,16 @@ export function AdminAssessmentPanel({
                   onEdit={edit}
                   onTransition={(id, action) => void transition(id, action)}
                   onReview={(entry) => {
-                    if (closeEditor()) setReview(entry);
+                    void closeEditor().then((ok) => {
+                      if (ok) setReview(entry);
+                    });
                   }}
                 />
               ))}
           </PaginatedCollection>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="admin" size="sm" disabled={busy} onClick={() => edit()}>
+            <Button variant="admin" size="sm" disabled={busy} onClick={() => void edit()}>
               <IconPlus size={16} />
               <span>{label('إضافة تقييم', 'Add assessment')}</span>
             </Button>
@@ -577,7 +586,7 @@ export function AdminAssessmentPanel({
                   >
                     {ar ? 'EN' : 'ع'}
                   </Button>
-                  <Button variant="secondary" size="sm" disabled={busy} onClick={() => closeEditor()}>
+                  <Button variant="secondary" size="sm" disabled={busy} onClick={() => void closeEditor()}>
                     {label('رجوع للدروس', 'Back to lessons')}
                   </Button>
                 </div>
@@ -1011,7 +1020,7 @@ export function AdminAssessmentPanel({
                   <IconCheck size={16} />
                   <span>{label('حفظ مسودة', 'Save draft')}</span>
                 </Button>
-                <Button disabled={busy} variant="secondary" onClick={() => closeEditor()}>
+                <Button disabled={busy} variant="secondary" onClick={() => void closeEditor()}>
                   {label('إلغاء', 'Cancel')}
                 </Button>
               </FormActions>

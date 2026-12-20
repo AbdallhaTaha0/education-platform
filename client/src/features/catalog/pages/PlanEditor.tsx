@@ -54,8 +54,8 @@ export function PlanEditor({
     setBaseline(JSON.stringify({ current: '', previous: '', access: initialAccess }));
   }
 
-  function edit(plan: AdminPlan) {
-    if (!discard()) return;
+  async function edit(plan: AdminPlan) {
+    if (!(await discard())) return;
     setBaseline(
       JSON.stringify({
         current: (plan.currentPricePiastres / 100).toFixed(2),
@@ -246,10 +246,12 @@ export function PlanEditor({
               type="button"
               variant="secondary"
               onClick={() => {
-                if (discard()) {
-                  reset();
-                  setError(null);
-                }
+                void discard().then((ok) => {
+                  if (ok) {
+                    reset();
+                    setError(null);
+                  }
+                });
               }}
             >
               {t.actionCancel}

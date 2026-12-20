@@ -3,11 +3,15 @@ import { FeaturesProvider, useCodingIde } from './features';
 import { usePublicData } from './seo/publicData';
 import { updateDocumentMetadata } from './seo/metadata';
 import { publicHref } from './seo/paths';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AuthProvider, useAuth } from './auth';
 import { Container } from './components/ui/Card';
 import { FeedbackProvider } from './components/ui/ErrorFeedback';
-import { UnsavedChangesProvider, useConfirmNavigation } from './components/ui/UnsavedChanges';
+import {
+  UnsavedChangesProvider,
+  useConfirmNavigation,
+  useHasUnsavedChanges,
+} from './components/ui/UnsavedChanges';
 import { useLang } from './i18n';
 import { ThemeProvider } from './theme';
 import { Header } from './components/layout/Header';
@@ -70,6 +74,8 @@ const AdminQuotaPage = lazy(() => import('./features/assessments/AdminQuotaPage'
 function Shell(): JSX.Element {
   const codingEnabled = useCodingIde();
   const confirmNavigation = useConfirmNavigation();
+  const hasUnsavedChanges = useHasUnsavedChanges();
+  const allowHashChangeRef = useRef(false);
   const { lang, t, setLang } = useLang();
   const { user, reload } = useAuth();
   const publicData = usePublicData();
@@ -86,17 +92,30 @@ function Shell(): JSX.Element {
 
   useEffect(() => {
     const onHash = (): void => {
-      if (window.location.hash !== hash && !confirmNavigation()) {
-        window.history.replaceState(window.history.state, '', hash || window.location.pathname);
+      const nextHash = window.location.hash;
+      if (allowHashChangeRef.current) {
+        allowHashChangeRef.current = false;
+        setHash(nextHash);
+        setRoute(routeFromHash());
+        window.scrollTo(0, 0);
         return;
       }
-      setHash(window.location.hash);
+      if (nextHash !== hash && hasUnsavedChanges()) {
+        window.history.replaceState(window.history.state, '', hash || window.location.pathname);
+        void confirmNavigation().then((ok) => {
+          if (!ok) return;
+          allowHashChangeRef.current = true;
+          window.location.hash = nextHash;
+        });
+        return;
+      }
+      setHash(nextHash);
       setRoute(routeFromHash());
       window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, [hash, confirmNavigation]);
+  }, [hash, confirmNavigation, hasUnsavedChanges]);
 
   // Document title follows the route and the language, always from the
   // centralized FAYQ identity.
@@ -132,10 +151,22 @@ function Shell(): JSX.Element {
       >
         {t.skipToContent}
       </a>
-      <Header onSwitch={setLang} route={route} />
+      <PageErrorBoundary
+        compact
+        lang={lang}
+        onReload={() => {
+          void confirmNavigation().then((ok) => {
+            if (ok) window.location.reload();
+          });
+        }}
+      >
+        <Header onSwitch={setLang} route={route} />
+      </PageErrorBoundary>
       <MobileExperienceBanners lang={lang} />
       <PageErrorBoundary key={`${route}:${lang}`} lang={lang} onReload={() => {
-        if (confirmNavigation()) window.location.reload();
+        void confirmNavigation().then((ok) => {
+          if (ok) window.location.reload();
+        });
       }}>
       <Suspense fallback={<main id="main"><Container><Loading text={t.loading} /></Container></main>}>
       {user?.mustChangePassword ? (

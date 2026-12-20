@@ -27,6 +27,9 @@ export function AnimatedCheck({ size = 18 }: { size?: number }): JSX.Element {
   );
 }
 
+const MAX_TOASTS = 5;
+const SUCCESS_AUTO_DISMISS_MS = 5000;
+
 function ToastMessage({
   message,
   dismissLabel,
@@ -37,9 +40,21 @@ function ToastMessage({
   onRemove: (id: string) => void;
 }): JSX.Element {
   const [offset, setOffset] = useState(0);
+  const [paused, setPaused] = useState(false);
   const dragRef = useRef<{ id: number; startX: number; dx: number; moved: boolean } | null>(null);
+  const onRemoveRef = useRef(onRemove);
+  onRemoveRef.current = onRemove;
+
+  useEffect(() => {
+    if (message.kind !== 'success' || paused) return;
+    const timer = setTimeout(() => {
+      onRemoveRef.current(message.id);
+    }, SUCCESS_AUTO_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [message.id, message.kind, paused]);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>): void {
+    setPaused(true);
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if ((event.target as HTMLElement).closest('button')) return;
     dragRef.current = { id: event.pointerId, startX: event.clientX, dx: 0, moved: false };
@@ -55,6 +70,7 @@ function ToastMessage({
   }
 
   function onPointerEnd(event: PointerEvent<HTMLDivElement>): void {
+    setPaused(false);
     const drag = dragRef.current;
     dragRef.current = null;
     if (!drag || drag.id !== event.pointerId) return;
@@ -68,6 +84,12 @@ function ToastMessage({
       data-testid={`${message.kind}-feedback-message`}
       className={`fayq-toast-in pointer-events-auto flex items-start gap-3 rounded-card border p-3.5 text-sm font-semibold shadow-lift ${message.kind === 'success' ? 'border-success-fg/80 bg-success-bg text-success-fg' : 'border-error-fg/80 bg-error-bg text-error-fg'}`}
       style={{ transform: offset ? `translateX(${offset}px)` : undefined, touchAction: 'pan-y' }}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
@@ -87,7 +109,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }): JSX.Ele
   const { lang } = useLang();
   const [messages, setMessages] = useState<Feedback[]>([]);
   const show = useCallback((id: string, content: ReactNode, kind: FeedbackKind) => {
-    setMessages((current) => [...current.filter((message) => message.id !== id), { id, content, kind }]);
+    setMessages((current) => {
+      const next = [...current.filter((message) => message.id !== id), { id, content, kind }];
+      return next.length > MAX_TOASTS ? next.slice(next.length - MAX_TOASTS) : next;
+    });
   }, []);
   const remove = useCallback((id: string) => setMessages((current) => current.filter((message) => message.id !== id)), []);
   const actions = useMemo(() => ({ show, remove }), [show, remove]);

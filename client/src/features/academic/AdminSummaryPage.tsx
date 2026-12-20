@@ -4,7 +4,8 @@ import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/Dialog';
-import { Loading, Notice } from '../../components/ui/Notice';
+import { Notice } from '../../components/ui/Notice';
+import { AdminSummarySkeleton } from '../../components/ui/Skeletons';
 import {
   IconArrowEnd,
   IconCheck,
@@ -179,7 +180,7 @@ export function AdminSummaryPage({
 
           {status === 'loading' ? (
             <div className="mt-4">
-              <Loading text={t.loading} />
+              <AdminSummarySkeleton label={t.loading} />
             </div>
           ) : status !== 'authenticated' ? (
             <div className="mt-4">
@@ -193,7 +194,7 @@ export function AdminSummaryPage({
             <>
               {loading ? (
                 <div className="mt-4">
-                  <Loading text={t.loading} />
+                  <AdminSummarySkeleton label={t.loading} />
                 </div>
               ) : failed ? (
                 <div className="mt-4">

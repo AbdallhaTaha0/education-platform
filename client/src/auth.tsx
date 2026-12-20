@@ -140,11 +140,63 @@ function refreshOnce(): Promise<boolean> {
   return refreshPromise;
 }
 
+const DEFAULT_TIMEOUT_MS = 20_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
+  const callerSignal = init.signal;
+  if (typeof AbortController === 'undefined') {
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      if (callerSignal?.aborted) throw err;
+      throw new ApiError(0, 'NETWORK_ERROR', 'Network error. Please check your connection.');
+    }
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+  const timer = timeoutMs > 0
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs)
+    : undefined;
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError(0, 'TIMEOUT_ERROR', 'Request timed out.');
+    }
+    if (callerSignal?.aborted) {
+      throw err;
+    }
+    throw new ApiError(0, 'NETWORK_ERROR', 'Network error. Please check your connection.');
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  }
+}
+
 export interface ApiOptions {
   method?: string;
   body?: Record<string, unknown>;
   /** Retry once via refresh when the session may have expired. Default true for GET. */
   retryOnAuth?: boolean;
+  /** Optional caller abort signal composed with the default request timeout. */
+  signal?: AbortSignal;
+  /** Optional per-request timeout override in milliseconds. */
+  timeoutMs?: number;
 }
 
 /** Cookie transport shared by JSON, downloads and replayable FormData.
@@ -167,16 +219,20 @@ function broadcastAuthLogout(): void {
 
 export async function apiResponse(
   path: string,
-  options: RequestInit & { retryOnAuth?: boolean } = {},
+  options: RequestInit & { retryOnAuth?: boolean; timeoutMs?: number } = {},
 ): Promise<Response> {
-  const { retryOnAuth, ...init } = options;
+  const { retryOnAuth, timeoutMs, ...init } = options;
   const method = (init.method ?? 'GET').toUpperCase();
   const attempt = async (): Promise<Response> => {
     const headers = new Headers(init.headers);
     if (!headers.has('Accept')) headers.set('Accept', 'application/json');
     // Refresh may rebind the CSRF cookie. Read it again for the retry.
     if (STATE_CHANGING.has(method)) headers.set(CSRF_HEADER, await ensureCsrf());
-    return fetch(`${API_BASE}${path}`, { ...init, method, credentials: 'include', headers });
+    return fetchWithTimeout(
+      `${API_BASE}${path}`,
+      { ...init, method, credentials: 'include', headers },
+      timeoutMs,
+    );
   };
 
   let res = await attempt();
@@ -201,6 +257,8 @@ export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promi
   const res = await apiResponse(path, {
     method: options.method,
     retryOnAuth: options.retryOnAuth,
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
     ...(options.body === undefined ? {} : {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(options.body),

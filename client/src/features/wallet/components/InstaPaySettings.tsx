@@ -359,7 +359,9 @@ export function InstaPaySettings({
           variant="secondary"
           disabled={busy}
           onClick={() => {
-            if (confirmLeave()) void load();
+            void confirmLeave().then((ok) => {
+              if (ok) void load();
+            });
           }}
         >
           {label('إعادة تحميل البيانات', 'Reload details')}

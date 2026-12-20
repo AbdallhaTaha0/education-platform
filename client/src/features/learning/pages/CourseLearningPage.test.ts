@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../i18n';
 
 const state = vi.hoisted(() => ({ outlineError: null as string | null, playbackError: null as string | null, materials: vi.fn() }));
+vi.mock('../../../auth', () => ({ useAuth: () => ({ user: { id: 'student-1' } }) }));
 vi.mock('../hooks/useLearning', () => ({
   useOutline: () => ({ data: null, loading: false, errorCode: state.outlineError, reload: vi.fn() }),
   usePlayback: () => ({ errorCode: state.playbackError, progress: {}, grant: null, release: vi.fn(), end: vi.fn() }),

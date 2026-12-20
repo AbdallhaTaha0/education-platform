@@ -418,6 +418,38 @@ export async function login(
   return establishSession(ctx, toSafeUser(user), user.role, issueCsrfToken(), effectivePasswordHash);
 }
 
+/** Sign in an existing account using a Google-verified email. Never auto-creates accounts. */
+export async function loginWithGoogle(
+  ctx: IdentityContext,
+  verifiedEmail: string,
+): Promise<(SessionCookies & { mustChangePassword: boolean }) | null> {
+  const email = normalizeEmail(verifiedEmail);
+  const user = await ctx.prisma.user.findUnique({ where: { email } });
+  if (!user) {
+    return null;
+  }
+  if (user.role !== 'STUDENT' && user.role !== 'ADMIN') {
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email/phone or password is incorrect.');
+  }
+  if (user.disabledAt !== null && user.disabledAt !== undefined) {
+    throw new ApiError(
+      403,
+      'ACCOUNT_DISABLED',
+      'Your account has been frozen by the administration. Please contact support.',
+    );
+  }
+  const safeUser = toSafeUser(user);
+  getLogger().info({ userId: user.id }, 'google login succeeded');
+  const session = await establishSession(
+    ctx,
+    safeUser,
+    user.role,
+    issueCsrfToken(),
+    user.passwordHash,
+  );
+  return { ...session, mustChangePassword: safeUser.mustChangePassword };
+}
+
 export interface RefreshInput {
   refreshSecret: string | undefined;
   csrfHeader: string | undefined;

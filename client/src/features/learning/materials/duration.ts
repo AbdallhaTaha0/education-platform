@@ -11,19 +11,27 @@ export function isKnownDuration(value: unknown): value is number {
 }
 
 /**
+ * Format playback clock seconds using floor rounding.
+ * Under 1 hour: `M:SS`. At or above 1 hour (3600s): `H:MM:SS`.
+ * Non-finite or negative values safely format as `0:00`.
+ */
+export function formatClock(seconds: number): string {
+  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = whole % 60;
+  const ss = String(secs).padStart(2, '0');
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${ss}`;
+  return `${minutes}:${ss}`;
+}
+
+/**
  * Format a known duration as m:ss or h:mm:ss, rounded to the nearest second.
  * Returns null for unknown values so callers render the unknown label.
  */
 export function formatDuration(durationSeconds: number | null | undefined): string | null {
   if (!isKnownDuration(durationSeconds)) return null;
-  const total = Math.round(durationSeconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const mm = String(minutes).padStart(hours > 0 ? 2 : 1, '0');
-  const ss = String(seconds).padStart(2, '0');
-  if (hours > 0) return `${hours}:${mm}:${ss}`;
-  return `${minutes}:${ss}`;
+  return formatClock(Math.round(durationSeconds));
 }
 
 export interface DurationTotal {

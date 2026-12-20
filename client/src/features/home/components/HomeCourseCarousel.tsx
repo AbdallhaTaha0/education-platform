@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { publicHref } from '../../../seo/paths';
 import { useLang, localizeCode, type Lang } from '../../../i18n';
 import { IconArrowEnd, IconArrowStart } from '../../../components/ui/Icons';
@@ -62,15 +62,19 @@ export function HomeCourseCarousel({
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [canPrev, setCanPrev] = useState(false);
-  const [canNext, setCanNext] = useState(true);
+  const [canNext, setCanNext] = useState(false);
 
   const visibleCourses = grade
     ? courses.filter((course) => course.academic?.grade === grade)
     : courses;
 
-  const syncCarouselScroll = (): void => {
+  const syncCarouselScroll = useCallback((): void => {
     const track = trackRef.current;
-    if (!track || visibleCourses.length === 0) return;
+    if (!track || visibleCourses.length === 0) {
+      setCanPrev(false);
+      setCanNext(false);
+      return;
+    }
     const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
     const rawLeft = Math.abs(track.scrollLeft);
     setCanPrev(rawLeft > 8);
@@ -81,7 +85,30 @@ export function HomeCourseCarousel({
       const idx = Math.max(0, Math.min(visibleCourses.length - 1, Math.round(rawLeft / step)));
       setActiveIndex(idx);
     }
-  };
+  }, [visibleCourses.length]);
+
+  useEffect(() => {
+    setActiveIndex((prev) =>
+      visibleCourses.length === 0 ? 0 : Math.min(prev, visibleCourses.length - 1),
+    );
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(syncCarouselScroll) : 0;
+    syncCarouselScroll();
+    window.addEventListener('resize', syncCarouselScroll);
+    return () => {
+      if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      window.removeEventListener('resize', syncCarouselScroll);
+    };
+  }, [visibleCourses.length, syncCarouselScroll]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (track) track.scrollLeft = 0;
+    setActiveIndex(0);
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(syncCarouselScroll) : 0;
+    return () => {
+      if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    };
+  }, [grade, syncCarouselScroll]);
 
   function scrollByCard(direction: -1 | 1): void {
     const track = trackRef.current;

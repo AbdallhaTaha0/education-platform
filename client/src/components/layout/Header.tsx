@@ -58,7 +58,7 @@ export function Header({
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   async function signOut(): Promise<void> {
-    if (signingOut || !confirmLeave()) return;
+    if (signingOut || !(await confirmLeave())) return;
     setSigningOut(true);
     setLogoutError(false);
     try { setLogoutError((await logout()) !== null); }
@@ -71,62 +71,33 @@ export function Header({
   // Desktop keeps the full top navbar (including practice + wallet shortcuts).
   // Mobile uses exactly four dock destinations per the owner reference; practice
   // lives in the account workspace while preserving its entitlement behavior.
-  const desktopEntries: { href: string; label: string; icon: Icon; active: boolean }[] = admin
-    ? [
-        ...(codingEnabled ? [{ href: '#/admin/practice', label: label('التدريب', 'Practice'), icon: 'learning' as const, active: route === 'admin-practice' }] : []),
-        {
-          href: '#/admin/summary',
-          label: label('نظرة عامة', 'Overview'),
-          icon: 'home',
-          active: route === 'admin' || route === 'admin-summary',
-        },
-        {
-          href: '#/admin/catalog',
-          label: t.navCourses,
-          icon: 'courses',
-          active:
-            route === 'admin-catalog' || route === 'admin-course' || route === 'admin-packages',
-        },
-        {
-          href: '#/admin/recharge',
-          label: t.navRecharge,
-          icon: 'recharge',
-          active: route === 'admin-recharge',
-        },
-        {
-          href: '#/account',
-          label: label('حسابي', 'Account'),
-          icon: 'account',
-          active: route === 'account' || (route as string) === 'account-profile',
-        },
-      ]
-    : [
-        ...(signedIn && codingEnabled ? [{ href: '#/practice', label: label('IDE', 'IDE'), icon: 'learning' as const, active: route === 'practice' }] : []),
-        { href: '#/', label: t.navHome, icon: 'home', active: route === 'home' },
-        {
-          href: '#/courses',
-          label: label('الدورات', 'Discover'),
-          icon: 'discover',
-          active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
-        },
-        {
-          href: signedIn ? '#/dashboard' : '#/login',
-          label: label('دوراتي', 'My learning'),
-          icon: 'learning',
-          active: route === 'dashboard' || route === 'learn' || route === 'assessment',
-        },
-        {
-          href: '#/account',
-          label: label('حسابي', 'Profile'),
-          icon: 'account',
-          active: [
-            'account',
-            'account-profile',
-            'login',
-            'register',
-          ].includes(route as string),
-        },
-      ];
+  const desktopEntries: { href: string; label: string; icon: Icon; active: boolean }[] = [
+    ...(signedIn && codingEnabled ? [{ href: '#/practice', label: label('IDE', 'IDE'), icon: 'learning' as const, active: route === 'practice' }] : []),
+    { href: '#/', label: t.navHome, icon: 'home', active: route === 'home' },
+    {
+      href: '#/courses',
+      label: label('الدورات', 'Discover'),
+      icon: 'discover',
+      active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
+    },
+    {
+      href: signedIn ? '#/dashboard' : '#/login',
+      label: label('دوراتي', 'My learning'),
+      icon: 'learning',
+      active: route === 'dashboard' || route === 'learn' || route === 'assessment',
+    },
+    {
+      href: '#/account',
+      label: label('حسابي', 'Profile'),
+      icon: 'account',
+      active: [
+        'account',
+        'account-profile',
+        'login',
+        'register',
+      ].includes(route as string),
+    },
+  ];
   // Mobile dock: exactly four evenly spaced destinations, icon above label.
   // Anonymous protected destinations lead through the existing login flow.
   const mobileEntries: { href: string; label: string; icon: Icon; active: boolean }[] = admin
@@ -164,6 +135,11 @@ export function Header({
               'admin',
               'admin-policies',
               'admin-support',
+              'admin-analytics',
+              'admin-coupons',
+              'admin-announcements',
+              'admin-audit',
+              'admin-reviews',
               'notifications',
               'register',
             ].includes(r);

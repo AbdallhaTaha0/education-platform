@@ -138,8 +138,8 @@ describe('ADMIN report routes', () => {
     const pending = parentReportsApi.fetchReportContact('s1', controller.signal);
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'ParentReportsApiError' });
-    // The aborted request really carried the caller's signal.
-    expect(calls[0]?.signal).toBe(controller.signal);
+    // The request carried an abort signal composed with the caller's signal.
+    expect(calls[0]?.signal?.aborted).toBe(true);
   });
 
   it('wraps a network failure as a typed report error', async () => {

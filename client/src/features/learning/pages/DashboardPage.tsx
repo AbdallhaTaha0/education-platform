@@ -119,34 +119,40 @@ export function DashboardPage({
                 .filter((x): x is { item: (typeof data.active)[number]; daysLeft: number } => x !== null)
                 .sort((a, b) => a.daysLeft - b.daysLeft);
               if (expiringSoon.length === 0) return null;
-              const first = expiringSoon[0];
               return (
                 <div
                   role="status"
                   data-testid="dashboard-expiry-warning"
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pending-fg/55 bg-pending-bg/70 px-4 py-3.5 text-start"
+                  className="space-y-3 rounded-2xl border border-pending-fg/55 bg-pending-bg/70 px-4 py-3.5 text-start"
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="flex items-start gap-3">
                     <IconAlert size={20} className="mt-0.5 shrink-0 text-pending-fg" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-ink sm:text-base">
-                        {lang === 'ar'
-                          ? `ينتهي اشتراكك في «${first.item.titleAr}» خلال ${formatArabicDays(first.daysLeft, 'genitive')}`
-                          : `Your access to "${first.item.titleEn}" expires in ${first.daysLeft} day${first.daysLeft === 1 ? '' : 's'}`}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted sm:text-sm">
-                        {t('learningExpiryWarningHint')}
-                      </p>
-                    </div>
+                    <p className="text-xs text-muted sm:text-sm">
+                      {t('learningExpiryWarningHint')}
+                    </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => onRenew(first.item.slug)}
-                  >
-                    <IconClock size={15} />
-                    <span>{labels.renew}</span>
-                  </Button>
+                  <ul className="space-y-2.5">
+                    {expiringSoon.map(({ item, daysLeft }) => (
+                      <li
+                        key={item.courseId}
+                        className="flex flex-wrap items-center justify-between gap-3 border-t border-pending-fg/20 pt-2.5 first:border-t-0 first:pt-0"
+                      >
+                        <p className="min-w-0 flex-1 text-sm font-extrabold text-ink sm:text-base">
+                          {lang === 'ar'
+                            ? `ينتهي اشتراكك في «${item.titleAr}» خلال ${formatArabicDays(daysLeft, 'genitive')}`
+                            : `Your access to "${item.titleEn}" expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onRenew(item.slug)}
+                        >
+                          <IconClock size={15} />
+                          <span>{labels.renew}</span>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               );
             })()}
