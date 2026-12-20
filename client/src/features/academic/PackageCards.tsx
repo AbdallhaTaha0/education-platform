@@ -8,7 +8,7 @@ import { Loading, Notice, EmptyState } from '../../components/ui/Notice';
 import { Button } from '../../components/ui/Button';
 import { PaginatedCollection } from '../../components/ui/Pagination';
 import { formatEgp } from '../catalog/types/models';
-import { displayDeadline } from './model';
+import { displayDeadline, gradeLabel, localizeTeachingMonth, resolvePublicSlots, termLabel } from './model';
 import { publicPackages, type SchoolPackage } from './api';
 
 export function PackageCards({
@@ -54,29 +54,31 @@ export function PackageCards({
     };
   }, [retry, initial]);
 
-  const visible = rows.filter(
-    (p) =>
+  const visible = rows.filter((p) => {
+    const legacy = p.courses ?? [];
+    return (
       (!query || `${p.titleAr} ${p.titleEn}`.toLowerCase().includes(query.toLowerCase())) &&
-      (!grade || p.courses.some((c) => c.grade === grade)) &&
+      (!grade || p.grade === grade || legacy.some((c) => c.grade === grade)) &&
       (!subjectId ||
         p.subject?.id === subjectId ||
-        p.courses.some((c) => c.subject?.id === subjectId)) &&
+        legacy.some((c) => c.subject?.id === subjectId)) &&
       (!teacherId ||
         p.teacher?.id === teacherId ||
-        p.courses.some((c) => c.teacher?.id === teacherId)) &&
-      (!term || p.courses.some((c) => c.term === Number(term))) &&
-      (!year || p.courses.some((c) => c.academicYear === year)),
-  );
+        legacy.some((c) => c.teacher?.id === teacherId)) &&
+      (!term || p.term === Number(term) || legacy.some((c) => c.term === Number(term))) &&
+      (!year || p.academicYear === year || legacy.some((c) => c.academicYear === year))
+    );
+  });
 
   return (
     <section className="mt-12 border-t border-border pt-10 text-start" aria-labelledby="package-heading">
       <h2 id="package-heading" className="section-title text-ink">
-        {ar ? 'باقة واحدة. ٣ دورات شهرية محددة.' : 'One package. Three specified monthly courses.'}
+        {ar ? 'باقة واحدة. ٣ دورات شهرية.' : 'One package. Three monthly courses.'}
       </h2>
       <p className="mt-2 text-sm text-muted sm:text-base">
         {ar
-          ? 'كل باقة تضم ٣ دورات محددة وتنتهي في موعد واحد واضح.'
-          : 'Each package includes three specified courses with one clear end date.'}
+          ? 'الكورسات المنشورة تُفتح فورًا، والقادمة تُفتح تلقائيًا بمجرد نشرها، وتنتهي جميعها في موعد واحد واضح.'
+          : 'Published courses unlock right away, upcoming ones unlock automatically on publish, and all end together.'}
       </p>
       {loading ? (
         <div className="mt-4">
@@ -103,93 +105,138 @@ export function PackageCards({
       >
         {!failed &&
           !loading &&
-          visible.map((p) => (
-            <Card
-              key={p.id}
-              className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60"
-            >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink">
-                  <IconPackage size={13} className="text-primary-strong" />
-                  <span>
-                    {ar
-                      ? `${p.courses.length === 1 ? 'دورة واحدة' : p.courses.length === 2 ? 'دورتان' : `${p.courses.length} دورات`} · دفعة واحدة`
-                      : `${p.courses.length} ${p.courses.length === 1 ? 'course' : 'courses'} · One payment`}
-                  </span>
-                </span>
-                {p.subject ? (
-                  <span className="inline-flex items-center rounded-full border border-primary-strong/30 bg-selected px-2.5 py-0.5 text-xs font-bold text-primary-strong">
-                    {ar ? p.subject.nameAr : p.subject.nameEn}
-                  </span>
-                ) : null}
-                {p.teacher ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
-                    <IconUser size={12} className="text-muted" />
-                    <span>{ar ? p.teacher.nameAr : p.teacher.nameEn}</span>
-                  </span>
-                ) : null}
-              </div>
-              <h3 className="text-balance text-xl font-extrabold leading-snug text-ink">
-                {ar ? p.titleAr : p.titleEn}
-              </h3>
-              <p className="text-pretty text-sm leading-relaxed text-muted">
-                {ar ? p.descriptionAr : p.descriptionEn}
-              </p>
-              <ol className="space-y-2 rounded-xl border border-border bg-field p-3.5 text-sm text-ink">
-                {p.courses.map((c, idx) => (
-                  <li key={c.id} className="flex items-start gap-2.5 leading-snug">
-                    <span
-                      aria-hidden="true"
-                      className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-elevated text-xs font-extrabold tabular-nums text-primary-strong"
-                    >
-                      {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <span className="font-semibold">{ar ? c.titleAr : c.titleEn}</span>
-                      {!c.published ? (
-                        <span className="mt-0.5 block text-xs text-muted">
-                          {ar
-                            ? 'لم تُنشر بعد — غير متاحة للمشاهدة حاليًا'
-                            : 'Not published yet — unavailable to watch'}
-                        </span>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              <div className="mt-auto space-y-3 border-t border-border pt-3.5 tabular-nums">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-xl font-extrabold tabular-nums text-ink">
-                    {formatEgp(p.pricePiastres, lang)}
-                  </p>
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
-                    <IconClock size={14} className="shrink-0 text-muted" />
+          visible.map((p) => {
+            const slots = resolvePublicSlots(p);
+            const isPresale = p.presale === true || slots.some((s) => s.state === 'COMING_SOON');
+            const metaLine = [
+              p.subject ? (ar ? p.subject.nameAr : p.subject.nameEn) : null,
+              p.teacher ? (ar ? p.teacher.nameAr : p.teacher.nameEn) : null,
+            ]
+              .filter(Boolean)
+              .join(' - ');
+            return (
+              <Card
+                key={p.id}
+                className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink">
+                    <IconPackage size={13} className="text-primary-strong" />
                     <span>
-                      {t.validUntil}:{' '}
-                      <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
-                        {displayDeadline(p.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
-                      </span>
+                      {ar
+                        ? `${slots.length === 1 ? 'دورة واحدة' : slots.length === 2 ? 'دورتان' : `${slots.length || 3} شهور`} · دفعة واحدة`
+                        : `${slots.length || 3} ${slots.length === 1 ? 'course' : 'months'} · One payment`}
                     </span>
-                  </p>
+                  </span>
+                  {isPresale ? (
+                    <span className="inline-flex items-center rounded-full border border-pending-fg/35 bg-pending-bg px-2.5 py-0.5 text-xs font-bold text-pending-fg">
+                      {t.packagePresaleBadge}
+                    </span>
+                  ) : null}
+                  {p.grade ? (
+                    <span className="inline-flex items-center rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
+                      {gradeLabel(p.grade, lang)}
+                      {p.term ? ` · ${termLabel(p.term, lang)}` : ''}
+                    </span>
+                  ) : null}
+                  {p.subject ? (
+                    <span className="inline-flex items-center rounded-full border border-primary-strong/30 bg-selected px-2.5 py-0.5 text-xs font-bold text-primary-strong">
+                      {ar ? p.subject.nameAr : p.subject.nameEn}
+                    </span>
+                  ) : null}
+                  {p.teacher ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
+                      <IconUser size={12} className="text-muted" />
+                      <span>{ar ? p.teacher.nameAr : p.teacher.nameEn}</span>
+                    </span>
+                  ) : null}
                 </div>
-                {p.available ? (
-                  <a
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                    href={publicHref(`#/package/${p.id}`, lang)}
-                  >
-                    <span>{ar ? 'تفاصيل الباقة والاشتراك' : 'Review package and subscribe'}</span>
-                    <IconArrowEnd size={16} />
-                  </a>
-                ) : (
-                  <Notice kind="info">
-                    {ar
-                      ? 'هذه الباقة غير متاحة للشراء حاليًا.'
-                      : 'This package is currently unavailable for purchase.'}
-                  </Notice>
-                )}
-              </div>
-            </Card>
-          ))}
+                <h3 className="text-balance text-xl font-extrabold leading-snug text-ink">
+                  {ar ? p.titleAr : p.titleEn}
+                </h3>
+                <p className="text-pretty text-sm leading-relaxed text-muted">
+                  {ar ? p.descriptionAr : p.descriptionEn}
+                </p>
+                <ol className="space-y-2 rounded-xl border border-border bg-field p-3.5 text-sm text-ink">
+                  {slots.map((slot, idx) => {
+                    const monthLabel =
+                      localizeTeachingMonth(slot.teachingMonth, lang) ?? slot.teachingMonth;
+                    const isAvailable = slot.state === 'AVAILABLE' && Boolean(slot.course);
+                    return (
+                      <li
+                        key={slot.position}
+                        className="flex items-start gap-2.5 leading-snug"
+                        aria-disabled={!isAvailable || undefined}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-elevated text-xs font-extrabold tabular-nums text-primary-strong"
+                        >
+                          {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          {isAvailable && slot.course ? (
+                            <>
+                              <span className="block font-semibold">
+                                {ar ? slot.course.titleAr : slot.course.titleEn}
+                              </span>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                                {monthLabel ? <span className="text-muted">{monthLabel}</span> : null}
+                                <span className="inline-flex rounded-full border border-success-fg/35 bg-success-bg px-2 py-0.5 text-[11px] font-bold text-success-fg">
+                                  {t.packageSlotAvailable}
+                                </span>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <span className="block font-semibold text-ink">
+                                {monthLabel || (ar ? `الشهر ${slot.position}` : `Month ${slot.position}`)}
+                                {metaLine ? <span className="font-normal text-muted"> · {metaLine}</span> : null}
+                              </span>
+                              <span className="mt-0.5 inline-flex rounded-full border border-pending-fg/35 bg-pending-bg px-2 py-0.5 text-[11px] font-bold text-pending-fg">
+                                {t.packageSlotComingSoonHint}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="mt-auto space-y-3 border-t border-border pt-3.5 tabular-nums">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-xl font-extrabold tabular-nums text-ink">
+                      {formatEgp(p.pricePiastres, lang)}
+                    </p>
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
+                      <IconClock size={14} className="shrink-0 text-muted" />
+                      <span>
+                        {t.validUntil}:{' '}
+                        <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                          {displayDeadline(p.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
+                        </span>
+                      </span>
+                    </p>
+                  </div>
+                  {p.available ? (
+                    <a
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                      href={publicHref(`#/package/${p.id}`, lang)}
+                    >
+                      <span>{ar ? 'تفاصيل الباقة والاشتراك' : 'Review package and subscribe'}</span>
+                      <IconArrowEnd size={16} />
+                    </a>
+                  ) : (
+                    <Notice kind="info">
+                      {ar
+                        ? 'هذه الباقة غير متاحة للشراء حاليًا.'
+                        : 'This package is currently unavailable for purchase.'}
+                    </Notice>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
       </PaginatedCollection>
     </section>
   );

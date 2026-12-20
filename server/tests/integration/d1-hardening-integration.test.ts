@@ -166,6 +166,12 @@ describe('D1 Hardening End-to-End SQLite Integration (migrations 0001..0009)', (
         role: 'STUDENT',
       },
     });
+    const subject = await prisma.subject.create({
+      data: { slug: `d1-sub-${randomUUID()}`, nameAr: 'فيزياء', nameEn: 'Physics', active: true },
+    });
+    const teacher = await prisma.teacher.create({
+      data: { slug: `d1-tch-${randomUUID()}`, nameAr: 'أحمد', nameEn: 'Ahmed', active: true },
+    });
     const courses = await Promise.all(
       [1, 2, 3].map((n) =>
         prisma.course.create({
@@ -176,10 +182,19 @@ describe('D1 Hardening End-to-End SQLite Integration (migrations 0001..0009)', (
             descriptionAr: 'وصف',
             descriptionEn: 'Desc',
             status: 'PUBLISHED',
+            publishedAt: new Date(),
+            courseKind: 'MONTHLY_EXPLANATION',
+            grade: 'FIRST_SECONDARY',
+            subjectId: subject.id,
+            teacherId: teacher.id,
+            academicYear: '2026/2027',
+            term: 1,
+            teachingMonth: `2026-${String(9 + n).padStart(2, '0')}`,
           },
         }),
       ),
     );
+    await prisma.wallet.create({ data: { userId: student.id, balancePiastres: 100000 } });
     const endsAt = new Date(Date.now() + 60 * 86_400_000);
     const pkg = await prisma.coursePackage.create({
       data: {
@@ -187,16 +202,27 @@ describe('D1 Hardening End-to-End SQLite Integration (migrations 0001..0009)', (
         titleEn: 'Bundle',
         descriptionAr: 'وصف',
         descriptionEn: 'Desc',
+        grade: 'FIRST_SECONDARY',
+        subjectId: subject.id,
+        teacherId: teacher.id,
+        academicYear: '2026/2027',
+        term: 1,
         pricePiastres: 50000,
         endsAt,
         status: 'PUBLISHED',
         version: 1,
         members: {
-          create: courses.map((c, idx) => ({ courseId: c.id, position: idx + 1 })),
+          create: courses.map((c, idx) => ({
+            courseId: c.id,
+            position: idx + 1,
+            teachingMonth: c.teachingMonth!,
+            bindingMode: 'AUTO',
+            boundAt: new Date(),
+          })),
         },
       },
     });
-    // Simulate a partial crash where PackagePurchase has only 1 of 3 items and 1 of 3 subscriptions.
+    // Simulate a partial crash where PackagePurchase has completedAt = null, only 1 of 3 items, and 1 of 3 subscriptions.
     const key = `pkg-idem-${randomUUID()}`;
     const partial = await prisma.packagePurchase.create({
       data: {
@@ -208,8 +234,22 @@ describe('D1 Hardening End-to-End SQLite Integration (migrations 0001..0009)', (
         pricePiastres: 50000,
         endsAt,
         idempotencyKey: key,
+        completedAt: null,
         items: {
-          create: [{ courseId: courses[0]!.id, titleAr: courses[0]!.titleAr, titleEn: courses[0]!.titleEn, position: 1 }],
+          create: [
+            {
+              courseId: courses[0]!.id,
+              titleAr: courses[0]!.titleAr,
+              titleEn: courses[0]!.titleEn,
+              position: 1,
+              grade: 'FIRST_SECONDARY',
+              subjectId: subject.id,
+              teacherId: teacher.id,
+              academicYear: '2026/2027',
+              term: 1,
+              teachingMonth: courses[0]!.teachingMonth!,
+            },
+          ],
         },
         subscriptions: {
           create: [{ studentId: student.id, courseId: courses[0]!.id, startsAt: new Date(), expiresAt: endsAt }],
@@ -223,6 +263,7 @@ describe('D1 Hardening End-to-End SQLite Integration (migrations 0001..0009)', (
       idempotencyKey: key,
     });
     expect(healed.id).toBe(partial.id);
+    expect(healed.completedAt).not.toBeNull();
     expect(healed.items).toHaveLength(3);
     expect(healed.subscriptions).toHaveLength(3);
   });

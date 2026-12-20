@@ -55,11 +55,24 @@ export interface DashboardSubscription {
   nextAction?: DashboardNextAction | null;
 }
 
+export interface UpcomingPackageSlot {
+  purchaseId: string;
+  position: number;
+  packageId: string;
+  packageTitleAr: string;
+  packageTitleEn: string;
+  teachingMonth: string | null;
+  subject?: { nameAr: string | null; nameEn: string | null } | null;
+  teacher?: { nameAr: string | null; nameEn: string | null } | null;
+  endsAt: string;
+}
+
 export interface DashboardPayload {
   active: DashboardSubscription[];
   expired: DashboardSubscription[];
   walletBalancePiastres: number | null;
   studySummary?: DashboardStudySummary;
+  upcomingPackageSlots?: UpcomingPackageSlot[];
 }
 
 export interface LearningCourse {

@@ -18,6 +18,19 @@ const state = vi.hoisted(() => ({
           activeDaysLast7Days: number;
         }
       | undefined,
+    upcomingPackageSlots: undefined as
+      | Array<{
+          purchaseId: string;
+          position: number;
+          packageId: string;
+          packageTitleAr: string;
+          packageTitleEn: string;
+          teachingMonth: string;
+          subject?: { nameAr: string; nameEn: string } | null;
+          teacher?: { nameAr: string; nameEn: string } | null;
+          endsAt: string;
+        }>
+      | undefined,
   },
 }));
 vi.mock('../hooks/useLearning', () => ({ useDashboard: () => ({
@@ -42,6 +55,7 @@ beforeEach(() => {
     expired: [],
     walletBalancePiastres: null,
     studySummary: undefined,
+    upcomingPackageSlots: undefined,
   };
 });
 for (const lang of ['ar', 'en'] as const) {
@@ -101,6 +115,7 @@ for (const lang of ['ar', 'en'] as const) {
         streakDays: 4,
         activeDaysLast7Days: 4,
       },
+      upcomingPackageSlots: undefined,
     };
     const html = render(lang);
     expect(html).toContain('data-testid="dashboard-study-summary"');
@@ -108,5 +123,32 @@ for (const lang of ['ar', 'en'] as const) {
     expect(html).toContain('data-testid="course-remaining-time"');
     expect(html).toContain('data-testid="course-pending-review"');
     expect(html).toContain('data-testid="course-action-assessment"');
+  });
+  it(`${lang} dashboard renders upcomingPackageSlots without empty state when active & expired are empty`, () => {
+    state.data = {
+      active: [],
+      expired: [],
+      walletBalancePiastres: 5000,
+      studySummary: undefined,
+      upcomingPackageSlots: [
+        {
+          purchaseId: 'pur-1',
+          position: 2,
+          packageId: 'pkg-1',
+          packageTitleAr: 'باقة الفيزياء الترم الأول',
+          packageTitleEn: 'Physics Term 1 Bundle',
+          teachingMonth: '2026-11',
+          subject: { nameAr: 'الفيزياء', nameEn: 'Physics' },
+          teacher: { nameAr: 'أ. أحمد', nameEn: 'Mr. Ahmed' },
+          endsAt: '2027-01-31T21:59:59.000Z',
+        },
+      ],
+    };
+    const html = render(lang);
+    expect(html).toContain('data-testid="dashboard-upcoming-package-slots"');
+    expect(html).not.toContain('data-testid="learning-empty"');
+    expect(html).toContain(lang === 'ar' ? 'نوفمبر 2026' : 'November 2026');
+    expect(html).toContain(lang === 'ar' ? 'قريبًا' : 'Coming soon');
+    expect(html).toContain(lang === 'ar' ? 'باقة الفيزياء الترم الأول' : 'Physics Term 1 Bundle');
   });
 }

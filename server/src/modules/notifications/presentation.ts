@@ -181,7 +181,9 @@ export function presentNotification(
   const baseCopy = COPY[event.type];
   const studentName = submissionId ? submissionStudents?.get(submissionId) : undefined;
   const copy =
-    event.type === 'ADMIN_ANNOUNCEMENT' || event.type === 'RECHARGE_SUBMITTED'
+    event.type === 'ADMIN_ANNOUNCEMENT' ||
+    event.type === 'RECHARGE_SUBMITTED' ||
+    event.type === 'SUBSCRIPTION_GRANTED'
       ? {
           titleAr: event.customTitleAr || baseCopy.titleAr,
           titleEn: event.customTitleEn || baseCopy.titleEn,

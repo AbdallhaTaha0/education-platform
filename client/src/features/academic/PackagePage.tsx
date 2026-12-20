@@ -21,7 +21,14 @@ import { fetchPublicCourses } from '../catalog/api/client';
 import { formatEgp } from '../catalog/types/models';
 import { newIdempotencyKey } from '../../utils';
 import { buySchoolPackage, packageReview, type SchoolPackage, type PackageReceipt } from './api';
-import { displayDeadline } from './model';
+import { PackageReceiptItems } from './PackageReceiptItems';
+import {
+  displayDeadline,
+  gradeLabel,
+  localizeTeachingMonth,
+  resolvePublicSlots,
+  termLabel,
+} from './model';
 
 export function PackagePage({ id }: { id: string }): JSX.Element {
   const { lang, t } = useLang();
@@ -60,32 +67,41 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
         )
       ).data.package;
       setPkg(row);
-      void fetchPublicCourses()
-        .then((courses) => {
-          const byId = new Map(courses.map((c) => [c.id, c]));
-          let individualSum = 0;
-          let matchedAll = true;
-          for (const c of row.courses) {
-            const match = byId.get(c.id);
-            const lowestPlan = match?.plans
-              .map((p) => p.currentPricePiastres)
-              .sort((a, b) => a - b)[0];
-            if (typeof lowestPlan === 'number' && lowestPlan > 0) {
-              individualSum += lowestPlan;
-            } else {
-              matchedAll = false;
+      const rowSlots = resolvePublicSlots(row);
+      const allAvailable =
+        rowSlots.length === 3 && rowSlots.every((s) => s.state === 'AVAILABLE' && Boolean(s.course));
+      if (typeof row.savingsPiastres === 'number' && row.savingsPiastres > 0) {
+        setSavingsPiastres(row.savingsPiastres);
+      } else if (allAvailable) {
+        void fetchPublicCourses()
+          .then((courses) => {
+            const byId = new Map(courses.map((c) => [c.id, c]));
+            let individualSum = 0;
+            let matchedAll = true;
+            for (const slot of rowSlots) {
+              const match = slot.course ? byId.get(slot.course.id) : undefined;
+              const lowestPlan = match?.plans
+                .map((p) => p.currentPricePiastres)
+                .sort((a, b) => a - b)[0];
+              if (typeof lowestPlan === 'number' && lowestPlan > 0) {
+                individualSum += lowestPlan;
+              } else {
+                matchedAll = false;
+              }
             }
-          }
-          setSavingsPiastres(
-            matchedAll && individualSum > row.pricePiastres ? individualSum - row.pricePiastres : 0,
-          );
-        })
-        .catch(() => {
-          /* optional savings badge */
-        });
-      if (status === 'authenticated' && user?.role === 'STUDENT') {
+            setSavingsPiastres(
+              matchedAll && individualSum > row.pricePiastres ? individualSum - row.pricePiastres : 0,
+            );
+          })
+          .catch(() => {
+            /* optional savings badge */
+          });
+      } else {
+        setSavingsPiastres(0);
+      }
+      if (status === 'authenticated' && user?.role === 'STUDENT' && row.available) {
         const [r, w] = await Promise.all([packageReview(id), fetchWallet()]);
-        if (r.version !== row.version) throw new Error('OFFER_CHANGED');
+        if (row.version !== undefined && r.version !== row.version) throw new Error('OFFER_CHANGED');
         setReview(r);
         setBalance(w.balancePiastres);
       }
@@ -112,31 +128,38 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     setCouponBusy(true);
     setCouponError('');
     try {
-      const res = await apiFetch<{
-        data: { code: string; discountPiastres: number; finalPricePiastres: number };
-      }>(`/coupons/preview?code=${encodeURIComponent(trimmed)}&packageId=${encodeURIComponent(pkg.id)}`, {
-        retryOnAuth: true,
+      const res = await packageReview(pkg.id, trimmed);
+      setReview(res);
+      setAppliedCoupon({
+        code: trimmed,
+        discountPiastres: res.discountPiastres ?? 0,
+        finalPricePiastres: res.effectivePricePiastres ?? res.pricePiastres,
       });
-      setAppliedCoupon(res.data);
     } catch (err) {
       setAppliedCoupon(null);
       const code = err instanceof ApiError ? err.code : 'COUPON_INVALID';
       setCouponError(
-        code === 'COUPON_WALLET_ONLY'
-          ? ar
-            ? 'ده كود شحن رصيد للمحفظة — استخدمه في صفحة المحفظة.'
-            : 'This is a wallet top-up voucher. Redeem it on your Wallet page.'
-          : code === 'COUPON_ALREADY_USED'
-            ? ar
-              ? 'استخدمت الكوبون ده قبل كده.'
-              : 'You have already used this coupon.'
-            : code === 'COUPON_EXHAUSTED'
-              ? ar
-                ? 'الكوبون وصل للحد الأقصى للاستخدام.'
-                : 'This coupon has reached its limit.'
-              : ar
-                ? 'كود الخصم غير صحيح أو غير متاح للباقات.'
-                : 'Coupon code is invalid, expired, or not valid for packages.',
+        code === 'OFFER_EXPIRED'
+          ? t.err_OFFER_EXPIRED
+          : code === 'PACKAGE_UNAVAILABLE'
+            ? t.err_PACKAGE_UNAVAILABLE
+            : code === 'ALREADY_SUBSCRIBED'
+              ? t.err_ALREADY_SUBSCRIBED
+              : code === 'COUPON_WALLET_ONLY'
+                ? ar
+                  ? 'ده كود شحن رصيد للمحفظة — استخدمه في صفحة المحفظة.'
+                  : 'This is a wallet top-up voucher. Redeem it on your Wallet page.'
+                : code === 'COUPON_ALREADY_USED'
+                  ? ar
+                    ? 'استخدمت الكوبون ده قبل كده.'
+                    : 'You have already used this coupon.'
+                  : code === 'COUPON_EXHAUSTED'
+                    ? ar
+                      ? 'الكوبون وصل للحد الأقصى للاستخدام.'
+                      : 'This coupon has reached its limit.'
+                    : ar
+                      ? 'كود الخصم غير صحيح أو غير متاح للباقات.'
+                      : 'Coupon code is invalid, expired, or not valid for packages.',
       );
     } finally {
       setCouponBusy(false);
@@ -161,15 +184,36 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
       ? ar
         ? 'تغيّرت تفاصيل الباقة. راجع السعر وموعد الانتهاء الجديدين قبل تأكيد الشراء.'
         : 'The offer changed. Review the new price and terms before purchase.'
-      : error === 'INSUFFICIENT_FUNDS'
-        ? ar
-          ? 'رصيد محفظتك غير كافٍ. اشحن المحفظة أولًا ثم أعد المحاولة.'
-          : 'Your balance is insufficient. Recharge your wallet first.'
-        : error
-          ? ar
-            ? 'تعذّر إتمام الطلب حاليًا. يرجى المحاولة مرة أخرى.'
-            : 'Could not complete the request. Please retry.'
-          : '';
+      : error === 'ALREADY_SUBSCRIBED'
+        ? t.err_ALREADY_SUBSCRIBED
+        : error === 'OFFER_EXPIRED'
+          ? t.err_OFFER_EXPIRED
+          : error === 'PACKAGE_UNAVAILABLE'
+            ? t.err_PACKAGE_UNAVAILABLE
+            : error === 'INSUFFICIENT_FUNDS'
+              ? ar
+                ? 'رصيد محفظتك غير كافٍ. اشحن المحفظة أولًا ثم أعد المحاولة.'
+                : 'Your balance is insufficient. Recharge your wallet first.'
+              : error
+                ? ar
+                  ? 'تعذّر إتمام الطلب حاليًا. يرجى المحاولة مرة أخرى.'
+                  : 'Could not complete the request. Please retry.'
+                : '';
+
+  const slots = pkg ? resolvePublicSlots(pkg) : [];
+  const isPresale =
+    pkg !== null && (pkg.presale === true || slots.some((s) => s.state === 'COMING_SOON'));
+  const scopeMetaLine = pkg
+    ? [
+        pkg.subject ? (ar ? pkg.subject.nameAr : pkg.subject.nameEn) : null,
+        pkg.teacher ? (ar ? pkg.teacher.nameAr : pkg.teacher.nameEn) : null,
+      ]
+        .filter(Boolean)
+        .join(' - ')
+    : '';
+  const presaleDisclosure = pkg
+    ? t.packagePresaleDisclosure.replace('{endsAt}', displayDeadline(pkg.endsAt, lang))
+    : '';
 
   return (
     <main id="main">
@@ -234,11 +278,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   </strong>
                 </div>
               </div>
-              <ul className="my-5 list-inside list-disc space-y-2 text-sm text-ink">
-                {receipt.items.map((c) => (
-                  <li key={c.courseId}>{ar ? c.titleAr : c.titleEn}</li>
-                ))}
-              </ul>
+              <PackageReceiptItems items={receipt.items} endsAt={receipt.endsAt} lang={lang} />
               <a
                 href="#/dashboard"
                 className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
@@ -254,17 +294,20 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   {ar ? pkg.titleAr : pkg.titleEn}
                 </h1>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                  {pkg.courses.length > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-3 py-1 font-bold tabular-nums text-ink">
-                      <IconPackage size={13} className="text-primary-strong" />
-                      <span>
-                        {ar
-                          ? `${pkg.courses.length === 1 ? 'دورة واحدة' : pkg.courses.length === 2 ? 'دورتان' : `${pkg.courses.length} دورات`} · عملية شراء واحدة`
-                          : `${pkg.courses.length} ${pkg.courses.length === 1 ? 'course' : 'courses'} · One purchase`}
-                      </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-3 py-1 font-bold tabular-nums text-ink">
+                    <IconPackage size={13} className="text-primary-strong" />
+                    <span>
+                      {ar
+                        ? `${slots.length === 1 ? 'دورة واحدة' : slots.length === 2 ? 'دورتان' : `${slots.length || 3} شهور`} · عملية شراء واحدة`
+                        : `${slots.length || 3} ${slots.length === 1 ? 'course' : 'months'} · One purchase`}
+                    </span>
+                  </span>
+                  {isPresale ? (
+                    <span className="inline-flex items-center rounded-full border border-pending-fg/40 bg-pending-bg px-3 py-1 font-bold text-pending-fg">
+                      {t.packagePresaleBadge}
                     </span>
                   ) : null}
-                  {savingsPiastres > 0 && pkg.available && pkg.courses.length > 0 ? (
+                  {savingsPiastres > 0 && pkg.available && !isPresale ? (
                     <span
                       data-testid="package-savings-badge"
                       className="inline-flex items-center gap-1 rounded-full border border-success-fg/45 bg-success-bg px-3 py-1 font-extrabold tabular-nums text-success-fg"
@@ -272,6 +315,13 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       {ar
                         ? `وفّر ${formatEgp(savingsPiastres, 'ar')}`
                         : `Save ${formatEgp(savingsPiastres, 'en')}`}
+                    </span>
+                  ) : null}
+                  {pkg.grade ? (
+                    <span className="rounded-full border border-border bg-elevated px-3 py-1 font-semibold text-ink">
+                      {gradeLabel(pkg.grade, lang)}
+                      {pkg.term ? ` · ${termLabel(pkg.term, lang)}` : ''}
+                      {pkg.academicYear ? ` · ${pkg.academicYear}` : ''}
                     </span>
                   ) : null}
                   {pkg.subject ? (
@@ -289,10 +339,10 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   ) : null}
                 </div>
                 <p className="mt-4 max-w-[65ch] text-base leading-relaxed text-muted">
-                  {!pkg.available || pkg.courses.length === 0
+                  {!pkg.available
                     ? ar
-                      ? 'هذه الباقة قيد الإعداد ولا تضم دورات متاحة للاشتراك حاليًا.'
-                      : 'This package is currently being prepared and has no available courses for enrollment yet.'
+                      ? 'هذه الباقة غير متاحة للاشتراك حاليًا.'
+                      : 'This package is no longer available for enrollment.'
                     : ar
                       ? pkg.descriptionAr
                       : pkg.descriptionEn}
@@ -309,70 +359,87 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
 
                 <div className="mt-6 border-t border-border pt-5">
                   <h2 className="text-base font-extrabold text-ink">
-                    {ar ? 'الدورات المدرجة في الباقة' : 'Included courses in this package'}
+                    {ar ? 'شهور ودورات الباقة' : 'Package months and courses'}
                   </h2>
-                  {pkg.courses.length === 0 ? (
+                  {slots.length === 0 ? (
                     <div className="mt-3">
                       <Notice kind="info">
                         {ar
-                          ? 'لا توجد دورات مدرجة في هذه الباقة حاليًا.'
-                          : 'No courses are currently included in this package.'}
+                          ? 'لا توجد شهور مدرجة في هذه الباقة حاليًا.'
+                          : 'No slots are currently listed in this package.'}
                       </Notice>
                     </div>
                   ) : (
                     <ol className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-field">
-                      {pkg.courses.map((c, idx) => (
-                        <li key={c.id} className="p-3.5 text-sm">
-                          <div className="flex items-start gap-3">
-                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary-strong/30 bg-selected text-xs font-extrabold tabular-nums text-primary-strong">
-                              {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                {c.published ? (
-                                  <a
-                                    className="font-bold text-ink no-underline transition-colors hover:text-primary-strong"
-                                    href={publicHref('#/courses/' + encodeURIComponent(c.slug), lang)}
+                      {slots.map((slot, idx) => {
+                        const isAvailable = slot.state === 'AVAILABLE' && Boolean(slot.course);
+                        const monthLabel =
+                          localizeTeachingMonth(slot.teachingMonth, lang) ?? slot.teachingMonth;
+                        return (
+                          <li
+                            key={slot.position}
+                            className="p-3.5 text-sm"
+                            aria-disabled={!isAvailable || undefined}
+                          >
+                            <div className="flex items-start gap-3">
+                              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary-strong/30 bg-selected text-xs font-extrabold tabular-nums text-primary-strong">
+                                {ar ? ['١', '٢', '٣'][idx] ?? idx + 1 : idx + 1}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  {isAvailable && slot.course ? (
+                                    <a
+                                      className="font-bold text-ink no-underline transition-colors hover:text-primary-strong"
+                                      href={publicHref('#/courses/' + encodeURIComponent(slot.course.slug), lang)}
+                                    >
+                                      {ar ? slot.course.titleAr : slot.course.titleEn}
+                                    </a>
+                                  ) : (
+                                    <span className="font-bold text-ink">
+                                      {monthLabel || (ar ? `الشهر ${slot.position}` : `Month ${slot.position}`)}
+                                      {scopeMetaLine ? (
+                                        <span className="font-normal text-muted"> · {scopeMetaLine}</span>
+                                      ) : null}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                      isAvailable
+                                        ? 'border-success-fg/35 bg-success-bg text-success-fg'
+                                        : 'border-pending-fg/35 bg-pending-bg text-pending-fg'
+                                    }`}
                                   >
-                                    {ar ? c.titleAr : c.titleEn}
-                                  </a>
-                                ) : (
-                                  <span className="font-bold text-ink">
-                                    {ar ? c.titleAr : c.titleEn}
+                                    {isAvailable
+                                      ? t.packageSlotAvailable
+                                      : t.packageSlotComingSoonHint}
                                   </span>
-                                )}
-                                <span
-                                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${
-                                    c.published
-                                      ? 'border-success-fg/35 bg-success-bg text-success-fg'
-                                      : 'border-pending-fg/35 bg-pending-bg text-pending-fg'
-                                  }`}
-                                >
-                                  {c.published
-                                    ? ar
-                                      ? 'متاحة الآن'
-                                      : 'Available'
-                                    : ar
-                                      ? 'قريبًا'
-                                      : 'Coming soon'}
-                                </span>
-                              </div>
-                              {!c.published ? (
-                                <div className="mt-2">
-                                  <Notice kind="info">
-                                    {ar
-                                      ? 'لم تُنشر هذه الدورة بعد، ولا يمكن مشاهدتها قبل النشر. يبقى موعد انتهاء الباقة ثابتًا دون تغيير.'
-                                      : 'This course is not published yet and cannot be watched until publication. The package end date stays the same.'}
-                                  </Notice>
                                 </div>
-                              ) : null}
+                                {isAvailable && monthLabel ? (
+                                  <p className="mt-1 text-xs font-semibold text-muted">{monthLabel}</p>
+                                ) : null}
+                                {!isAvailable ? (
+                                  <div className="mt-2">
+                                    <Notice kind="info">
+                                      {ar
+                                        ? 'هذا الشهر لم يُنشر بعد — سيُفتح في حسابك تلقائيًا بمجرد نشره. يبقى موعد انتهاء الباقة ثابتًا دون تغيير.'
+                                        : 'This month is not published yet — it unlocks automatically in your account upon publication. The package end date stays the same.'}
+                                    </Notice>
+                                  </div>
+                                ) : null}
+                              </div>
                             </div>
-                          </div>
-                        </li>
-                      ))}
+                          </li>
+                        );
+                      })}
                     </ol>
                   )}
                 </div>
+
+                {isPresale && pkg.available ? (
+                  <div className="mt-5" data-testid="package-presale-disclosure">
+                    <Notice kind="info">{presaleDisclosure}</Notice>
+                  </div>
+                ) : null}
 
                 {review?.warnings.length ? (
                   <div className="mt-5">
@@ -394,7 +461,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     <IconPackage size={17} className="text-primary-strong" />
                     <span>{ar ? 'ملخص الباقة والاشتراك' : 'Package summary'}</span>
                   </h2>
-                  {!pkg.available || pkg.courses.length === 0 ? (
+                  {!pkg.available ? (
                     <div className="mt-4 space-y-4">
                       <Notice kind="info">
                         {ar
@@ -432,7 +499,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                           formatEgp(pkg.pricePiastres, lang)
                         )}
                       </dd>
-                      {savingsPiastres > 0 && !appliedCoupon ? (
+                      {savingsPiastres > 0 && !appliedCoupon && !isPresale ? (
                         <p className="mt-1.5 text-xs font-bold tabular-nums text-success-fg">
                           {ar
                             ? `إجمالي الدورات منفردة ${formatEgp(pkg.pricePiastres + savingsPiastres, 'ar')} — وفّر ${formatEgp(savingsPiastres, 'ar')}`
@@ -441,8 +508,8 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       ) : !appliedCoupon ? (
                         <p className="mt-1.5 text-xs font-semibold text-muted">
                           {ar
-                            ? `تضم ${pkg.courses.length === 1 ? 'دورة واحدة' : pkg.courses.length === 2 ? 'دورتين' : `${pkg.courses.length} دورات`} بسعر موحّد وموعد انتهاء مشترك.`
-                            : `Includes ${pkg.courses.length} specified ${pkg.courses.length === 1 ? 'course' : 'courses'} for one price and one shared end date.`}
+                            ? `تضم ${slots.length || 3} شهور بسعر موحّد وموعد انتهاء مشترك.`
+                            : `Includes ${slots.length || 3} specified months for one price and one shared end date.`}
                         </p>
                       ) : null}
                     </div>
@@ -588,6 +655,8 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                           ? 'شراء الباقات متاح لحسابات الطلاب فقط.'
                           : 'Package purchases are available to student accounts.'}
                       </Notice>
+                    ) : error === 'ALREADY_SUBSCRIBED' ? (
+                      <Notice kind="info">{t.err_ALREADY_SUBSCRIBED}</Notice>
                     ) : balance !== null &&
                       balance < (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) ? (
                       <a

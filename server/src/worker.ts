@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaD1 } from '@prisma/adapter-d1';
 import { createApp } from './app.js';
 import { loadConfig, type ServerConfig } from './config.js';
@@ -21,6 +21,8 @@ import { createStorageClient, setWorkerR2BucketResolver, type R2BucketLike } fro
 import { createDrmClient } from './modules/catalog/drmClient.js';
 import { reconcilePendingOperations } from './modules/catalog/deletion/reconciler.js';
 import { reconcileRetiredMedia } from './modules/catalog/media/retirement.js';
+import { packageReconcileProbeSql, reconcilePackages } from './modules/catalog/packages-hooks.js';
+import { setPackageBackgroundRunner, setPackageEdgeCachePurger } from './modules/catalog/packages-public.js';
 import { reconcileExpiredSessions } from './modules/learning/expiry/reconciler.js';
 import { reconcileMaterialObjects } from './modules/learning/materials/service.js';
 import { cleanupNotifications, runNotificationDeliveryPass } from './modules/notifications/delivery.js';
@@ -172,6 +174,26 @@ const requestStorage = new AsyncLocalStorage<RequestContextStore>();
 export function runInBackground(promise: Promise<unknown>): void {
   requestStorage.getStore()?.ctx?.waitUntil(promise);
 }
+
+setPackageBackgroundRunner((promise) => runInBackground(promise));
+setPackageEdgeCachePurger(async (packageIds) => {
+  type EdgeCacheDeleteLike = { delete(req: Request): Promise<boolean> };
+  const edgeCache = (globalThis as unknown as { caches?: { default?: EdgeCacheDeleteLike } }).caches?.default;
+  if (!edgeCache) return;
+  const origin = requestStorage.getStore()?.env.SEO_PUBLIC_ORIGIN;
+  const base = typeof origin === 'string' && origin.startsWith('https://') ? origin.replace(/\/+$/, '') : 'https://fayqedu.com';
+  const urls = new Set<string>([
+    `${base}/api/catalog/packages`,
+    `${base}/ar/courses?__v=${SSR_ASSET_VERSION}`,
+    `${base}/en/courses?__v=${SSR_ASSET_VERSION}`,
+  ]);
+  for (const id of packageIds) {
+    urls.add(`${base}/api/catalog/packages/${id}`);
+    urls.add(`${base}/ar/package/${id}?__v=${SSR_ASSET_VERSION}`);
+    urls.add(`${base}/en/package/${id}?__v=${SSR_ASSET_VERSION}`);
+  }
+  await Promise.all([...urls].map((u) => edgeCache.delete(new Request(u, { method: 'GET' })).catch(() => false)));
+});
 
 setLiveSignalResolver(() => {
   const ns = requestStorage.getStore()?.env.USER_REALTIME_DO;
@@ -550,6 +572,7 @@ export default {
           request.method === 'GET' &&
           (url.pathname === '/api/catalog/courses' ||
             url.pathname === '/api/catalog/packages' ||
+            /^\/api\/catalog\/packages\/[^/]+$/.test(url.pathname) ||
             url.pathname === '/api/catalog/subjects' ||
             url.pathname === '/api/catalog/teachers' ||
             url.pathname === '/api/support/contact' ||
@@ -742,6 +765,7 @@ export default {
         // before acquiring any MutexDurableObject lock or running reconcilers (0 DO calls when idle).
         const nowDate = new Date();
         const staleCutoff = new Date(nowDate.getTime() - 3_600_000);
+        const incompletePkgCutoff = new Date(nowDate.getTime() - 15 * 60 * 1000);
         const [flags] = await prisma.$queryRaw<
           Array<{
             hasDeletion: number | bigint;
@@ -751,8 +775,11 @@ export default {
             hasEvent: number | bigint;
             hasSignal: number | bigint;
             hasExpiredSub: number | bigint;
+            hasUnboundOrStalePkgSlot: number | bigint;
+            hasPendingPkgFulfillment: number | bigint;
+            hasIncompletePkgPurchase: number | bigint;
           }>
-        >`
+        >(Prisma.sql`
           SELECT
             EXISTS(SELECT 1 FROM "CatalogDeletionOperation" WHERE "status" IN ('PENDING', 'RUNNING') LIMIT 1) AS hasDeletion,
             EXISTS(SELECT 1 FROM "MediaMapping" WHERE "retiredAt" IS NOT NULL AND ("retirementNextAttempt" IS NULL OR "retirementNextAttempt" <= ${nowDate}) LIMIT 1) AS hasRetiredMedia,
@@ -776,8 +803,9 @@ export default {
                     AND (s2."expiresAt" IS NULL OR s2."expiresAt" > ${nowDate})
                 )
               LIMIT 1
-            ) AS hasExpiredSub
-        `;
+            ) AS hasExpiredSub,
+            ${packageReconcileProbeSql(nowDate, incompletePkgCutoff)}
+        `);
 
         if (Number(flags?.hasDeletion ?? 0) > 0) {
           await withEntityLocks(['cron:deletion'], async () => {
@@ -813,6 +841,14 @@ export default {
             hasSignal,
             hasExpiredSub,
           });
+        }
+
+        const hasPackageWork =
+          Number(flags?.hasUnboundOrStalePkgSlot ?? 0) > 0 ||
+          Number(flags?.hasPendingPkgFulfillment ?? 0) > 0 ||
+          Number(flags?.hasIncompletePkgPurchase ?? 0) > 0;
+        if (hasPackageWork) {
+          await reconcilePackages(prisma, 20_000, nowDate);
         }
       };
 

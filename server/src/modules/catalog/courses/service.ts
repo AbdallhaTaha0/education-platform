@@ -8,6 +8,8 @@ import { academicPlacement, type AcademicPlacement } from '../academic.js';
 import { pageInfo, type ListPage } from '../../../list-pagination.js';
 import { effectiveHierarchy } from './revisions.js';
 import { validateCourseCover } from './cover.js';
+import { onCourseInvalidated, onCoursePublished } from '../packages-hooks.js';
+import { schedulePackageHook } from '../packages-public.js';
 
 const DEFAULT_LIST_LIMIT = 100;
 const MAX_BOUNDED_COURSES = 500;
@@ -398,7 +400,7 @@ export async function updateCourse(
   }
   if (Object.keys(data).length === 0)
     throw new ApiError(400, 'VALIDATION_ERROR', 'No updatable fields.');
-  return withCourseLock(prisma, courseId, async (tx) => {
+  const outcome = await withCourseLock(prisma, courseId, async (tx) => {
     const course = await tx.course.findUnique({ where: { id: courseId } });
     if (course === null) throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
     ensureMutable(course, 'Course update');
@@ -452,11 +454,22 @@ export async function updateCourse(
         entityId: courseId,
         metadata: { fields: Object.keys(data) },
       });
-      return updated;
+      const shouldSyncPackages =
+        course.status === 'PUBLISHED' &&
+        !course.revisionOwnerId &&
+        (body.academic !== undefined || body['subjectId'] !== undefined || body['teacherId'] !== undefined);
+      return { value: updated, shouldSyncPackages };
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002')
         throw new ApiError(409, 'SLUG_TAKEN', 'Slug is already taken.');
       throw err;
     }
   });
+  if (outcome.shouldSyncPackages) {
+    await schedulePackageHook('course-metadata-updated', async () => {
+      await onCourseInvalidated(prisma, courseId, { trigger: 'update', reason: 'METADATA_DRIFT' });
+      await onCoursePublished(prisma, courseId, { trigger: 'update' });
+    });
+  }
+  return outcome.value;
 }

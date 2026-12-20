@@ -38,7 +38,11 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
   });
   router.get('/packages/:id/review', ...authed, async (req, res, next) => {
     try {
-      res.json(ok(await packageReview(deps.prisma, authOf(req).userId, req.params.id as string)));
+      const couponCode =
+        typeof req.query['couponCode'] === 'string' ? req.query['couponCode'] : undefined;
+      res
+        .set('Cache-Control', 'no-store')
+        .json(ok(await packageReview(deps.prisma, authOf(req).userId, req.params.id as string, couponCode)));
     } catch (err) {
       next(err);
     }
@@ -46,7 +50,14 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
   router.get('/package-purchases', ...authed, async (req, res, next) => {
     try {
       const userId = authOf(req).userId, paging = parseListPage(req.query);
-      const pagination = paging ? pageInfo(paging, await deps.prisma.packagePurchase.count({ where: { studentId: userId } })) : undefined;
+      const pagination = paging
+        ? pageInfo(
+            paging,
+            await deps.prisma.packagePurchase.count({
+              where: { studentId: userId, completedAt: { not: null } },
+            }),
+          )
+        : undefined;
       res.set('Cache-Control', 'no-store').json(ok({ purchases: await listPackagePurchases(deps.prisma, userId, pagination?.pageSize, pagination ? (pagination.page - 1) * pagination.pageSize : 0), ...(pagination ? { pagination } : {}) }));
     } catch (err) {
       next(err);
@@ -58,7 +69,20 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
     rateLimit('wallet-package-purchase', { windowSec: 60, max: 20 }),
     async (req, res, next) => {
       try {
-        res.status(201).json(ok(await purchasePackage(deps.prisma, authOf(req).userId, req.body)));
+        const userId = authOf(req).userId;
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const key = typeof body['idempotencyKey'] === 'string' ? body['idempotencyKey'].trim() : '';
+        const prior = key
+          ? await deps.prisma.packagePurchase.findUnique({
+              where: { studentId_idempotencyKey: { studentId: userId, idempotencyKey: key } },
+              select: { completedAt: true },
+            })
+          : null;
+        const result = await purchasePackage(deps.prisma, userId, req.body);
+        res
+          .set('Cache-Control', 'no-store')
+          .status(prior?.completedAt != null ? 200 : 201)
+          .json(ok(result));
       } catch (err) {
         next(err);
       }

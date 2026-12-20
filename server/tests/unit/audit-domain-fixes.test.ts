@@ -447,7 +447,7 @@ describe('Playback renewal course status check and package optimistic lock', () 
   });
 
   it('throws OFFER_CHANGED when savePackage updateMany sees a concurrent version bump', async () => {
-    const tx = {
+    const prisma = {
       coursePackage: {
         findUnique: vi.fn().mockResolvedValue({
           id: UUID_1,
@@ -459,13 +459,24 @@ describe('Playback renewal course status check and package optimistic lock', () 
           descriptionEn: 'Desc',
           pricePiastres: 10000,
           endsAt: new Date('2027-01-01T00:00:00.000Z'),
-          members: [{ courseId: UUID_2 }, { courseId: UUID_3 }, { courseId: UUID_4 }],
+          grade: 'FIRST_SECONDARY',
+          subjectId: UUID_2,
+          teacherId: UUID_3,
+          academicYear: '2026/2027',
+          term: 1,
+          mixedScope: false,
+          subject: { id: UUID_2, slug: 's', nameAr: 'س', nameEn: 'S', active: true },
+          teacher: { id: UUID_3, slug: 't', nameAr: 'ت', nameEn: 'T', bioAr: null, bioEn: null, active: true },
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+          members: [
+            { position: 1, teachingMonth: '2026-10', courseId: UUID_2, bindingMode: 'AUTO', scopeException: false, boundAt: null, course: null },
+            { position: 2, teachingMonth: '2026-11', courseId: UUID_3, bindingMode: 'AUTO', scopeException: false, boundAt: null, course: null },
+            { position: 3, teachingMonth: '2026-12', courseId: UUID_4, bindingMode: 'AUTO', scopeException: false, boundAt: null, course: null },
+          ],
         }),
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
-    };
-    const prisma = {
-      $transaction: async (fn: (db: typeof tx) => Promise<unknown>) => fn(tx),
     } as unknown as PrismaClient;
 
     await expect(
