@@ -541,7 +541,9 @@ export default {
             url.pathname === '/api/catalog/packages' ||
             url.pathname === '/api/catalog/subjects' ||
             url.pathname === '/api/catalog/teachers' ||
-            url.pathname === '/api/support/contact');
+            url.pathname === '/api/support/contact' ||
+            /^\/api\/catalog\/courses\/[^/]+\/outline$/.test(url.pathname) ||
+            /^\/api\/catalog\/plans\/[^/]+$/.test(url.pathname));
         const cacheablePublicApi = isCoverImage || isPublicCatalogGet;
         type EdgeCacheLike = {
           match(req: Request): Promise<Response | undefined>;
