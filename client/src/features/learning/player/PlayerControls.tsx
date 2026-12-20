@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { IconChevronDown } from '../../../components/ui/Icons';
 import { useLang } from '../../../i18n';
@@ -55,146 +55,43 @@ const clock = (seconds: number) => {
   return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
 };
 
-/** One bottom bar. Fullscreen targets the frame, including its watermark. */
-export function PlayerControls({
-  videoRef,
-  labels,
-  disabled,
-  fullscreen,
-  onTogglePlayback,
-  onToggleFullscreen,
-  qualities,
-  quality,
-  onQualityChange,
-  visible = true,
-  onSettingsOpenChange,
-}: {
-  videoRef: RefObject<HTMLVideoElement>;
-  labels: PlayerLabels;
-  disabled: boolean;
-  fullscreen: boolean;
-  onTogglePlayback: () => void;
-  onToggleFullscreen: () => void;
-  qualities: VideoQualityOption[];
-  quality: string;
-  onQualityChange: (value: string) => void;
-  visible?: boolean;
-  onSettingsOpenChange?: (open: boolean) => void;
-}) {
-  const { lang } = useLang();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<'main' | 'speed' | 'quality' | 'volume'>('main');
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(max-width: 639px)').matches
-      : false,
-  );
-  const useMobileSheet = isMobileViewport && !fullscreen;
-  const settingsRef = useRef<HTMLDivElement>(null);
-  const settingsButtonRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 639px)');
-    const onChange = (event: MediaQueryListEvent) => setIsMobileViewport(event.matches);
-    setIsMobileViewport(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  useEffect(() => { if (disabled) setSettingsOpen(false); }, [disabled]);
-  useEffect(() => { onSettingsOpenChange?.(settingsOpen); }, [settingsOpen, onSettingsOpenChange]);
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const panel = settingsRef.current;
-    (panel?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? panel?.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
-    const dismiss = (event: PointerEvent) => {
-      if (!settingsRef.current?.contains(event.target as Node) && !settingsButtonRef.current?.contains(event.target as Node)) setSettingsOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setSettingsOpen(false); settingsButtonRef.current?.focus(); }
-    };
-    document.addEventListener('pointerdown', dismiss);
-    document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
-  }, [settingsOpen, settingsPage]);
-  const [media, setMedia] = useState({ paused: true, time: 0, duration: 0, muted: false, volume: 1, rate: 1 });
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const applyStoredPrefs = () => {
-      const savedRate = readStoredRate();
-      if (savedRate !== null && video.playbackRate !== savedRate) {
-        video.playbackRate = savedRate;
-      }
-      const savedVol = readStoredVolume();
-      if (savedVol !== null && !video.muted && Math.abs(video.volume - savedVol) > 0.01) {
-        video.volume = savedVol;
-      }
-    };
-    applyStoredPrefs();
-    const onRateChange = () => saveStoredRate(video.playbackRate);
-    const onVolumeChange = () => {
-      if (!video.muted && video.volume > 0) saveStoredVolume(video.volume);
-    };
-    const sync = () =>
-      setMedia({
-        paused: video.paused,
-        time: Number.isFinite(video.currentTime) ? video.currentTime : 0,
-        duration: Number.isFinite(video.duration) ? video.duration : 0,
-        muted: video.muted || video.volume === 0,
-        volume: video.volume,
-        rate: video.playbackRate,
-      });
-    const events = [
-      'play',
-      'pause',
-      'ended',
-      'timeupdate',
-      'loadedmetadata',
-      'durationchange',
-      'volumechange',
-      'ratechange',
-      'emptied',
-    ];
-    events.forEach((event) => video.addEventListener(event, sync));
-    video.addEventListener('loadedmetadata', applyStoredPrefs);
-    video.addEventListener('ratechange', onRateChange);
-    video.addEventListener('volumechange', onVolumeChange);
-    sync();
-    return () => {
-      events.forEach((event) => video.removeEventListener(event, sync));
-      video.removeEventListener('loadedmetadata', applyStoredPrefs);
-      video.removeEventListener('ratechange', onRateChange);
-      video.removeEventListener('volumechange', onVolumeChange);
-    };
-  }, [videoRef]);
-  const playLabel = media.paused ? labels.play : labels.pause;
-  const muteLabel = media.muted
-    ? lang === 'ar'
-      ? 'تشغيل الصوت'
-      : 'Unmute'
-    : lang === 'ar'
-      ? 'كتم الصوت'
-      : 'Mute';
-  const fullscreenLabel = fullscreen ? labels.exitFullscreen : labels.fullscreen;
-  const skip = (seconds: number) => {
-    const video = videoRef.current;
-    if (disabled || !video || !Number.isFinite(video.duration) || video.duration <= 0) return;
-    const time = Math.min(video.duration, Math.max(0, video.currentTime + seconds));
-    video.currentTime = time;
-    setMedia(current => ({ ...current, time }));
-  };
+const TIMEUPDATE_THROTTLE_MS = 250;
 
-  const qualityOptionsList = [
-    { id: 'auto', label: lang === 'ar' ? 'تلقائي' : 'Auto' },
-    ...qualities.map((option) => ({ id: `representation:${option.id}`, label: option.label })),
-  ];
-  const currentQualityLabel =
-    quality === 'auto'
-      ? lang === 'ar'
-        ? 'تلقائي'
-        : 'Auto'
-      : qualities.find((option) => `representation:${option.id}` === quality)?.label;
-  const volumePercent = Math.round((media.muted ? 0 : media.volume) * 100);
+const PlayerSettingsMenu = memo(function PlayerSettingsMenu({
+  lang,
+  settingsPage,
+  setSettingsPage,
+  setSettingsOpen,
+  useMobileSheet,
+  rate,
+  quality,
+  qualityOptionsList,
+  currentQualityLabel,
+  volumePercent,
+  muted,
+  volume,
+  disabled,
+  hasQualities,
+  videoRef,
+  onQualityChange,
+}: {
+  lang: 'ar' | 'en';
+  settingsPage: 'main' | 'speed' | 'quality' | 'volume';
+  setSettingsPage: (page: 'main' | 'speed' | 'quality' | 'volume') => void;
+  setSettingsOpen: (open: boolean) => void;
+  useMobileSheet: boolean;
+  rate: number;
+  quality: string;
+  qualityOptionsList: Array<{ id: string; label: string }>;
+  currentQualityLabel: string | undefined;
+  volumePercent: number;
+  muted: boolean;
+  volume: number;
+  disabled: boolean;
+  hasQualities: boolean;
+  videoRef: RefObject<HTMLVideoElement>;
+  onQualityChange: (value: string) => void;
+}) {
   const subPageTitle =
     settingsPage === 'speed'
       ? lang === 'ar'
@@ -208,7 +105,7 @@ export function PlayerControls({
           ? 'مستوى الصوت'
           : 'Volume';
 
-  const settingsMenuContent = (
+  return (
     <>
       {settingsPage === 'main' ? (
         <>
@@ -231,7 +128,7 @@ export function PlayerControls({
               }
               dir="ltr"
             >
-              <span>{media.rate}x</span>
+              <span>{rate}x</span>
               <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 opacity-75" />
             </span>
           </button>
@@ -243,7 +140,7 @@ export function PlayerControls({
                 : 'learning-player-settings__row rounded-control font-semibold transition-colors hover:bg-player-elevated'
             }
             data-testid="player-quality"
-            disabled={qualities.length === 0}
+            disabled={!hasQualities}
             onClick={() => setSettingsPage('quality')}
           >
             <span>{lang === 'ar' ? 'الجودة' : 'Quality'}</span>
@@ -307,16 +204,16 @@ export function PlayerControls({
             }
           >
             {settingsPage === 'speed' ? (
-              PLAYBACK_SPEEDS.map((rate) => (
+              PLAYBACK_SPEEDS.map((speed) => (
                 <button
-                  key={rate}
+                  key={speed}
                   type="button"
-                  data-testid={`player-speed-${rate}`}
-                  aria-pressed={media.rate === rate}
+                  data-testid={`player-speed-${speed}`}
+                  aria-pressed={rate === speed}
                   className={
                     useMobileSheet
                       ? `flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm tabular-nums transition-colors ${
-                          media.rate === rate
+                          rate === speed
                             ? 'border-2 border-primary-strong bg-selected font-extrabold text-primary-strong'
                             : 'border-border bg-elevated font-semibold text-ink hover:border-border-strong'
                         }`
@@ -324,13 +221,13 @@ export function PlayerControls({
                   }
                   onClick={() => {
                     const video = videoRef.current;
-                    if (video) video.playbackRate = rate;
+                    if (video) video.playbackRate = speed;
                     if (useMobileSheet) setSettingsOpen(false);
                     else setSettingsPage('main');
                   }}
                 >
-                  <span dir="ltr">{rate}x</span>
-                  {!useMobileSheet && media.rate === rate ? (
+                  <span dir="ltr">{speed}x</span>
+                  {!useMobileSheet && rate === speed ? (
                     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
                   ) : null}
                 </button>
@@ -380,7 +277,7 @@ export function PlayerControls({
                   min="0"
                   max="1"
                   step="0.05"
-                  value={media.muted ? 0 : media.volume}
+                  value={muted ? 0 : volume}
                   aria-valuetext={`${volumePercent}%`}
                   disabled={disabled}
                   onChange={(event) => {
@@ -396,6 +293,197 @@ export function PlayerControls({
         </>
       )}
     </>
+  );
+});
+
+/** One bottom bar. Fullscreen targets the frame, including its watermark. */
+export function PlayerControls({
+  videoRef,
+  labels,
+  disabled,
+  fullscreen,
+  onTogglePlayback,
+  onToggleFullscreen,
+  qualities,
+  quality,
+  onQualityChange,
+  visible = true,
+  onSettingsOpenChange,
+}: {
+  videoRef: RefObject<HTMLVideoElement>;
+  labels: PlayerLabels;
+  disabled: boolean;
+  fullscreen: boolean;
+  onTogglePlayback: () => void;
+  onToggleFullscreen: () => void;
+  qualities: VideoQualityOption[];
+  quality: string;
+  onQualityChange: (value: string) => void;
+  visible?: boolean;
+  onSettingsOpenChange?: (open: boolean) => void;
+}) {
+  const { lang } = useLang();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<'main' | 'speed' | 'quality' | 'volume'>('main');
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false,
+  );
+  const useMobileSheet = isMobileViewport && !fullscreen;
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (event: MediaQueryListEvent) => setIsMobileViewport(event.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  useEffect(() => { if (disabled) setSettingsOpen(false); }, [disabled]);
+  useEffect(() => { onSettingsOpenChange?.(settingsOpen); }, [settingsOpen, onSettingsOpenChange]);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const panel = settingsRef.current;
+    (panel?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? panel?.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
+    const dismiss = (event: PointerEvent) => {
+      if (!settingsRef.current?.contains(event.target as Node) && !settingsButtonRef.current?.contains(event.target as Node)) setSettingsOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setSettingsOpen(false); settingsButtonRef.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
+  }, [settingsOpen, settingsPage]);
+  const [media, setMedia] = useState({ paused: true, time: 0, duration: 0, muted: false, volume: 1, rate: 1 });
+  const lastTimeUpdateRef = useRef(0);
+  const lastWholeSecondRef = useRef(-1);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const applyStoredPrefs = () => {
+      const savedRate = readStoredRate();
+      if (savedRate !== null && video.playbackRate !== savedRate) {
+        video.playbackRate = savedRate;
+      }
+      const savedVol = readStoredVolume();
+      if (savedVol !== null && !video.muted && Math.abs(video.volume - savedVol) > 0.01) {
+        video.volume = savedVol;
+      }
+    };
+    applyStoredPrefs();
+    const onRateChange = () => saveStoredRate(video.playbackRate);
+    const onVolumeChange = () => {
+      if (!video.muted && video.volume > 0) saveStoredVolume(video.volume);
+    };
+    const syncImmediate = () => {
+      const nextTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      lastTimeUpdateRef.current = performance.now();
+      lastWholeSecondRef.current = Math.floor(Math.max(0, nextTime));
+      setMedia({
+        paused: video.paused,
+        time: nextTime,
+        duration: Number.isFinite(video.duration) ? video.duration : 0,
+        muted: video.muted || video.volume === 0,
+        volume: video.volume,
+        rate: video.playbackRate,
+      });
+    };
+    const syncTime = () => {
+      const nextTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const wholeSec = Math.floor(Math.max(0, nextTime));
+      const now = performance.now();
+      if (
+        wholeSec === lastWholeSecondRef.current &&
+        now - lastTimeUpdateRef.current < TIMEUPDATE_THROTTLE_MS
+      ) {
+        return;
+      }
+      lastTimeUpdateRef.current = now;
+      lastWholeSecondRef.current = wholeSec;
+      setMedia((current) => (current.time === nextTime ? current : { ...current, time: nextTime }));
+    };
+    const events = [
+      'play',
+      'pause',
+      'ended',
+      'loadedmetadata',
+      'durationchange',
+      'volumechange',
+      'ratechange',
+      'emptied',
+    ];
+    events.forEach((event) => video.addEventListener(event, syncImmediate));
+    video.addEventListener('timeupdate', syncTime);
+    video.addEventListener('loadedmetadata', applyStoredPrefs);
+    video.addEventListener('ratechange', onRateChange);
+    video.addEventListener('volumechange', onVolumeChange);
+    syncImmediate();
+    return () => {
+      events.forEach((event) => video.removeEventListener(event, syncImmediate));
+      video.removeEventListener('timeupdate', syncTime);
+      video.removeEventListener('loadedmetadata', applyStoredPrefs);
+      video.removeEventListener('ratechange', onRateChange);
+      video.removeEventListener('volumechange', onVolumeChange);
+    };
+  }, [videoRef]);
+  const playLabel = media.paused ? labels.play : labels.pause;
+  const muteLabel = media.muted
+    ? lang === 'ar'
+      ? 'تشغيل الصوت'
+      : 'Unmute'
+    : lang === 'ar'
+      ? 'كتم الصوت'
+      : 'Mute';
+  const fullscreenLabel = fullscreen ? labels.exitFullscreen : labels.fullscreen;
+  const skip = (seconds: number) => {
+    const video = videoRef.current;
+    if (disabled || !video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    const time = Math.min(video.duration, Math.max(0, video.currentTime + seconds));
+    video.currentTime = time;
+    lastTimeUpdateRef.current = performance.now();
+    lastWholeSecondRef.current = Math.floor(Math.max(0, time));
+    setMedia(current => ({ ...current, time }));
+  };
+
+  const qualityOptionsList = useMemo(
+    () => [
+      { id: 'auto', label: lang === 'ar' ? 'تلقائي' : 'Auto' },
+      ...qualities.map((option) => ({ id: `representation:${option.id}`, label: option.label })),
+    ],
+    [lang, qualities],
+  );
+  const currentQualityLabel = useMemo(
+    () =>
+      quality === 'auto'
+        ? lang === 'ar'
+          ? 'تلقائي'
+          : 'Auto'
+        : qualities.find((option) => `representation:${option.id}` === quality)?.label,
+    [lang, qualities, quality],
+  );
+  const volumePercent = Math.round((media.muted ? 0 : media.volume) * 100);
+  const settingsMenuContent = (
+    <PlayerSettingsMenu
+      lang={lang}
+      settingsPage={settingsPage}
+      setSettingsPage={setSettingsPage}
+      setSettingsOpen={setSettingsOpen}
+      useMobileSheet={useMobileSheet}
+      rate={media.rate}
+      quality={quality}
+      qualityOptionsList={qualityOptionsList}
+      currentQualityLabel={currentQualityLabel}
+      volumePercent={volumePercent}
+      muted={media.muted}
+      volume={media.volume}
+      disabled={disabled}
+      hasQualities={qualities.length > 0}
+      videoRef={videoRef}
+      onQualityChange={onQualityChange}
+    />
   );
 
   return (
@@ -420,6 +508,8 @@ export function PlayerControls({
           if (video) {
             const time = Number(event.currentTarget.value);
             video.currentTime = time;
+            lastTimeUpdateRef.current = performance.now();
+            lastWholeSecondRef.current = Math.floor(Math.max(0, time));
             setMedia(current => ({ ...current, time }));
           }
         }}

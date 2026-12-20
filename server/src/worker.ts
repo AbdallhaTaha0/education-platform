@@ -517,9 +517,17 @@ export default {
       // 2. Platform API routes (/api/* -> /*)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
         if (url.pathname === '/api/seo' || url.pathname.startsWith('/api/seo/')) {
+          const seo404Headers: Record<string, string> = {
+            'Cache-Control': 'no-store',
+            'X-Robots-Tag': 'noindex',
+            'X-Content-Type-Options': 'nosniff',
+          };
+          if (url.protocol === 'https:') {
+            seo404Headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+          }
           return new Response('Not found', {
             status: 404,
-            headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
+            headers: seo404Headers,
           });
         }
         const coverVersion = url.searchParams.get('v')?.trim() ?? '';
@@ -562,6 +570,10 @@ export default {
           headers.set('Cache-Control', 'no-store');
         }
         headers.set('X-Robots-Tag', 'noindex');
+        headers.set('X-Content-Type-Options', 'nosniff');
+        if (url.protocol === 'https:') {
+          headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
         // Persist D1 session bookmark across requests on non-cacheable API responses
         // so read-your-writes holds across Cloudflare D1 read replicas.
         if (!cacheablePublicApi) {

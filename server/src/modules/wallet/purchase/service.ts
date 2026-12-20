@@ -506,11 +506,17 @@ export async function listMyPurchases(prisma: PrismaClient, studentId: string, l
   });
 }
 
-export async function listMySubscriptions(prisma: PrismaClient, studentId: string) {
+export async function listMySubscriptions(
+  prisma: PrismaClient,
+  studentId: string,
+  limit = 100,
+  skip = 0,
+) {
   const rows = await prisma.subscription.findMany({
     where: { studentId },
-    orderBy: { expiresAt: 'desc' },
-    take: 100,
+    orderBy: [{ expiresAt: 'desc' }, { id: 'desc' }],
+    take: limit,
+    skip,
   });
   return rows.map((s) => ({
     id: s.id,

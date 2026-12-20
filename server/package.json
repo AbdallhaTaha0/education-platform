@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@prisma/adapter-d1": "^6.19.3",
-    "@prisma/client": "^6.0.0",
+    "@prisma/client": "^6.19.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
@@ -35,7 +35,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.9.0",
     "@types/supertest": "^6.0.2",
-    "prisma": "^6.0.0",
+    "prisma": "^6.19.3",
     "supertest": "^7.0.0",
     "typescript": "^5.6.3",
     "vite": "6.4.4",

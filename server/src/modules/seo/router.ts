@@ -3,7 +3,11 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { PrismaClient } from '@prisma/client';
-import { listPublishedCourses, getPublishedCourseBySlug } from '../catalog/courses/service';
+import {
+  listPublishedCourses,
+  listPublishedCoursesBounded,
+  getPublishedCourseBySlug,
+} from '../catalog/courses/service';
 import { listPackages, memberInclude, publicPackage } from '../catalog/packages';
 import type { SeoSettings } from './config';
 
@@ -148,8 +152,15 @@ export function createSeoRouter(
         prisma.course.findMany({
           where: { status: 'PUBLISHED', deletionRequestedAt: null },
           select: { slug: true, updatedAt: true },
+          orderBy: { updatedAt: 'desc' },
+          take: 500,
         }),
-        prisma.coursePackage.findMany({ where: { status: 'PUBLISHED' }, include: memberInclude }),
+        prisma.coursePackage.findMany({
+          where: { status: 'PUBLISHED' },
+          include: memberInclude,
+          orderBy: { updatedAt: 'desc' },
+          take: 500,
+        }),
       ]);
       const lastmodByPath = new Map<string, string>();
       for (const c of courses) {
@@ -302,7 +313,7 @@ export function createSeoRouter(
             listPackages(prisma) as Promise<SiteData['packages']>,
           ]);
         } else {
-          data.courses = (await listPublishedCourses(prisma)).slice(0, 3);
+          data.courses = await listPublishedCoursesBounded(prisma, 3);
           data.packages = [];
         }
         if (

@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { AdminSummaryPage } from '../../academic/AdminSummaryPage';
+import { lazy, Suspense, useState } from 'react';
 import { useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
@@ -17,6 +16,12 @@ import { useDashboard } from '../../learning/hooks/useLearning';
 import { Money } from '../../wallet/components/Money';
 import { displayDeadline } from '../../academic/model';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
+
+const AdminSummaryPage = lazy(() =>
+  import('../../academic/AdminSummaryPage').then((module) => ({
+    default: module.AdminSummaryPage,
+  })),
+);
 
 /**
  * Authenticated role-aware overview for #/account.
@@ -75,7 +80,21 @@ export function AccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
   }
 
   if (user.role === 'ADMIN') {
-    return <AdminSummaryPage accountOverview />;
+    return (
+      <Suspense
+        fallback={
+          <main id="main">
+            <section className="py-10">
+              <Container>
+                <Loading text={t.loading} />
+              </Container>
+            </section>
+          </main>
+        }
+      >
+        <AdminSummaryPage accountOverview />
+      </Suspense>
+    );
   }
   return <StudentAccountOverview go={go} />;
 }

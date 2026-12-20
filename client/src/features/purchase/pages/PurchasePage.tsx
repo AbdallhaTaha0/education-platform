@@ -9,7 +9,7 @@ import { textInputClassName } from '../../../components/ui/Field';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import { IconBook, IconClock, IconPlay, IconReceipt, IconUser, IconWallet } from '../../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../../components/ui/Notice';
-import { fetchPublicCourses } from '../../catalog/api/client';
+import { fetchPublicPlan } from '../../catalog/api/client';
 import { fetchMyRequests, fetchWallet } from '../../wallet/api/client';
 import { useRealtimeTick } from '../../notifications/context';
 import type { RechargeRequestView } from '../../wallet/types/models';
@@ -143,43 +143,43 @@ export function PurchasePage({
     let live = true;
     (async () => {
       try {
-        const [courses, wallet, subscriptions, myRecharges] = await Promise.all([
-          fetchPublicCourses(),
+        const [planLookup, wallet, subscriptions, myRecharges] = await Promise.all([
+          fetchPublicPlan(planId).catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 404) return null;
+            throw err;
+          }),
           fetchWallet(),
           fetchMySubscriptions(),
           fetchMyRequests().catch(() => [] as RechargeRequestView[]),
         ]);
         if (!live) return;
         setPendingRecharges(myRecharges.filter((r) => r.status === 'PENDING'));
-        for (const course of courses) {
-          const plan = course.plans.find((p) => p.id === planId);
-          if (plan) {
-            setCourseId(course.id);
-            setCourseMeta({
-              titleAr: course.titleAr,
-              titleEn: course.titleEn,
-              subjectAr: course.subject?.nameAr ?? null,
-              subjectEn: course.subject?.nameEn ?? null,
-              teacherAr: course.teacher?.nameAr ?? null,
-              teacherEn: course.teacher?.nameEn ?? null,
-            });
-            if (
-              subscriptions.some(
-                (s) =>
-                  s.courseId === course.id &&
-                  (s.expiresAt === null || new Date(s.expiresAt).getTime() > Date.now()),
-              )
-            ) {
-              setErrorCode('COURSE_ALREADY_SUBSCRIBED');
-              setPhase('failed');
-              return;
-            }
-            setPrice(plan.currentPricePiastres);
-            setDuration(plan.durationDays);
-            setMode(plan.accessMode ?? 'DURATION');
-            setDeadline(plan.accessEndsAt ?? null);
-            break;
+        if (planLookup) {
+          const { plan, course } = planLookup;
+          setCourseId(course.id);
+          setCourseMeta({
+            titleAr: course.titleAr,
+            titleEn: course.titleEn,
+            subjectAr: course.subject?.nameAr ?? null,
+            subjectEn: course.subject?.nameEn ?? null,
+            teacherAr: course.teacher?.nameAr ?? null,
+            teacherEn: course.teacher?.nameEn ?? null,
+          });
+          if (
+            subscriptions.some(
+              (s) =>
+                s.courseId === course.id &&
+                (s.expiresAt === null || new Date(s.expiresAt).getTime() > Date.now()),
+            )
+          ) {
+            setErrorCode('COURSE_ALREADY_SUBSCRIBED');
+            setPhase('failed');
+            return;
           }
+          setPrice(plan.currentPricePiastres);
+          setDuration(plan.durationDays);
+          setMode(plan.accessMode ?? 'DURATION');
+          setDeadline(plan.accessEndsAt ?? null);
         }
         setBalance(wallet.balancePiastres);
         setPhase('review');
