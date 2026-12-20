@@ -8,14 +8,14 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 1.5
+version: 1.6
 date: 2026-12-20
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Ready for Tier 3 Production Cutover — Auto-Linked Pre-Creation Course Packages (`T-014`–`T-019` + `APK-13` Rehearsal & Live Browser E2E **`PASS`**)
-- **Health:** On Track (All reviews, `role-judge` **`ACCEPTED`**, `APK-13` read-only prod snapshot migration/rollback rehearsal **`PASS`**, and live AR/EN local `cf:dev` browser E2E **`PASS`**; awaiting explicit **Tier 3** Owner approval to apply `0012` to remote `fayq-platform-db` and deploy `https://fayqedu.com`)
+- **Stage:** Production — Auto-Linked Pre-Creation Course Packages Live (`D-008`)
+- **Health:** On Track (Deployed live to `https://fayqedu.com`, Worker Version ID `539a204e-a085-4cdf-ac92-a0721aa6decf`, `53 ms` startup; `0012_auto_linked_packages.sql` verified on `fayq-platform-db`; all live smoke checks HTTP `200`)
 - **Last Updated:** 2026-12-20
 
 ## Done
@@ -42,14 +42,19 @@ date: 2026-12-20
   - Local snapshot rehearsal: `0012` applied in `164 ms`, `V-01`–`V-06` passed (exact parity, `0` FK errors, `10/10` indexes, all 3 query plans use indexed `SEARCH`), rollback restored in `5,844 ms` (`0` FK errors), re-applied in `169 ms`. Backup copy immediately deleted.
   - Local `cf:dev` live AR/EN browser E2E (`http://127.0.0.1:8787`): Admin created & published 3-month package with 1 existing course (`AUTO` + 2 upcoming), public AR/EN detail rendered cleanly with zero null links, Student purchased presale (`201`, balance `1,000` -> `700 EGP`), `#/purchases` & `#/dashboard` rendered active + 2 `upcomingPackageSlots` with zero JS errors.
 
+- Deployed Auto-Linked Pre-Creation Course Packages to production (`D-008`, `docs/06-release/release-2026-12-20-auto-linked-packages.md`):
+  - Pre-cutover D1 bookmark `0000199c-00000000-00005147-5234bcd55886e90c9b328200e1069190`; applied `0012_auto_linked_packages.sql` (`32` commands, `23.63 ms`); `V-01`–`V-06` passed (`Subscription: 14`, `0` FK errors, `10/10` indexes, covering index confirmed).
+  - Deployed Worker `539a204e-a085-4cdf-ac92-a0721aa6decf` (`53 ms` startup, `38` updated static assets).
+  - Live smoke checks passed: `GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200` (D1 `25 ms`, KV `51 ms`), `GET /api/catalog/packages` `200`.
+
 ## In Progress
-- None (awaiting explicit **Tier 3** Owner approval for production D1 `0012` apply + Worker deploy).
+- None (deployed and verified live).
 
 ## Blocked
-- Production D1 migration `0012_auto_linked_packages.sql` & Worker deployment await explicit **Tier 3** Owner approval in this session.
+- None.
 
 ## Decisions Needed
-- **Tier 3 Production Cutover:** Approve applying `0012_auto_linked_packages.sql` to `fayq-platform-db` and deploying the updated Worker bundle to `https://fayqedu.com` (see `docs/05-test/apk-13-rehearsal-report.md`).
+- None (`D-004`–`D-008` complete).
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).
