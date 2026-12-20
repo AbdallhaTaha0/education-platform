@@ -34,23 +34,41 @@ date: 2026-12-20
    - Ensure `CLOUDFLARE_API_TOKEN` has R2 Object Write permission on `fayq-db-backups-prod` (in addition to D1 Export).
 
 ## 3. Restore Procedure (Staging / Local Verification Drill)
-Perform a quarterly restore drill against a **non-production** local D1 instance (never run restore commands against production without explicit Tier 3 Owner approval):
+Perform a quarterly restore drill against an isolated **non-production** local D1 instance (never run restore commands against production without explicit Tier 3 Owner approval).
+
+*Note:* `wrangler d1 export` interleaves `CREATE TABLE` and `INSERT INTO` statements table-by-table, which triggers `no such table: main.CourseCover` when Wrangler executes with `PRAGMA foreign_keys = ON`. Always run `node scripts/prepare-d1-restore.mjs` before `wrangler d1 execute --file` so all `CREATE TABLE` statements run before `INSERT` statements.
+
 ```powershell
-# 1. Download encrypted backup from isolated R2 bucket
-npx --prefix server wrangler r2 object get "fayq-db-backups-prod/backups/d1/<file>.sql.gz.age" --file restore.sql.gz.age --remote
+Set-Location "F:\Work\projects\education-platform"
+$drillDir = ".wrangler\restore-drill"
 
-# 2. Decrypt locally with offline age private key & decompress
-age --decrypt -i path/to/d1-backup-key.txt -o restore.sql.gz restore.sql.gz.age
-gzip -d restore.sql.gz
+try {
+    if (Test-Path $drillDir) { Remove-Item $drillDir -Recurse -Force }
 
-# 3. Verify restore into an isolated local D1 database
-npx --prefix server wrangler d1 execute fayq-platform-db --local --file restore.sql --config wrangler.toml
+    # 1. Download encrypted backup from R2 (Dashboard -> fayq-db-backups-prod -> Objects -> backups/d1/ -> save as restore.sql.gz.age)
+    # 2. Decrypt locally with offline age private key & decompress natively (.NET GZipStream)
+    age --decrypt -i "$env:USERPROFILE\d1-backup-key.txt" -o restore.sql.gz restore.sql.gz.age
+    if ($LASTEXITCODE -ne 0) { throw "age decrypt failed" }
 
-# 4. Run smoke checks on restored tables (counts of User, Course, WalletLedgerEntry)
-npx --prefix server wrangler d1 execute fayq-platform-db --local --command "SELECT (SELECT COUNT(*) FROM User) AS users, (SELECT COUNT(*) FROM Course) AS courses, (SELECT COUNT(*) FROM WalletLedgerEntry) AS ledger;" --config wrangler.toml
+    $inFs  = [System.IO.File]::OpenRead((Resolve-Path "restore.sql.gz").Path)
+    $gz    = New-Object System.IO.Compression.GZipStream($inFs, [System.IO.Compression.CompressionMode]::Decompress)
+    $outFs = [System.IO.File]::Create((Join-Path (Get-Location) "restore-raw.sql"))
+    try { $gz.CopyTo($outFs) } finally { $outFs.Dispose(); $gz.Dispose(); $inFs.Dispose() }
 
-# 5. Shred/delete temporary plaintext SQL files immediately
-Remove-Item restore.sql, restore.sql.gz.age -Force
+    # 3. Reorder CREATE TABLE -> INSERT -> CREATE INDEX for Wrangler D1 FK safety
+    node scripts/prepare-d1-restore.mjs restore-raw.sql restore.sql
+    if ($LASTEXITCODE -ne 0) { throw "SQL reorder failed" }
+
+    # 4. Restore into isolated local D1 & verify row counts + FK integrity
+    npx --prefix server wrangler d1 execute fayq-platform-db --local --persist-to $drillDir --file restore.sql --config wrangler.toml
+    if ($LASTEXITCODE -ne 0) { throw "D1 local restore failed" }
+
+    npx --prefix server wrangler d1 execute fayq-platform-db --local --persist-to $drillDir --command "SELECT (SELECT COUNT(*) FROM User) AS users, (SELECT COUNT(*) FROM Course) AS courses, (SELECT COUNT(*) FROM WalletLedgerEntry) AS ledger, (SELECT COUNT(*) FROM Subscription) AS subscriptions; PRAGMA foreign_key_check;" --config wrangler.toml
+} finally {
+    # 5. Always delete plaintext SQL and temp local DB immediately
+    Remove-Item restore-raw.sql, restore.sql, restore.sql.gz, restore.sql.gz.age -Force -ErrorAction SilentlyContinue
+    if (Test-Path $drillDir) { Remove-Item $drillDir -Recurse -Force -ErrorAction SilentlyContinue }
+}
 ```
 
 ## 4. Production Point-in-Time Recovery (Emergency)
