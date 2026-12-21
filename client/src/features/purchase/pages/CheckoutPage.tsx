@@ -429,7 +429,7 @@ export function CheckoutPage({
 
   return (
     <Container>
-      <main id="main" className="mx-auto max-w-5xl space-y-6 py-8 text-start md:py-12">
+      <main id="main" className="mx-auto max-w-5xl space-y-6 py-8 pb-28 text-start md:py-12 lg:pb-12">
         <div className="space-y-1.5">
           <h1 className="page-title text-ink">{ar ? 'إتمام الشراء (Checkout)' : 'Checkout'}</h1>
           <p className="text-sm text-muted sm:text-base">
@@ -661,11 +661,25 @@ export function CheckoutPage({
                     </div>
                     {couponError ? <p className="text-xs font-semibold text-red-500">{couponError}</p> : null}
                     {appliedCoupon ? (
-                      <p className="text-xs font-bold text-emerald-600">
-                        {ar
-                          ? `تم تطبيق الكوبون ${appliedCoupon.code} بخصم ${formatEgp(appliedCoupon.discountPiastres, 'ar')}`
-                          : `Coupon ${appliedCoupon.code} applied (-${formatEgp(appliedCoupon.discountPiastres, 'en')})`}
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                        <span>
+                          {ar
+                            ? `تم تطبيق الكوبون ${appliedCoupon.code} بخصم ${formatEgp(appliedCoupon.discountPiastres, 'ar')}`
+                            : `Coupon ${appliedCoupon.code} applied (-${formatEgp(appliedCoupon.discountPiastres, 'en')})`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            autoAppliedCouponRef.current = true;
+                            setAppliedCoupon(null);
+                            setCouponInput('');
+                            setCouponError('');
+                          }}
+                          className="rounded border border-emerald-600/40 px-2 py-0.5 text-[11px] font-bold hover:bg-emerald-500/20"
+                        >
+                          {ar ? 'إزالة' : 'Remove'}
+                        </button>
+                      </div>
                     ) : null}
                   </form>
                 ) : null}
@@ -781,6 +795,48 @@ export function CheckoutPage({
           </div>
         )}
       </main>
+      {item && !loading && !loadError && !successReceiptId ? (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-elevated/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-muted">
+                {ar ? 'الإجمالي المستحق' : 'Total due'}
+              </p>
+              <p className="text-base font-extrabold tabular-nums text-ink">
+                {formatEgp(effectivePrice, lang)}
+              </p>
+            </div>
+            <Button
+              className="shrink-0"
+              disabled={
+                submitting ||
+                (!isFree && method === 'paymob' && !paymobEnabled && status === 'authenticated')
+              }
+              onClick={() => void handlePay()}
+            >
+              {submitting
+                ? ar
+                  ? 'جاري المعالجة…'
+                  : 'Processing…'
+                : status === 'anonymous'
+                  ? ar
+                    ? 'سجّل الدخول للدفع'
+                    : 'Sign in to pay'
+                  : isFree
+                    ? ar
+                      ? 'تأكيد مجاني'
+                      : 'Confirm free'
+                    : method === 'wallet' && canUseWalletCredit
+                      ? ar
+                        ? 'ادفع بالمحفظة'
+                        : 'Pay with wallet'
+                      : ar
+                        ? 'ادفع الآن'
+                        : 'Pay now'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {item && gradeMismatch ? (
         <GradeMismatchConfirmDialog
           open={true}

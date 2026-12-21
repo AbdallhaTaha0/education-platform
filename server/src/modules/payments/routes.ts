@@ -17,6 +17,7 @@ import {
   getPaymobPaymentStatus,
   handlePaymobWebhook,
   listAdminPaymobPayments,
+  listStudentPaymobPayments,
   startPaymobCheckout,
 } from './service.js';
 
@@ -66,6 +67,17 @@ export function createPaymentsRouter(deps: PaymentsRouterDeps): Router {
       }
     },
   );
+
+  // Owner-scoped list of the authenticated student's Paymob orders for #/purchases.
+  router.get('/paymob/mine', ...authed, async (req, res, next) => {
+    try {
+      const { userId } = authOf(req);
+      const payments = await listStudentPaymobPayments(deps.prisma, userId, 20);
+      res.set('Cache-Control', 'no-store').json(ok({ payments }));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // Owner-scoped order status lookup for #/checkout/result.
   router.get('/paymob/status/:merchantOrderId', ...authed, async (req, res, next) => {
@@ -126,10 +138,12 @@ export function createPaymentsAdminRouter(deps: PaymentsAdminRouterDeps): Router
     async (req, res, next) => {
       try {
         const status = typeof req.query['status'] === 'string' ? req.query['status'] : undefined;
+        const search = typeof req.query['search'] === 'string' ? req.query['search'] : undefined;
         const page = Number(req.query['page'] ?? 1);
         const pageSize = Number(req.query['pageSize'] ?? 20);
         const result = await listAdminPaymobPayments(deps.prisma, {
           ...(status ? { status } : {}),
+          ...(search ? { search } : {}),
           page: Number.isFinite(page) ? page : 1,
           pageSize: Number.isFinite(pageSize) ? pageSize : 20,
         });

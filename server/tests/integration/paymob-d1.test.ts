@@ -9,6 +9,7 @@ import {
   getPaymobPaymentStatus,
   handlePaymobWebhook,
   listAdminPaymobPayments,
+  listStudentPaymobPayments,
   startPaymobCheckout,
 } from '../../src/modules/payments/service.js';
 import { hashPassword } from '../../src/modules/identity/password.js';
@@ -804,5 +805,23 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
     expect(
       await prisma.subscription.count({ where: { studentId: dblStudentId, courseId, revokedAt: null } }),
     ).toBe(1);
+  });
+
+  it('T-038: isolates student Paymob order history and filters admin list by search term', async () => {
+    const mine = await listStudentPaymobPayments(prisma, studentId, 20);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((p) => !('refundedByUserId' in p))).toBe(true);
+
+    const otherMine = await listStudentPaymobPayments(prisma, otherStudentId, 20);
+    const otherOrders = new Set(otherMine.map((p) => p.merchantOrderId));
+    expect(mine.some((p) => otherOrders.has(p.merchantOrderId))).toBe(false);
+
+    const byEmail = await listAdminPaymobPayments(prisma, { search: 'dbl@fayq.local' });
+    expect(byEmail.payments.length).toBeGreaterThanOrEqual(2);
+    expect(byEmail.payments.every((p) => p.student.email === 'dbl@fayq.local')).toBe(true);
+
+    const byTx = await listAdminPaymobPayments(prisma, { search: '20002' });
+    expect(byTx.payments).toHaveLength(1);
+    expect(byTx.payments[0]?.paymobTransactionId).toBe('20002');
   });
 });

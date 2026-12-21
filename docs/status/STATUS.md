@@ -8,7 +8,7 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 2.7
+version: 2.8
 date: 2026-12-21
 ---
 
@@ -19,6 +19,7 @@ date: 2026-12-21
 - **Last Updated:** 2026-12-21
 
 ## Done
+- Completed & pushed `T-038` (`docs/handoffs/judge-paymob-ux-001.md` **`ACCEPTED`**, **NOT deployed yet**, no D1 migration needed): UX #2 online Paymob order history on `#/purchases` (`GET /api/payments/paymob/mine`, owner-scoped safe projection, `PENDING` status link, duplicate badge), UX #3 one-click **Remove / إزالة** coupon button on `CheckoutPage.tsx`, UX #4 debounced (300 ms) Admin Paymob search (`email`, `phone`, `displayName`, `merchantOrderId`, `paymobTransactionId`, `refundTransactionId`), and UX #5 sticky mobile bottom total + Pay CTA (`lg:hidden`) on `CheckoutPage.tsx` (UX #1 email receipts excluded per Owner). Verified: server `72/72` (`995/995`), D1 integration `4/4` (`37/37` incl. `T-038`), client `66/66` (`535/535` + `10/10` patch), `gitleaks` `0` leaks, `audit-server-prod.mjs` PASS, `wrangler deploy --dry-run` PASS (`7047.98 KiB` / gzip `1735.19 KiB`, `PAYMOB_ENABLED = "false"`).
 - Deployed `main @ d313334` (`D-025` / `T-037` — holistic final evaluation `docs/handoffs/judge-paymob-system-final-001.md` **`ACCEPTED`**, no D1 migration needed): resolved `INT-1` (clear `failureReason` post-refund, gate Admin duplicate badge on `PAID`, dedicated student duplicate-payment notice on `CheckoutResultPage`), `INT-2` (`EXPIRED` filter, `refundBusyRef` double-click guard, `alreadyRefunded` feedback), and `INT-3` (duplicate-refund preserves `order1` subscription test). Worker Version ID `23c63c58-93ce-4191-9de8-202854a3b0a6` (`55 ms` startup, `38` assets uploaded, `7045.95 KiB` / gzip `1734.89 KiB`, `PAYMOB_ENABLED = "false"`). Live checks passed: `/api/health/ready` `200`, `/api/payments/paymob/config` `enabled: false`, `/ar/package/45000000-0000-4000-8000-000000000001` `200`, `GET /api/admin/payments/paymob` `401`, `POST /api/admin/payments/paymob/:id/refund` `403`.
 - Deployed `main @ 6a5dd86` (`D-024` / `T-036` — `docs/handoffs/judge-paymob-chaos-001.md` **`ACCEPTED`**, no D1 migration needed): resolved **2 Critical + 2 High** adversarial chaos bugs (`CHAOS-1` DO checkout lock + 20s cooldown + stale `PENDING` expiry + `inFlightRef`/`pageshow` guard, `CHAOS-2` cross-order `student-fulfill` lock + duplicate capture flagged `DUPLICATE_PAYMENT_NEEDS_REFUND` + Admin badge, `CHAOS-3` `CheckoutResultPage` transient backoff + `online` auto-retry + manual button, `CHAOS-4` bilingual offline/cooldown copy). Worker Version ID `01f8ffd0-bd81-4192-a1a9-d0b401233ad0` (`115 ms` startup, `38` assets uploaded, `7045.89 KiB` / gzip `1734.89 KiB`, `PAYMOB_ENABLED = "false"`). Live checks passed: `/api/health/ready` `200`, `/api/payments/paymob/config` `enabled: false`, `/ar/package/45000000-0000-4000-8000-000000000001` `200`, `GET /api/admin/payments/paymob` `401`, `POST /api/admin/payments/paymob/:id/refund` `403`.
 - Deployed `main @ 03cbf03` (`D-023` / `T-035` — `docs/handoffs/judge-paymob-refunds-001.md` v2.0 **`ACCEPTED`**, no D1 migration needed): resolved **3 High + 2 Medium** bugs in the refund/revoke flow (`BUG-1`–`BUG-5`). Worker Version ID `1eb67576-7b3c-43a7-80b5-3897dce46f45` (`74 ms` startup, `38` assets uploaded, `7041.69 KiB` / gzip `1734.24 KiB`, `PAYMOB_ENABLED = "false"`). Live checks passed: `/api/health/ready` `200`, `/api/payments/paymob/config` `enabled: false`, `/ar/package/45000000-0000-4000-8000-000000000001` `200`, `GET /api/admin/payments/paymob` `401`, `POST /api/admin/payments/paymob/:id/refund` `403`.
@@ -103,7 +104,8 @@ date: 2026-12-21
 - None (awaiting Paymob website review approval & API keys before flipping `PAYMOB_ENABLED = "true"`).
 
 ## Decisions Needed
-- None (awaiting Paymob website review approval & API keys before sandbox refund verification and flipping `PAYMOB_ENABLED = "true"`).
+- **Tier 3 Deploy Approval (`T-038`):** Deploy `T-038` (UX #2–#5, Judge **`ACCEPTED`**, no D1 migration, `PAYMOB_ENABLED = "false"`) live to `https://fayqedu.com`?
+- External dependency: awaiting Paymob website review approval & API keys before sandbox refund verification and flipping `PAYMOB_ENABLED = "true"`.
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

@@ -26,6 +26,21 @@ export interface PaymobPaymentStatusResponse {
   createdAt: string;
 }
 
+export interface StudentPaymobPaymentRow {
+  merchantOrderId: string;
+  targetType: 'COURSE_PLAN' | 'PACKAGE';
+  targetId: string;
+  amountPiastres: number;
+  currency: string;
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED' | 'VOIDED';
+  purchaseId: string | null;
+  failureReason: string | null;
+  paidAt: string | null;
+  refundedAt: string | null;
+  refundReason: string | null;
+  createdAt: string;
+}
+
 export interface AdminPaymobPaymentRow {
   id: string;
   merchantOrderId: string;
@@ -99,8 +114,16 @@ export async function fetchPaymobPaymentStatus(
   return res.data;
 }
 
+export async function fetchMyPaymobPayments(): Promise<StudentPaymobPaymentRow[]> {
+  const res = await apiFetch<{ data: { payments: StudentPaymobPaymentRow[] } }>(
+    '/payments/paymob/mine',
+  );
+  return res.data.payments;
+}
+
 export async function fetchAdminPaymobPayments(params: {
   status?: string;
+  search?: string;
   page?: number;
   pageSize?: number;
 }): Promise<{
@@ -109,6 +132,7 @@ export async function fetchAdminPaymobPayments(params: {
 }> {
   const qs = new URLSearchParams();
   if (params.status) qs.set('status', params.status);
+  if (params.search) qs.set('search', params.search);
   if (params.page) qs.set('page', String(params.page));
   if (params.pageSize) qs.set('pageSize', String(params.pageSize));
   const res = await apiFetch<{

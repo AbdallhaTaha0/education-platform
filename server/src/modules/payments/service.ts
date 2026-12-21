@@ -1016,14 +1016,70 @@ export async function revokeRefundedEntitlements(
   };
 }
 
+export async function listStudentPaymobPayments(
+  prisma: PrismaClient,
+  studentId: string,
+  limit = 20,
+) {
+  const take = Math.min(50, Math.max(1, Math.trunc(limit)));
+  const rows = await prisma.paymobPayment.findMany({
+    where: { studentId },
+    orderBy: { createdAt: 'desc' },
+    take,
+    select: {
+      merchantOrderId: true,
+      targetType: true,
+      targetId: true,
+      amountPiastres: true,
+      currency: true,
+      status: true,
+      purchaseId: true,
+      failureReason: true,
+      paidAt: true,
+      refundedAt: true,
+      refundReason: true,
+      createdAt: true,
+    },
+  });
+  return rows.map((p) => ({
+    merchantOrderId: p.merchantOrderId,
+    targetType: p.targetType,
+    targetId: p.targetId,
+    amountPiastres: p.amountPiastres,
+    currency: p.currency,
+    status: p.status,
+    purchaseId: p.purchaseId,
+    failureReason: p.failureReason,
+    paidAt: p.paidAt ? p.paidAt.toISOString() : null,
+    refundedAt: p.refundedAt ? p.refundedAt.toISOString() : null,
+    refundReason: p.refundReason,
+    createdAt: p.createdAt.toISOString(),
+  }));
+}
+
 export async function listAdminPaymobPayments(
   prisma: PrismaClient,
-  query: { status?: string; page?: number; pageSize?: number },
+  query: { status?: string; search?: string; page?: number; pageSize?: number },
 ) {
   const page = Math.max(1, Math.trunc(query.page ?? 1));
   const pageSize = Math.min(50, Math.max(1, Math.trunc(query.pageSize ?? 20)));
   const rawStatus = typeof query.status === 'string' ? query.status.trim().toUpperCase() : '';
-  const where = rawStatus && ADMIN_PAYMENT_STATUSES.has(rawStatus) ? { status: rawStatus } : {};
+  const rawSearch = typeof query.search === 'string' ? query.search.trim().slice(0, 100) : '';
+  const where: Prisma.PaymobPaymentWhereInput = {
+    ...(rawStatus && ADMIN_PAYMENT_STATUSES.has(rawStatus) ? { status: rawStatus } : {}),
+    ...(rawSearch
+      ? {
+          OR: [
+            { merchantOrderId: { contains: rawSearch } },
+            { paymobTransactionId: { contains: rawSearch } },
+            { refundTransactionId: { contains: rawSearch } },
+            { student: { email: { contains: rawSearch } } },
+            { student: { phone: { contains: rawSearch } } },
+            { student: { displayName: { contains: rawSearch } } },
+          ],
+        }
+      : {}),
+  };
 
   const [total, rows] = await Promise.all([
     prisma.paymobPayment.count({ where }),

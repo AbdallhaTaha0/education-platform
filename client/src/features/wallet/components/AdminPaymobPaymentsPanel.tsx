@@ -40,6 +40,8 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
   const ar = lang === 'ar';
 
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [total, setTotal] = useState(0);
@@ -56,12 +58,21 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
   const [dialogError, setDialogError] = useState('');
   const refundBusyRef = useRef(false);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const reload = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const res = await fetchAdminPaymobPayments({
         ...(statusFilter ? { status: statusFilter } : {}),
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
         page,
         pageSize,
       });
@@ -80,7 +91,7 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, page, pageSize, ar]);
+  }, [statusFilter, debouncedSearch, page, pageSize, ar]);
 
   useEffect(() => {
     void reload();
@@ -166,6 +177,33 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          aria-label={ar ? 'ابحث في مدفوعات Paymob' : 'Search Paymob payments'}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={
+            ar
+              ? 'ابحث بالبريد أو الهاتف أو رقم الطلب أو رقم عملية Paymob'
+              : 'Search by email, phone, order ID, or Paymob Tx ID'
+          }
+          className={`${textInputClassName(false)} min-w-[240px] flex-1`}
+        />
+        {search ? (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setSearch('');
+              setDebouncedSearch('');
+              setPage(1);
+            }}
+          >
+            {ar ? 'مسح' : 'Clear'}
+          </Button>
+        ) : null}
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {STATUS_OPTIONS.map((opt) => (
