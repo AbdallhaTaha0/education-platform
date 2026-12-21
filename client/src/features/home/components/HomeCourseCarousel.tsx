@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { publicHref } from '../../../seo/paths';
 import { useLang, localizeCode, type Lang } from '../../../i18n';
-import { IconArrowEnd, IconArrowStart } from '../../../components/ui/Icons';
+import { IconArrowEnd, IconArrowStart, IconCheck, IconPlay } from '../../../components/ui/Icons';
 import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
 import { Button } from '../../../components/ui/Button';
 import { gradeLabel } from '../../academic/model';
 import { usePublicCourses } from '../../catalog/hooks/usePublicCourses';
+import { useOwnedCourseIds } from '../../catalog/hooks/useOwnedCourseIds';
 import type { PublicCourse } from '../../catalog/types/models';
 import { homeHeroImage } from '../../../seo/metadata';
 import { getScrollBehavior, scrollSmoothIfAllowed } from '../../../utils/scroll';
@@ -59,6 +60,7 @@ export function HomeCourseCarousel({
   const ar = lang === 'ar';
   const c = (a: string, e: string): string => (ar ? a : e);
   const { loading, courses, error, reload } = usePublicCourses();
+  const ownedCourseIds = useOwnedCourseIds();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [canPrev, setCanPrev] = useState(false);
@@ -231,6 +233,7 @@ export function HomeCourseCarousel({
               aria-label={c('كاروسيل الكورسات', 'Courses carousel')}
             >
               {visibleCourses.map((course, idx) => {
+                const owned = ownedCourseIds.has(course.id);
                 const prevPrice = course.plans[0]?.previousPricePiastres;
                 const apiBase = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
                 const fallbackCover = FALLBACK_COVERS[idx % FALLBACK_COVERS.length]!;
@@ -242,7 +245,9 @@ export function HomeCourseCarousel({
                     ? course.coverUrl
                     : `${apiBase}${course.coverUrl}`
                   : fallbackCover;
-                const href = publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang);
+                const href = owned
+                  ? `#/learn/${encodeURIComponent(course.slug)}`
+                  : publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang);
                 return (
                   <article key={course.id} className="hl-course-slide" data-carousel-card="">
                     <div className="hl-course-slide__media">
@@ -268,6 +273,12 @@ export function HomeCourseCarousel({
                             {ar ? course.subject.nameAr : course.subject.nameEn}
                           </span>
                         ) : null}
+                        {owned ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-success-fg/40 bg-success-bg/95 px-2.5 py-1 text-xs font-extrabold text-success-fg shadow-rest backdrop-blur-md">
+                            <IconCheck size={12} />
+                            <span>{c('مشترك', 'Owned')}</span>
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 
@@ -283,28 +294,50 @@ export function HomeCourseCarousel({
 
                       <div>
                         <div className="hl-course-slide__meta">
-                          <div>
-                            <span className="hl-price-main">{formatCoursePrice(course, lang)}</span>
-                            {prevPrice ? (
-                              <span className="hl-price-old">
-                                {ar ? `${Math.round(prevPrice / 100)} ج.م` : `${Math.round(prevPrice / 100)} EGP`}
-                              </span>
-                            ) : null}
-                          </div>
-                          <span className="hl-access-text">{formatCourseAccess(course, lang)}</span>
+                          {owned ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-success-fg">
+                              <IconCheck size={14} />
+                              <span>{c('اشتراكك نشط', 'Active access')}</span>
+                            </span>
+                          ) : (
+                            <>
+                              <div>
+                                <span className="hl-price-main">{formatCoursePrice(course, lang)}</span>
+                                {prevPrice ? (
+                                  <span className="hl-price-old">
+                                    {ar ? `${Math.round(prevPrice / 100)} ج.م` : `${Math.round(prevPrice / 100)} EGP`}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <span className="hl-access-text">{formatCourseAccess(course, lang)}</span>
+                            </>
+                          )}
                         </div>
                         <a
                           href={href}
+                          aria-label={
+                            (owned ? c('افتح الكورس: ', 'Open course: ') : c('عرض تفاصيل الكورس: ', 'View course offer: ')) +
+                            (ar ? course.titleAr : course.titleEn)
+                          }
                           className="hl-btn-primary hl-course-slide__cta"
                           onClick={(e) => {
-                            if (href.startsWith('#')) {
+                            if (!owned && href.startsWith('#')) {
                               e.preventDefault();
                               onSelectCourse(course.slug);
                             }
                           }}
                         >
-                          <span>{c('عرض تفاصيل الكورس', 'View course offer')}</span>
-                          <IconArrowEnd size={16} />
+                          {owned ? (
+                            <>
+                              <IconPlay size={15} />
+                              <span>{c('افتح الكورس', 'Open course')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>{c('عرض تفاصيل الكورس', 'View course offer')}</span>
+                              <IconArrowEnd size={16} />
+                            </>
+                          )}
                         </a>
                       </div>
                     </div>

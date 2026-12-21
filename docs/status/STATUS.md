@@ -8,14 +8,14 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 1.8
+version: 1.9
 date: 2026-12-21
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Auto-Linked Packages & Guarded Hard-Delete Live (`D-008`, `D-010`)
-- **Health:** On Track (Deployed live to `https://fayqedu.com`, Worker Version ID `dfbde493-6421-4f3d-910e-4573399f2098`, `77 ms` startup; all live smoke checks HTTP `200`)
+- **Stage:** Production (`D-008`, `D-010` live) — `T-021` UX Refactors Ready for Tier 3 Deploy
+- **Health:** On Track (`T-021` verified & `role-judge` **`ACCEPTED`** — `judge-ux-refactors-001.md` v1.1; `origin/main` updated; awaiting explicit **Tier 3** approval to deploy client/Worker bundle to `https://fayqedu.com` — zero backend/DB changes)
 - **Last Updated:** 2026-12-21
 
 ## Done
@@ -52,14 +52,19 @@ date: 2026-12-21
   - Admin UI bilingual **Delete** (`حذف`) button + `ConfirmDialog` gated on `existingPurchaseCount === 0` (`AdminPackagesPage.tsx`), full server (`906/906` unit, `auto-linked-packages` `9/9`, `cloudflare-d1-platform` `7/7`, `d1-hardening-integration` `6/6`, `build`, `wrangler deploy --dry-run`) and client (`59/59` incl. `packages.test.ts` `11/11`, `build:cloudflare`) green, `gitleaks` `0` leaks.
   - Deployed live (`D-010`): Worker Version ID `dfbde493-6421-4f3d-910e-4573399f2098` (`77 ms` startup, `38` updated static assets); smoke checks passed (`GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200`, `GET /api/catalog/packages` `200`).
 
+- Completed `T-021` — 2-step Google registration & consistent owned-course `Open course` UX (`docs/handoffs/judge-ux-refactors-001.md` v1.1 **`ACCEPTED`**):
+  - `RegisterPage.tsx`: Step 1 focused **Verify with Google** card (hiding disabled form & email input); Step 2 verified email pill (`dir="ltr"`) + `Change` link without redundant Email input (fallback preserved when Google OAuth is disabled; loading skeleton avoids flash).
+  - `useOwnedCourseIds.ts` / `activeCourseIdsFromSubscriptions` (0 calls for anon/loading/ADMIN) wired across `CourseCard.tsx`, `PublicCatalogPage.tsx`, `HomeCourseCarousel.tsx` (dark-mode-safe Tailwind `Owned` pill + `aria-label`), `OfferPage.tsx`, and `PurchasePage.tsx` (friendly non-error info card + `Open course` CTA on `COURSE_ALREADY_SUBSCRIBED`).
+  - Verified: client `typecheck` exit `0`, `npm test` `62/62` (`500/500` Vitest + `10/10` patch), `build:cloudflare` exit `0`, `wrangler deploy --dry-run` exit `0`, `gitleaks` `0` leaks.
+
 ## In Progress
-- None.
+- None (`T-021` pushed to `origin/main`).
 
 ## Blocked
-- None.
+- Deploying `T-021` to `https://fayqedu.com` awaits explicit **Tier 3** Owner approval (zero backend/DB changes).
 
 ## Decisions Needed
-- None.
+- **Tier 3 Deploy Approval:** Approve deploying `T-021` (2-step Google registration + owned `Open course` UX) to `https://fayqedu.com`.
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

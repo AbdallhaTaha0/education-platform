@@ -1,6 +1,6 @@
 import { publicHref } from '../../../seo/paths';
 import { Card } from '../../../components/ui/Card';
-import { IconArrowEnd, IconUser } from '../../../components/ui/Icons';
+import { IconArrowEnd, IconCheck, IconPlay, IconUser } from '../../../components/ui/Icons';
 import { gradeLabel, localizeTeachingMonth } from '../../academic/model';
 import type { Lang } from '../../../i18n';
 import type { PublicCourse } from '../types/models';
@@ -11,10 +11,12 @@ export function CourseCard({
   course,
   lang,
   compact = false,
+  owned = false,
 }: {
   course: PublicCourse;
   lang: Lang;
   compact?: boolean;
+  owned?: boolean;
 }): JSX.Element {
   const title = lang === 'ar' ? course.titleAr : course.titleEn;
   const description = lang === 'ar' ? course.descriptionAr : course.descriptionEn;
@@ -32,6 +34,12 @@ export function CourseCard({
       <Card className="group relative flex h-full flex-col gap-3 overflow-hidden rounded-2xl border-border bg-surface !p-3.5 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60">
         <div className="relative overflow-hidden rounded-xl">
           <CourseCover path={course.coverUrl} title={title} subtitle={subjectName} />
+          {owned ? (
+            <span className="pointer-events-none absolute end-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg border border-success-fg/40 bg-success-bg/95 px-2.5 py-1 text-xs font-extrabold text-success-fg shadow-rest backdrop-blur-md">
+              <IconCheck size={13} />
+              <span>{lang === 'ar' ? 'مشترك' : 'Owned'}</span>
+            </span>
+          ) : null}
           {course.academic?.grade ? (
             <span className="pointer-events-none absolute start-2.5 top-2.5 hidden items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink shadow-rest backdrop-blur-md sm:inline-flex">
               {gradeLabel(course.academic.grade, lang)}
@@ -77,7 +85,12 @@ export function CourseCard({
           <h3 className="m-0 text-balance text-base font-extrabold leading-snug text-ink sm:text-lg">{title}</h3>
           <p className="text-pretty text-sm leading-relaxed text-muted">{description}</p>
           <div className="mt-auto flex flex-col items-stretch gap-3 border-t border-border pt-3 tabular-nums">
-            {course.plans[0] !== undefined ? (
+            {owned ? (
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold text-success-fg">
+                <IconCheck size={14} />
+                <span>{lang === 'ar' ? 'اشتراكك نشط' : 'Active access'}</span>
+              </p>
+            ) : course.plans[0] !== undefined ? (
               <PriceDisplay
                 current={course.plans[0].currentPricePiastres}
                 previous={course.plans[0].previousPricePiastres}
@@ -86,22 +99,33 @@ export function CourseCard({
                 accessEndsAt={course.plans[0].accessEndsAt}
               />
             ) : null}
-            <a
-              href={publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang)}
-              aria-label={(lang === 'ar' ? 'تفاصيل الكورس: ' : 'View offer: ') + title}
-              className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline transition-[background-color,transform] duration-150 hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.97] sm:px-5"
-            >
-              <span>
-                {compact
-                  ? lang === 'ar'
-                    ? 'تفاصيل الكورس'
-                    : 'Course details'
-                  : lang === 'ar'
-                    ? 'عرض التفاصيل'
-                    : 'View offer'}
-              </span>
-              <IconArrowEnd size={16} />
-            </a>
+            {owned ? (
+              <a
+                href={`#/learn/${encodeURIComponent(course.slug)}`}
+                aria-label={(lang === 'ar' ? 'افتح الكورس: ' : 'Open course: ') + title}
+                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline transition-[background-color,transform] duration-150 hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.97] sm:px-5"
+              >
+                <IconPlay size={15} />
+                <span>{lang === 'ar' ? 'افتح الكورس' : 'Open course'}</span>
+              </a>
+            ) : (
+              <a
+                href={publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang)}
+                aria-label={(lang === 'ar' ? 'تفاصيل الكورس: ' : 'View offer: ') + title}
+                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline transition-[background-color,transform] duration-150 hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.97] sm:px-5"
+              >
+                <span>
+                  {compact
+                    ? lang === 'ar'
+                      ? 'تفاصيل الكورس'
+                      : 'Course details'
+                    : lang === 'ar'
+                      ? 'عرض التفاصيل'
+                      : 'View offer'}
+                </span>
+                <IconArrowEnd size={16} />
+              </a>
+            )}
           </div>
         </div>
       </Card>

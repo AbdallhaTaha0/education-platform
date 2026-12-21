@@ -11,6 +11,7 @@ import { IconArrowEnd, IconClose } from '../../../components/ui/Icons';
 import { EmptyState, Notice } from '../../../components/ui/Notice';
 import { FayqSelect } from '../../../components/ui/FayqSelect';
 import { usePublicCourses } from '../hooks/usePublicCourses';
+import { useOwnedCourseIds } from '../hooks/useOwnedCourseIds';
 import { fetchPublicSubjects, fetchPublicTeachers } from '../api/client';
 import type { PublicSubject, PublicTeacher } from '../types/models';
 import { CourseCard } from '../components/CourseCard';
@@ -29,6 +30,7 @@ export function PublicCatalogSections({
 }): JSX.Element {
   const { t, lang } = useLang();
   const { loading, courses, error, reload } = usePublicCourses();
+  const ownedCourseIds = useOwnedCourseIds();
   const [subjects, setSubjects] = useState<PublicSubject[]>([]);
   const [teachers, setTeachers] = useState<PublicTeacher[]>([]);
   const publicData = usePublicData();
@@ -567,7 +569,13 @@ export function PublicCatalogSections({
             } lg:gap-6`}
           >
             {sorted.slice(0, compact ? 3 : sorted.length).map((c) => (
-              <CourseCard key={c.id} course={c} lang={lang} compact={compact} />
+              <CourseCard
+                key={c.id}
+                course={c}
+                lang={lang}
+                compact={compact}
+                owned={ownedCourseIds.has(c.id)}
+              />
             ))}
           </PaginatedCollection>
 

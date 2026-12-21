@@ -11,6 +11,7 @@ import { publicHref } from '../../../seo/paths';
 import { IconBook, IconClock, IconPlay, IconReceipt, IconUser, IconWallet } from '../../../components/ui/Icons';
 import { Notice, EmptyState } from '../../../components/ui/Notice';
 import { PurchaseSkeleton } from '../../../components/ui/Skeletons';
+import { activeCourseIdsFromSubscriptions } from '../../catalog/hooks/useOwnedCourseIds';
 import { fetchPublicPlan } from '../../catalog/api/client';
 import { fetchMyRequests, fetchWallet } from '../../wallet/api/client';
 import { useRealtimeTick } from '../../notifications/context';
@@ -169,13 +170,7 @@ export function PurchasePage({
             teacherAr: course.teacher?.nameAr ?? null,
             teacherEn: course.teacher?.nameEn ?? null,
           });
-          if (
-            subscriptions.some(
-              (s) =>
-                s.courseId === course.id &&
-                (s.expiresAt === null || new Date(s.expiresAt).getTime() > Date.now()),
-            )
-          ) {
+          if (activeCourseIdsFromSubscriptions(subscriptions).has(course.id)) {
             setErrorCode('COURSE_ALREADY_SUBSCRIBED');
             setPhase('failed');
             return;
@@ -353,9 +348,9 @@ export function PurchasePage({
                 </div>
               </dl>
               <FormActions>
-                <Button onClick={() => go(`#/learn/${receipt.courseId}`)}>
+                <Button onClick={() => go(`#/learn/${encodeURIComponent(courseMeta?.slug || receipt.courseId)}`)}>
                   <IconPlay size={16} />
-                  <span>{ar ? 'متابعة التعلّم' : 'Continue learning'}</span>
+                  <span>{ar ? 'افتح الكورس' : 'Open course'}</span>
                 </Button>
                 <Button variant="secondary" onClick={() => go('#/courses')}>
                   {t.backToCourses}
@@ -372,27 +367,26 @@ export function PurchasePage({
   }
 
   if (phase === 'failed') {
+    const alreadyOwned = errorCode === 'COURSE_ALREADY_SUBSCRIBED';
+    const learnRef = courseMeta?.slug || courseId;
     return (
       <main id="main">
         <section className="py-8">
           <Container>
             <Card className="mx-auto max-w-[640px] rounded-2xl !p-6 text-start">
-              <h1 className="text-2xl font-extrabold text-ink">{t.purchaseTitle}</h1>
-              {courseId && errorCode === 'COURSE_ALREADY_SUBSCRIBED' ? (
-                <a
-                  href={`#/learn/${courseId}`}
-                  className="my-4 inline-flex min-h-[48px] items-center gap-2 rounded-control bg-primary px-5 py-3 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
-                >
-                  <IconPlay size={16} />
-                  <span>{ar ? 'متابعة التعلّم' : 'Continue learning'}</span>
-                </a>
-              ) : null}
+              <h1 className="text-2xl font-extrabold text-ink">
+                {alreadyOwned
+                  ? ar
+                    ? 'أنت مشترك في هذا الكورس بالفعل'
+                    : 'You already own this course'
+                  : t.purchaseTitle}
+              </h1>
               <div className="mt-4">
-                <Notice kind="error">
-                  {errorCode === 'COURSE_ALREADY_SUBSCRIBED'
+                <Notice kind={alreadyOwned ? 'info' : 'error'}>
+                  {alreadyOwned
                     ? ar
-                      ? 'أنت مشترك في هذه الدورة بالفعل، ولم يُخصم أي مبلغ. يمكنك تجديد الاشتراك بعد انتهاء مدته.'
-                      : 'You already have access to this course. No payment was taken. You can renew after access expires.'
+                      ? 'اشتراكك في هذا الكورس نشط حاليًا ولم يُخصم أي مبلغ. يمكنك فتح الكورس ومتابعة الدروس مباشرة.'
+                      : 'Your access to this course is already active and no payment was taken. Open the course to continue learning.'
                     : errorCode === 'NO_ACCESS_EXTENSION'
                       ? ar
                         ? 'اشتراكك الحالي يغطي هذا العرض بالفعل، ولم يُخصم أي مبلغ.'
@@ -400,7 +394,16 @@ export function PurchasePage({
                       : localizeCode(t, errorCode ?? 'SERVICE_ERROR')}
                 </Notice>
               </div>
-              <FormActions className="mt-4">
+              <FormActions className="mt-5">
+                {alreadyOwned && learnRef ? (
+                  <a
+                    href={`#/learn/${encodeURIComponent(learnRef)}`}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control bg-primary px-5 py-3 font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover"
+                  >
+                    <IconPlay size={16} />
+                    <span>{ar ? 'افتح الكورس' : 'Open course'}</span>
+                  </a>
+                ) : null}
                 <Button variant="secondary" onClick={() => go('#/courses')}>
                   {t.backToCourses}
                 </Button>

@@ -2,6 +2,7 @@ import { usePublicData } from '../../../seo/publicData';
 import { publicHref } from '../../../seo/paths';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
+import { activeCourseIdsFromSubscriptions } from '../hooks/useOwnedCourseIds';
 import { fetchMySubscriptions } from '../../purchase/api/client';
 import { localizeCode, useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
@@ -66,11 +67,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
       void fetchMySubscriptions()
         .then((rows) => {
           if (!live) return;
-          setOwned(
-            rows.some(
-              (s) => s.courseId === course.id && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()),
-            ),
-          );
+          setOwned(activeCourseIdsFromSubscriptions(rows).has(course.id));
           setOwnershipResolved(true);
         })
         .catch(() => {
@@ -417,7 +414,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                         href={`#/learn/${encodeURIComponent(course.slug)}`}
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                       >
-                        <span>{ar ? 'متابعة التعلّم' : 'Continue learning'}</span>
+                        <span>{ar ? 'افتح الكورس' : 'Open course'}</span>
                         <IconArrowEnd size={18} />
                       </a>
                     </div>

@@ -20,14 +20,20 @@ import {
   studentDataError,
 } from '../components/StudentDetailsFields';
 
-export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element {
+export function RegisterScreen({
+  onDone,
+  initialGoogleState,
+}: {
+  onDone: () => void;
+  initialGoogleState?: { enabled: boolean; verifiedEmail: string | null };
+}): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
   const { reload } = useAuth();
   const titleRef = useTitleFocus();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialGoogleState?.verifiedEmail ?? '');
   const [phone, setPhone] = useState('');
   const [details, setDetails] = useState({ ...emptyStudentDetails });
   const [password, setPassword] = useState('');
@@ -36,8 +42,11 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<string | undefined>(undefined);
-  const [googleEnabled, setGoogleEnabled] = useState(false);
-  const [googleVerifiedEmail, setGoogleVerifiedEmail] = useState<string | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState(initialGoogleState?.enabled ?? false);
+  const [googleVerifiedEmail, setGoogleVerifiedEmail] = useState<string | null>(
+    initialGoogleState?.verifiedEmail ?? null,
+  );
+  const [googleStatusLoaded, setGoogleStatusLoaded] = useState(initialGoogleState !== undefined);
   const formRef = useRef<HTMLFormElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const confirmInputRef = useRef<HTMLInputElement>(null);
@@ -56,8 +65,11 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
         if (res.data.verifiedEmail) {
           setEmail(res.data.verifiedEmail);
         }
+        setGoogleStatusLoaded(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setGoogleStatusLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -169,6 +181,7 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
     errorCode === 'EMAIL_TAKEN' ||
     errorCode === 'GOOGLE_EMAIL_REQUIRED' ||
     errorCode === 'GOOGLE_EMAIL_MISMATCH';
+  const needsGoogleVerification = googleEnabled && !googleVerifiedEmail;
   const phoneInvalid = errorField === 'phone' || errorCode === 'PHONE_TAKEN';
   const firstNameInvalid = errorField === 'firstName' || errorField === 'displayName';
   const lastNameInvalid = errorField === 'lastName' || errorField === 'displayName';
@@ -185,7 +198,17 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
             {t.registerTitle}
           </h1>
           <p className="mt-1.5 text-sm font-medium text-ink/80">
-            {ar ? 'الحقول المعلّمة بـ * مطلوبة لإنشاء الحساب.' : 'Fields marked with * are required.'}
+            {needsGoogleVerification
+              ? ar
+                ? 'الخطوة ١ من ٢: أكّد حساب جوجل الخاص بك للمتابعة.'
+                : 'Step 1 of 2: Verify your Google account to continue.'
+              : googleEnabled && googleVerifiedEmail
+                ? ar
+                  ? 'الخطوة ٢ من ٢: أكمل بياناتك لإنشاء الحساب. الحقول المعلّمة بـ * مطلوبة.'
+                  : 'Step 2 of 2: Complete your details to create your account. Fields marked with * are required.'
+                : ar
+                  ? 'الحقول المعلّمة بـ * مطلوبة لإنشاء الحساب.'
+                  : 'Fields marked with * are required.'}
           </p>
         </div>
 
@@ -216,230 +239,215 @@ export function RegisterScreen({ onDone }: { onDone: () => void }): JSX.Element 
                     : null}
         </Notice>
 
-        {googleEnabled ? (
-          <div className="mb-6 rounded-xl border border-border bg-field/60 px-4 py-3">
-            {googleVerifiedEmail ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex flex-wrap items-center gap-2 text-sm font-bold text-success-fg">
+        {!googleStatusLoaded ? (
+          <div className="space-y-4 py-4" aria-busy="true" role="status">
+            <span className="sr-only">{t.loading}</span>
+            <div className="fayq-skeleton h-12 w-full rounded-xl" />
+            <div className="fayq-skeleton h-12 w-2/3 rounded-xl" />
+          </div>
+        ) : needsGoogleVerification ? (
+          <div className="rounded-xl border border-border bg-field/60 px-5 py-8 text-center">
+            <div className="mx-auto flex max-w-md flex-col items-center justify-center gap-4">
+              <p className="text-sm font-medium leading-relaxed text-ink/80">
+                {ar
+                  ? 'نستخدم حساب جوجل لتأكيد بريدك الإلكتروني تلقائيًا قبل إدخال باقي البيانات حتى لا تفقد ما تكتبه.'
+                  : 'We use your Google account to verify your email automatically before you fill in the form, so you never lose your progress.'}
+              </p>
+              <a
+                href="/api/auth/google/start"
+                data-testid="register-google-verify"
+                className="inline-flex min-h-[48px] w-full max-w-xs items-center justify-center gap-2.5 rounded-control border border-border-strong bg-surface px-5 py-2.5 text-sm font-extrabold text-ink no-underline shadow-rest transition-colors hover:border-primary-strong/55 hover:bg-interactive"
+              >
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z" />
+                  <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24Z" />
+                  <path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.2C.4 8.2 0 10 0 12s.4 3.8 1.2 5.4l4-3.1Z" />
+                  <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.6l4 3.1c1-2.9 3.7-4.9 6.8-4.9Z" />
+                </svg>
+                <span>{ar ? 'تأكيد حساب جوجل' : 'Verify with Google'}</span>
+              </a>
+            </div>
+          </div>
+        ) : (
+          <>
+            {googleEnabled && googleVerifiedEmail ? (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success-fg/35 bg-success-bg px-4 py-3">
+                <div className="inline-flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold text-success-fg">
                   <IconCheck size={16} className="shrink-0" />
-                  <span>
-                    {ar ? 'تم تأكيد حساب جوجل' : 'Google account verified'}
+                  <span>{ar ? 'تم تأكيد البريد:' : 'Verified:'}</span>
+                  <span dir="ltr" className="break-all font-mono text-xs sm:text-sm">
+                    {googleVerifiedEmail}
                   </span>
                 </div>
                 <a
                   href="/api/auth/google/start"
                   className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-border bg-surface px-3.5 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
                 >
-                  {ar ? 'تغيير حساب جوجل' : 'Change Google account'}
+                  {ar ? 'تغيير الحساب' : 'Change'}
                 </a>
               </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center gap-3">
-                <p className="max-w-md text-sm font-medium leading-relaxed text-muted">
-                  {ar
-                    ? 'أكّد حساب جوجل الخاص بك أولاً للتأكد من صحة البريد الإلكتروني قبل التسجيل.'
-                    : 'Verify your Google account first to confirm your Gmail address before registering.'}
-                </p>
-                <a
-                  href="/api/auth/google/start"
-                  data-testid="register-google-verify"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2.5 rounded-control border border-border bg-surface px-5 py-2 text-sm font-bold text-ink no-underline shadow-rest transition-colors hover:border-primary-strong/45 hover:bg-interactive"
-                >
-                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z" />
-                    <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24Z" />
-                    <path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.2C.4 8.2 0 10 0 12s.4 3.8 1.2 5.4l4-3.1Z" />
-                    <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.6l4 3.1c1-2.9 3.7-4.9 6.8-4.9Z" />
-                  </svg>
-                  <span>{ar ? 'تأكيد حساب جوجل' : 'Verify with Google'}</span>
-                </a>
-              </div>
-            )}
-          </div>
-        ) : null}
+            ) : null}
 
-        <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
-          <fieldset
-            disabled={busy || (googleEnabled && !googleVerifiedEmail)}
-            className="space-y-6 disabled:opacity-60"
-          >
-          <div>
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink">
-              <IconUser size={16} className="text-primary-strong" />
-              <span>{ar ? 'بيانات الحساب' : 'Account details'}</span>
-            </h2>
-            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-              <Field
-                id="reg-first-name"
-                label={ar ? 'الاسم الأول *' : 'First name *'}
-                error={firstNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
-              >
-                <input
-                  id="reg-first-name"
-                  name="firstName"
-                  autoComplete="given-name"
-                  required
-                  minLength={1}
-                  maxLength={50}
-                  value={firstName}
-                  onChange={(e) => {
-                    setFirstName(e.target.value);
-                    clearServerError();
-                  }}
-                  aria-invalid={firstNameInvalid}
-                  aria-describedby={firstNameInvalid ? 'reg-first-name-error' : undefined}
-                  className={textInputClassName(firstNameInvalid)}
-                />
-              </Field>
+            <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="space-y-6">
+              <fieldset disabled={busy} className="space-y-6 disabled:opacity-60">
+                <div>
+                  <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink">
+                    <IconUser size={16} className="text-primary-strong" />
+                    <span>{ar ? 'بيانات الحساب' : 'Account details'}</span>
+                  </h2>
+                  <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                    <Field
+                      id="reg-first-name"
+                      label={ar ? 'الاسم الأول *' : 'First name *'}
+                      error={firstNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+                    >
+                      <input
+                        id="reg-first-name"
+                        name="firstName"
+                        autoComplete="given-name"
+                        required
+                        minLength={1}
+                        maxLength={50}
+                        value={firstName}
+                        onChange={(e) => {
+                          setFirstName(e.target.value);
+                          clearServerError();
+                        }}
+                        aria-invalid={firstNameInvalid}
+                        aria-describedby={firstNameInvalid ? 'reg-first-name-error' : undefined}
+                        className={textInputClassName(firstNameInvalid)}
+                      />
+                    </Field>
 
-              <Field
-                id="reg-last-name"
-                label={ar ? 'الاسم الأخير *' : 'Last name *'}
-                error={lastNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
-              >
-                <input
-                  id="reg-last-name"
-                  name="lastName"
-                  autoComplete="family-name"
-                  required
-                  minLength={1}
-                  maxLength={50}
-                  value={lastName}
-                  onChange={(e) => {
-                    setLastName(e.target.value);
-                    clearServerError();
-                  }}
-                  aria-invalid={lastNameInvalid}
-                  aria-describedby={lastNameInvalid ? 'reg-last-name-error' : undefined}
-                  className={textInputClassName(lastNameInvalid)}
-                />
-              </Field>
+                    <Field
+                      id="reg-last-name"
+                      label={ar ? 'الاسم الأخير *' : 'Last name *'}
+                      error={lastNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+                    >
+                      <input
+                        id="reg-last-name"
+                        name="lastName"
+                        autoComplete="family-name"
+                        required
+                        minLength={1}
+                        maxLength={50}
+                        value={lastName}
+                        onChange={(e) => {
+                          setLastName(e.target.value);
+                          clearServerError();
+                        }}
+                        aria-invalid={lastNameInvalid}
+                        aria-describedby={lastNameInvalid ? 'reg-last-name-error' : undefined}
+                        className={textInputClassName(lastNameInvalid)}
+                      />
+                    </Field>
 
-              <Field
-                id="reg-email"
-                label={`${t.fieldEmail} *`}
-                error={emailInvalid ? fieldError(t, errorCode ?? undefined, 'email') : undefined}
-              >
-                <input
-                  id="reg-email"
-                  name="email"
-                  dir="ltr"
-                  type="email"
-                  placeholder={
-                    googleEnabled && !googleVerifiedEmail
-                      ? ar
-                        ? 'أكّد حساب جوجل بالأعلى أولًا'
-                        : 'Verify with Google above first'
-                      : 'student@example.com'
-                  }
-                  autoComplete="email"
-                  required
-                  readOnly={googleEnabled}
-                  value={email}
-                  onChange={(e) => {
-                    if (!googleEnabled) {
-                      setEmail(e.target.value);
+                    {!googleEnabled ? (
+                      <Field
+                        id="reg-email"
+                        label={`${t.fieldEmail} *`}
+                        error={emailInvalid ? fieldError(t, errorCode ?? undefined, 'email') : undefined}
+                      >
+                        <input
+                          id="reg-email"
+                          name="email"
+                          dir="ltr"
+                          type="email"
+                          placeholder="student@example.com"
+                          autoComplete="email"
+                          required
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            clearServerError();
+                          }}
+                          aria-invalid={emailInvalid}
+                          aria-describedby={emailInvalid ? 'reg-email-error' : undefined}
+                          className={textInputClassName(emailInvalid)}
+                        />
+                      </Field>
+                    ) : null}
+
+                    <Field
+                      id="reg-phone"
+                      label={`${ar ? 'رقم الهاتف' : t.fieldPhone} *`}
+                      error={phoneInvalid ? fieldError(t, errorCode ?? undefined, 'phone') : undefined}
+                    >
+                      <input
+                        id="reg-phone"
+                        name="phone"
+                        dir="ltr"
+                        type="tel"
+                        placeholder="+20 1xxxxxxxxx"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => {
+                          setPhone(e.target.value);
+                          clearServerError();
+                        }}
+                        aria-invalid={phoneInvalid}
+                        aria-describedby={phoneInvalid ? 'reg-phone-error' : undefined}
+                        className={textInputClassName(phoneInvalid)}
+                      />
+                    </Field>
+                  </div>
+                </div>
+
+                <div className="border-t border-border/70 pt-5">
+                  <StudentDetailsFields
+                    prefix="reg"
+                    value={details}
+                    onChange={(next) => {
+                      setDetails(next);
                       clearServerError();
+                    }}
+                    disabled={busy}
+                    errorField={errorField}
+                    errorCode={errorCode ?? undefined}
+                  />
+                </div>
+
+                <div className="border-t border-border/70 pt-5">
+                  <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink">
+                    <IconLock size={16} className="text-primary-strong" />
+                    <span>{ar ? 'كلمة المرور والأمان' : 'Password & security'}</span>
+                  </h2>
+                  <PasswordFields
+                    idPrefix="reg"
+                    password={password}
+                    confirm={confirm}
+                    onPasswordChange={(next) => {
+                      setPassword(next);
+                      clearServerError();
+                    }}
+                    onConfirmChange={(next) => {
+                      setConfirm(next);
+                      clearServerError();
+                    }}
+                    passwordLabel={`${t.fieldPassword} *`}
+                    confirmLabel={`${t.fieldPasswordConfirm} *`}
+                    ar={ar}
+                    submitted={submitted}
+                    serverPasswordError={
+                      passwordInvalid ? fieldError(t, errorCode ?? undefined, 'password') : undefined
                     }
-                  }}
-                  aria-invalid={emailInvalid}
-                  aria-describedby={emailInvalid ? 'reg-email-error' : undefined}
-                  className={textInputClassName(emailInvalid)}
-                />
-              </Field>
+                    passwordInputRef={passwordInputRef}
+                    confirmInputRef={confirmInputRef}
+                    disabled={busy}
+                  />
+                </div>
 
-              <Field
-                id="reg-phone"
-                label={`${ar ? 'رقم الهاتف' : t.fieldPhone} *`}
-                error={phoneInvalid ? fieldError(t, errorCode ?? undefined, 'phone') : undefined}
-              >
-                <input
-                  id="reg-phone"
-                  name="phone"
-                  dir="ltr"
-                  type="tel"
-                  placeholder="+20 1xxxxxxxxx"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    clearServerError();
-                  }}
-                  aria-invalid={phoneInvalid}
-                  aria-describedby={phoneInvalid ? 'reg-phone-error' : undefined}
-                  className={textInputClassName(phoneInvalid)}
-                />
-              </Field>
-            </div>
-          </div>
-
-          <div className="border-t border-border/70 pt-5">
-            <StudentDetailsFields
-              prefix="reg"
-              value={details}
-              onChange={(next) => {
-                setDetails(next);
-                clearServerError();
-              }}
-              disabled={busy || (googleEnabled && !googleVerifiedEmail)}
-              errorField={errorField}
-              errorCode={errorCode ?? undefined}
-            />
-          </div>
-
-          <div className="border-t border-border/70 pt-5">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink">
-              <IconLock size={16} className="text-primary-strong" />
-              <span>{ar ? 'كلمة المرور والأمان' : 'Password & security'}</span>
-            </h2>
-            <PasswordFields
-              idPrefix="reg"
-              password={password}
-              confirm={confirm}
-              onPasswordChange={(next) => {
-                setPassword(next);
-                clearServerError();
-              }}
-              onConfirmChange={(next) => {
-                setConfirm(next);
-                clearServerError();
-              }}
-              passwordLabel={`${t.fieldPassword} *`}
-              confirmLabel={`${t.fieldPasswordConfirm} *`}
-              ar={ar}
-              submitted={submitted}
-              serverPasswordError={
-                passwordInvalid ? fieldError(t, errorCode ?? undefined, 'password') : undefined
-              }
-              passwordInputRef={passwordInputRef}
-              confirmInputRef={confirmInputRef}
-              disabled={busy || (googleEnabled && !googleVerifiedEmail)}
-            />
-          </div>
-
-          <FormActions>
-            <Button
-              type="submit"
-              disabled={busy || (googleEnabled && !googleVerifiedEmail)}
-              disabledReason={
-                busy
-                  ? undefined
-                  : googleEnabled && !googleVerifiedEmail
-                    ? {
-                        ar: 'أكّد حساب جوجل بالأعلى أولًا لتفعيل إنشاء الحساب.',
-                        en: 'Verify your Google account above first to enable account creation.',
-                      }
-                    : undefined
-              }
-              className="w-full sm:w-auto sm:min-w-[220px]"
-            >
-              {busy ? t.loading : t.submitRegister}
-            </Button>
-          </FormActions>
-          </fieldset>
-        </form>
+                <FormActions>
+                  <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[220px]">
+                    {busy ? t.loading : t.submitRegister}
+                  </Button>
+                </FormActions>
+              </fieldset>
+            </form>
+          </>
+        )}
 
         <p className="mt-6 border-t border-border/70 pt-5 text-center text-sm">
           <a href="#/login" className="inline-flex min-h-[44px] items-center font-bold text-primary-strong underline underline-offset-4 hover:opacity-85">
