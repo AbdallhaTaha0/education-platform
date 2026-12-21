@@ -143,6 +143,9 @@ export function CourseForm({
     setSlugError(false);
     if (initial === undefined && !coverImage) {
       setPhotoError(true);
+      const photoField = e.currentTarget.querySelector<HTMLInputElement>('#cf-photo');
+      photoField?.focus();
+      photoField?.scrollIntoView({ block: 'center' });
       return;
     }
     if (!e.currentTarget.reportValidity()) return;
@@ -172,6 +175,8 @@ export function CourseForm({
       setDescAr('');
       setDescEn('');
       setAcademic(null);
+      setSubjectId('');
+      setTeacherId('');
       setCoverImage(undefined);
       setBaseline(
         JSON.stringify({
@@ -180,6 +185,8 @@ export function CourseForm({
           titleEn: '',
           descriptionAr: '',
           descriptionEn: '',
+          subjectId: null,
+          teacherId: null,
           academic: null,
         }),
       );

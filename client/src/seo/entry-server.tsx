@@ -1,6 +1,6 @@
 import { renderToString, renderToStaticMarkup } from 'react-dom/server';
 import { PublicDataProvider, type PublicPageData } from './publicData';
-import App from '../App';
+import PublicSsrApp from './PublicSsrApp';
 import { pageMetadata, safeJson } from './metadata';
 
 /** Same public React components and DTOs for users and bots; no crawler detection. */
@@ -51,7 +51,7 @@ export function renderPublicPage(data: PublicPageData): { body: string; head: st
       '" imagesrcset="' + escapeAttribute(meta.preloadImage.srcSet) +
       '" imagesizes="' + escapeAttribute(meta.preloadImage.sizes) + '" fetchpriority="high">'
     : '');
-  const body = renderToString(<PublicDataProvider data={data}><App /></PublicDataProvider>);
+  const body = renderToString(<PublicDataProvider data={data}><PublicSsrApp /></PublicDataProvider>);
   return { body, head };
 }
 

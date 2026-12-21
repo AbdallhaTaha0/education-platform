@@ -413,7 +413,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             ) : null}
             {instructionsError !== null ? (
               <div className="mt-3">
-                <Notice kind="error">{localizeCode(t, instructionsError)}</Notice>
+                <Notice kind="error" inline>{localizeCode(t, instructionsError)}</Notice>
               </div>
             ) : null}
             {instructions !== null && instructions.length > 0 ? (
@@ -443,7 +443,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
               ) : null}
               {instructionsError !== null ? (
                 <div className="mt-3">
-                  <Notice kind="error">{localizeCode(t, instructionsError)}</Notice>
+                  <Notice kind="error" inline>{localizeCode(t, instructionsError)}</Notice>
                 </div>
               ) : null}
               {instructions !== null && instructions.length > 0 ? (
@@ -499,6 +499,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <Button
                     size="sm"
                     variant="secondary"
+                    disabled={instructions !== null && instructions.length === 0}
                     onClick={() => go('#/wallet/recharge')}
                   >
                     <IconPlus size={15} />

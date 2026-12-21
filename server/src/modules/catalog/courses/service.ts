@@ -7,7 +7,7 @@ import type { PublicCourse } from '../types.js';
 import { academicPlacement, type AcademicPlacement } from '../academic.js';
 import { pageInfo, type ListPage } from '../../../list-pagination.js';
 import { effectiveHierarchy } from './revisions.js';
-import { validateCourseCover } from './cover.js';
+import { cleanupUnusedCover, validateCourseCover } from './cover.js';
 import { onCourseInvalidated, onCoursePublished } from '../packages-hooks.js';
 import { schedulePackageHook } from '../packages-public.js';
 
@@ -458,13 +458,20 @@ export async function updateCourse(
         course.status === 'PUBLISHED' &&
         !course.revisionOwnerId &&
         (body.academic !== undefined || body['subjectId'] !== undefined || body['teacherId'] !== undefined);
-      return { value: updated, shouldSyncPackages };
+      const replacedCoverId =
+        body.coverImage !== undefined && course.coverId && course.coverId !== updated.coverId
+          ? course.coverId
+          : null;
+      return { value: updated, shouldSyncPackages, replacedCoverId };
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002')
         throw new ApiError(409, 'SLUG_TAKEN', 'Slug is already taken.');
       throw err;
     }
   });
+  if (outcome.replacedCoverId) {
+    await cleanupUnusedCover(prisma, outcome.replacedCoverId);
+  }
   if (outcome.shouldSyncPackages) {
     await schedulePackageHook('course-metadata-updated', async () => {
       await onCourseInvalidated(prisma, courseId, { trigger: 'update', reason: 'METADATA_DRIFT' });

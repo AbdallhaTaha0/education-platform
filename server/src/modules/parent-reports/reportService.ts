@@ -5,6 +5,7 @@
  * generated report is ever persisted (transient only).
  */
 import type { PrismaClient } from '@prisma/client';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 import { ApiError } from '../identity/errors.js';
 import type { ViewFactsReader } from './viewFacts.js';
 import {
@@ -272,10 +273,14 @@ export async function eligibleCoursesForStudent(
   });
   const courseIds = [...new Set(subs.map((s) => s.courseId))];
   if (courseIds.length === 0) return [];
-  const courses = await prisma.course.findMany({
-    where: { id: { in: courseIds }, ...canonicalCourseWhere(), status: 'PUBLISHED' },
-    select: { id: true, titleAr: true, titleEn: true },
-  });
+  const courses: Array<{ id: string; titleAr: string; titleEn: string }> = [];
+  for (const idChunk of chunkForIn(courseIds, 3)) {
+    const found = await prisma.course.findMany({
+      where: { id: { in: idChunk }, ...canonicalCourseWhere(), status: 'PUBLISHED' },
+      select: { id: true, titleAr: true, titleEn: true },
+    });
+    courses.push(...found);
+  }
   return courses
     .map((c) => ({ courseId: c.id, titleAr: c.titleAr, titleEn: c.titleEn }))
     .sort((a, b) => a.courseId.localeCompare(b.courseId));

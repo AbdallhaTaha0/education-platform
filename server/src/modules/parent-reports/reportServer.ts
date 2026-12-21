@@ -4,6 +4,7 @@
  * persisted. Transient text only.
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 import { ApiError } from '../identity/errors.js';
 import { postgresViewFactsReader, type ViewFactsReader } from './viewFacts.js';
 import {
@@ -154,16 +155,22 @@ async function generateSnapshot(
     orderBy: [{ lesson: { section: { position: 'asc' } } }, { lesson: { position: 'asc' } }, { createdAt: 'asc' }],
   });
   const assessmentIds = assessments.map((a) => a.id);
-  const [submissions, passes] = await Promise.all([
-    prisma.assessmentSubmission.findMany({
-      where: { studentId: input.studentId, assessmentId: { in: assessmentIds }, createdAt: { lt: cutoff } },
-      select: { id: true, assessmentId: true, createdAt: true, state: true, result: true },
-    }),
-    prisma.assessmentPass.findMany({
-      where: { studentId: input.studentId, assessmentId: { in: assessmentIds }, passedAt: { lt: cutoff } },
-      select: { assessmentId: true, passedAt: true },
-    }),
-  ]);
+  const submissions: SubmissionRow[] = [];
+  const passes: Array<{ assessmentId: string; passedAt: Date }> = [];
+  for (const idChunk of chunkForIn(assessmentIds, 3)) {
+    const [subChunk, passChunk] = await Promise.all([
+      prisma.assessmentSubmission.findMany({
+        where: { studentId: input.studentId, assessmentId: { in: idChunk }, createdAt: { lt: cutoff } },
+        select: { id: true, assessmentId: true, createdAt: true, state: true, result: true },
+      }),
+      prisma.assessmentPass.findMany({
+        where: { studentId: input.studentId, assessmentId: { in: idChunk }, passedAt: { lt: cutoff } },
+        select: { assessmentId: true, passedAt: true },
+      }),
+    ]);
+    submissions.push(...subChunk);
+    passes.push(...passChunk);
+  }
   const subsByAssessment = new Map<string, SubmissionRow[]>();
   for (const s of submissions) {
     const arr = subsByAssessment.get(s.assessmentId) ?? [];

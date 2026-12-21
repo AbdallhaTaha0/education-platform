@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch, useAuth } from '../../../auth';
+import { apiFetch, apiResponse, useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
@@ -83,8 +83,6 @@ interface Page {
   students: StudentRow[];
   nextCursor: string | null;
 }
-
-const API_BASE: string = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
 
 function formatMoney(piastres: number, ar: boolean): string {
   const formatted = new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
@@ -328,8 +326,9 @@ export function StudentDirectoryPage(): JSX.Element {
       const params = new URLSearchParams();
       if (search.trim()) params.set('q', search.trim());
       if (statusFilter !== 'all') params.set('status', statusFilter);
-      const res = await fetch(`${API_BASE}/admin/ops/exports/students?${params.toString()}`, {
-        credentials: 'include',
+      const res = await apiResponse(`/admin/ops/exports/students?${params.toString()}`, {
+        retryOnAuth: true,
+        headers: { Accept: 'text/csv' },
       });
       if (!res.ok) throw new Error('export failed');
       const blob = await res.blob();

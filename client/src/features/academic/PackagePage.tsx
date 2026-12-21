@@ -1,6 +1,6 @@
 import { usePublicData } from '../../seo/publicData';
 import { publicHref } from '../../seo/paths';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, ApiError, useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
@@ -54,7 +54,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     studentGrade: CanonicalGrade;
     targetGrade: CanonicalGrade;
   } | null>(null);
-  const [key] = useState(newIdempotencyKey);
+  const [attemptNonce, setAttemptNonce] = useState(0);
   const [couponInput, setCouponInput] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState('');
@@ -63,6 +63,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     discountPiastres: number;
     finalPricePiastres: number;
   } | null>(null);
+  const key = useMemo(() => newIdempotencyKey(), [id, appliedCoupon?.code, attemptNonce]);
 
   const hasInitial = initial !== undefined;
   const load = useCallback(async () => {
@@ -202,6 +203,9 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
           setMismatchOpen(true);
           return;
         }
+      }
+      if (err instanceof ApiError && ['INSUFFICIENT_FUNDS', 'OFFER_CHANGED', 'GRADE_MISMATCH_CONFIRMATION_REQUIRED'].includes(err.code)) {
+        setAttemptNonce((n) => n + 1);
       }
       setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
     } finally {

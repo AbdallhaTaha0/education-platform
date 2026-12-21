@@ -148,7 +148,16 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
         throw new ApiError(409, 'COURSE_NOT_GRANTABLE', 'Access can only be granted to active published courses.');
       }
 
-      const { sub, existing, grantedAt } = await withEntityLocks([`wallet:${studentId}`, `course:${courseId}`], async () => {
+      const { sub, existing, grantedAt } = await withEntityLocks(
+        [`wallet:${studentId}`, `course:${courseId}`, `sub:${studentId}:${courseId}`],
+        async () => {
+        const freshCourse = await prisma.course.findUnique({
+          where: { id: courseId },
+          select: { id: true, titleAr: true, status: true, historical: true, deletionRequestedAt: true },
+        });
+        if (!freshCourse || freshCourse.status !== 'PUBLISHED' || freshCourse.historical || freshCourse.deletionRequestedAt !== null) {
+          throw new ApiError(409, 'COURSE_NOT_GRANTABLE', 'Access can only be granted to active published courses.');
+        }
         const now = new Date();
         const lifetime = await prisma.subscription.findFirst({
           where: {
@@ -254,7 +263,7 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
 
       const now = new Date();
       const { target, updated, packageDerived, terminatedPlayback } = await withEntityLocks(
-        [`wallet:${lookup.studentId}`, `course:${lookup.courseId}`],
+        [`wallet:${lookup.studentId}`, `course:${lookup.courseId}`, `sub:${lookup.studentId}:${lookup.courseId}`],
         async () => {
           const current = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
           if (!current) {
@@ -338,7 +347,7 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
       const adminUserId = actorId(req);
       const safeReason = reason.slice(0, 240);
       const { updated, packageDerived, terminatedPlayback, alreadyRevoked } = await withEntityLocks(
-        [`wallet:${lookup.studentId}`, `course:${lookup.courseId}`],
+        [`wallet:${lookup.studentId}`, `course:${lookup.courseId}`, `sub:${lookup.studentId}:${lookup.courseId}`],
         async () => {
           const current = await prisma.subscription.findUnique({ where: { id: subscriptionId } });
           if (!current) {

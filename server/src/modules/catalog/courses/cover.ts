@@ -108,8 +108,12 @@ export async function cleanupUnusedCover(
     await storage.deleteObject(cover.storageKey).catch(() => undefined);
   }
   if (typeof prisma.courseCover?.deleteMany === 'function') {
-    await prisma.courseCover.deleteMany({ where: { id: coverId } }).catch(() => undefined);
-    return true;
+    try {
+      const deleted = await prisma.courseCover.deleteMany({ where: { id: coverId } });
+      return (deleted?.count ?? 1) > 0;
+    } catch {
+      return false;
+    }
   }
   return false;
 }

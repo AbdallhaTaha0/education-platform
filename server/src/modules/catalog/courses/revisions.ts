@@ -63,7 +63,11 @@ export async function createWorkingCopy(tx: TxClient, actor: string, live: Cours
 export async function effectiveHierarchy(tx: TxClient, courseId: string) {
   const course = await tx.course.findUniqueOrThrow({ where: { id: courseId }, include: { subject: true, teacher: true, plans: { orderBy: { createdAt: 'asc' } }, sections: { orderBy: { position: 'asc' }, include: { lessons: { orderBy: { position: 'asc' }, include: { media: true } } } } } });
   const ids = course.sections.flatMap(s => s.lessons.flatMap(l => l.inheritedMediaId ? [l.inheritedMediaId] : []));
-  const inherited = await tx.mediaMapping.findMany({ where: { id: { in: ids }, retiredAt: null } });
+  const inherited: Awaited<ReturnType<typeof tx.mediaMapping.findMany>> = [];
+  for (const idChunk of chunkForIn(ids, 2)) {
+    const rows = await tx.mediaMapping.findMany({ where: { id: { in: idChunk }, retiredAt: null } });
+    inherited.push(...rows);
+  }
   const byId = new Map(inherited.map(m => [m.id, m]));
   return { ...course, slug: course.requestedSlug ?? course.slug, sections: course.sections.map(s => ({ ...s, lessons: s.lessons.map(l => ({ ...l, media: l.media ?? (l.inheritedMediaId ? byId.get(l.inheritedMediaId) ?? null : null) })) })) };
 }
@@ -85,12 +89,22 @@ export async function publishWorkingCopy(tx: TxClient, actor: string, draft: Cou
   const oldLessonIds = new Set(oldSections.flatMap(o => o.lessons.map(l => l.id)));
   const originAssessmentIds = sections.flatMap(s => s.lessons.flatMap(l => l.assessments.flatMap(a => a.originId ? [a.originId] : [])));
   const originLessonIds = sections.flatMap(s => s.lessons.flatMap(l => l.originId ? [l.originId] : []));
-  const [originAssessments, originVersions, originMedia, livePlans] = await Promise.all([
-    originAssessmentIds.length ? tx.assessment.findMany({ where: { id: { in: originAssessmentIds } } }) : Promise.resolve([]),
-    originAssessmentIds.length ? tx.assessmentVersion.findMany({ where: { assessmentId: { in: originAssessmentIds } } }) : Promise.resolve([]),
-    originLessonIds.length ? tx.mediaMapping.findMany({ where: { lessonId: { in: originLessonIds } } }) : Promise.resolve([]),
-    tx.subscriptionPlan.findMany({ where: { courseId: live.id }, select: { id: true } }),
-  ]);
+  const originAssessments: Awaited<ReturnType<typeof tx.assessment.findMany>> = [];
+  for (const idChunk of chunkForIn(originAssessmentIds, 2)) {
+    const rows = await tx.assessment.findMany({ where: { id: { in: idChunk } } });
+    originAssessments.push(...rows);
+  }
+  const originVersions: Awaited<ReturnType<typeof tx.assessmentVersion.findMany>> = [];
+  for (const idChunk of chunkForIn(originAssessmentIds, 2)) {
+    const rows = await tx.assessmentVersion.findMany({ where: { assessmentId: { in: idChunk } } });
+    originVersions.push(...rows);
+  }
+  const originMedia: Awaited<ReturnType<typeof tx.mediaMapping.findMany>> = [];
+  for (const idChunk of chunkForIn(originLessonIds, 2)) {
+    const rows = await tx.mediaMapping.findMany({ where: { lessonId: { in: idChunk } } });
+    originMedia.push(...rows);
+  }
+  const livePlans = await tx.subscriptionPlan.findMany({ where: { courseId: live.id }, select: { id: true } });
   const originAssessmentById = new Map(originAssessments.map(a => [a.id, a]));
   const originVersionByKey = new Map(originVersions.map(v => [`${v.assessmentId}:${v.version}`, v]));
   const originMediaByLessonId = new Map(originMedia.map(m => [m.lessonId, m]));

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { createPortal } from 'react-dom';
 import { apiFetch } from '../../../auth';
 import { IconAlert, IconArrowEnd, IconBell, IconClose } from '../../../components/ui/Icons';
+import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
 import { useLang } from '../../../i18n';
 import { useNotifications } from '../context';
 import { notificationHref } from '../inbox';
@@ -106,6 +107,7 @@ export function NotificationEntry({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLAnchorElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
 
   const storeUnread = useMemo(
     () =>
@@ -113,7 +115,9 @@ export function NotificationEntry({
     [state.loaded, state.items],
   );
   const visiblePreview =
-    storeUnread && storeUnread.length > 0 ? storeUnread : (previewItems ?? []);
+    count === 0 ? [] : storeUnread !== null ? storeUnread : (previewItems ?? []);
+
+  useModalKeyboard(open && !current && isMobile, () => close(true), sheetRef);
 
   const isEmpty =
     !previewLoading &&
@@ -151,7 +155,12 @@ export function NotificationEntry({
   }, [open, isMobile]);
 
   useEffect(() => {
-    if (!open || count === 0) return;
+    if (count === 0) {
+      setPreviewItems([]);
+      loadedRevisionRef.current = state.revision;
+      return;
+    }
+    if (!open) return;
     if (storeUnread && storeUnread.length > 0) return;
     if (loadedRevisionRef.current === state.revision) return;
     let active = true;
@@ -320,6 +329,8 @@ export function NotificationEntry({
                 className="fayq-fade-in absolute inset-0 h-full w-full cursor-default bg-scrim"
               />
               <div
+                ref={sheetRef}
+                tabIndex={-1}
                 data-testid="notification-hover-preview"
                 className="fayq-sheet-in absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto rounded-t-2xl border border-border bg-surface pb-[env(safe-area-inset-bottom)] text-start shadow-lift"
               >

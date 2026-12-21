@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { ApiError } from '../../../auth';
+import { ApiError, apiResponse } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
@@ -90,7 +90,6 @@ export function AdminRechargePage(): JSX.Element {
     return () => clearTimeout(timer);
   }, [search]);
   const shown = channelFilter ? rows.filter((r) => r.channel === channelFilter) : rows;
-  const apiBase: string = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
 
   async function exportRechargesCsv(): Promise<void> {
     if (exportBusy) return;
@@ -104,8 +103,9 @@ export function AdminRechargePage(): JSX.Element {
         params.set('from', date);
         params.set('to', date);
       }
-      const res = await fetch(`${apiBase}/admin/ops/exports/recharge-requests?${params.toString()}`, {
-        credentials: 'include',
+      const res = await apiResponse(`/admin/ops/exports/recharge-requests?${params.toString()}`, {
+        retryOnAuth: true,
+        headers: { Accept: 'text/csv' },
       });
       if (!res.ok) throw new Error('EXPORT_FAILED');
       const blob = await res.blob();

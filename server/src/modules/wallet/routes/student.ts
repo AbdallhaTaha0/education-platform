@@ -101,7 +101,11 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
     }
   });
 
-  router.get('/reconcile', ...authed, async (req, res, next) => {
+  router.get(
+    '/reconcile',
+    ...authed,
+    rateLimit('wallet-reconcile', { windowSec: 60, max: 15 }),
+    async (req, res, next) => {
     try {
       const { userId } = authOf(req);
       const result = await withEntityLocks([`wallet:${userId}`], () =>

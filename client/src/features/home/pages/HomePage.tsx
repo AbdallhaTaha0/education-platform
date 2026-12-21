@@ -315,9 +315,9 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               )}
             </p>
 
-            <div className="hl-hero-actions mb-4 grid grid-cols-[1.35fr_0.65fr] gap-2.5 min-[481px]:mb-6 min-[481px]:flex min-[481px]:flex-wrap min-[481px]:items-center min-[481px]:gap-3.5">
+            <div className="hl-hero-actions mb-4 flex flex-col gap-2.5 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center min-[481px]:mb-6 min-[481px]:gap-3.5">
               <a
-                className={`${BTN_HERO_CYAN} min-h-[46px] w-full whitespace-nowrap px-3 text-[13.5px] min-[481px]:min-h-[54px] min-[481px]:w-auto min-[481px]:px-7 min-[481px]:text-base`}
+                className={`${BTN_HERO_CYAN} min-h-[46px] w-full whitespace-nowrap px-4 text-sm min-[420px]:w-auto min-[481px]:min-h-[54px] min-[481px]:px-7 min-[481px]:text-base`}
                 href={publicHref('#/courses', lang)}
               >
                 <span>{c('ابدأ بالمعاينة المجانية', 'Start with a free preview')}</span>
@@ -325,7 +325,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               </a>
               {user ? (
                 <a
-                  className={`${BTN_HERO_OUTLINE} min-h-[46px] w-full whitespace-nowrap px-3 text-[13.5px] min-[481px]:min-h-[54px] min-[481px]:w-auto min-[481px]:px-7 min-[481px]:text-base`}
+                  className={`${BTN_HERO_OUTLINE} min-h-[46px] w-full whitespace-nowrap px-4 text-sm min-[420px]:w-auto min-[481px]:min-h-[54px] min-[481px]:px-7 min-[481px]:text-base`}
                   href={workspaceHref}
                 >
                   {user.role === 'ADMIN' ? c('لوحة الإدارة', 'Admin') : c('دوراتي', 'My learning')}
@@ -333,7 +333,7 @@ export function HomePage({ onSelectCourse }: { onSelectCourse: (slug: string) =>
               ) : (
                 <button
                   type="button"
-                  className={`${BTN_HERO_OUTLINE} min-h-[46px] w-full whitespace-nowrap px-3 text-[13.5px] min-[481px]:min-h-[54px] min-[481px]:w-auto min-[481px]:px-7 min-[481px]:text-base`}
+                  className={`${BTN_HERO_OUTLINE} min-h-[46px] w-full whitespace-nowrap px-4 text-sm min-[420px]:w-auto min-[481px]:min-h-[54px] min-[481px]:px-7 min-[481px]:text-base`}
                   onClick={() => jumpTo('how-title')}
                 >
                   {c('إزاي أشترك؟', 'How it works')}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { apiFetch, ApiError, useAuth } from '../../auth';
+import { apiFetch, apiResponse, ApiError, useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -11,8 +11,6 @@ import { ConfirmDialog, Dialog } from '../../components/ui/Dialog';
 import { Pagination, type PageInfo } from '../../components/ui/Pagination';
 import { formatEgp } from '../catalog/types/models';
 import { IconArrowEnd, IconArrowStart, IconInfo } from '../../components/ui/Icons';
-
-const API_BASE: string = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
 
 export type OpsSection = 'analytics' | 'coupons' | 'announcements' | 'audit';
 
@@ -359,8 +357,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
           if (v && v.trim()) params.set(k, v.trim());
         }
         const qs = params.toString();
-        const res = await fetch(`${API_BASE}/admin/ops/exports/${entity}${qs ? `?${qs}` : ''}`, {
-          credentials: 'include',
+        const res = await apiResponse(`/admin/ops/exports/${entity}${qs ? `?${qs}` : ''}`, {
+          retryOnAuth: true,
+          headers: { Accept: 'text/csv' },
         });
         if (!res.ok) throw new Error('EXPORT_FAILED');
         const blob = await res.blob();
@@ -871,8 +870,20 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                 <p className="text-xs font-bold text-muted">
                   {analytics.range
                     ? ar
-                      ? `إجمالي الإيرادات (${analytics.range.from} → ${analytics.range.to})`
-                      : `Revenue (${analytics.range.from} → ${analytics.range.to})`
+                      ? (
+                        <>
+                          إجمالي الإيرادات (
+                          <bdi dir="ltr">{analytics.range.from} – {analytics.range.to}</bdi>
+                          )
+                        </>
+                      )
+                      : (
+                        <>
+                          Revenue (
+                          <bdi dir="ltr">{analytics.range.from} – {analytics.range.to}</bdi>
+                          )
+                        </>
+                      )
                     : ar ? 'إجمالي الإيرادات (6 شهور)' : '6-month revenue'}
                 </p>
                 <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-primary-strong">

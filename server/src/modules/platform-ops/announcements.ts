@@ -91,7 +91,13 @@ export function createAnnouncementsRouter(prisma: PrismaClient): Router {
       const titleEn = typeof body['titleEn'] === 'string' ? body['titleEn'].trim() : '';
       const bodyAr = typeof body['bodyAr'] === 'string' ? body['bodyAr'].trim() : '';
       const bodyEn = typeof body['bodyEn'] === 'string' ? body['bodyEn'].trim() : '';
-      const audience = typeof body['audience'] === 'string' ? body['audience'] : 'ALL';
+      const rawAudience = body['audience'];
+      if (rawAudience !== undefined && typeof rawAudience !== 'string') {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid announcement audience.', {
+          field: 'audience',
+        });
+      }
+      const audience = rawAudience === undefined ? 'ALL' : rawAudience.trim();
       const courseId =
         typeof body['courseId'] === 'string' && body['courseId'].trim()
           ? body['courseId'].trim()
@@ -103,6 +109,28 @@ export function createAnnouncementsRouter(prisma: PrismaClient): Router {
           'VALIDATION_ERROR',
           'Arabic and English title and message body are required.',
         );
+      }
+
+      const validAudience =
+        audience === 'ALL' || audience === 'COURSE' || mapAnnouncementSchoolYear(audience) !== null;
+      if (!validAudience) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid announcement audience.', {
+          field: 'audience',
+        });
+      }
+      if (audience === 'COURSE') {
+        if (!courseId) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'courseId is required for course announcements.', {
+            field: 'courseId',
+          });
+        }
+        const targetCourse = await prisma.course.findUnique({
+          where: { id: courseId },
+          select: { id: true },
+        });
+        if (!targetCourse) {
+          throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
+        }
       }
 
       const now = new Date();

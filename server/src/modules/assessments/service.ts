@@ -9,6 +9,7 @@ import { answers, content, publicContent, type Answer, type Content } from './co
 import { essayStoragePrefix, validateEssayImage } from './essay-image.js';
 import { preparationHash, freezePrograms } from './program-contracts.js';
 import { ensureMutable } from '../catalog/courses/service.js';
+import { auditBestEffort } from '../catalog/audit.js';
 import { withCourseLock } from '../catalog/courseTx.js';
 import { codingIdeEnabled, requireAvailableAssessment, requireCodingIde, choiceOnly, hasEssay, gradeChoices } from './availability.js';
 import { recordAssessmentReviewed, recordAssessmentSubmitted } from '../notifications/producers.js';
@@ -61,8 +62,14 @@ export async function publishAssessment(db: PrismaClient, actor: string, id: str
       ensureMutable(course, 'Assessment edit');
       const current = await tx.assessment.findUniqueOrThrow({ where: { id } });
       if (action === 'ARCHIVE') {
-        await tx.auditEvent.create({ data: { actorUserId: actor, action: 'ASSESSMENT_ARCHIVE', entityType: 'Assessment', entityId: id } });
-        return tx.assessment.update({ where: { id }, data: { status: 'ARCHIVED' } });
+        const archived = await tx.assessment.update({ where: { id }, data: { status: 'ARCHIVED' } });
+        await auditBestEffort(tx, {
+          actorUserId: actor,
+          action: 'ASSESSMENT_ARCHIVE',
+          entityType: 'Assessment',
+          entityId: id,
+        });
+        return archived;
       }
       let c = content(current.content); const version = current.version + 1;
       requireAvailableAssessment(c);
@@ -80,15 +87,23 @@ export async function publishAssessment(db: PrismaClient, actor: string, id: str
       } else {
         await tx.assessmentVersion.create({ data: { assessmentId: id, version, content: json(c) } });
       }
+      let published;
       try {
-        await tx.auditEvent.create({ data: { actorUserId: actor, action: 'ASSESSMENT_PUBLISH', entityType: 'Assessment', entityId: id, metadata: { version } } });
-        return await tx.assessment.update({ where: { id }, data: { status: 'PUBLISHED', version, required: current.draftRequired ?? current.required } });
+        published = await tx.assessment.update({ where: { id }, data: { status: 'PUBLISHED', version, required: current.draftRequired ?? current.required } });
       } catch (err) {
         if (typeof tx.assessmentVersion.deleteMany === 'function') {
           await tx.assessmentVersion.deleteMany({ where: { assessmentId: id, version } }).catch(() => undefined);
         }
         throw err;
       }
+      await auditBestEffort(tx, {
+        actorUserId: actor,
+        action: 'ASSESSMENT_PUBLISH',
+        entityType: 'Assessment',
+        entityId: id,
+        metadata: { version },
+      });
+      return published;
     }),
   );
 }
@@ -372,7 +387,7 @@ export async function reviewEssaySubmission(
         ? body.feedback.trim()
         : (() => { throw new ApiError(400, 'VALIDATION_ERROR', 'Feedback is invalid.'); })();
 
-  return withEntityLocks([`submission:${submissionId}`], () =>
+  return withEntityLocks([`assessment:${assessmentId}`, `submission:${submissionId}`], () =>
     db.$transaction(async (tx) => {
       const [sub, actor] = await Promise.all([
         tx.assessmentSubmission.findFirst({
@@ -423,31 +438,7 @@ export async function reviewEssaySubmission(
         reviewedAt: new Date(nowMs).toISOString(),
       };
       const nextReviewVersion = expectedVersion + 1;
-      if (decision === 'CORRECT') {
-        await tx.assessmentPass.upsert({
-          where: { studentId_assessmentId: { studentId: sub.studentId, assessmentId } },
-          create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
-          update: {},
-        });
-      } else {
-        const remainingCorrect = await tx.assessmentSubmission.count({
-          where: { id: { not: submissionId }, studentId: sub.studentId, assessmentId, state: 'CORRECT' },
-        });
-        if (remainingCorrect === 0) {
-          await tx.assessmentPass.deleteMany({
-            where: { studentId: sub.studentId, assessmentId },
-          });
-        }
-      }
-      await tx.auditEvent.create({
-        data: {
-          actorUserId: actorId,
-          action: 'ASSESSMENT_SUBMISSION_REVIEWED',
-          entityType: 'AssessmentSubmission',
-          entityId: submissionId,
-          metadata: { assessmentId, decision, reviewVersion: nextReviewVersion },
-        },
-      });
+      // CAS FIRST under non-atomic D1 so a conflict never mutates AssessmentPass or AuditEvent.
       const changed = await tx.assessmentSubmission.updateMany({
         where: { id: submissionId, reviewVersion: expectedVersion },
         data: {
@@ -467,6 +458,29 @@ export async function reviewEssaySubmission(
           'This submission was already updated by another administrator. Reload before saving.',
         );
       }
+      if (decision === 'CORRECT') {
+        await tx.assessmentPass.upsert({
+          where: { studentId_assessmentId: { studentId: sub.studentId, assessmentId } },
+          create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
+          update: {},
+        });
+      } else {
+        const remainingCorrect = await tx.assessmentSubmission.count({
+          where: { id: { not: submissionId }, studentId: sub.studentId, assessmentId, state: 'CORRECT' },
+        });
+        if (remainingCorrect === 0) {
+          await tx.assessmentPass.deleteMany({
+            where: { studentId: sub.studentId, assessmentId },
+          });
+        }
+      }
+      await auditBestEffort(tx, {
+        actorUserId: actorId,
+        action: 'ASSESSMENT_SUBMISSION_REVIEWED',
+        entityType: 'AssessmentSubmission',
+        entityId: submissionId,
+        metadata: { assessmentId, decision, reviewVersion: nextReviewVersion },
+      });
       const updated = await tx.assessmentSubmission.findUniqueOrThrow({
         where: { id: submissionId },
         select: {

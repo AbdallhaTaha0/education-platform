@@ -432,7 +432,7 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
           prisma.$transaction(async (tx) => {
             const coupon = await tx.coupon.findUnique({ where: { code } });
             const now = new Date();
-            if (!coupon || !coupon.active || (coupon.expiresAt !== null && coupon.expiresAt <= now)) {
+            if (!coupon) {
               throw new ApiError(400, 'COUPON_INVALID', 'Voucher code is invalid or expired.');
             }
             if (coupon.discountType !== 'WALLET_CREDIT_PIASTRES') {
@@ -441,9 +441,6 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
                 'COUPON_CHECKOUT_ONLY',
                 'This is a discount coupon. Apply it at course or package checkout.',
               );
-            }
-            if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
-              throw new ApiError(409, 'COUPON_EXHAUSTED', 'This voucher has reached its usage limit.');
             }
             const refId = `${coupon.id}:${studentId}`;
             const used = await tx.couponRedemption.findUnique({
@@ -479,6 +476,12 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
                 creditedPiastres: creditAmount,
                 balancePiastres: wallet.balancePiastres + creditAmount,
               };
+            }
+            if (!coupon.active || (coupon.expiresAt !== null && coupon.expiresAt <= now)) {
+              throw new ApiError(400, 'COUPON_INVALID', 'Voucher code is invalid or expired.');
+            }
+            if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
+              throw new ApiError(409, 'COUPON_EXHAUSTED', 'This voucher has reached its usage limit.');
             }
             const wallet = await lockWallet(tx, studentId);
             const redemptionId = randomUUID();
@@ -525,7 +528,7 @@ export function createCouponsRouter(prisma: PrismaClient): Router {
               ).catch(() => undefined);
               throw err;
             }
-            await audit(tx, {
+            await auditBestEffort(tx, {
               actorUserId: studentId,
               action: 'WALLET_VOUCHER_REDEEMED',
               entityType: 'Coupon',

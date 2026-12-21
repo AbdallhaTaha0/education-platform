@@ -215,15 +215,15 @@ export function NotificationsPage(): JSX.Element {
                     variant="secondary"
                     size="sm"
                     data-notification-filter
-                    aria-pressed={state.unreadOnly && category === 'all'}
+                    aria-pressed={state.unreadOnly}
                     disabled={busy}
                     onClick={() => {
                       setCategory('all');
                       store.setFilter(true);
                     }}
-                    className={state.unreadOnly && category === 'all' ? 'border-primary-strong bg-selected text-primary-strong' : ''}
+                    className={state.unreadOnly ? 'border-primary-strong bg-selected text-primary-strong' : ''}
                   >
-                    {state.unreadOnly && category === 'all' ? <IconCheck size={15} /> : null}
+                    {state.unreadOnly ? <IconCheck size={15} /> : null}
                     <span>{lang === 'ar' ? 'غير مقروء' : t.notificationsUnread}</span>
                   </Button>
                   {isAdmin ? (

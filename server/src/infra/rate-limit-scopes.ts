@@ -233,6 +233,10 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
     backing: 'durable_object',
     reason: 'Distinct 20/60s limit; no matching native binding.',
   },
+  'wallet-reconcile': {
+    backing: 'durable_object',
+    reason: 'Student wallet reconcile DO-locked ledger scan (15/60s) isolated from public RL_PUBLIC traffic.',
+  },
   'wallet-recharge-submit': {
     backing: 'durable_object',
     reason: 'Distinct 10/60s limit; kept isolated from RL_LOGIN.',

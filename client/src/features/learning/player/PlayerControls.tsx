@@ -128,9 +128,8 @@ const PlayerSettingsMenu = memo(function PlayerSettingsMenu({
                   ? 'inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-muted'
                   : 'learning-player-settings__value inline-flex items-center gap-1 tabular-nums'
               }
-              dir="ltr"
             >
-              <span>{rate}x</span>
+              <bdi dir="ltr">{rate}x</bdi>
               <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 opacity-75" />
             </span>
           </button>
@@ -174,9 +173,8 @@ const PlayerSettingsMenu = memo(function PlayerSettingsMenu({
                   ? 'inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-muted'
                   : 'learning-player-settings__value inline-flex items-center gap-1 tabular-nums'
               }
-              dir="ltr"
             >
-              <span>{volumePercent}%</span>
+              <bdi dir="ltr">{volumePercent}%</bdi>
               <IconChevronDown size={14} className="-rotate-90 rtl:rotate-90 shrink-0 opacity-75" />
             </span>
           </button>

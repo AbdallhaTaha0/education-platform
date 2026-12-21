@@ -17,6 +17,7 @@ interface LessonFixture {
     durationSeconds: number | null;
     assetId: string | null;
     externalAssetId: string | null;
+    retiredAt?: Date | null;
   } | null;
 }
 
@@ -25,11 +26,12 @@ function projectMedia(
   select: Record<string, boolean> | undefined,
 ): Record<string, unknown> | null {
   if (!media) return null;
-  if (!select) return { ...media };
+  const normalized = { ...media, retiredAt: media.retiredAt ?? null };
+  if (!select) return normalized;
   const projected: Record<string, unknown> = {};
   for (const [key, enabled] of Object.entries(select)) {
-    if (enabled && key in media) {
-      projected[key] = media[key as keyof typeof media];
+    if (enabled && key in normalized) {
+      projected[key] = normalized[key as keyof typeof normalized];
     }
   }
   return projected;
@@ -88,17 +90,26 @@ function makePrisma(lessons: LessonFixture[]) {
   );
 
   const lessonFindUnique = vi.fn(
-    async (args: { where: { id: string } }) => {
+    async (args: {
+      where: { id: string };
+      select?: { media?: { select?: Record<string, boolean> } };
+    }) => {
       const found = lessons.find((l) => l.id === args.where.id);
       if (!found) return null;
       return {
         isFreePreview: found.isFreePreview,
         section: {
-          course: { status: 'PUBLISHED', deletionRequestedAt: null },
+          course: { status: 'PUBLISHED', deletionRequestedAt: null, historical: false },
         },
-        media: found.media
-          ? { status: found.media.status, assetId: found.media.assetId }
-          : null,
+        media: args.select?.media?.select
+          ? projectMedia(found.media, args.select.media.select)
+          : found.media
+            ? {
+                status: found.media.status,
+                assetId: found.media.assetId,
+                retiredAt: found.media.retiredAt ?? null,
+              }
+            : null,
       };
     },
   );
@@ -142,6 +153,7 @@ describe('WP-P1-4 free preview video predicate', () => {
       status: true,
       durationSeconds: true,
       assetId: true,
+      retiredAt: true,
     });
   });
 

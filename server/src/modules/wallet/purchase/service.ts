@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { ApiError } from '../../identity/errors.js';
 import { audit } from '../../catalog/audit.js';
 import { courseIdForPlan } from '../../catalog/courseTx.js';
@@ -507,9 +508,13 @@ export async function listMyPurchases(prisma: PrismaClient, studentId: string, l
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit, skip,
   });
-  const subs = await prisma.subscription.findMany({
-    where: { studentId, revokedAt: null, purchaseId: { in: rows.map((p) => p.id) } },
-  });
+  const subs: Awaited<ReturnType<typeof prisma.subscription.findMany>> = [];
+  for (const idChunk of chunkForIn(rows.map((p) => p.id), 2)) {
+    const found = await prisma.subscription.findMany({
+      where: { studentId, revokedAt: null, purchaseId: { in: idChunk } },
+    });
+    subs.push(...found);
+  }
   const byPurchase = new Map(subs.map((s) => [s.purchaseId, s]));
   return rows.map((p) => {
     const sub = byPurchase.get(p.id);

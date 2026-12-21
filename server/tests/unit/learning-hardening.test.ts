@@ -346,7 +346,9 @@ describe('Learning, Assessments & Notifications D1 hardening', () => {
     await expect(
       reviewEssaySubmission(revDb, 'admin-1', 'a-1', 'sub-1', { decision: 'CORRECT', expectedVersion: 0 }, 1000),
     ).rejects.toThrow('D1_REVIEW_FAILED');
-    expect(reviewOrder).toEqual(['pass.upsert', 'audit.create', 'submission.updateMany']);
+    // Batch 1 fix: CAS updateMany runs FIRST so a failure/conflict never mutates
+    // AssessmentPass or persists a false AuditEvent on non-atomic D1.
+    expect(reviewOrder).toEqual(['submission.updateMany']);
   });
 
   it('LEARN-07: reserveRun increments quota before run creation and compensates on failure; adjustQuota restores on audit failure', async () => {

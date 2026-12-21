@@ -171,14 +171,74 @@ export function AdminPendingReviewsPage(): JSX.Element {
         </div>
 
         {error ? <Notice kind="error">{error}</Notice> : null}
+        {reviews !== null ? (
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[220px] flex-1 sm:max-w-md">
+              <label htmlFor="pending-reviews-filter" className="mb-1.5 block text-sm font-semibold text-ink">
+                {ar ? 'بحث في الواجبات المعلّقة' : 'Filter pending reviews'}
+              </label>
+              <div className="relative">
+                <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">
+                  <IconSearch size={16} />
+                </span>
+                <input
+                  id="pending-reviews-filter"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Search student, course, or task…'}
+                  className="min-h-[44px] w-full rounded-control border border-border-strong bg-field py-2 pe-3.5 ps-10 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
+                />
+              </div>
+            </div>
+            {courses.length > 0 ? (
+              <div className="min-w-[220px]">
+                <label htmlFor="pending-reviews-course" className="mb-1.5 block text-sm font-semibold text-ink">
+                  {ar ? 'تصفية حسب الكورس' : 'Filter by course'}
+                </label>
+                <FayqSelect
+                  id="pending-reviews-course"
+                  value={courseFilter}
+                  onChange={(val) => {
+                    setCourseFilter(val);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: '', label: ar ? 'كل الكورسات' : 'All courses' },
+                    ...courses.map((c) => ({ value: c.id, label: ar ? c.titleAr : c.titleEn })),
+                  ]}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {loading && reviews === null ? (
           <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} />
         ) : reviews && reviews.length === 0 ? (
           <EmptyState
             text={
-              ar
-                ? 'لا توجد واجبات بانتظار المراجعة حاليًا.'
-                : 'All caught up! No homework submissions are waiting for review.'
+              courseFilter || query.trim()
+                ? ar
+                  ? 'لا توجد واجبات بانتظار المراجعة تطابق التصفية الحالية.'
+                  : 'No pending reviews match the current filter.'
+                : ar
+                  ? 'لا توجد واجبات بانتظار المراجعة حاليًا.'
+                  : 'All caught up! No homework submissions are waiting for review.'
+            }
+            action={
+              courseFilter || query.trim() ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setCourseFilter('');
+                    setQuery('');
+                    setPage(1);
+                  }}
+                >
+                  {ar ? 'مسح التصفية' : 'Clear filters'}
+                </Button>
+              ) : undefined
             }
           />
         ) : reviews ? (() => {
@@ -197,47 +257,23 @@ export function AdminPendingReviewsPage(): JSX.Element {
             : reviews;
           return (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="min-w-[220px] flex-1 sm:max-w-md">
-                <label htmlFor="pending-reviews-filter" className="mb-1.5 block text-sm font-semibold text-ink">
-                  {ar ? 'بحث في الواجبات المعلّقة' : 'Filter pending reviews'}
-                </label>
-                <div className="relative">
-                  <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">
-                    <IconSearch size={16} />
-                  </span>
-                  <input
-                    id="pending-reviews-filter"
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={ar ? 'ابحث باسم الطالب أو الكورس أو الاختبار…' : 'Search student, course, or task…'}
-                    className="min-h-[44px] w-full rounded-control border border-border-strong bg-field py-2 pe-3.5 ps-10 text-sm text-ink placeholder:text-muted focus:border-primary-strong focus:outline-2 focus:outline-transparent focus:ring-2 focus:ring-primary/25"
-                  />
-                </div>
-              </div>
-              {courses.length > 0 ? (
-                <div className="min-w-[220px]">
-                  <label htmlFor="pending-reviews-course" className="mb-1.5 block text-sm font-semibold text-ink">
-                    {ar ? 'تصفية حسب الكورس' : 'Filter by course'}
-                  </label>
-                  <FayqSelect
-                    id="pending-reviews-course"
-                    value={courseFilter}
-                    onChange={(val) => {
-                      setCourseFilter(val);
+            {filtered.length === 0 ? (
+              <EmptyState
+                text={ar ? 'لا توجد نتائج مطابقة للبحث في هذه الصفحة.' : 'No matching pending reviews on this page.'}
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setQuery('');
+                      setCourseFilter('');
                       setPage(1);
                     }}
-                    options={[
-                      { value: '', label: ar ? 'كل الكورسات' : 'All courses' },
-                      ...courses.map((c) => ({ value: c.id, label: ar ? c.titleAr : c.titleEn })),
-                    ]}
-                  />
-                </div>
-              ) : null}
-            </div>
-            {filtered.length === 0 ? (
-              <EmptyState text={ar ? 'لا توجد نتائج مطابقة للبحث.' : 'No matching pending reviews.'} />
+                  >
+                    {ar ? 'مسح التصفية' : 'Clear filters'}
+                  </Button>
+                }
+              />
             ) : (
             <ul className="space-y-3" data-testid="admin-pending-reviews-list">
             {filtered.map((item) => {

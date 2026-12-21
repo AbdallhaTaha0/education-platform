@@ -15,7 +15,7 @@ export function createPreviewRouter(
     try {
       const slug = String(req.params['slug'] ?? '');
       const course = await prisma.course.findFirst({
-        where: { slug, status: 'PUBLISHED', deletionRequestedAt: null },
+        where: { slug, status: 'PUBLISHED', historical: false, deletionRequestedAt: null },
         select: {
           id: true,
           sections: {
@@ -28,7 +28,7 @@ export function createPreviewRouter(
                   id: true,
                   titleAr: true,
                   titleEn: true,
-                  media: { select: { status: true, durationSeconds: true, assetId: true } },
+                  media: { select: { status: true, durationSeconds: true, assetId: true, retiredAt: true } },
                 },
               },
             },
@@ -41,7 +41,12 @@ export function createPreviewRouter(
       }
       const previews = course.sections
         .flatMap((s) => s.lessons)
-        .filter((l) => l.media?.status === 'READY' && Boolean(l.media.assetId))
+        .filter(
+          (l) =>
+            l.media?.status === 'READY' &&
+            !l.media.retiredAt &&
+            Boolean(l.media.assetId),
+        )
         .map((l) => ({
           lessonId: l.id,
           titleAr: l.titleAr,
@@ -63,16 +68,22 @@ export function createPreviewRouter(
         where: { id: lessonId },
         select: {
           isFreePreview: true,
-          section: { select: { course: { select: { status: true, deletionRequestedAt: true } } } },
-          media: { select: { status: true, assetId: true } },
+          section: {
+            select: {
+              course: { select: { status: true, deletionRequestedAt: true, historical: true } },
+            },
+          },
+          media: { select: { status: true, assetId: true, retiredAt: true } },
         },
       });
       if (
         !lesson ||
         !lesson.isFreePreview ||
         lesson.section.course.status !== 'PUBLISHED' ||
+        Boolean(lesson.section.course.historical) ||
         lesson.section.course.deletionRequestedAt !== null ||
         lesson.media?.status !== 'READY' ||
+        Boolean(lesson.media.retiredAt) ||
         !lesson.media.assetId ||
         !storage
       ) {

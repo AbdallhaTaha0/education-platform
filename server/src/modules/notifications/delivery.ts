@@ -184,12 +184,12 @@ export async function signalOnce(
 export async function cleanupNotifications(
   prisma: PrismaClient,
   clock: Clock = Date.now,
-  limit = 100,
+  limit = 500,
 ) {
   const now = new Date(clock());
   const due = await prisma.notification.findMany({
     where: { expiresAt: { lte: now } },
-    orderBy: { id: 'asc' },
+    orderBy: { expiresAt: 'asc' },
     take: limit,
     select: { id: true, recipientId: true },
   });

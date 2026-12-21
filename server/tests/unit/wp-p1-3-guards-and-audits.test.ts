@@ -344,6 +344,7 @@ describe('WP-P1-3 write rate limits, audit logs, grant guards & bilingual announ
     const subFindMany = vi.fn(async () => []);
     const { prisma } = makeSessionPrisma({
       user: { findMany: userFindMany },
+      course: { findUnique: vi.fn(async () => ({ id: COURSE_ID })) },
       studentProfile: { findMany: profileFindMany },
       subscription: { findMany: subFindMany },
     });

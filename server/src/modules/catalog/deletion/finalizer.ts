@@ -4,6 +4,7 @@ import { withEntityLocks } from '../../../infra/locks-do.js';
 import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { getLogger } from '../../../logger.js';
 import { audit } from '../audit.js';
+import { cleanupUnusedCover } from '../courses/cover.js';
 import { advisoryLock, deletionAdvisoryKey, lockCourseRow } from '../locks.js';
 import { onCourseInvalidated } from '../packages-hooks.js';
 import type { TxClient } from '../types.js';
@@ -11,13 +12,19 @@ import type { TxClient } from '../types.js';
 /** Mark all LessonResource and essay-image MaterialObjects under the deleted lessons as DELETE so R2 objects are reclaimed. */
 async function markLessonObjectsForDeletion(tx: TxClient, lessonIds: string[]): Promise<void> {
   if (lessonIds.length === 0) return;
-  const [resources, submissions] = await Promise.all([
-    tx.lessonResource.findMany({ where: { lessonId: { in: lessonIds } }, select: { storageKey: true } }),
-    tx.assessmentSubmission.findMany({
-      where: { assessment: { lessonId: { in: lessonIds } } },
-      select: { answers: true },
-    }),
-  ]);
+  const resources: Array<{ storageKey: string }> = [];
+  const submissions: Array<{ answers: Prisma.JsonValue }> = [];
+  for (const idChunk of chunkForIn(lessonIds, 2)) {
+    const [resChunk, subChunk] = await Promise.all([
+      tx.lessonResource.findMany({ where: { lessonId: { in: idChunk } }, select: { storageKey: true } }),
+      tx.assessmentSubmission.findMany({
+        where: { assessment: { lessonId: { in: idChunk } } },
+        select: { answers: true },
+      }),
+    ]);
+    resources.push(...resChunk);
+    submissions.push(...subChunk);
+  }
   const keys = new Set<string>(resources.map((r) => r.storageKey).filter(Boolean));
   for (const sub of submissions) {
     if (!Array.isArray(sub.answers)) continue;
@@ -127,7 +134,12 @@ export async function finalizeNoMediaTarget(
       }
       if (targetType === 'COURSE') {
         // Include child working-copy and historical-revision courses so their
-        // LessonResource and essay-image MaterialObjects do not leak on cascade delete.
+        // LessonResource, essay-image MaterialObjects, and CourseCover rows do not leak on cascade delete.
+        const coursesToDelete = await tx.course.findMany({
+          where: { OR: [{ id: targetId }, { revisionOwnerId: targetId }] },
+          select: { coverId: true },
+        });
+        const coverIds = [...new Set(coursesToDelete.map((c) => c.coverId).filter((id): id is string => Boolean(id)))];
         const lessons = await tx.lesson.findMany({
           where: { section: { course: { OR: [{ id: targetId }, { revisionOwnerId: targetId }] } } },
           select: { id: true },
@@ -135,6 +147,9 @@ export async function finalizeNoMediaTarget(
         await markLessonObjectsForDeletion(tx, lessons.map((l) => l.id));
         await tx.course.updateMany({ where: { workingCopyId: targetId }, data: { workingCopyId: null } });
         await tx.course.deleteMany({ where: { id: targetId } });
+        for (const coverId of coverIds) {
+          await cleanupUnusedCover(tx as PrismaClient, coverId);
+        }
       } else if (targetType === 'SECTION') {
         const section = await tx.courseSection.findUnique({ where: { id: targetId } });
         if (section !== null) {
@@ -216,6 +231,11 @@ export async function finalizeMediaBackedTarget(
       if (fresh === null || fresh.status === 'COMPLETED') return;
       if (fresh.assets.some((a) => a.lastState !== 'COMPLETED')) return;
       if (targetType === 'COURSE') {
+        const coursesToDelete = await tx.course.findMany({
+          where: { OR: [{ id: targetId }, { revisionOwnerId: targetId }] },
+          select: { coverId: true },
+        });
+        const coverIds = [...new Set(coursesToDelete.map((c) => c.coverId).filter((id): id is string => Boolean(id)))];
         await tx.course.updateMany({ where: { workingCopyId: targetId }, data: { workingCopyId: null } });
         const allLessons = await tx.lesson.findMany({
           where: { section: { course: { OR: [{ id: targetId }, { revisionOwnerId: targetId }] } } },
@@ -230,6 +250,9 @@ export async function finalizeMediaBackedTarget(
         await tx.courseSection.deleteMany({ where: { courseId: targetId } });
         await tx.subscriptionPlan.deleteMany({ where: { courseId: targetId } });
         await tx.course.deleteMany({ where: { id: targetId } });
+        for (const coverId of coverIds) {
+          await cleanupUnusedCover(tx as PrismaClient, coverId);
+        }
       } else if (targetType === 'SECTION') {
         const section = await tx.courseSection.findUnique({ where: { id: targetId } });
         if (section !== null) {
