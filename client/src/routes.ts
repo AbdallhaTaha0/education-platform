@@ -39,6 +39,7 @@ export type Route =
   | 'terms'
   | 'privacy'
   | 'refunds'
+  | 'parent-report'
   | 'not-found';
 
 export interface ResolvedRoute {
@@ -94,6 +95,7 @@ const STATIC_ALIASES: Record<string, string> = {
 };
 
 const PARAM_ROUTES: Array<{ prefix: string; param: string; route: Route }> = [
+  { prefix: '#/parent-report/', param: 'token', route: 'parent-report' },
   { prefix: '#/assessment/', param: 'id', route: 'assessment' },
   { prefix: '#/package/', param: 'id', route: 'package' },
   { prefix: '#/purchase/', param: 'id', route: 'purchase' },
@@ -108,6 +110,7 @@ const KNOWN_FIRST_SEGMENTS = new Set([
   'terms',
   'privacy',
   'refunds',
+  'parent-report',
   'practice',
   'register',
   'login',
@@ -333,4 +336,9 @@ export function resetTokenFromHash(): string {
   const resolved = resolveRoute();
   if (resolved.route !== 'reset-password') return '';
   return resolved.query.get('token')?.trim() ?? '';
+}
+
+export function parentReportTokenFromHash(): string {
+  const resolved = resolveRoute();
+  return resolved.route === 'parent-report' ? resolved.params['token'] ?? '' : '';
 }

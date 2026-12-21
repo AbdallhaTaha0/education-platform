@@ -62,12 +62,17 @@ interface Assessment {
   courseId: string;
   required: boolean;
   passed: boolean;
+  startedAt?: string | null;
+  deadlineAt?: string | null;
   content: {
     ide?: IDEMode;
     titleAr: string;
     titleEn: string;
     instructionsAr: string;
     instructionsEn: string;
+    timeLimitMinutes?: number;
+    shuffleQuestions?: boolean;
+    showExplanations?: boolean;
     questions: Question[];
   };
   draft: { revision: number; content: Answer[] } | null;
@@ -80,11 +85,15 @@ interface Result {
     error?: string;
     feedback?: string;
     pendingReview?: boolean;
+    scorePercent?: number;
+    timedOut?: boolean;
     questions?: Array<{
       questionId: string;
       correct: boolean;
       checksPassed: number;
       checksTotal: number;
+      explanationAr?: string;
+      explanationEn?: string;
     }>;
   } | null;
 }
@@ -169,6 +178,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [error, setError] = useState('');
+  const [result, setResult] = useState<Result | null>(null);
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [loadAccessCode, setLoadAccessCode] = useState<string | null>(null);
   const [unanswered, setUnanswered] = useState<string[]>([]);
@@ -176,6 +186,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const [viewAllQuestions, setViewAllQuestions] = useState(false);
   const questionRefs = useRef(new Map<string, HTMLElement>());
   const [dirty, setDirty] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const revision = useRef(0);
   const [draftRetryToken, setDraftRetryToken] = useState(0);
   const saveStatus = useDraftSave({
@@ -208,6 +219,25 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   );
   const mountedRef = useRef(true);
   useEffect(() => {
+    const deadlineIso = assessment?.deadlineAt;
+    if (!deadlineIso || assessment?.passed || result) {
+      setRemainingSeconds(null);
+      return;
+    }
+    const deadlineMs = new Date(deadlineIso).getTime();
+    if (!Number.isFinite(deadlineMs)) {
+      setRemainingSeconds(null);
+      return;
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
+      setRemainingSeconds(left);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [assessment?.deadlineAt, assessment?.passed, result]);
+  useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -237,7 +267,6 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     for (const url of Object.values(pendingPreviewsRef.current)) URL.revokeObjectURL(url);
     pendingPreviewsRef.current = {};
   }, []);
-  const [result, setResult] = useState<Result | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<Array<{ id: string; state: string; createdAt: string }>>(
     [],
@@ -671,6 +700,30 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted sm:text-base">
                 {ar ? assessment.content.instructionsAr : assessment.content.instructionsEn}
               </p>
+              {assessment.content.timeLimitMinutes ? (
+                <p
+                  role={remainingSeconds === 0 ? 'alert' : 'status'}
+                  className={`mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tabular-nums ${
+                    remainingSeconds === 0
+                      ? 'border-error-fg/50 bg-error-bg text-error-fg'
+                      : 'border-pending-fg/40 bg-pending-bg/50 text-pending-fg'
+                  }`}
+                >
+                  <IconClock size={13} />
+                  <span>
+                    {remainingSeconds !== null
+                      ? remainingSeconds === 0
+                        ? label('انتهى الوقت المحدد — سلّم إجابتك الآن', 'Time expired — submit your answers now')
+                        : label(
+                            `الوقت المتبقي: ${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`,
+                            `Time remaining: ${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`,
+                          )
+                      : ar
+                        ? `المدة المحددة: ${assessment.content.timeLimitMinutes} دقيقة`
+                        : `Time limit: ${assessment.content.timeLimitMinutes} min`}
+                  </span>
+                </p>
+              ) : null}
             </Card>
 
             {!result &&
@@ -1302,11 +1355,13 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                         data-testid="assessment-submit"
                         variant={assessment.passed ? 'secondary' : 'primary'}
                         className="w-full whitespace-nowrap disabled:!border-primary/45 disabled:!bg-primary/20 disabled:!text-ink/80 sm:w-auto"
-                        disabled={busy || anyUploading || !!checking || result?.state === 'CORRECT' || noAnswersYet}
+                        disabled={busy || anyUploading || !!checking || result?.state === 'CORRECT' || noAnswersYet || remainingSeconds === 0}
                         disabledReason={
                           busy || anyUploading
                             ? undefined
-                            : noAnswersYet
+                            : remainingSeconds === 0
+                              ? label('انتهى الوقت المحدد للاختبار.', 'Time limit expired for this assessment.')
+                              : noAnswersYet
                               ? label('أجب عن سؤال واحد على الأقل أولًا.', 'Answer at least one question first.')
                               : result?.state === 'CORRECT'
                                 ? label('تم اجتياز الاختبار بنجاح.', 'Passed successfully.')
@@ -1397,8 +1452,17 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                         {result?.result?.feedback ?? assessment.latestSubmission?.result?.feedback}
                       </p>
                     ) : null}
+                    {typeof result?.result?.scorePercent === 'number' ? (
+                      <p className="mt-1.5 text-sm font-extrabold tabular-nums">
+                        {label(
+                          `النتيجة: ${result.result.scorePercent}%`,
+                          `Score: ${result.result.scorePercent}%`,
+                        )}
+                      </p>
+                    ) : null}
                     {(() => {
                       const qResults = result?.result?.questions ?? [];
+                      const explanations = qResults.filter((qr) => (ar ? qr.explanationAr : qr.explanationEn));
                       const choiceBlock = renderChoiceBreakdown(qResults, assessment.latestSubmission?.answers ?? answers);
                       const otherRows = qResults.filter((qr) => {
                         const q = assessment.content.questions.find((x) => x.id === qr.questionId);
@@ -1408,6 +1472,26 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       return (
                         <>
                           {choiceBlock ? <div className="mt-3 text-sm">{choiceBlock}</div> : null}
+                          {explanations.length > 0 ? (
+                            <div className="mt-3 space-y-2 text-sm">
+                              <p className="text-xs font-extrabold">{label('شرح الإجابات:', 'Explanations:')}</p>
+                              {explanations.map((qr) => {
+                                const qMeta = assessment.content.questions.find((x) => x.id === qr.questionId);
+                                const expText = ar ? qr.explanationAr : qr.explanationEn;
+                                return (
+                                  <div
+                                    key={qr.questionId}
+                                    className="rounded-control border border-current/25 bg-canvas/20 px-3 py-2"
+                                  >
+                                    <p className="text-xs font-bold">
+                                      {ar ? qMeta?.titleAr : qMeta?.titleEn}
+                                    </p>
+                                    <p className="mt-1 text-xs leading-relaxed opacity-90">{expText}</p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : null}
                           {essayCount > 0 && result?.state === 'PENDING_REVIEW' ? (
                             <p className="mt-2.5 rounded-control border border-current/25 bg-canvas/20 px-3 py-2 text-sm font-bold">
                               {label(

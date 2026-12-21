@@ -48,6 +48,7 @@ const KEYS: Record<Route, string | null> = {
   terms: null,
   privacy: null,
   refunds: null,
+  'parent-report': null,
   'not-found': null,
 };
 

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { ok } from '../../identity/errors.js';
+import { ok, ApiError } from '../../identity/errors.js';
+import { withEntityLocks } from '../../../infra/locks-do.js';
+import { lockWallet, postEntry } from '../ledger.js';
 import {
   rateLimit,
   requireAdmin,
@@ -173,6 +175,106 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
             ),
           ),
         );
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/wallets/:studentId/adjust',
+    ...writeGuard,
+    rateLimit('admin-wallet-adjust', { windowSec: 60, max: 30 }),
+    async (req, res, next) => {
+      try {
+        const studentId = String(req.params['studentId'] ?? '');
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(studentId)) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'studentId is invalid.');
+        }
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const direction = body['direction'];
+        if (direction !== 'CREDIT' && direction !== 'DEBIT') {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'direction must be CREDIT or DEBIT.');
+        }
+        const amountPiastres = body['amountPiastres'];
+        if (
+          typeof amountPiastres !== 'number' ||
+          !Number.isSafeInteger(amountPiastres) ||
+          amountPiastres < 1 ||
+          amountPiastres > 10_000_000
+        ) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'amountPiastres must be a positive integer.');
+        }
+        const reason = typeof body['reason'] === 'string' ? body['reason'].trim() : '';
+        if (reason.length < 5 || reason.length > 500) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'reason must be between 5 and 500 characters.');
+        }
+        const idempotencyKey =
+          typeof body['idempotencyKey'] === 'string' ? body['idempotencyKey'].trim() : '';
+        if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'idempotencyKey must be between 8 and 128 characters.');
+        }
+
+        const actorUserId = authOf(req).userId;
+        const entryType = direction === 'CREDIT' ? 'ADMIN_CREDIT' : 'ADMIN_DEBIT';
+        const signedAmount = direction === 'CREDIT' ? amountPiastres : -amountPiastres;
+
+        const outcome = await withEntityLocks([`wallet:${studentId}`], () =>
+          deps.prisma.$transaction(async (tx) => {
+            const student = await tx.user.findUnique({
+              where: { id: studentId },
+              select: { id: true, role: true },
+            });
+            if (!student || student.role !== 'STUDENT') {
+              throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+            }
+            const wallet = await lockWallet(tx, studentId);
+            const existing = await tx.walletLedgerEntry.findUnique({
+              where: { refType_refId: { refType: 'ADMIN_ADJUSTMENT', refId: idempotencyKey } },
+              select: { id: true, walletId: true, entryType: true, amountPiastres: true },
+            });
+            if (existing) {
+              if (existing.walletId !== wallet.id || existing.amountPiastres !== signedAmount) {
+                throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency key belongs to another adjustment.');
+              }
+              return {
+                walletId: wallet.id,
+                balancePiastres: wallet.balancePiastres,
+                entryType: existing.entryType,
+                amountPiastres: existing.amountPiastres,
+                replayed: true,
+              };
+            }
+            await postEntry(tx, wallet.id, signedAmount, entryType, 'ADMIN_ADJUSTMENT', idempotencyKey);
+            const freshWallet = await tx.wallet.findUnique({
+              where: { id: wallet.id },
+              select: { balancePiastres: true },
+            });
+            await auditBestEffort(tx, {
+              actorUserId,
+              action: 'ADMIN_WALLET_ADJUSTED',
+              entityType: 'Wallet',
+              entityId: wallet.id,
+              metadata: {
+                studentId,
+                direction,
+                entryType,
+                amountPiastres,
+                reason,
+                idempotencyKey,
+              },
+            });
+            return {
+              walletId: wallet.id,
+              balancePiastres: freshWallet?.balancePiastres ?? wallet.balancePiastres + signedAmount,
+              entryType,
+              amountPiastres: signedAmount,
+              replayed: false,
+            };
+          }),
+        );
+
+        res.set('Cache-Control', 'no-store').status(outcome.replayed ? 200 : 201).json(ok(outcome));
       } catch (err) {
         next(err);
       }

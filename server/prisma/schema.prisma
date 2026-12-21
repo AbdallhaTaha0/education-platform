@@ -79,6 +79,12 @@ model User {
   studentProfile StudentProfile?
   m10ViewSessions M10VideoViewSession[]
   couponRedemptions CouponRedemption[]
+  parentReportTokens ParentReportToken[]
+  lessonNotes LessonNote[]
+  lessonBookmarks LessonBookmark[]
+  referralCode ReferralCode?
+  referralsSent ReferralReward[] @relation("ReferralReferrer")
+  referralReceived ReferralReward? @relation("ReferralReferred")
 
   @@index([role])
 }
@@ -312,6 +318,7 @@ model AssessmentDraft {
   assessment Assessment? @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   content Json
   revision Int @default(1)
+  startedAt DateTime?
   updatedAt DateTime @updatedAt
   @@unique([studentId, context])
 }
@@ -336,6 +343,7 @@ model AssessmentSubmission {
   reviewClaimedBy User? @relation("SubmissionReviewClaims", fields: [reviewClaimedById], references: [id], onDelete: SetNull)
   reviewClaimExpiresAt DateTime?
   attempts Int @default(0)
+  startedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([studentId, idempotencyKey])
@@ -471,6 +479,8 @@ model Lesson {
   preservedUnlocks PreservedLessonUnlock[]
   resources   LessonResource[]
   m10ViewSessions M10VideoViewSession[]
+  notes       LessonNote[]
+  bookmarks   LessonBookmark[]
 
   @@unique([sectionId, position])
 }
@@ -610,6 +620,9 @@ enum RechargeStatus {
 enum LedgerEntryType {
   CREDIT_RECHARGE
   DEBIT_PURCHASE
+  CREDIT_REFERRAL
+  ADMIN_CREDIT
+  ADMIN_DEBIT
 }
 
 /// M4 student EGP wallet. balancePiastres is a cache updated in the same
@@ -1000,6 +1013,7 @@ enum NotificationType {
   RECHARGE_REJECTED
   COURSE_PUBLISHED
   SUBSCRIPTION_GRANTED
+  SUBSCRIPTION_EXPIRING_SOON
   SUBSCRIPTION_EXPIRED
   ASSESSMENT_SUBMITTED
   ASSESSMENT_RESUBMITTED
@@ -1242,4 +1256,77 @@ model M10ViewTrackingState {
   startedAt DateTime @default(now())
 
   @@map("M10ViewTrackingState")
+}
+
+/// Shareable read-only parent progress link token (only SHA-256 hash stored).
+model ParentReportToken {
+  id             String    @id @default(uuid())
+  studentId      String
+  student        User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  tokenHash      String    @unique
+  label          String?
+  createdById    String
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  lastAccessedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([studentId, revokedAt, expiresAt])
+  @@index([expiresAt])
+}
+
+/// Server-synced timestamped student lesson notes (capped per student/lesson).
+model LessonNote {
+  id               String   @id @default(uuid())
+  studentId        String
+  student          User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lessonId         String
+  lesson           Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  timestampSeconds Int      @default(0)
+  body             String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([studentId, lessonId, timestampSeconds])
+}
+
+/// Server-synced student lesson bookmarks.
+model LessonBookmark {
+  id        String   @id @default(uuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lessonId  String
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, lessonId])
+  @@index([studentId, createdAt])
+}
+
+/// Personal student referral code (e.g. FAYQ-XXXXXX).
+model ReferralCode {
+  id        String   @id @default(uuid())
+  studentId String   @unique
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  code      String   @unique
+  createdAt DateTime @default(now())
+}
+
+/// Referral claim and reward state granted after referred student's first qualifying purchase.
+model ReferralReward {
+  id                     String    @id @default(uuid())
+  referrerId             String
+  referrer               User      @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referredStudentId      String    @unique
+  referredStudent        User      @relation("ReferralReferred", fields: [referredStudentId], references: [id], onDelete: Cascade)
+  code                   String
+  purchaseId             String?
+  referrerRewardPiastres Int       @default(0)
+  referredRewardPiastres Int       @default(0)
+  status                 String    @default("PENDING")
+  rewardedAt             DateTime?
+  createdAt              DateTime  @default(now())
+
+  @@index([referrerId, status])
+  @@index([referredStudentId])
 }

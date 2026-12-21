@@ -24,6 +24,7 @@ import {
   learnLessonFromHash,
   learnResumeFromHash,
   normalizeHash,
+  parentReportTokenFromHash,
   planIdFromHash,
   packageIdFromHash,
   resolveRoute,
@@ -58,6 +59,7 @@ const AdminRechargePage = lazy(() => import('./features/wallet/pages/AdminRechar
 const PurchasePage = lazy(() => import('./features/purchase/pages/PurchasePage').then(module => ({ default: module.PurchasePage })));
 const PurchaseHistoryPage = lazy(() => import('./features/purchase/pages/PurchaseHistoryPage').then(module => ({ default: module.PurchaseHistoryPage })));
 const DashboardPage = lazy(() => import('./features/learning/pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
+const PublicParentReportPage = lazy(() => import('./features/parent-reports/PublicParentReportPage').then(module => ({ default: module.PublicParentReportPage })));
 import { Loading } from './components/ui/Notice';
 const CourseLearningPage = lazy(() =>
   import('./features/learning/pages/CourseLearningPage').then((module) => ({
@@ -299,6 +301,9 @@ function Shell(): JSX.Element {
             </section>
           </main>
         </AccountWorkspace>
+      ) : null}
+      {route === 'parent-report' ? (
+        <PublicParentReportPage token={parentReportTokenFromHash()} />
       ) : null}
       {route === 'wallet' ? <AccountWorkspace route={route}><WalletPage go={go} /></AccountWorkspace> : null}
       {route === 'wallet-recharge' ? <AccountWorkspace route={route}><RechargePage go={go} /></AccountWorkspace> : null}

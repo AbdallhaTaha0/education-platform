@@ -11,6 +11,7 @@ import { ConfirmDialog, Dialog } from '../../components/ui/Dialog';
 import { Pagination, type PageInfo } from '../../components/ui/Pagination';
 import { formatEgp } from '../catalog/types/models';
 import { IconArrowEnd, IconArrowStart, IconInfo } from '../../components/ui/Icons';
+import { AtRiskRadarPanel } from './AtRiskRadarPanel';
 
 export type OpsSection = 'analytics' | 'coupons' | 'announcements' | 'audit';
 
@@ -1159,6 +1160,9 @@ export function AdminOpsSectionPage({ section }: { section: OpsSection }): JSX.E
                   </ul>
                 )}
               </Card>
+            </div>
+            <div className="mt-8">
+              <AtRiskRadarPanel />
             </div>
           </div>
         );

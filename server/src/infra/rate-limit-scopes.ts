@@ -245,6 +245,22 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
     backing: 'durable_object',
     reason: 'Distinct 20/60s limit; no matching native binding.',
   },
+  'parent-report-public': {
+    backing: 'durable_object',
+    reason: 'Public token-based parent progress link read (30/60s) isolated from RL_PUBLIC.',
+  },
+  'lesson-notes': {
+    backing: 'durable_object',
+    reason: 'Student synced lesson notes write limit (60/60s) per user.',
+  },
+  'referral-claim': {
+    backing: 'durable_object',
+    reason: 'Student referral claim abuse guard (10/60s) isolated from RL_LOGIN.',
+  },
+  'admin-wallet-adjust': {
+    backing: 'durable_object',
+    reason: 'Admin wallet credit/debit adjustment limit (30/60s) kept isolated from RL_REFRESH.',
+  },
 };
 
 export function resolveRateLimiterForScope(

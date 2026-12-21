@@ -88,6 +88,94 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     if (!job) throw new ApiError(404, 'NOT_FOUND', 'Run not found.');
     res.json(ok(job));
   }));
+  r.get('/my-gradebook', asyncRoute(async (req, res) => {
+    const studentId = student(req);
+    const submissions = await db.assessmentSubmission.findMany({
+      where: {
+        studentId,
+        state: { in: ['CORRECT', 'INCORRECT', 'PASSED', 'FAILED', 'PENDING_REVIEW'] },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: {
+        id: true,
+        assessmentId: true,
+        state: true,
+        result: true,
+        createdAt: true,
+        assessment: {
+          select: {
+            kind: true,
+            lessonId: true,
+            content: true,
+            lesson: {
+              select: {
+                titleAr: true,
+                titleEn: true,
+                section: {
+                  select: {
+                    course: { select: { id: true, slug: true, titleAr: true, titleEn: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const items = submissions.map((s) => {
+      const content = (s.assessment.content ?? {}) as Record<string, unknown>;
+      const result = (s.result ?? {}) as Record<string, unknown>;
+      const passed = s.state === 'CORRECT' || s.state === 'PASSED' || result['passed'] === true;
+      const scorePercent =
+        typeof result['scorePercent'] === 'number'
+          ? result['scorePercent']
+          : s.state === 'CORRECT' || s.state === 'PASSED'
+            ? 100
+            : s.state === 'INCORRECT' || s.state === 'FAILED'
+              ? 0
+              : null;
+      return {
+        id: s.id,
+        assessmentId: s.assessmentId,
+        lessonId: s.assessment.lessonId,
+        courseSlug: s.assessment.lesson.section.course.slug,
+        courseTitleAr: s.assessment.lesson.section.course.titleAr,
+        courseTitleEn: s.assessment.lesson.section.course.titleEn,
+        lessonTitleAr: s.assessment.lesson.titleAr,
+        lessonTitleEn: s.assessment.lesson.titleEn,
+        assessmentTitleAr:
+          typeof content['titleAr'] === 'string' ? content['titleAr'] : s.assessment.lesson.titleAr,
+        assessmentTitleEn:
+          typeof content['titleEn'] === 'string' ? content['titleEn'] : s.assessment.lesson.titleEn,
+        kind: s.assessment.kind,
+        state: s.state,
+        passed,
+        scorePercent,
+        submittedAt: s.createdAt.toISOString(),
+      };
+    });
+    const graded = items.filter((i) => i.scorePercent !== null);
+    const averageScore =
+      graded.length > 0
+        ? Math.round(graded.reduce((acc, i) => acc + (i.scorePercent ?? 0), 0) / graded.length)
+        : null;
+    const weakLessonsMap = new Map<string, (typeof items)[number]>();
+    for (const item of items) {
+      if (!item.passed && item.state !== 'PENDING_REVIEW' && !weakLessonsMap.has(item.lessonId)) {
+        weakLessonsMap.set(item.lessonId, item);
+      }
+    }
+    res.json(
+      ok({
+        averageScore,
+        totalSubmissions: items.length,
+        passedCount: items.filter((i) => i.passed).length,
+        items: items.slice(0, 20),
+        weakLessons: [...weakLessonsMap.values()].slice(0, 5),
+      }),
+    );
+  }));
   r.get('/lessons/:lessonId', asyncRoute(async (req, res) => {
     const studentId = student(req); const lessonId = uuid(req.params.lessonId);
     const lesson = await db.lesson.findUnique({ where: { id: lessonId }, include: { section: true } });

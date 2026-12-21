@@ -21,6 +21,7 @@ import { WalletRowsSkeleton, WalletSkeleton } from '../../../components/ui/Skele
 import { loginHashWithReturn } from '../../identity/loginReturn';
 import { useWallet } from '../hooks/useWallet';
 import { Money } from '../components/Money';
+import { ReferralCard } from '../components/ReferralCard';
 import { RequestStatus } from '../components/RequestStatus';
 import { PaymentDetails } from '../components/PaymentDetails';
 import { Pagination } from '../../../components/ui/Pagination';
@@ -626,6 +627,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
               </div>
             ) : null}
           </div>
+          <ReferralCard />
         </Container>
       </section>
     </main>

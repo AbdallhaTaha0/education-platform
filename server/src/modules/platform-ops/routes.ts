@@ -9,6 +9,8 @@ import { createAnnouncementsRouter } from './announcements.js';
 import { createContentRouter } from './content.js';
 import { createPreviewRouter } from './preview.js';
 import { createExportsRouter } from './exports.js';
+import { createAtRiskRouter } from './at-risk.js';
+import { createReferralsRouter } from './referrals.js';
 
 export {
   mapAnnouncementSchoolYear,
@@ -32,6 +34,8 @@ export function createPlatformOpsRouter(deps: {
   router.use(createContentRouter(prisma));
   router.use(createPreviewRouter(prisma, storage));
   router.use(createExportsRouter(prisma));
+  router.use(createAtRiskRouter(prisma));
+  router.use(createReferralsRouter(prisma));
 
   return router;
 }

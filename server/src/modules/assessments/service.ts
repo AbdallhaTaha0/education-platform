@@ -107,19 +107,71 @@ export async function publishAssessment(db: PrismaClient, actor: string, id: str
     }),
   );
 }
+function deterministicShuffle<T extends { id: string }>(items: readonly T[], seed: string): T[] {
+  return [...items].sort((a, b) => {
+    const ha = createHash('sha256').update(`${seed}:${a.id}`).digest('hex');
+    const hb = createHash('sha256').update(`${seed}:${b.id}`).digest('hex');
+    return ha < hb ? -1 : ha > hb ? 1 : 0;
+  });
+}
+
 export async function studentAssessment(db: PrismaClient, studentId: string, id: string, now: number) {
   const a = await assessmentAccess(db, studentId, id, now);
-  const [v, pass, draft, latestSubmission] = await Promise.all([
+  const [v, pass, initialDraft, latestSubmission] = await Promise.all([
     db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId: id, version: a.version } } }),
     db.assessmentPass.findUnique({ where: { studentId_assessmentId: { studentId, assessmentId: id } } }),
     db.assessmentDraft.findUnique({ where: { studentId_context: { studentId, context: id } } }),
     db.assessmentSubmission.findFirst({
       where: { studentId, assessmentId: id },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { id: true, state: true, result: true, answers: true, createdAt: true },
+      select: { id: true, state: true, result: true, answers: true, createdAt: true, startedAt: true },
     }),
   ]);
-  return { id, lessonId: a.lessonId, courseId: a.lesson.section.courseId, kind: a.kind, required: a.required, version: v.version, content: publicContent(v.content as unknown as Content), passed: !!pass, draft, latestSubmission };
+  const rawContent = v.content as unknown as Content;
+  let draft = initialDraft;
+  let startedAt: Date | null = draft?.startedAt ?? null;
+  if (rawContent.timeLimitMinutes && !pass && !startedAt) {
+    startedAt = new Date(now);
+    draft = await db.assessmentDraft
+      .upsert({
+        where: { studentId_context: { studentId, context: id } },
+        create: {
+          studentId,
+          context: id,
+          assessmentId: id,
+          content: { answers: [] },
+          revision: 1,
+          startedAt,
+        },
+        update: { startedAt },
+      })
+      .catch(() => draft);
+  }
+  const deadlineAt =
+    rawContent.timeLimitMinutes && startedAt
+      ? new Date(startedAt.getTime() + rawContent.timeLimitMinutes * 60_000).toISOString()
+      : null;
+  const safeContent = publicContent(rawContent);
+  const contentPayload = rawContent.shuffleQuestions
+    ? {
+        ...safeContent,
+        questions: deterministicShuffle(safeContent.questions, `${studentId}:${id}:${v.version}`),
+      }
+    : safeContent;
+  return {
+    id,
+    lessonId: a.lessonId,
+    courseId: a.lesson.section.courseId,
+    kind: a.kind,
+    required: a.required,
+    version: v.version,
+    content: contentPayload,
+    passed: !!pass,
+    startedAt: startedAt ? startedAt.toISOString() : null,
+    deadlineAt,
+    draft,
+    latestSubmission,
+  };
 }
 export async function submitAssessment(db: PrismaClient, studentId: string, id: string, body: Record<string, unknown>, now: number) {
   const a = await assessmentAccess(db, studentId, id, now);
@@ -194,6 +246,28 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         }
       }
       const priorSubmissions = await tx.assessmentSubmission.count({ where: { studentId, assessmentId: id } });
+      const existingDraft =
+        typeof tx.assessmentDraft?.findUnique === 'function'
+          ? await tx.assessmentDraft
+              .findUnique({
+                where: { studentId_context: { studentId, context: id } },
+                select: { startedAt: true },
+              })
+              .catch(() => null)
+          : null;
+      const startedAt = existingDraft?.startedAt ?? null;
+      const timedOut =
+        parsedContent.timeLimitMinutes && startedAt
+          ? now > startedAt.getTime() + parsedContent.timeLimitMinutes * 60_000 + 60_000
+          : false;
+      if (timedOut) {
+        throw new ApiError(
+          409,
+          'ASSESSMENT_TIME_EXPIRED',
+          'The time limit for this assessment has expired.',
+        );
+      }
+      const finalResult = result;
       let submission;
       try {
         submission = await tx.assessmentSubmission.create({
@@ -204,8 +278,9 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
             idempotencyKey: body.idempotencyKey as string,
             inputHash: hash,
             answers: json(input),
+            ...(startedAt ? { startedAt } : {}),
             ...(stateOverride ? { state: stateOverride } : {}),
-            ...(result ? { result: json(result) } : {}),
+            ...(finalResult ? { result: json(finalResult) } : {}),
           },
         });
       } catch (err) {

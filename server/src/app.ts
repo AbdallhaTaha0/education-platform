@@ -26,6 +26,7 @@ import { createSeoRouter } from './modules/seo/router.js';
 import { readSeoSettings } from './modules/seo/config.js';
 import { createSupportRouter } from './modules/support/routes.js';
 import { createParentReportsRouter } from './modules/parent-reports/index.js';
+import { createPublicParentReportRouter } from './modules/parent-reports/share.js';
 import { createPlatformOpsRouter } from './modules/platform-ops/routes.js';
 
 export interface AppDependencies {
@@ -143,6 +144,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   app.use('/auth', identity.authRouter);
   app.use('/admin', identity.adminRouter);
   app.use('/support', createSupportRouter(deps.prisma));
+  app.use('/public', createPublicParentReportRouter(deps.prisma));
 
   // Catalog/administration (M3) is an internal module of the same app.
   const catalog = createCatalogModule({

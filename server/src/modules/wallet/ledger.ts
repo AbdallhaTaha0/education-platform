@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type LedgerEntryType } from '@prisma/client';
 import { ApiError } from '../identity/errors.js';
 import type { TxClient } from './types.js';
 
@@ -59,7 +59,7 @@ export async function postEntry(
   tx: TxClient,
   walletId: string,
   amountPiastres: number,
-  entryType: 'CREDIT_RECHARGE' | 'DEBIT_PURCHASE',
+  entryType: LedgerEntryType,
   refType: string,
   refId: string,
 ): Promise<void> {

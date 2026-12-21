@@ -370,3 +370,41 @@ export function IconEyeOff(props: IconProps): JSX.Element {
     </SvgIcon>
   );
 }
+
+export function IconTrendingUp(props: IconProps): JSX.Element {
+  return (
+    <SvgIcon {...props}>
+      <path d="m22 7-8.5 8.5-5-5L2 17" />
+      <path d="M16 7h6v6" />
+    </SvgIcon>
+  );
+}
+
+export function IconBookmark(props: IconProps): JSX.Element {
+  return (
+    <SvgIcon {...props}>
+      <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+    </SvgIcon>
+  );
+}
+
+export function IconCopy(props: IconProps): JSX.Element {
+  return (
+    <SvgIcon {...props}>
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </SvgIcon>
+  );
+}
+
+export function IconShare(props: IconProps): JSX.Element {
+  return (
+    <SvgIcon {...props}>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+      <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+    </SvgIcon>
+  );
+}

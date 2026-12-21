@@ -8,6 +8,7 @@ import { PaginatedCollection } from '../../../components/ui/Pagination';
 import { displayDeadline, localizeTeachingMonth } from '../../academic/model';
 import { formatDuration } from '../materials/duration';
 import { useDashboard } from '../hooks/useLearning';
+import { GradebookCard } from '../components/GradebookCard';
 import {
   ErrorBlock,
   formatDailyPace,
@@ -109,6 +110,7 @@ export function DashboardPage({
 
         {!loading && errorCode === null && data !== null ? (
           <div className="fayq-fade-in space-y-8">
+            <GradebookCard onContinue={onContinue} onOpenAssessment={onOpenAssessment} />
             {(() => {
               const expiringSoon = data.active
                 .map((item) => {
@@ -151,14 +153,24 @@ export function DashboardPage({
                                   : `${daysLeft} day${daysLeft === 1 ? '' : 's'}`,
                           )}
                         </p>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => onRenew(item.slug)}
-                        >
-                          <IconClock size={15} />
-                          <span>{labels.renew}</span>
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => onRenew(item.slug)}
+                          >
+                            <IconClock size={15} />
+                            <span>{labels.renew}</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={onBrowse}
+                          >
+                            <IconPackage size={15} />
+                            <span>{lang === 'ar' ? 'الباقات' : 'Packages'}</span>
+                          </Button>
+                        </div>
                       </li>
                     ))}
                   </ul>

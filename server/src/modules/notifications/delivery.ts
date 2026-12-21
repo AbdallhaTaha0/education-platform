@@ -4,7 +4,7 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
 import { materializeNotificationsBatch } from './store.js';
 import type { Clock } from '../identity/tokens.js';
-import { scanExpiries } from './producers.js';
+import { scanExpiries, scanExpiringSoon } from './producers.js';
 import { getLogger } from '../../logger.js';
 
 export type SignalPublisher = (userId: string, revision: string) => Promise<void>;
@@ -224,11 +224,12 @@ export async function runNotificationDeliveryPass(
   prisma: PrismaClient,
   publish: SignalPublisher,
   clock: Clock = Date.now,
-  phases?: { hasEvent?: boolean; hasSignal?: boolean; hasExpiredSub?: boolean },
+  phases?: { hasEvent?: boolean; hasSignal?: boolean; hasExpiredSub?: boolean; hasExpiringSoonSub?: boolean },
 ): Promise<void> {
   const runEvent = phases?.hasEvent ?? true;
   const runSignal = phases?.hasSignal ?? true;
   const runExpiredSub = phases?.hasExpiredSub ?? true;
+  const runExpiringSoonSub = phases?.hasExpiringSoonSub ?? false;
   await withEntityLocks(['cron:notifications'], async (signal) => {
     if (runEvent) {
       // Drain up to 10 batched fanout chunks (up to 1,000 recipients/pass) safely
@@ -244,6 +245,9 @@ export async function runNotificationDeliveryPass(
     }
     if (runExpiredSub && !signal.aborted) {
       await scanExpiries(prisma, clock);
+    }
+    if (runExpiringSoonSub && !signal.aborted) {
+      await scanExpiringSoon(prisma, clock);
     }
   });
 }

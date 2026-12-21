@@ -40,11 +40,22 @@ export function requireAvailableAssessment(value: unknown): void {
 }
 /** Private answer keys stay on the server; safe per-question feedback only. */
 export function gradeChoices(c: Content, submitted: Answer[]) {
+  const showExplanations = c.showExplanations !== false;
   const questions = c.questions
     .filter((q) => q.type === 'CHOICE')
     .map((q) => {
       const correct = submitted.find((a) => a.questionId === q.id)?.choiceId === q.correctChoiceId;
-      return { questionId: q.id, correct, checksPassed: correct ? 1 : 0, checksTotal: 1 };
+      return {
+        questionId: q.id,
+        correct,
+        checksPassed: correct ? 1 : 0,
+        checksTotal: 1,
+        ...(showExplanations && q.explanationAr ? { explanationAr: q.explanationAr } : {}),
+        ...(showExplanations && q.explanationEn ? { explanationEn: q.explanationEn } : {}),
+      };
     });
-  return { correct: questions.every((q) => q.correct), questions };
+  const total = questions.length;
+  const passedCount = questions.filter((q) => q.correct).length;
+  const scorePercent = total > 0 ? Math.round((passedCount / total) * 100) : 0;
+  return { correct: questions.every((q) => q.correct), scorePercent, questions };
 }

@@ -34,6 +34,12 @@ const COPY: Record<
     bodyAr: 'تم تفعيل وصولك للدورة بنجاح. يمكنك بدء المشاهدة الآن.',
     bodyEn: 'Your access to this course is now active. Start learning anytime.',
   },
+  SUBSCRIPTION_EXPIRING_SOON: {
+    titleAr: 'اشتراكك قرب ينتهي',
+    titleEn: 'Subscription expiring soon',
+    bodyAr: 'باقي وقت قليل على انتهاء اشتراكك في الدورة. جدّد الآن عشان تكمل مذاكرتك بدون توقف.',
+    bodyEn: 'Your course subscription is expiring soon. Renew now to keep learning uninterrupted.',
+  },
   SUBSCRIPTION_EXPIRED: {
     titleAr: 'انتهى الاشتراك',
     titleEn: 'Subscription expired',
@@ -171,6 +177,7 @@ export function presentNotification(
                     ...(reviewTarget?.lessonId ? { lessonId: reviewTarget.lessonId } : {}),
                   }
               : event.type === 'SUBSCRIPTION_GRANTED' ||
+                  event.type === 'SUBSCRIPTION_EXPIRING_SOON' ||
                   (event.type === 'ADMIN_ANNOUNCEMENT' && event.courseId !== null)
                 ? slug === undefined
                   ? null

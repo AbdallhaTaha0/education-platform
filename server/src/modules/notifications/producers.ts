@@ -429,3 +429,71 @@ export async function scanExpiries(prisma: PrismaClient, clock: Clock = Date.now
     if (await recordExpiry(prisma, candidate.studentId, candidate.courseId, clock, rollout.installedAt)) recorded++;
   return recorded;
 }
+
+const EXPIRING_72H_MS = 72 * 60 * 60 * 1000;
+const EXPIRING_24H_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Create idempotent pre-expiry renewal reminders (72h and 24h windows) for active
+ * student subscriptions that do not have a lifetime or later-expiring renewal.
+ */
+export async function scanExpiringSoon(
+  prisma: PrismaClient,
+  clock: Clock = Date.now,
+  limit = 100,
+): Promise<number> {
+  const nowMs = clock();
+  const now = new Date(nowMs);
+  const horizon = new Date(nowMs + EXPIRING_72H_MS);
+  const expiring = await prisma.subscription.findMany({
+    where: {
+      revokedAt: null,
+      startsAt: { lte: now },
+      expiresAt: { gt: now, lte: horizon },
+      student: { role: 'STUDENT', disabledAt: null },
+    },
+    select: { studentId: true, courseId: true, expiresAt: true },
+    orderBy: { expiresAt: 'asc' },
+    take: limit,
+  });
+  let created = 0;
+  for (const sub of expiring) {
+    if (!sub.expiresAt) continue;
+    const hasLaterOrLifetime = await prisma.subscription.count({
+      where: {
+        studentId: sub.studentId,
+        courseId: sub.courseId,
+        revokedAt: null,
+        startsAt: { lte: now },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: sub.expiresAt } }],
+      },
+    });
+    if (hasLaterOrLifetime > 0) continue;
+    const remainingMs = sub.expiresAt.getTime() - nowMs;
+    const windowTag = remainingMs <= EXPIRING_24H_MS ? '24h' : '72h';
+    const eventKey = `expiring-${windowTag}:${sub.studentId}:${sub.courseId}:${sub.expiresAt.toISOString()}`;
+    const existing = await prisma.notificationEvent.findUnique({
+      where: { eventKey },
+      select: { id: true },
+    });
+    if (existing) continue;
+    try {
+      await prisma.notificationEvent.create({
+        data: {
+          eventKey,
+          type: 'SUBSCRIPTION_EXPIRING_SOON',
+          courseId: sub.courseId,
+          recordedAt: now,
+          occurredAt: now,
+          expiresAt: new Date(nowMs + NOTIFICATION_RETENTION_MS),
+          nextAttemptAt: now,
+          audience: { create: { recipientId: sub.studentId } },
+        },
+      });
+      created++;
+    } catch {
+      // Unique eventKey race across concurrent workers is safe to ignore.
+    }
+  }
+  return created;
+}

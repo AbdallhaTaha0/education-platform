@@ -25,8 +25,20 @@ export interface Question {
   choices?: Array<{ id: string; textAr: string; textEn: string }>;
   correctChoiceId?: string;
   modelAnswer?: string;
+  explanationAr?: string;
+  explanationEn?: string;
 }
-export interface Content { ide?: IDEMode; titleAr: string; titleEn: string; instructionsAr: string; instructionsEn: string; questions: Question[] }
+export interface Content {
+  ide?: IDEMode;
+  titleAr: string;
+  titleEn: string;
+  instructionsAr: string;
+  instructionsEn: string;
+  timeLimitMinutes?: number;
+  shuffleQuestions?: boolean;
+  showExplanations?: boolean;
+  questions: Question[];
+}
 export interface Answer { questionId: string; source?: SourceFiles; choiceId?: string; text?: string; image?: EssayImageRef }
 export interface CheckResult { questionId: string; correct: boolean; checksPassed: number; checksTotal: number; error?: string }
 export const invalid = (): never => { throw new ApiError(400, 'VALIDATION_ERROR', 'Assessment input is invalid.'); };
@@ -97,17 +109,48 @@ export function content(v: unknown): Content {
     const choices = q.choices.map((x) => { const c = object(x); return { id: key(c.id), textAr: text(c.textAr, 2000), textEn: text(c.textEn, 2000) }; });
     const correctChoiceId = key(q.correctChoiceId);
     if (new Set(choices.map((x) => x.id)).size !== choices.length || !choices.some((x) => x.id === correctChoiceId)) return invalid();
-    return { ...base, type: 'CHOICE', choices, correctChoiceId };
+    if (q.explanationAr !== undefined && typeof q.explanationAr !== 'string') return invalid();
+    if (q.explanationEn !== undefined && typeof q.explanationEn !== 'string') return invalid();
+    const explanationAr = typeof q.explanationAr === 'string' ? q.explanationAr.trim() : '';
+    const explanationEn = typeof q.explanationEn === 'string' ? q.explanationEn.trim() : '';
+    if (explanationAr.length > 2000 || explanationEn.length > 2000) return invalid();
+    return {
+      ...base,
+      type: 'CHOICE',
+      choices,
+      correctChoiceId,
+      ...(explanationAr ? { explanationAr } : {}),
+      ...(explanationEn ? { explanationEn } : {}),
+    };
   });
   if (new Set(questions.map((q) => q.id)).size !== questions.length) return invalid();
   const planned = questions.filter((q) => q.type === 'PROGRAM').reduce((n, q) => n + q.program!.samples.length + (q.program!.generator?.mode === 'integer' ? q.program!.generator.count : 1), 0);
   if (planned > 20) return invalid();
-  const c = { ...(o.ide !== undefined ? { ide: mode } : {}), titleAr: text(o.titleAr), titleEn: text(o.titleEn), instructionsAr: text(o.instructionsAr, 16000), instructionsEn: text(o.instructionsEn, 16000), questions };
+  let timeLimitMinutes: number | undefined;
+  if (o.timeLimitMinutes !== undefined && o.timeLimitMinutes !== null) {
+    if (typeof o.timeLimitMinutes !== 'number' || !Number.isInteger(o.timeLimitMinutes) || o.timeLimitMinutes < 1 || o.timeLimitMinutes > 300) {
+      return invalid();
+    }
+    timeLimitMinutes = o.timeLimitMinutes;
+  }
+  if (o.shuffleQuestions !== undefined && typeof o.shuffleQuestions !== 'boolean') return invalid();
+  if (o.showExplanations !== undefined && typeof o.showExplanations !== 'boolean') return invalid();
+  const c: Content = {
+    ...(o.ide !== undefined ? { ide: mode } : {}),
+    titleAr: text(o.titleAr),
+    titleEn: text(o.titleEn),
+    instructionsAr: text(o.instructionsAr, 16000),
+    instructionsEn: text(o.instructionsEn, 16000),
+    ...(timeLimitMinutes !== undefined ? { timeLimitMinutes } : {}),
+    ...(o.shuffleQuestions === true ? { shuffleQuestions: true } : {}),
+    ...(o.showExplanations !== undefined ? { showExplanations: o.showExplanations } : {}),
+    questions,
+  };
   if (Buffer.byteLength(JSON.stringify(c)) > 200_000) return invalid();
   return c;
 }
-export function publicContent(c: Content): Omit<Content, 'questions'> & { questions: Omit<Question, 'checks' | 'correctChoiceId' | 'modelAnswer'>[] } {
-  return { ...c, questions: c.questions.map(({ checks: _checks, correctChoiceId: _correct, modelAnswer: _modelAnswer, shareStarter, program, ...q }) => {
+export function publicContent(c: Content): Omit<Content, 'questions'> & { questions: Omit<Question, 'checks' | 'correctChoiceId' | 'modelAnswer' | 'explanationAr' | 'explanationEn'>[] } {
+  return { ...c, questions: c.questions.map(({ checks: _checks, correctChoiceId: _correct, modelAnswer: _modelAnswer, explanationAr: _expAr, explanationEn: _expEn, shareStarter, program, ...q }) => {
     const safeProgram = program ? (({ reference: _reference, generator: _generator, tests: _tests, ...safe }) => safe)(program) : undefined;
     const isCode = q.type === 'CODING' || q.type === 'PROGRAM';
     return { ...q, ...(safeProgram ? { program: safeProgram } : {}), ...(isCode ? { starter: shareStarter === true ? q.starter : { html: '', css: '', javascript: '', ...(c.ide === 'python' ? { python: '' } : {}) } } : {}) };

@@ -5,6 +5,8 @@ import { withEntityLocks } from '../../../infra/locks-do.js';
 import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { ApiError } from '../../identity/errors.js';
 import { audit } from '../../catalog/audit.js';
+import { getLogger } from '../../../logger.js';
+import { grantReferralRewardIfEligible } from '../../platform-ops/referrals.js';
 import { courseIdForPlan } from '../../catalog/courseTx.js';
 import { lockCourseRowShared } from '../../catalog/locks.js';
 import { rejectUnknownFields } from '../../catalog/validation.js';
@@ -471,8 +473,26 @@ export async function purchaseCourse(
       return { purchase, subscription };
     }),
     );
+    const purchaseRow = result.purchase as unknown as Record<string, unknown>;
+    const paidPiastres =
+      typeof purchaseRow['pricePiastres'] === 'number' ? purchaseRow['pricePiastres'] : 0;
+    const purchaseRecordId =
+      typeof purchaseRow['id'] === 'string' ? purchaseRow['id'] : '';
+    if (purchaseRecordId && paidPiastres > 0) {
+      await grantReferralRewardIfEligible(
+        prisma,
+        studentId,
+        purchaseRecordId,
+        paidPiastres,
+      ).catch((err) =>
+        getLogger().error(
+          { err, studentId, purchaseId: purchaseRecordId },
+          'referral_reward_grant_failed',
+        ),
+      );
+    }
     return toPurchaseView(
-      result.purchase as unknown as Record<string, unknown>,
+      purchaseRow,
       result.subscription as unknown as Record<string, unknown>,
     );
   } catch (err) {

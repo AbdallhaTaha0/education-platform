@@ -20,6 +20,10 @@ import {
 } from '../../../components/ui/Icons';
 import { AdminStudentDevices } from '../../learning/devices/AdminStudentDevices';
 import { AdminPasswordResetDialog } from '../components/AdminPasswordResetDialog';
+import {
+  AdminParentReportLinksDialog,
+  AdminWalletAdjustDialog,
+} from '../components/AdminStudentExtras';
 import { StudentProfileForm } from '../components/StudentProfileForm';
 import { useCodingIde } from '../../../features';
 
@@ -115,6 +119,8 @@ export function StudentDirectoryPage(): JSX.Element {
   const [parentStatus, setParentStatus] = useState<Record<string, string>>({});
   const [parentBusy, setParentBusy] = useState<string | null>(null);
   const [resetStudent, setResetStudent] = useState<{ id: string; displayName: string; email: string } | null>(null);
+  const [parentLinksStudent, setParentLinksStudent] = useState<{ id: string; displayName: string } | null>(null);
+  const [adjustWalletStudent, setAdjustWalletStudent] = useState<{ id: string; displayName: string } | null>(null);
   const [confirmSwitchStudentId, setConfirmSwitchStudentId] = useState<string | null>(null);
   const [statusStudent, setStatusStudent] = useState<string | null>(null);
   const [statusReason, setStatusReason] = useState('');
@@ -696,6 +702,22 @@ export function StudentDirectoryPage(): JSX.Element {
                                 <Button
                                   type="button"
                                   size="sm"
+                                  variant="secondary"
+                                  onClick={() => setParentLinksStudent({ id: s.id, displayName: s.displayName })}
+                                >
+                                  <span>{ar ? 'رابط متابعة ولي الأمر' : 'Parent report link'}</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => setAdjustWalletStudent({ id: s.id, displayName: s.displayName })}
+                                >
+                                  <span>{ar ? 'تعديل الرصيد' : 'Adjust wallet'}</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
                                   variant="danger"
                                   data-testid={`student-reset-password-${s.id}`}
                                   onClick={() => setResetStudent(s)}
@@ -1150,6 +1172,22 @@ export function StudentDirectoryPage(): JSX.Element {
         </Container>
       </section>
       <AdminPasswordResetDialog student={resetStudent} onClose={() => setResetStudent(null)} />
+      {parentLinksStudent ? (
+        <AdminParentReportLinksDialog
+          open
+          studentId={parentLinksStudent.id}
+          studentName={parentLinksStudent.displayName}
+          onClose={() => setParentLinksStudent(null)}
+        />
+      ) : null}
+      {adjustWalletStudent ? (
+        <AdminWalletAdjustDialog
+          open
+          studentId={adjustWalletStudent.id}
+          studentName={adjustWalletStudent.displayName}
+          onClose={() => setAdjustWalletStudent(null)}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirmSwitchStudentId !== null}
         title={ar ? 'تعديلات غير محفوظة' : 'Unsaved changes'}

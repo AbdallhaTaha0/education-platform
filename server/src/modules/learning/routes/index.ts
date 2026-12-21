@@ -32,6 +32,13 @@ import {
   startViewSession,
   toViewPayload,
 } from '../tracking/service.js';
+import {
+  createLessonNote,
+  deleteLessonNote,
+  getLessonNotesAndBookmark,
+  listStudentBookmarks,
+  setLessonBookmark,
+} from '../notes/service.js';
 
 const PLAYBACK_LIMIT: RateLimit = { windowSec: 60, max: 30 };
 const PROGRESS_LIMIT: RateLimit = { windowSec: 60, max: 600 };
@@ -325,6 +332,117 @@ export function createLearningRouter(ctx: LearningRouteContext): Router {
           newlyCounted: outcome.newlyCounted,
         }),
       );
+    }),
+  );
+
+  // GET /learning/bookmarks — student's saved lesson bookmarks.
+  router.get(
+    '/bookmarks',
+    ...studentReadGuard,
+    asyncRoute(async (req, res) => {
+      const c = ctxOf(req);
+      const student = studentOf(req);
+      res.status(200).json(ok({ bookmarks: await listStudentBookmarks(c.prisma, student.userId) }));
+    }),
+  );
+
+  // GET /learning/courses/:courseRef/lessons/:lessonId/notes
+  router.get(
+    '/courses/:courseRef/lessons/:lessonId/notes',
+    ...studentReadGuard,
+    asyncRoute(async (req, res) => {
+      const c = ctxOf(req);
+      const student = studentOf(req);
+      const course = await resolveCourse({
+        prisma: c.prisma,
+        studentId: student.userId,
+        courseRef: req.params['courseRef'] as string,
+        nowMs: c.now(),
+      });
+      const lesson = await resolveLesson(
+        c.prisma,
+        course,
+        req.params['lessonId'] as string,
+        student.userId,
+      );
+      res.status(200).json(ok(await getLessonNotesAndBookmark(c.prisma, student.userId, lesson.lessonId)));
+    }),
+  );
+
+  // POST /learning/courses/:courseRef/lessons/:lessonId/notes
+  router.post(
+    '/courses/:courseRef/lessons/:lessonId/notes',
+    ...studentWriteGuard,
+    limit('lesson-notes', { windowSec: 60, max: 60 }),
+    asyncRoute(async (req, res) => {
+      const c = ctxOf(req);
+      const student = studentOf(req);
+      const course = await resolveCourse({
+        prisma: c.prisma,
+        studentId: student.userId,
+        courseRef: req.params['courseRef'] as string,
+        nowMs: c.now(),
+      });
+      const lesson = await resolveLesson(
+        c.prisma,
+        course,
+        req.params['lessonId'] as string,
+        student.userId,
+      );
+      const body = (req.body ?? {}) as { timestampSeconds?: unknown; body?: unknown };
+      const note = await createLessonNote(c.prisma, student.userId, lesson.lessonId, body);
+      res.status(201).json(ok({ note }));
+    }),
+  );
+
+  // DELETE /learning/courses/:courseRef/lessons/:lessonId/notes/:noteId
+  router.delete(
+    '/courses/:courseRef/lessons/:lessonId/notes/:noteId',
+    ...studentWriteGuard,
+    limit('lesson-notes', { windowSec: 60, max: 60 }),
+    asyncRoute(async (req, res) => {
+      const c = ctxOf(req);
+      const student = studentOf(req);
+      const course = await resolveCourse({
+        prisma: c.prisma,
+        studentId: student.userId,
+        courseRef: req.params['courseRef'] as string,
+        nowMs: c.now(),
+      });
+      const lesson = await resolveLesson(
+        c.prisma,
+        course,
+        req.params['lessonId'] as string,
+        student.userId,
+      );
+      res
+        .status(200)
+        .json(ok(await deleteLessonNote(c.prisma, student.userId, lesson.lessonId, req.params['noteId'] as string)));
+    }),
+  );
+
+  // PUT /learning/courses/:courseRef/lessons/:lessonId/bookmark
+  router.put(
+    '/courses/:courseRef/lessons/:lessonId/bookmark',
+    ...studentWriteGuard,
+    limit('lesson-notes', { windowSec: 60, max: 60 }),
+    asyncRoute(async (req, res) => {
+      const c = ctxOf(req);
+      const student = studentOf(req);
+      const course = await resolveCourse({
+        prisma: c.prisma,
+        studentId: student.userId,
+        courseRef: req.params['courseRef'] as string,
+        nowMs: c.now(),
+      });
+      const lesson = await resolveLesson(
+        c.prisma,
+        course,
+        req.params['lessonId'] as string,
+        student.userId,
+      );
+      const bookmarked = Boolean((req.body as { bookmarked?: unknown } | undefined)?.bookmarked);
+      res.status(200).json(ok(await setLessonBookmark(c.prisma, student.userId, lesson.lessonId, bookmarked)));
     }),
   );
 

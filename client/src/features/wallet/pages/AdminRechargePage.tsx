@@ -587,7 +587,28 @@ export function AdminRechargePage(): JSX.Element {
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
-                      <RequestStatus status={row.status} />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <RequestStatus status={row.status} />
+                        {row.status === 'PENDING' ? (() => {
+                          const ageHours = (Date.now() - new Date(row.createdAt).getTime()) / 3_600_000;
+                          if (ageHours < 2) return null;
+                          const urgent = ageHours >= 6;
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                urgent
+                                  ? 'bg-rejected-bg text-rejected-fg'
+                                  : 'bg-pending-bg text-pending-fg'
+                              }`}
+                            >
+                              <IconClock size={11} />
+                              {ar
+                                ? `معلّق منذ ${Math.floor(ageHours)} س`
+                                : `Pending ${Math.floor(ageHours)}h`}
+                            </span>
+                          );
+                        })() : null}
+                      </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {row.proofFilename ? (
                           <Button

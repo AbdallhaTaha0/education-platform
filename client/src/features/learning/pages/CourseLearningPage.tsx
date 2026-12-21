@@ -1,7 +1,6 @@
 /** Protected course learning page (M5): outline + player + expiry states. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useAuth } from '../../../auth';
 import { Container } from '../../../components/ui/Card';
 import {
   IconAlert,
@@ -22,7 +21,7 @@ import { DashLessonPlayer } from '../player/Player';
 import { clear as clearSession } from '../player/session';
 import { LessonAssessments } from '../../assessments/LessonAssessments';
 import { CoursePlan, useLearningLabels } from '../components/CoursePlan';
-import { LessonNotes } from '../components/LessonNotes';
+import { LessonNotesPanel } from '../components/LessonNotesPanel';
 import { ResourcesPanel } from '../materials/LessonMaterials';
 import { useLessonMaterials } from '../materials/useLessonMaterials';
 import { formatClock, formatDuration } from '../materials/duration';
@@ -47,7 +46,6 @@ export function CourseLearningPage({
 }: CourseLearningPageProps): JSX.Element {
   const t = useTranslate();
   const { lang } = useLang();
-  const { user } = useAuth();
   const { data, loading, errorCode, reload } = useOutline(courseSlug);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(initialLessonId ?? null);
   // No outline reload on progress: a reload would put the page into its loading
@@ -811,12 +809,10 @@ export function CourseLearningPage({
                   aria-labelledby="lesson-tab-notes"
                   className={belowPlayerTab !== 'notes' ? 'max-lg:hidden' : ''}
                 >
-                  <LessonNotes
-                    userId={user?.id ?? null}
+                  <LessonNotesPanel
+                    courseSlug={courseSlug}
                     lessonId={selectedLesson.lessonId}
-                    lang={lang}
                     getCurrentSeconds={() => timeGetterRef.current()}
-                    canSeek={playback.grant !== null}
                     onSeek={(seconds) => {
                       setSeekRequest({ id: Date.now(), seconds });
                       scrollSmoothIfAllowed(playerAnchorRef.current, { block: 'nearest' });

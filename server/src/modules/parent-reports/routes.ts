@@ -21,6 +21,7 @@ import type { ServerConfig } from '../../config.js';
 import { postgresViewFactsReader, type ViewFactsReader } from './viewFacts.js';
 import { courseRoster, reportCourses, studentCourseViews } from './reportService.js';
 import { generateParentReport } from './reportServer.js';
+import { mountParentReportShareAdminRoutes } from './share.js';
 
 export interface ParentReportsDeps {
   prisma: PrismaClient;
@@ -213,6 +214,8 @@ export function createParentReportsRouter(deps: ParentReportsDeps): Router {
       }
     },
   );
+
+  mountParentReportShareAdminRoutes(router, deps.prisma);
 
   return router;
 }

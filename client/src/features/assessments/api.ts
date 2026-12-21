@@ -13,6 +13,7 @@ export function errorLabel(error: unknown, ar: boolean): string {
     REVIEW_CONFLICT: ['تم تقييم هذا الحل بالفعل بواسطة مسؤول آخر أثناء مراجعتك.', 'This submission was already reviewed by another admin while you were working.'],
     REVIEW_CLAIMED: ['هذا الحل قيد المراجعة حاليًا بواسطة مسؤول آخر.', 'This submission is currently being reviewed by another admin.'],
     ASSESSMENT_CHANGED: ['تم تعديل التمرين. احفظ عملك ثم أعد تحميله.', 'The assessment changed. Keep your work and reload.'],
+    ASSESSMENT_TIME_EXPIRED: ['انتهى الوقت المحدد لهذا الاختبار ولا يمكن تسليم إجابات جديدة.', 'The time limit for this assessment has expired and new submissions are closed.'],
     ASSESSMENTS_REQUIRED: ['اجتز التقييمات المطلوبة للمتابعة.', 'Pass the required assessments to continue.'],
     CHECKING_IN_PROGRESS: ['انتظر نتيجة الإرسال الحالي قبل المحاولة التالية.', 'Wait for the current check before trying again.'],
     CHECKING_BUSY: ['خدمة التقييم مشغولة. عملك محفوظ؛ حاول لاحقًا.', 'Checking is busy. Keep your work and retry later.'],

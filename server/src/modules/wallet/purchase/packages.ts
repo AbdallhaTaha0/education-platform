@@ -5,6 +5,7 @@ import { getLogger } from '../../../logger.js';
 import { ApiError } from '../../identity/errors.js';
 import { assertUuid, rejectUnknownFields } from '../../catalog/validation.js';
 import { auditBestEffort } from '../../catalog/audit.js';
+import { grantReferralRewardIfEligible } from '../../platform-ops/referrals.js';
 import { memberInclude, loadPackageWithMembers } from '../../catalog/packages.js';
 import { effectiveSlotTuple, hasCompleteScope, isSlotBindingValid } from '../../catalog/packages-eligibility.js';
 import { publicSlotView, type PublicSlotView } from '../../catalog/packages-public.js';
@@ -800,6 +801,19 @@ export async function purchasePackage(
         : {}),
     },
   });
+
+  await grantReferralRewardIfEligible(
+    prisma,
+    studentId,
+    finalRow.id,
+    finalRow.pricePiastres,
+    outerResult.now,
+  ).catch((err) =>
+    getLogger().error(
+      { err, studentId, purchaseId: finalRow.id },
+      'referral_reward_grant_failed',
+    ),
+  );
 
   const slugs = await loadCourseSlugMap(prisma, [finalRow]);
   return formatPurchaseRow(finalRow, slugs, outerResult.now);

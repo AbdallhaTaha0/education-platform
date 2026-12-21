@@ -787,6 +787,7 @@ export default {
         // Cost-guard optimization: run 1 single D1 query to check whether any maintenance work exists
         // before acquiring any MutexDurableObject lock or running reconcilers (0 DO calls when idle).
         const nowDate = new Date();
+        const expiringHorizon = new Date(nowDate.getTime() + 72 * 60 * 60 * 1000);
         const staleCutoff = new Date(nowDate.getTime() - 3_600_000);
         const incompletePkgCutoff = new Date(nowDate.getTime() - 15 * 60 * 1000);
         const [flags] = await prisma.$queryRaw<
@@ -798,6 +799,7 @@ export default {
             hasEvent: number | bigint;
             hasSignal: number | bigint;
             hasExpiredSub: number | bigint;
+            hasExpiringSoonSub: number | bigint;
             hasUnboundOrStalePkgSlot: number | bigint;
             hasPendingPkgFulfillment: number | bigint;
             hasIncompletePkgPurchase: number | bigint;
@@ -827,6 +829,13 @@ export default {
                 )
               LIMIT 1
             ) AS hasExpiredSub,
+            EXISTS(
+              SELECT 1 FROM "Subscription" s
+              JOIN "User" u ON u.id = s."studentId" AND u.role = 'STUDENT' AND u."disabledAt" IS NULL
+              WHERE s."revokedAt" IS NULL AND s."startsAt" <= ${nowDate} AND s."expiresAt" IS NOT NULL
+                AND s."expiresAt" > ${nowDate} AND s."expiresAt" <= ${expiringHorizon}
+              LIMIT 1
+            ) AS hasExpiringSoonSub,
             ${packageReconcileProbeSql(nowDate, incompletePkgCutoff)}
         `);
 
@@ -858,11 +867,13 @@ export default {
         const hasEvent = Number(flags?.hasEvent ?? 0) > 0;
         const hasSignal = Number(flags?.hasSignal ?? 0) > 0;
         const hasExpiredSub = Number(flags?.hasExpiredSub ?? 0) > 0;
-        if (hasEvent || hasSignal || hasExpiredSub) {
+        const hasExpiringSoonSub = Number(flags?.hasExpiringSoonSub ?? 0) > 0;
+        if (hasEvent || hasSignal || hasExpiredSub || hasExpiringSoonSub) {
           await runNotificationDeliveryPass(prisma, publisher, Date.now, {
             hasEvent,
             hasSignal,
             hasExpiredSub,
+            hasExpiringSoonSub,
           });
         }
 
