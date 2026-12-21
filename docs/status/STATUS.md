@@ -8,7 +8,7 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 2.9
+version: 3.0
 date: 2026-12-21
 ---
 
@@ -106,7 +106,7 @@ date: 2026-12-21
 ## Decisions Needed
 - None (awaiting Paymob website review approval & API keys before sandbox refund verification and flipping `PAYMOB_ENABLED = "true"`).
 
-## Post-Deploy Owner Activations (One-Time, Zero Outage)
-- **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).
-- **`RISK-01`:** Provision isolated `fayq-db-backups-prod` R2 bucket + set GitHub secret `D1_BACKUP_AGE_PUBLIC_KEY` (`docs/07-operations/d1-backup-restore-runbook.md`).
-- **`RISK-02`:** Enable Cloudflare Access Zero Trust MFA policy on `fayqedu.com/api/admin/*` (`docs/07-operations/admin-mfa-cloudflare-access.md`).
+## Post-Deploy Owner Activations (Verified Active)
+- **`RISK-01` (Verified Active):** Isolated R2 bucket `fayq-db-backups-prod` exists (`2026-12-20T16:20:13Z`), GitHub secret `D1_BACKUP_AGE_PUBLIC_KEY` is set (`2026-12-20T16:18:44Z`), and `.github/workflows/d1-backup.yml` succeeded on manual dispatch (`2026-12-20T16:49:55Z`, `37s`) and daily schedule (`2026-12-21T09:57:24Z`, `34s`).
+- **`RISK-02` (Verified Active):** Cloudflare Access Zero Trust enforces `302` redirect to `green-morning-cd7a.cloudflareaccess.com` on `https://fayqedu.com/api/admin/users`, `https://www.fayqedu.com/api/admin/users`, and `https://fayqedu.com/api/admin/payments/paymob`; public `https://fayqedu.com/api/health/ready` remains `200 OK`.
+- **`RISK-03` (Verified Active):** Production Worker secret `PASSWORD_PEPPER` (`secret_text`) confirmed present via `wrangler secret list`.
