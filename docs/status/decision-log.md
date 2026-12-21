@@ -4,7 +4,7 @@ status: approved
 inputs:
   - PROJECT.md
   - docs/04-risk/risk-register.md
-version: 1.5
+version: 1.6
 date: 2026-12-21
 ---
 
@@ -23,3 +23,4 @@ date: 2026-12-21
 | D-009 | 2026-12-20 | Tier 3 | Owner explicitly approved rewriting `Codex <codex@users.noreply.github.com>` author/committer metadata on `main` to `AbdallhaTaha0 <AT010Abdallha@gmail.com>` and force-pushing `origin/main` via `--force-with-lease` (`deployment`, `dev`, and `testing` untouched) | Removes `codex` from GitHub's Contributors list with identical tree SHA (`04c1bc8abb3f8447570cb7cb3ade90284589a225`) and zero production redeploy | Owner (explicit session approval: "Approve Option A") | `git shortlog -sne main` |
 | D-010 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-020` (`main @ c8cd46b`, guarded hard-delete of 0-purchase packages; no D1 migration needed) to `https://fayqedu.com` via local `wrangler deploy` | All tests, builds, `gitleaks`, and `role-judge` (`judge-package-delete-001.md`) **`ACCEPTED`** | Owner (explicit session approval: "deploy") | `docs/handoffs/judge-package-delete-001.md` |
 | D-011 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-021` (`main @ 70e1d36`, 2-step Google registration + consistent owned-course `Open course` UX; zero backend/DB changes) to `https://fayqedu.com` via local `wrangler deploy` | All client checks (`62/62` / `500/500`), Cloudflare build, Wrangler dry-run, `gitleaks`, and `role-judge` (`judge-ux-refactors-001.md` v1.1) **`ACCEPTED`** | Owner (explicit session approval: "Deploy") | `docs/handoffs/judge-ux-refactors-001.md` |
+| D-012 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-022` (`main @ d4d2509`, block already-registered Google accounts during register & return to Verify with Google Step 1; no D1 migration) to `https://fayqedu.com` via local `wrangler deploy` | Server targeted Vitest (`12/12`), `typecheck`/`build`, client (`62/62` / `501/501`), Cloudflare build, Wrangler dry-run, `gitleaks`, and `role-judge` (`judge-google-register-exists-001.md`) **`ACCEPTED`** | Owner (explicit session approval: "Deploy") | `docs/handoffs/judge-google-register-exists-001.md` |

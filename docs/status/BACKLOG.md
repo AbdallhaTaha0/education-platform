@@ -9,7 +9,7 @@ inputs:
   - docs/05-test/build-verification-report.md
   - docs/handoffs/judge-onboarding-001.md
   - docs/handoffs/judge-release-001.md
-version: 1.3
+version: 1.4
 date: 2026-12-21
 ---
 
@@ -38,4 +38,4 @@ date: 2026-12-21
 | T-019 | Execute independent code review, QA test plan/suite, security check (`secret-scan.ps1`), and final `role-judge` audit for Auto-Linked Packages | `role-code-reviewer` + `role-qa` + `role-security-risk` -> `role-judge` | T-017, T-018 | `role-code-reviewer` APPROVED, QA report PASS, security check PASS, `role-judge` `ACCEPTED` | ACCEPTED (`judge-packages-001.md`) | Done |
 | T-020 | Implement guarded hard-delete (`DELETE /admin/catalog/packages/:id` + Admin UI) allowing delete only when `PackagePurchase` count is `0` (`409 PACKAGE_HAS_PURCHASES` otherwise) | `role-backend` + `role-frontend` -> `role-judge` | `D-008` | Locked on `package:{id}`, `PACKAGE_DELETED` audit, cache purge, bilingual Delete button/dialog gated on `existingPurchaseCount === 0`, tests & builds green | ACCEPTED (`judge-package-delete-001.md`) | Done |
 | T-021 | Implement 2-step Google registration (omit redundant Email input, focused Verify with Google Step 1) and consistent owned-course `Open course` UX across Landing, Catalog, Offer, and Purchase pages | `role-frontend` -> `role-judge` | Owner UX request | Shared `useOwnedCourseIds` / `activeCourseIdsFromSubscriptions` (0 anon requests), dark-mode-safe `Owned` pill, `Open course` CTA to `#/learn/:slug`, `62/62` client tests (`500/500`) & build green | ACCEPTED (`judge-ux-refactors-001.md`) | Done |
-| T-022 | Block already-registered Google accounts during registration OAuth callback (`/#/register?google=exists`), clear verified-email cookie, and show bilingual warning banner returning to Step 1 Verify with Google | `role-backend` + `role-frontend` -> `role-judge` | Owner bugfix request | Zero session cookies & zero role/disabled leakage (`select: { id: true }`), EN/AR warning banner with `#/login` link on Step 1, server (`12/12`) & client (`62/62` / `501/501`) tests & builds green | ACCEPTED (`judge-google-register-exists-001.md`) | Done (Deploy pending Tier 3) |
+| T-022 | Block already-registered Google accounts during registration OAuth callback (`/#/register?google=exists`), clear verified-email cookie, and show bilingual warning banner returning to Step 1 Verify with Google | `role-backend` + `role-frontend` -> `role-judge` | Owner bugfix request | Zero session cookies & zero role/disabled leakage (`select: { id: true }`), EN/AR warning banner with `#/login` link on Step 1, server (`12/12`) & client (`62/62` / `501/501`) tests & builds green | ACCEPTED (`judge-google-register-exists-001.md`) | Done |
