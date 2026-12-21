@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { ok } from '../identity/errors.js';
 import {
   rateLimit,
+  requireAdmin,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
@@ -12,8 +13,10 @@ import { authOf } from '../wallet/routes/auth.js';
 import { readPaymobConfig, type PaymobConfig } from './config.js';
 import type { PaymobFetch } from './client.js';
 import {
+  adminRefundPaymobPayment,
   getPaymobPaymentStatus,
   handlePaymobWebhook,
+  listAdminPaymobPayments,
   startPaymobCheckout,
 } from './service.js';
 
@@ -90,6 +93,70 @@ export function createPaymentsRouter(deps: PaymentsRouterDeps): Router {
           getCfg(),
           req.query['hmac'],
           req.body,
+        );
+        res.set('Cache-Control', 'no-store').json(ok(result));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  return router;
+}
+
+export interface PaymentsAdminRouterDeps {
+  prisma: PrismaClient;
+  env?: NodeJS.ProcessEnv;
+  paymobConfig?: PaymobConfig;
+  passwordPepper?: string;
+  fetchFn?: PaymobFetch;
+}
+
+const adminRead = [requireAuth, requireAdmin];
+const adminWrite = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+
+export function createPaymentsAdminRouter(deps: PaymentsAdminRouterDeps): Router {
+  const router = Router();
+  const getCfg = () => deps.paymobConfig ?? readPaymobConfig(deps.env ?? process.env);
+
+  router.get(
+    '/payments/paymob',
+    ...adminRead,
+    rateLimit('admin-paymob-read', { windowSec: 60, max: 60 }),
+    async (req, res, next) => {
+      try {
+        const status = typeof req.query['status'] === 'string' ? req.query['status'] : undefined;
+        const page = Number(req.query['page'] ?? 1);
+        const pageSize = Number(req.query['pageSize'] ?? 20);
+        const result = await listAdminPaymobPayments(deps.prisma, {
+          ...(status ? { status } : {}),
+          page: Number.isFinite(page) ? page : 1,
+          pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+        });
+        res.set('Cache-Control', 'no-store').json(ok(result));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/payments/paymob/:paymentId/refund',
+    ...adminWrite,
+    rateLimit('admin-paymob-refund', { windowSec: 60, max: 10 }),
+    async (req, res, next) => {
+      try {
+        const { userId } = authOf(req);
+        const result = await adminRefundPaymobPayment(
+          deps.prisma,
+          getCfg(),
+          {
+            paymentId: String(req.params.paymentId ?? ''),
+            adminUserId: userId,
+            body: req.body ?? {},
+            ...(deps.passwordPepper ? { passwordPepper: deps.passwordPepper } : {}),
+          },
+          deps.fetchFn,
         );
         res.set('Cache-Control', 'no-store').json(ok(result));
       } catch (err) {

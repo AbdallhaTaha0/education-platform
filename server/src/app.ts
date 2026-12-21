@@ -28,7 +28,7 @@ import { createSupportRouter } from './modules/support/routes.js';
 import { createParentReportsRouter } from './modules/parent-reports/index.js';
 import { createPublicParentReportRouter } from './modules/parent-reports/share.js';
 import { createPlatformOpsRouter } from './modules/platform-ops/routes.js';
-import { createPaymentsRouter } from './modules/payments/routes.js';
+import { createPaymentsAdminRouter, createPaymentsRouter } from './modules/payments/routes.js';
 import { isPaymobEnabled } from './modules/payments/config.js';
 import { isManualRechargeEnabled } from './modules/wallet/routes/student.js';
 
@@ -180,8 +180,16 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   // Admin review endpoints (guards inside the router).
   app.use('/admin', wallet.adminRouter);
 
-  // Paymob Unified Checkout (hosted redirect) & HMAC-SHA512 webhook (ADR-0002 / D-015).
+  // Paymob Unified Checkout (hosted redirect) & HMAC-SHA512 webhook (ADR-0002 / D-015 / D-021).
   app.use('/payments', createPaymentsRouter({ prisma: deps.prisma, env }));
+  app.use(
+    '/admin',
+    createPaymentsAdminRouter({
+      prisma: deps.prisma,
+      env,
+      ...(deps.config.argon2.pepper ? { passwordPepper: deps.config.argon2.pepper } : {}),
+    }),
+  );
 
   // Protected learning, playback, progress and expiry (M5) — same app.
   const learningDeps = {

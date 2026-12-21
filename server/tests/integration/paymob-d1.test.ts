@@ -5,10 +5,13 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  adminRefundPaymobPayment,
   getPaymobPaymentStatus,
   handlePaymobWebhook,
+  listAdminPaymobPayments,
   startPaymobCheckout,
 } from '../../src/modules/payments/service.js';
+import { hashPassword } from '../../src/modules/identity/password.js';
 import { computePaymobTransactionHmac } from '../../src/modules/payments/hmac.js';
 import type { PaymobConfig } from '../../src/modules/payments/config.js';
 
@@ -373,11 +376,16 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
     expect(recovered.subscriptions[0]?.courseId).toBe(courseId);
   });
 
-  it('MEDIUM-1: logs and audits post-paid refund/void webhooks without losing them', async () => {
+  it('T-032: refund/void webhook transitions status, revokes subscription & upcoming presale slots, and deduplicates replay', async () => {
+    const nowIso = new Date().toISOString();
+    const webhookRefundStudentId = randomUUID();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${webhookRefundStudentId}','whrefund@fayq.local','+201000000177','Webhook Refund Student','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
     const started = await startPaymobCheckout(
       prisma,
       cfg,
-      studentId,
+      webhookRefundStudentId,
       { targetType: 'PACKAGE', targetId: packageId },
       mockFetch,
     );
@@ -395,15 +403,152 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
     });
     expect(refundRes).toMatchObject({
       ok: true,
-      idempotent: true,
-      status: 'PAID',
+      status: 'REFUNDED',
       postPaidEvent: 'REFUNDED',
+      revokedSubscriptionsCount: 1,
+      cancelledUpcomingSlotsCount: 2,
     });
 
-    const auditRow = await prisma.auditEvent.findFirst({
+    const payment = await prisma.paymobPayment.findUniqueOrThrow({ where: { id: started.paymentId } });
+    expect(payment.status).toBe('REFUNDED');
+    expect(payment.refundedAmountPiastres).toBe(45000);
+    expect(payment.refundedAt).not.toBeNull();
+
+    const activeSubs = await prisma.subscription.count({
+      where: { packagePurchaseId: payment.purchaseId!, revokedAt: null },
+    });
+    expect(activeSubs).toBe(0);
+
+    const skippedItems = await prisma.packagePurchaseItem.count({
+      where: { purchaseId: payment.purchaseId!, skipReason: 'REFUNDED' },
+    });
+    expect(skippedItems).toBe(2);
+
+    // Replay must return idempotently with zero duplicate AuditEvents (SEC-05).
+    const replay = await handlePaymobWebhook(prisma, cfg, refundHmac, {
+      type: 'TRANSACTION',
+      obj: refundObj,
+    });
+    expect(replay).toMatchObject({ ok: true, idempotent: true, status: 'REFUNDED' });
+    const auditCount = await prisma.auditEvent.count({
       where: { action: 'PAYMOB_PAYMENT_REFUNDED_OR_VOIDED', entityId: started.paymentId },
     });
-    expect(auditRow).not.toBeNull();
+    expect(auditCount).toBe(1);
+  });
+
+  it('T-032: step-up adminRefundPaymobPayment verifies password, calls Paymob refund API, revokes entitlements, and is idempotent', async () => {
+    const nowIso = new Date().toISOString();
+    const adminId = randomUUID();
+    const refundStudentId = randomUUID();
+    const adminHash = await hashPassword('StrongAdmin#2026', {
+      memoryKb: 1024,
+      timeCost: 1,
+      parallelism: 1,
+      pepper: 'pepper-test',
+    });
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${adminId}','admin-refund@fayq.local','+201000000199','Admin','${adminHash}','ADMIN','${nowIso}','${nowIso}')`,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${refundStudentId}','refbuyer@fayq.local','+201000000188','Refund Student','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+
+    const started = await startPaymobCheckout(
+      prisma,
+      cfg,
+      refundStudentId,
+      { targetType: 'PACKAGE', targetId: packageId },
+      mockFetch,
+    );
+    // Not PAID yet -> 409
+    await expect(
+      adminRefundPaymobPayment(
+        prisma,
+        cfg,
+        {
+          paymentId: started.paymentId,
+          adminUserId: adminId,
+          body: { adminPassword: 'StrongAdmin#2026', reason: 'Too early' },
+          passwordPepper: 'pepper-test',
+        },
+        mockFetch,
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'PAYMENT_NOT_REFUNDABLE' });
+
+    const paidPayload = buildSignedPayload(started.merchantOrderId, 45000, 10007, true);
+    await handlePaymobWebhook(prisma, cfg, paidPayload.hmac, paidPayload.body);
+
+    // Wrong admin password -> 401
+    await expect(
+      adminRefundPaymobPayment(
+        prisma,
+        cfg,
+        {
+          paymentId: started.paymentId,
+          adminUserId: adminId,
+          body: { adminPassword: 'WrongPassword!', reason: 'Student request' },
+          passwordPepper: 'pepper-test',
+        },
+        mockFetch,
+      ),
+    ).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+
+    let capturedUrl = '';
+    const refundFetch = async (url: string) => {
+      capturedUrl = url;
+      return new Response(JSON.stringify({ id: 90007, success: true, is_refunded: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+
+    const result = await adminRefundPaymobPayment(
+      prisma,
+      cfg,
+      {
+        paymentId: started.paymentId,
+        adminUserId: adminId,
+        body: { adminPassword: 'StrongAdmin#2026', reason: 'Within 14 days unwatched', mode: 'REFUND' },
+        passwordPepper: 'pepper-test',
+      },
+      refundFetch,
+    );
+    expect(capturedUrl).toBe('https://accept.paymob.com/api/acceptance/void_refund/refund');
+    expect(result).toMatchObject({
+      alreadyRefunded: false,
+      status: 'REFUNDED',
+      refundedAmountPiastres: 45000,
+      refundTransactionId: '90007',
+      revokedSubscriptionsCount: 1,
+      cancelledUpcomingSlotsCount: 2,
+    });
+
+    const list = await listAdminPaymobPayments(prisma, { status: 'REFUNDED', page: 1, pageSize: 10 });
+    expect(list.payments.some((p) => p.id === started.paymentId)).toBe(true);
+
+    const audit = await prisma.auditEvent.findFirst({
+      where: { action: 'ADMIN_PAYMOB_REFUND_ISSUED', entityId: started.paymentId },
+    });
+    expect(audit).not.toBeNull();
+
+    // Idempotent second call does not invoke Paymob again
+    let calledAgain = false;
+    const second = await adminRefundPaymobPayment(
+      prisma,
+      cfg,
+      {
+        paymentId: started.paymentId,
+        adminUserId: adminId,
+        body: { adminPassword: 'StrongAdmin#2026', reason: 'Retry' },
+        passwordPepper: 'pepper-test',
+      },
+      async () => {
+        calledAgain = true;
+        return new Response('{}', { status: 200 });
+      },
+    );
+    expect(calledAgain).toBe(false);
+    expect(second).toMatchObject({ alreadyRefunded: true, status: 'REFUNDED' });
   });
 
   it('SEC-02: rejects unknown body fields on startPaymobCheckout', async () => {

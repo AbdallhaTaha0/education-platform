@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { getLogger } from '../../logger.js';
 import { ApiError } from '../identity/errors.js';
+import { verifyPassword } from '../identity/password.js';
 import { auditBestEffort } from '../catalog/audit.js';
 import { rejectUnknownFields } from '../catalog/validation.js';
 import { loadPackageWithMembers } from '../catalog/packages.js';
@@ -17,7 +18,12 @@ import { evaluateCoverage } from '../wallet/purchase/packages.js';
 import { computeCouponDiscount, deterministicPurchaseId } from '../wallet/purchase/service.js';
 import { grantReferralRewardIfEligible } from '../platform-ops/referrals.js';
 import type { PaymobConfig } from './config.js';
-import { createPaymobIntention, type PaymobFetch } from './client.js';
+import {
+  createPaymobIntention,
+  refundPaymobTransaction,
+  voidPaymobTransaction,
+  type PaymobFetch,
+} from './client.js';
 import { verifyPaymobTransactionHmac } from './hmac.js';
 
 const DAY_MS = 86_400_000;
@@ -632,11 +638,16 @@ export async function handlePaymobWebhook(
       getLogger().warn({ merchantOrderId }, 'paymob_webhook_unknown_order');
       return { ok: true, ignored: true, reason: 'UNKNOWN_ORDER' };
     }
+    if (payment.status === 'REFUNDED' || payment.status === 'VOIDED') {
+      return { ok: true, idempotent: true, status: payment.status };
+    }
     if (payment.status === 'PAID') {
       const isRefunded = txObj['is_refunded'] === true;
       const isVoided = txObj['is_voided'] === true;
       if (isRefunded || isVoided) {
         const postPaidEvent = isRefunded ? 'REFUNDED' : 'VOIDED';
+        const reason = isRefunded ? 'Paymob refund webhook' : 'Paymob void webhook';
+        const now = new Date();
         getLogger().warn(
           {
             merchantOrderId: payment.merchantOrderId,
@@ -646,6 +657,21 @@ export async function handlePaymobWebhook(
           },
           'paymob_post_paid_refund_or_void',
         );
+        await prisma.paymobPayment.update({
+          where: { id: payment.id },
+          data: {
+            status: postPaidEvent,
+            refundedAt: now,
+            refundedAmountPiastres: payment.amountPiastres,
+            refundTransactionId: paymobTxId,
+            refundReason: isRefunded ? 'PAYMOB_WEBHOOK_REFUND' : 'PAYMOB_WEBHOOK_VOID',
+          },
+        });
+        const revoked = await revokeRefundedEntitlements(prisma, payment, {
+          revokedByUserId: null,
+          reason,
+          now,
+        });
         await auditBestEffort(prisma, {
           actorUserId: payment.studentId,
           action: 'PAYMOB_PAYMENT_REFUNDED_OR_VOIDED',
@@ -657,9 +683,15 @@ export async function handlePaymobWebhook(
             purchaseId: payment.purchaseId,
             isRefunded,
             isVoided,
+            ...revoked,
           },
         });
-        return { ok: true, idempotent: true, status: 'PAID', postPaidEvent };
+        return {
+          ok: true,
+          status: postPaidEvent,
+          postPaidEvent,
+          ...revoked,
+        };
       }
       return { ok: true, idempotent: true, status: 'PAID' };
     }
@@ -781,4 +813,241 @@ export async function getPaymobPaymentStatus(
     paidAt: payment.paidAt ? payment.paidAt.toISOString() : null,
     createdAt: payment.createdAt.toISOString(),
   };
+}
+
+const ADMIN_REFUND_FIELDS = new Set(['adminPassword', 'reason', 'mode']);
+const ADMIN_PAYMENT_STATUSES = new Set(['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDED', 'VOIDED']);
+
+/**
+ * Idempotently revokes active subscriptions and marks any unfulfilled presale
+ * PackagePurchaseItem slots as REFUNDED so future published courses never auto-unlock.
+ */
+export async function revokeRefundedEntitlements(
+  prisma: PrismaClient,
+  payment: { targetType: string; purchaseId: string | null },
+  options: { revokedByUserId: string | null; reason: string; now: Date },
+): Promise<{ revokedSubscriptionsCount: number; cancelledUpcomingSlotsCount: number }> {
+  if (!payment.purchaseId) {
+    return { revokedSubscriptionsCount: 0, cancelledUpcomingSlotsCount: 0 };
+  }
+  const safeReason = options.reason.trim().slice(0, 240) || 'Refunded';
+  if (payment.targetType === 'COURSE_PLAN') {
+    const subs = await prisma.subscription.updateMany({
+      where: { purchaseId: payment.purchaseId, revokedAt: null },
+      data: {
+        revokedAt: options.now,
+        revokedByUserId: options.revokedByUserId,
+        revokedReason: safeReason,
+      },
+    });
+    return { revokedSubscriptionsCount: subs.count, cancelledUpcomingSlotsCount: 0 };
+  }
+  const subs = await prisma.subscription.updateMany({
+    where: { packagePurchaseId: payment.purchaseId, revokedAt: null },
+    data: {
+      revokedAt: options.now,
+      revokedByUserId: options.revokedByUserId,
+      revokedReason: safeReason,
+    },
+  });
+  const slots = await prisma.packagePurchaseItem.updateMany({
+    where: {
+      purchaseId: payment.purchaseId,
+      fulfilledAt: null,
+      skipReason: null,
+    },
+    data: { skipReason: 'REFUNDED' },
+  });
+  return {
+    revokedSubscriptionsCount: subs.count,
+    cancelledUpcomingSlotsCount: slots.count,
+  };
+}
+
+export async function listAdminPaymobPayments(
+  prisma: PrismaClient,
+  query: { status?: string; page?: number; pageSize?: number },
+) {
+  const page = Math.max(1, Math.trunc(query.page ?? 1));
+  const pageSize = Math.min(50, Math.max(1, Math.trunc(query.pageSize ?? 20)));
+  const rawStatus = typeof query.status === 'string' ? query.status.trim().toUpperCase() : '';
+  const where = rawStatus && ADMIN_PAYMENT_STATUSES.has(rawStatus) ? { status: rawStatus } : {};
+
+  const [total, rows] = await Promise.all([
+    prisma.paymobPayment.count({ where }),
+    prisma.paymobPayment.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        student: {
+          select: { id: true, displayName: true, email: true, phone: true },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    payments: rows.map((p) => ({
+      id: p.id,
+      merchantOrderId: p.merchantOrderId,
+      targetType: p.targetType,
+      targetId: p.targetId,
+      couponCode: p.couponCode,
+      amountPiastres: p.amountPiastres,
+      currency: p.currency,
+      status: p.status,
+      paymobTransactionId: p.paymobTransactionId,
+      purchaseId: p.purchaseId,
+      failureReason: p.failureReason,
+      paidAt: p.paidAt ? p.paidAt.toISOString() : null,
+      refundedAt: p.refundedAt ? p.refundedAt.toISOString() : null,
+      refundedAmountPiastres: p.refundedAmountPiastres,
+      refundTransactionId: p.refundTransactionId,
+      refundReason: p.refundReason,
+      refundedByUserId: p.refundedByUserId,
+      createdAt: p.createdAt.toISOString(),
+      student: p.student,
+    })),
+    pagination: { page, pageSize, total },
+  };
+}
+
+export async function adminRefundPaymobPayment(
+  prisma: PrismaClient,
+  cfg: PaymobConfig,
+  input: {
+    paymentId: string;
+    adminUserId: string;
+    body: unknown;
+    passwordPepper?: string;
+  },
+  fetchFn?: PaymobFetch,
+) {
+  rejectUnknownFields(input.body, ADMIN_REFUND_FIELDS);
+  const body = (input.body ?? {}) as Record<string, unknown>;
+  const adminPassword = body['adminPassword'];
+  const rawReason = body['reason'];
+  const rawMode = body['mode'];
+
+  if (typeof adminPassword !== 'string' || adminPassword.length === 0 || adminPassword.length > 256) {
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Admin password is required.');
+  }
+  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  if (!reason || reason.length > 240) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'A refund reason (1-240 chars) is required.', {
+      field: 'reason',
+    });
+  }
+  const mode: 'REFUND' | 'VOID' = rawMode === 'VOID' ? 'VOID' : rawMode === undefined || rawMode === 'REFUND' ? 'REFUND' : (() => {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Mode must be REFUND or VOID.', { field: 'mode' });
+  })();
+
+  const admin = await prisma.user.findUnique({
+    where: { id: input.adminUserId },
+    select: { id: true, role: true, disabledAt: true, passwordHash: true },
+  });
+  if (!admin || admin.role !== 'ADMIN' || admin.disabledAt !== null) {
+    throw new ApiError(403, 'FORBIDDEN', 'Admin access is required.');
+  }
+  const passwordOk = await verifyPassword(admin.passwordHash, adminPassword, input.passwordPepper);
+  if (!passwordOk) {
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Admin password is incorrect.');
+  }
+
+  const cleanPaymentId = input.paymentId.trim();
+  if (!cleanPaymentId || cleanPaymentId.length > 80) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid payment ID.');
+  }
+  const initial = await prisma.paymobPayment.findUnique({ where: { id: cleanPaymentId } });
+  if (!initial) {
+    throw new ApiError(404, 'NOT_FOUND', 'Paymob payment not found.');
+  }
+
+  return withEntityLocks([`paymob:${initial.merchantOrderId}`], async () => {
+    const payment = await prisma.paymobPayment.findUnique({ where: { id: cleanPaymentId } });
+    if (!payment) {
+      throw new ApiError(404, 'NOT_FOUND', 'Paymob payment not found.');
+    }
+    if (payment.status === 'REFUNDED' || payment.status === 'VOIDED') {
+      return {
+        alreadyRefunded: true,
+        paymentId: payment.id,
+        merchantOrderId: payment.merchantOrderId,
+        status: payment.status,
+        refundedAmountPiastres: payment.refundedAmountPiastres,
+        refundTransactionId: payment.refundTransactionId,
+        refundedAt: payment.refundedAt ? payment.refundedAt.toISOString() : null,
+        revokedSubscriptionsCount: 0,
+        cancelledUpcomingSlotsCount: 0,
+      };
+    }
+    if (payment.status !== 'PAID') {
+      throw new ApiError(409, 'PAYMENT_NOT_REFUNDABLE', 'Only PAID Paymob payments can be refunded or voided.');
+    }
+    if (!payment.paymobTransactionId) {
+      throw new ApiError(409, 'MISSING_PAYMOB_TRANSACTION_ID', 'This payment has no recorded Paymob transaction ID.');
+    }
+    if (!cfg.secretKey) {
+      throw new ApiError(503, 'PAYMOB_NOT_CONFIGURED', 'Paymob secret key is not configured.');
+    }
+
+    const gatewayResult =
+      mode === 'VOID'
+        ? await voidPaymobTransaction(cfg, { transactionId: payment.paymobTransactionId }, fetchFn)
+        : await refundPaymobTransaction(
+            cfg,
+            { transactionId: payment.paymobTransactionId, amountPiastres: payment.amountPiastres },
+            fetchFn,
+          );
+
+    const now = new Date();
+    const nextStatus = mode === 'VOID' ? 'VOIDED' : 'REFUNDED';
+    await prisma.paymobPayment.update({
+      where: { id: payment.id },
+      data: {
+        status: nextStatus,
+        refundedAt: now,
+        refundedAmountPiastres: payment.amountPiastres,
+        refundTransactionId: gatewayResult.transactionId,
+        refundReason: reason,
+        refundedByUserId: input.adminUserId,
+      },
+    });
+
+    const revoked = await revokeRefundedEntitlements(prisma, payment, {
+      revokedByUserId: input.adminUserId,
+      reason,
+      now,
+    });
+
+    await auditBestEffort(prisma, {
+      actorUserId: input.adminUserId,
+      action: 'ADMIN_PAYMOB_REFUND_ISSUED',
+      entityType: 'PaymobPayment',
+      entityId: payment.id,
+      metadata: {
+        merchantOrderId: payment.merchantOrderId,
+        paymobTransactionId: payment.paymobTransactionId,
+        refundTransactionId: gatewayResult.transactionId,
+        purchaseId: payment.purchaseId,
+        amountPiastres: payment.amountPiastres,
+        mode,
+        reason,
+        ...revoked,
+      },
+    });
+
+    return {
+      alreadyRefunded: false,
+      paymentId: payment.id,
+      merchantOrderId: payment.merchantOrderId,
+      status: nextStatus,
+      refundedAmountPiastres: payment.amountPiastres,
+      refundTransactionId: gatewayResult.transactionId,
+      refundedAt: now.toISOString(),
+      ...revoked,
+    };
+  });
 }

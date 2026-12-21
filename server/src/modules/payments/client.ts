@@ -101,3 +101,91 @@ export async function createPaymobIntention(
 
   return { intentionId: intentionId || clientSecret.slice(0, 32), clientSecret, checkoutUrl };
 }
+
+export interface PaymobRefundOrVoidResult {
+  transactionId: string;
+  success: boolean;
+}
+
+export async function refundPaymobTransaction(
+  cfg: PaymobConfig,
+  input: { transactionId: string; amountPiastres: number },
+  fetchFn: PaymobFetch = fetch,
+): Promise<PaymobRefundOrVoidResult> {
+  if (!cfg.secretKey) {
+    throw new ApiError(503, 'PAYMOB_NOT_CONFIGURED', 'Paymob secret key is not configured.');
+  }
+  let response: Response;
+  try {
+    response = await fetchFn(`${cfg.apiBase}/api/acceptance/void_refund/refund`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Token ${cfg.secretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        transaction_id: input.transactionId,
+        amount_cents: input.amountPiastres,
+      }),
+    });
+  } catch {
+    throw new ApiError(502, 'PAYMOB_UNAVAILABLE', 'Unable to reach Paymob right now.');
+  }
+  if (!response.ok) {
+    throw new ApiError(502, 'PAYMOB_REFUND_FAILED', 'Paymob rejected the refund request.');
+  }
+  const json = (await response.json().catch(() => null)) as {
+    id?: unknown;
+    success?: unknown;
+    is_refunded?: unknown;
+  } | null;
+  if (json && json.success === false) {
+    throw new ApiError(502, 'PAYMOB_REFUND_FAILED', 'Paymob did not approve the refund.');
+  }
+  const txId =
+    json?.id !== undefined && json?.id !== null && String(json.id).trim()
+      ? String(json.id).trim()
+      : input.transactionId;
+  return { transactionId: txId, success: true };
+}
+
+export async function voidPaymobTransaction(
+  cfg: PaymobConfig,
+  input: { transactionId: string },
+  fetchFn: PaymobFetch = fetch,
+): Promise<PaymobRefundOrVoidResult> {
+  if (!cfg.secretKey) {
+    throw new ApiError(503, 'PAYMOB_NOT_CONFIGURED', 'Paymob secret key is not configured.');
+  }
+  let response: Response;
+  try {
+    response = await fetchFn(`${cfg.apiBase}/api/acceptance/void_refund/void`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Token ${cfg.secretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        transaction_id: input.transactionId,
+      }),
+    });
+  } catch {
+    throw new ApiError(502, 'PAYMOB_UNAVAILABLE', 'Unable to reach Paymob right now.');
+  }
+  if (!response.ok) {
+    throw new ApiError(502, 'PAYMOB_REFUND_FAILED', 'Paymob rejected the void request.');
+  }
+  const json = (await response.json().catch(() => null)) as {
+    id?: unknown;
+    success?: unknown;
+    is_voided?: unknown;
+  } | null;
+  if (json && json.success === false) {
+    throw new ApiError(502, 'PAYMOB_REFUND_FAILED', 'Paymob did not approve the void.');
+  }
+  const txId =
+    json?.id !== undefined && json?.id !== null && String(json.id).trim()
+      ? String(json.id).trim()
+      : input.transactionId;
+  return { transactionId: txId, success: true };
+}

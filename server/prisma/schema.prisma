@@ -1349,9 +1349,14 @@ model PaymobPayment {
   paymobTransactionId String?   @unique
   purchaseId          String?
   failureReason       String?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  paidAt              DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  paidAt                 DateTime?
+  refundedAt             DateTime?
+  refundedAmountPiastres Int?
+  refundTransactionId    String?
+  refundReason           String?
+  refundedByUserId       String?
 
   @@index([studentId, createdAt])
   @@index([status, createdAt])
