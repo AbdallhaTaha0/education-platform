@@ -1,3 +1,4 @@
+import { normalizeHash } from '../../routes';
 import { purchaseAfterLogin } from '../purchase/loginRedirect';
 
 const SAFE_STUDENT_RETURN =
@@ -12,8 +13,9 @@ function isSafeStudentReturn(target: string): boolean {
 /** Build a login hash that safely returns to the student's current route after sign-in. */
 export function loginHashWithReturn(targetHash: string, expired = false): string {
   const params = new URLSearchParams();
-  if (isSafeStudentReturn(targetHash)) {
-    params.set('next', targetHash);
+  const normalized = normalizeHash(targetHash);
+  if (isSafeStudentReturn(normalized)) {
+    params.set('next', normalized);
   }
   if (expired) {
     params.set('reason', 'expired');
@@ -24,9 +26,10 @@ export function loginHashWithReturn(targetHash: string, expired = false): string
 
 /** Resolve the post-login destination, falling back to #/account for unsafe targets. */
 export function afterLoginHash(loginHash: string): string {
-  const next = new URLSearchParams(loginHash.split('?')[1] ?? '').get('next');
-  if (!next) return '#/account';
-  if (/^#\/purchase\//.test(next)) return purchaseAfterLogin(loginHash);
+  const rawNext = new URLSearchParams(loginHash.split('?')[1] ?? '').get('next');
+  if (!rawNext) return '#/account';
+  const next = normalizeHash(rawNext);
+  if (/^#\/purchase\//.test(next)) return purchaseAfterLogin(`#/login?next=${encodeURIComponent(next)}`);
   return isSafeStudentReturn(next) ? next : '#/account';
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { adminCourseIdFromHash, adminRechargeRequestIdFromHash, assessmentIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, packageIdFromHash, planIdFromHash, resetTokenFromHash, routeFromHash, safeDecode, slugFromHash, type Route } from './routes';
+import { adminCourseIdFromHash, adminRechargeRequestIdFromHash, assessmentIdFromHash, learnLessonFromHash, learnResumeFromHash, learnSlugFromHash, normalizeHash, packageIdFromHash, planIdFromHash, resetTokenFromHash, resolveRoute, routeFromHash, safeDecode, slugFromHash, type Route } from './routes';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -112,10 +112,70 @@ describe('student and admin journey route mapping', () => {
     expect(routeFromHash()).toBe('dashboard');
 
     location('#/courses/');
-    expect(routeFromHash()).toBe('not-found');
+    expect(routeFromHash()).toBe('courses');
+    expect(resolveRoute().canonicalHash).toBe('#/courses');
     location('#/purchase/?utm_source=x');
     expect(routeFromHash()).toBe('not-found');
     location('#/assessment/');
     expect(routeFromHash()).toBe('not-found');
+  });
+
+  it('normalizes trailing slashes, duplicate slashes, casing, slash-less routes, and aliases', () => {
+    expect(normalizeHash('#/wallet/')).toBe('#/wallet');
+    expect(normalizeHash('#//wallet//recharge//')).toBe('#/wallet/recharge');
+    expect(normalizeHash('#/Wallet')).toBe('#/wallet');
+    expect(normalizeHash('#/ADMIN/Catalog/')).toBe('#/admin/catalog');
+    expect(normalizeHash('#wallet')).toBe('#/wallet');
+    expect(normalizeHash('#login?next=%23%2Fwallet')).toBe('#/login?next=%23%2Fwallet');
+    expect(normalizeHash('#main')).toBe('#main');
+    expect(normalizeHash('#/signin')).toBe('#/login');
+    expect(normalizeHash('#/signup/')).toBe('#/register');
+    expect(normalizeHash('#/profile')).toBe('#/account/profile');
+    expect(normalizeHash('#/my-courses')).toBe('#/dashboard');
+    expect(normalizeHash('#/my-learning')).toBe('#/dashboard');
+    expect(normalizeHash('#/packages')).toBe('#/courses');
+    expect(normalizeHash('#/packages/Pkg-1/')).toBe('#/package/Pkg-1');
+    expect(normalizeHash('#/home')).toBe('#/');
+    expect(normalizeHash('#/reset-password/?token=AbC_123')).toBe('#/reset-password?token=AbC_123');
+
+    location('#/wallet/');
+    expect(routeFromHash()).toBe('wallet');
+    expect(resolveRoute().canonicalHash).toBe('#/wallet');
+
+    location('#/learn/Aim-Course/?lesson=L1&resume=1');
+    expect(routeFromHash()).toBe('learn');
+    expect(learnSlugFromHash()).toBe('Aim-Course');
+    expect(learnLessonFromHash()).toBe('L1');
+    expect(learnResumeFromHash()).toBe(true);
+
+    location('#/reset-password/?token=AbC_123');
+    expect(routeFromHash()).toBe('reset-password');
+    expect(resetTokenFromHash()).toBe('AbC_123');
+
+    const uuid = '11111111-1111-1111-1111-111111111111';
+    location(`#/admin/recharge/?request=${uuid}`);
+    expect(routeFromHash()).toBe('admin-recharge');
+    expect(adminRechargeRequestIdFromHash()).toBe(uuid);
+  });
+
+  it('rejects multi-segment parameterized garbage cleanly', () => {
+    location('#/learn/aim/extra');
+    expect(routeFromHash()).toBe('not-found');
+    location('#/courses/aim/extra/more');
+    expect(routeFromHash()).toBe('not-found');
+    location('#/package/1/2');
+    expect(routeFromHash()).toBe('not-found');
+  });
+
+  it('does not set canonicalHash for in-page DOM anchors on public SEO routes', () => {
+    expect(resolveRoute('#main', '/ar/courses/python-101')).toMatchObject({
+      route: 'course-detail',
+      params: { slug: 'python-101' },
+      canonicalHash: '',
+    });
+    expect(resolveRoute('#main', '/ar')).toMatchObject({
+      route: 'home',
+      canonicalHash: '',
+    });
   });
 });

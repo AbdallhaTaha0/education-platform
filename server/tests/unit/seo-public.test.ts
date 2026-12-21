@@ -169,6 +169,30 @@ describe('initial public HTML and HTTP semantics', () => {
     expect(res.headers['x-robots-tag']).toBeUndefined();
     expect(res.headers['cache-control']).toBe('public, max-age=3600, s-maxage=86400');
   });
+  it.each([
+    ['/packages', '/ar/courses'],
+    ['/ar/packages', '/ar/courses'],
+    ['/en/packages?page=2', '/en/courses?page=2'],
+    ['/ar/wallet/', '/ar/wallet'],
+  ])('redirects alias/slash path %s to %s with 308', async (path, target) => {
+    const res = await request(fixture().app).get(path);
+    expect(res.status).toBe(308);
+    expect(res.headers.location).toBe(target);
+  });
+  it.each([
+    ['/wallet', '/ar#/wallet'],
+    ['/en/login', '/en#/login'],
+    ['/ar/dashboard?utm=1', '/ar#/dashboard?utm=1'],
+    ['/ar/learn/Python-101?lesson=l1', '/ar#/learn/Python-101?lesson=l1'],
+    ['/ar/signin', '/ar#/login'],
+    ['/en/profile', '/en#/account/profile'],
+    ['/admin/catalog', '/ar#/admin/catalog'],
+  ])('redirects direct private path %s to %s with 302 noindex', async (path, target) => {
+    const res = await request(fixture().app).get(path);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(target);
+    expect(res.headers['x-robots-tag']).toContain('noindex');
+  });
   it.each(['//courses', '/\\courses'])('rejects protocol-relative path %s with 404', async (path) => {
     const res = await request(fixture().app).get(path);
     expect(res.status).toBe(404);

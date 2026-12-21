@@ -27,13 +27,29 @@ const MAX_NEXT_LENGTH = 256;
 
 export function sanitizeGoogleNext(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  if (raw.length === 0 || raw.length > MAX_NEXT_LENGTH) return null;
-  for (let i = 0; i < raw.length; i += 1) {
-    const code = raw.charCodeAt(i);
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_NEXT_LENGTH) return null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
     if (code <= 0x1f || code === 0x7f) return null;
   }
-  if (!raw.startsWith('#/') || raw.startsWith('#/admin')) return null;
-  return SAFE_STUDENT_RETURN.test(raw) ? raw : null;
+  if (!trimmed.startsWith('#/')) return null;
+  const qIdx = trimmed.indexOf('?');
+  const pathRaw = qIdx === -1 ? trimmed : trimmed.slice(0, qIdx);
+  const queryPart = qIdx === -1 ? '' : trimmed.slice(qIdx);
+  const collapsedPath = pathRaw.slice(1).replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  const collapsed = '#' + (collapsedPath || '/');
+  const lower = collapsed.toLowerCase();
+  if (lower.startsWith('#/admin')) return null;
+  let canonicalPath = lower;
+  for (const prefix of ['#/learn/', '#/package/', '#/purchase/', '#/assessment/']) {
+    if (lower.startsWith(prefix)) {
+      canonicalPath = prefix + collapsed.slice(prefix.length);
+      break;
+    }
+  }
+  const normalized = canonicalPath + queryPart;
+  return SAFE_STUDENT_RETURN.test(normalized) ? normalized : null;
 }
 
 async function fetchWithTimeout(

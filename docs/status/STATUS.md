@@ -8,14 +8,14 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 2.4
+version: 2.5
 date: 2026-12-21
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Auto-Linked Packages, Hard-Delete, UX Refactors, Google Register Fix & UX Sweep Live (`D-008`, `D-010`, `D-011`, `D-012`, `D-013`)
-- **Health:** On Track (All live smoke checks HTTP `200`; Worker Version ID `8db5c00f-ce0a-408f-9edf-79d02707e604`)
+- **Stage:** Production (`D-008`, `D-010`, `D-011`, `D-012`, `D-013` live) — `T-024` Smart Routing Ready for Tier 3 Deploy
+- **Health:** On Track (`T-024` verified & `role-judge` **`ACCEPTED`** — `judge-smart-routing-001.md` v1.1; `origin/main` updated; awaiting explicit **Tier 3** approval to deploy to `https://fayqedu.com` — no D1 migration needed)
 - **Last Updated:** 2026-12-21
 
 ## Done
@@ -71,14 +71,20 @@ date: 2026-12-21
   - Verified: server `66/66` (`907/907`), `typecheck`/`build` exit `0`; client `typecheck` exit `0`, `62/62` (`502/502` Vitest + `10/10` patch), `build:cloudflare` exit `0`; `wrangler deploy --dry-run` exit `0` (`13075.50 KiB` / gzip `2789.85 KiB`); `gitleaks` (`.gitleaks.toml`) `0` leaks.
   - Deployed live (`D-013`): Worker Version ID `8db5c00f-ce0a-408f-9edf-79d02707e604` (`102 ms` startup, `38` updated static assets, `46` already uploaded, no D1 migration); smoke checks passed (`GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200` D1 `20 ms` / KV `45 ms`, `GET /api/catalog/packages` `200`).
 
+- Completed `T-024` — Canonical smart routing system (`docs/handoffs/judge-smart-routing-001.md` v1.1 **`ACCEPTED`**, `0` Blocker, `0` Major, `7` non-blocking Minor; 11 files, no D1 migration needed):
+  - `client/src/routes.ts`: unified `normalizeHash()` + declarative `STATIC_ROUTES` / `STATIC_ALIASES` / strict single-segment `PARAM_ROUTES` + `resolveRoute()`, delegating all 12 route/param/query extractors to it; fixes `#/wallet/`, `#//wallet//recharge//`, `#/Wallet`, `#wallet`, aliases (`#/signin`, `#/signup`, `#/profile`, `#/packages`, `#/packages/:id`, `#/home`, `#/my-courses`, `#/my-learning`), multi-segment rejection, and preserves DOM anchors (`#main`) on public SEO routes.
+  - `client/src/seo/paths.ts`, `client/src/App.tsx`, `client/src/features/identity/loginReturn.ts`: normalized `publicLocation()`/`publicHref()` (case-insensitive lang prefix, trailing/duplicate slashes), silent `history.replaceState` canonicalization preserving `window.location.search` & cleaning stale deep paths beneath private routes, and normalized `loginHashWithReturn`/`afterLoginHash`.
+  - `server/src/modules/seo/router.ts` & `server/src/modules/identity/google-oauth.ts`: `308` redirects for `/packages` & `/{ar|en}/packages` -> `/{lang}/courses`, `302` `noindex, follow` redirects for direct clean visits to private app routes (`/wallet`, `/en/login`, `/ar/learn/...`, `/admin/catalog`, etc.) -> `/<lang>#/<path>`, and leading/trailing/duplicate-slash normalization in `sanitizeGoogleNext`.
+  - Verified: server `66/66` (`918/918`) + targeted OAuth re-test (`13/13`), `typecheck`/`build` exit `0`; client `typecheck` exit `0`, `62/62` (`507/507` Vitest + `10/10` patch), `build:cloudflare` exit `0`; `wrangler deploy --dry-run` exit `0` (`13083.06 KiB` / gzip `2792.07 KiB`); `gitleaks` (`.gitleaks.toml`) `0` leaks.
+
 ## In Progress
-- None.
+- None (`T-024` pushed to `origin/main`).
 
 ## Blocked
-- None.
+- Deploying `T-024` to `https://fayqedu.com` awaits explicit **Tier 3** Owner approval (no D1 migration needed).
 
 ## Decisions Needed
-- None.
+- **Tier 3 Deploy Approval:** Approve deploying `T-024` (smart routing system) to `https://fayqedu.com`.
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

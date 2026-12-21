@@ -18,6 +18,14 @@ describe('loginReturn', () => {
     expect(afterLoginHash(login)).toBe('#/purchase/plan-123');
   });
 
+  it('normalizes trailing slashes and static route casing on student return hashes', () => {
+    expect(loginHashWithReturn('#/wallet/')).toBe('#/login?next=%23%2Fwallet');
+    expect(afterLoginHash('#/login?next=%23%2FWallet%2F')).toBe('#/wallet');
+    expect(afterLoginHash('#/login?next=%23%2Flearn%2FPython-101%2F%3Flesson%3Dl1')).toBe(
+      '#/learn/Python-101?lesson=l1',
+    );
+  });
+
   it.each(['https://evil.com', '//evil.com', '#/admin', '#/admin/summary', 'javascript:alert(1)'])(
     'rejects unsafe or admin target %s',
     (unsafe) => {

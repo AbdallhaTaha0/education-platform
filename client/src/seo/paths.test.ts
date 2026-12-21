@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alternatePublicHref } from './paths';
+import { alternatePublicHref, publicHref, publicLocation } from './paths';
 
 describe('public language-switch destination', () => {
   it('preserves the active hash course instead of the initial catalog path', () => {
@@ -17,5 +17,13 @@ describe('public language-switch destination', () => {
   it('leaves private route language changes to the existing switch handler', () => {
     expect(alternatePublicHref('/ar/courses', 'ar', '#/wallet')).toBeUndefined();
     expect(alternatePublicHref('/ar/courses', 'ar', '#/assessment/test')).toBeUndefined();
+  });
+  it('normalizes trailing slashes, duplicate slashes, and uppercase lang prefixes', () => {
+    expect(publicLocation('/ar/courses/')).toEqual({ lang: 'ar', hash: '#/courses' });
+    expect(publicLocation('/AR//courses/')).toEqual({ lang: 'ar', hash: '#/courses' });
+    expect(publicLocation('/EN/package/abc-123/')).toEqual({ lang: 'en', hash: '#/package/abc-123' });
+    expect(publicHref('#/courses/', 'ar')).toBe('/ar/courses');
+    expect(publicHref('#/packages', 'en')).toBe('/en/courses');
+    expect(publicHref('#/packages/pkg-1/', 'ar')).toBe('/ar/package/pkg-1');
   });
 });

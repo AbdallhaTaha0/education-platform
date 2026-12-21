@@ -41,53 +41,96 @@ export type Route =
   | 'refunds'
   | 'not-found';
 
-export function routeFromHash(): Route {
-  const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || (window.location.pathname === '/' || window.location.pathname === '/index.html' ? '' : '#/unknown');
-  const path = hash.split('?')[0] ?? '';
-  if (path === '#/admin/support') return 'admin-support';
-  if (path === '#/admin/students') return 'admin-students';
-  if (path === '#/admin/policies') return 'admin-policies';
-  if (path === '#/admin/analytics') return 'admin-analytics';
-  if (path === '#/admin/coupons') return 'admin-coupons';
-  if (path === '#/admin/announcements') return 'admin-announcements';
-  if (path === '#/admin/audit') return 'admin-audit';
-  if (path === '#/support') return 'support';
-  if (path === '#/terms') return 'terms';
-  if (path === '#/privacy') return 'privacy';
-  if (path === '#/refunds') return 'refunds';
-  if (path === '#/practice') return 'practice';
-  if (path === '#/admin/practice') return 'admin-practice';
-  if (path === '#/admin/reviews') return 'admin-reviews';
-  if (hash.startsWith('#/assessment/')) return hashSegment(hash, '#/assessment/') ? 'assessment' : 'not-found';
-  if (path === '#/register') return 'register';
-  if (path === '#/login') return 'login';
-  if (path === '#/forgot-password') return 'forgot-password';
-  if (path === '#/reset-password') return 'reset-password';
-  if (path === '#/account/profile') return 'account-profile';
-  if (path === '#/account') return 'account';
-  if (path === '#/admin') return 'admin';
-  if (hash.startsWith('#/package/')) return hashSegment(hash, '#/package/') ? 'package' : 'not-found';
-  if (path === '#/admin/packages') return 'admin-packages';
-  if (path === '#/admin/summary') return 'admin-summary';
-  if (hash.startsWith('#/purchase/')) return hashSegment(hash, '#/purchase/') ? 'purchase' : 'not-found';
-  if (path === '#/purchases') return 'purchases';
-  if (path === '#/wallet/recharge') return 'wallet-recharge';
-  if (path === '#/wallet') return 'wallet';
-  if (path === '#/dashboard') return 'dashboard';
-  if (path === '#/notifications') return 'notifications';
-  if (hash.startsWith('#/learn/')) return hashSegment(hash, '#/learn/') ? 'learn' : 'not-found';
-  if (path === '#/admin/recharge') return 'admin-recharge';
-  if (hash.startsWith('#/courses/')) return hashSegment(hash, '#/courses/') ? 'course-detail' : 'not-found';
-  if (path === '#/courses') return 'courses';
-  if (hash.startsWith('#/admin/courses/')) return hashSegment(hash, '#/admin/courses/') ? 'admin-course' : 'not-found';
-  if (path === '#/admin/catalog') return 'admin-catalog';
-  return !path || path === '#/' || path === '#' ? 'home' : 'not-found';
+export interface ResolvedRoute {
+  route: Route;
+  params: Record<string, string>;
+  query: URLSearchParams;
+  canonicalHash: string;
 }
 
-function hashSegment(hash: string, prefix: string): string {
-  if (!hash.startsWith(prefix)) return '';
-  return safeDecode((hash.slice(prefix.length).split('?')[0] ?? '').trim());
-}
+const STATIC_ROUTES: Record<string, Route> = {
+  '#/': 'home',
+  '#/admin/support': 'admin-support',
+  '#/admin/students': 'admin-students',
+  '#/admin/policies': 'admin-policies',
+  '#/admin/analytics': 'admin-analytics',
+  '#/admin/coupons': 'admin-coupons',
+  '#/admin/announcements': 'admin-announcements',
+  '#/admin/audit': 'admin-audit',
+  '#/admin/practice': 'admin-practice',
+  '#/admin/reviews': 'admin-reviews',
+  '#/admin/packages': 'admin-packages',
+  '#/admin/summary': 'admin-summary',
+  '#/admin/recharge': 'admin-recharge',
+  '#/admin/catalog': 'admin-catalog',
+  '#/admin': 'admin',
+  '#/support': 'support',
+  '#/terms': 'terms',
+  '#/privacy': 'privacy',
+  '#/refunds': 'refunds',
+  '#/practice': 'practice',
+  '#/register': 'register',
+  '#/login': 'login',
+  '#/forgot-password': 'forgot-password',
+  '#/reset-password': 'reset-password',
+  '#/account/profile': 'account-profile',
+  '#/account': 'account',
+  '#/purchases': 'purchases',
+  '#/wallet/recharge': 'wallet-recharge',
+  '#/wallet': 'wallet',
+  '#/dashboard': 'dashboard',
+  '#/notifications': 'notifications',
+  '#/courses': 'courses',
+};
+
+const STATIC_ALIASES: Record<string, string> = {
+  '#/home': '#/',
+  '#/signin': '#/login',
+  '#/signup': '#/register',
+  '#/profile': '#/account/profile',
+  '#/my-courses': '#/dashboard',
+  '#/my-learning': '#/dashboard',
+  '#/packages': '#/courses',
+};
+
+const PARAM_ROUTES: Array<{ prefix: string; param: string; route: Route }> = [
+  { prefix: '#/assessment/', param: 'id', route: 'assessment' },
+  { prefix: '#/package/', param: 'id', route: 'package' },
+  { prefix: '#/purchase/', param: 'id', route: 'purchase' },
+  { prefix: '#/learn/', param: 'slug', route: 'learn' },
+  { prefix: '#/courses/', param: 'slug', route: 'course-detail' },
+  { prefix: '#/admin/courses/', param: 'id', route: 'admin-course' },
+];
+
+const KNOWN_FIRST_SEGMENTS = new Set([
+  'admin',
+  'support',
+  'terms',
+  'privacy',
+  'refunds',
+  'practice',
+  'register',
+  'login',
+  'forgot-password',
+  'reset-password',
+  'account',
+  'purchases',
+  'purchase',
+  'package',
+  'packages',
+  'wallet',
+  'dashboard',
+  'notifications',
+  'learn',
+  'courses',
+  'assessment',
+  'home',
+  'signin',
+  'signup',
+  'profile',
+  'my-courses',
+  'my-learning',
+]);
 
 export function safeDecode(value: string): string {
   try {
@@ -97,30 +140,153 @@ export function safeDecode(value: string): string {
   }
 }
 
+function splitHash(raw: string): { pathPart: string; queryPart: string } {
+  const qIdx = raw.indexOf('?');
+  if (qIdx === -1) return { pathPart: raw, queryPart: '' };
+  return { pathPart: raw.slice(0, qIdx), queryPart: raw.slice(qIdx) };
+}
+
+/**
+ * Normalize route hashes canonically:
+ * - Preserves non-route DOM anchors (e.g. `#main`) untouched.
+ * - Adds `#/` prefix to slash-less known routes (`#wallet` -> `#/wallet`).
+ * - Collapses duplicate slashes and strips trailing slashes (`#/wallet/` -> `#/wallet`).
+ * - Lowercases static route segments while preserving param and query-value casing.
+ * - Maps safe route aliases (`#/signin`, `#/packages/:id`, etc.).
+ */
+export function normalizeHash(rawHash: string): string {
+  const trimmed = rawHash.trim();
+  if (!trimmed) return '';
+  if (trimmed === '#' || trimmed === '#/') return '#/';
+
+  let candidate = trimmed;
+  if (!candidate.startsWith('#/')) {
+    if (!candidate.startsWith('#')) return trimmed;
+    const withoutHash = candidate.slice(1);
+    const firstSeg = (withoutHash.split(/[/?]/)[0] ?? '').toLowerCase();
+    if (!KNOWN_FIRST_SEGMENTS.has(firstSeg)) {
+      // Preserve in-page DOM anchor targets (e.g. #main, #lesson-assessments-anchor).
+      return trimmed;
+    }
+    candidate = '#/' + withoutHash;
+  }
+
+  const { pathPart, queryPart } = splitHash(candidate);
+  const collapsedPath = pathPart.slice(1).replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  const collapsed = '#' + (collapsedPath || '/');
+  if (collapsed === '#/') return '#/' + queryPart;
+
+  const lower = collapsed.toLowerCase();
+
+  // Check static aliases first.
+  const staticAlias = STATIC_ALIASES[lower];
+  if (staticAlias) return staticAlias + queryPart;
+
+  // Check exact static routes.
+  if (Object.prototype.hasOwnProperty.call(STATIC_ROUTES, lower)) {
+    return lower + queryPart;
+  }
+
+  // Check alias parameterized route: #/packages/:id -> #/package/:id (preserving id casing).
+  if (lower.startsWith('#/packages/')) {
+    const rest = collapsed.slice('#/packages/'.length);
+    if (rest && !rest.includes('/')) {
+      return `#/package/${rest}${queryPart}`;
+    }
+  }
+
+  // Check canonical parameterized routes (preserving param segment casing).
+  for (const spec of PARAM_ROUTES) {
+    if (lower.startsWith(spec.prefix)) {
+      const rest = collapsed.slice(spec.prefix.length);
+      if (rest && !rest.includes('/')) {
+        return spec.prefix + rest + queryPart;
+      }
+      return collapsed + queryPart;
+    }
+  }
+
+  return collapsed + queryPart;
+}
+
+export function resolveRoute(rawHash?: string, rawPathname?: string): ResolvedRoute {
+  const winHash = rawHash !== undefined ? rawHash : typeof window !== 'undefined' ? window.location.hash : '';
+  const winPath = rawPathname !== undefined ? rawPathname : typeof window !== 'undefined' ? window.location.pathname : '/';
+
+  const normalizedInput = normalizeHash(winHash);
+  const effectiveHash =
+    normalizedInput && normalizedInput.startsWith('#/')
+      ? normalizedInput
+      : publicLocation(winPath)?.hash ||
+        (winPath === '/' || winPath === '/index.html' ? '' : '#/unknown');
+
+  if (!effectiveHash) {
+    return { route: 'home', params: {}, query: new URLSearchParams(), canonicalHash: '' };
+  }
+
+  const normalizedEffective = normalizeHash(effectiveHash);
+  const { pathPart, queryPart } = splitHash(normalizedEffective);
+  const query = new URLSearchParams(queryPart ? queryPart.slice(1) : '');
+
+  const staticMatch = STATIC_ROUTES[pathPart];
+  if (staticMatch) {
+    return {
+      route: staticMatch,
+      params: {},
+      query,
+      canonicalHash: normalizedInput.startsWith('#/') ? normalizedEffective : '',
+    };
+  }
+
+  for (const spec of PARAM_ROUTES) {
+    if (pathPart.startsWith(spec.prefix)) {
+      const rawParam = pathPart.slice(spec.prefix.length).trim();
+      if (rawParam && !rawParam.includes('/')) {
+        return {
+          route: spec.route,
+          params: { [spec.param]: safeDecode(rawParam) },
+          query,
+          canonicalHash: normalizedInput.startsWith('#/') ? normalizedEffective : '',
+        };
+      }
+      return { route: 'not-found', params: {}, query, canonicalHash: winHash };
+    }
+  }
+
+  return { route: 'not-found', params: {}, query, canonicalHash: winHash };
+}
+
+export function routeFromHash(): Route {
+  return resolveRoute().route;
+}
+
 export function assessmentIdFromHash(): string {
-  return hashSegment(window.location.hash, '#/assessment/');
+  const resolved = resolveRoute();
+  return resolved.route === 'assessment' ? resolved.params['id'] ?? '' : '';
 }
 
 export function planIdFromHash(): string {
-  return hashSegment(window.location.hash, '#/purchase/');
+  const resolved = resolveRoute();
+  return resolved.route === 'purchase' ? resolved.params['id'] ?? '' : '';
 }
 
 export function packageIdFromHash(): string {
-  const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || '';
-  return hashSegment(hash, '#/package/');
+  const resolved = resolveRoute();
+  return resolved.route === 'package' ? resolved.params['id'] ?? '' : '';
 }
 
 export function slugFromHash(): string {
-  const hash = window.location.hash || publicLocation(window.location.pathname)?.hash || '';
-  return hashSegment(hash, '#/courses/');
+  const resolved = resolveRoute();
+  return resolved.route === 'course-detail' ? resolved.params['slug'] ?? '' : '';
 }
 
 export function adminCourseIdFromHash(): string {
-  return hashSegment(window.location.hash, '#/admin/courses/');
+  const resolved = resolveRoute();
+  return resolved.route === 'admin-course' ? resolved.params['id'] ?? '' : '';
 }
 
 export function adminCourseTabFromHash(): string | null {
-  return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab');
+  return resolveRoute().query.get('tab');
 }
 
 export interface AdminCourseDeepLink {
@@ -132,7 +298,7 @@ export interface AdminCourseDeepLink {
 }
 
 export function adminCourseDeepLinkFromHash(): AdminCourseDeepLink {
-  const params = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+  const params = resolveRoute().query;
   return {
     tab: params.get('tab'),
     sectionId: params.get('section'),
@@ -144,26 +310,27 @@ export function adminCourseDeepLinkFromHash(): AdminCourseDeepLink {
 
 /** Course slug for the protected learning route (#/learn/:slug). */
 export function learnSlugFromHash(): string {
-  return hashSegment(window.location.hash, '#/learn/');
+  const resolved = resolveRoute();
+  return resolved.route === 'learn' ? resolved.params['slug'] ?? '' : '';
 }
 
 export function learnLessonFromHash(): string | null {
-  return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('lesson');
+  return resolveRoute().query.get('lesson');
 }
 
 export function learnResumeFromHash(): boolean {
-  return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('resume') === '1';
+  return resolveRoute().query.get('resume') === '1';
 }
 
 export function adminRechargeRequestIdFromHash(): string | null {
-  const hash = window.location.hash;
-  if (!hash.startsWith('#/admin/recharge?')) return null;
-  const id = new URLSearchParams(hash.split('?')[1] ?? '').get('request');
+  const resolved = resolveRoute();
+  if (resolved.route !== 'admin-recharge') return null;
+  const id = resolved.query.get('request');
   return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
 }
 
 export function resetTokenFromHash(): string {
-  const hash = window.location.hash;
-  if (!hash.startsWith('#/reset-password?')) return '';
-  return new URLSearchParams(hash.split('?')[1] ?? '').get('token')?.trim() ?? '';
+  const resolved = resolveRoute();
+  if (resolved.route !== 'reset-password') return '';
+  return resolved.query.get('token')?.trim() ?? '';
 }

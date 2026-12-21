@@ -526,7 +526,10 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
 
   it('preserves safe next target across Google login and register callbacks and strips unsafe targets', async () => {
     expect(sanitizeGoogleNext('#/package/abc')).toBe('#/package/abc');
-    expect(sanitizeGoogleNext('#/learn/python-101?lesson=l1')).toBe('#/learn/python-101?lesson=l1');
+    expect(sanitizeGoogleNext('#/wallet/')).toBe('#/wallet');
+    expect(sanitizeGoogleNext('#/Wallet//')).toBe('#/wallet');
+    expect(sanitizeGoogleNext('#//wallet//recharge//')).toBe('#/wallet/recharge');
+    expect(sanitizeGoogleNext('#/learn/Python-101/?lesson=l1')).toBe('#/learn/Python-101?lesson=l1');
     expect(sanitizeGoogleNext('//evil.com')).toBeNull();
     expect(sanitizeGoogleNext('#/admin/summary')).toBeNull();
     expect(sanitizeGoogleNext('#/dashboard\nLocation: evil')).toBeNull();

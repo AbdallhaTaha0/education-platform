@@ -23,8 +23,10 @@ import {
   learnSlugFromHash,
   learnLessonFromHash,
   learnResumeFromHash,
+  normalizeHash,
   planIdFromHash,
   packageIdFromHash,
+  resolveRoute,
   routeFromHash,
   slugFromHash,
   type Route,
@@ -120,6 +122,31 @@ function Shell(): JSX.Element {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [hash, confirmNavigation, hasUnsavedChanges]);
+
+  // Silently canonicalize matched non-canonical hashes (e.g. #/wallet/ -> #/wallet)
+  // and clear stale deep public pathnames beneath private hash routes (e.g. /ar/courses/x#/wallet -> /ar#/wallet).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawHash = window.location.hash;
+    if (!rawHash || !normalizeHash(rawHash).startsWith('#/')) return;
+    const resolved = resolveRoute(rawHash, window.location.pathname);
+    if (resolved.route === 'not-found' || !resolved.canonicalHash) return;
+    const isPrivateHash =
+      resolved.canonicalHash.startsWith('#/') &&
+      publicHref(resolved.canonicalHash, lang) === resolved.canonicalHash;
+    const currentPath = window.location.pathname;
+    const currentSearch = window.location.search;
+    const isStaleDeepPath =
+      isPrivateHash && currentPath !== '/' && currentPath !== '/ar' && currentPath !== '/en';
+    const targetPath = isStaleDeepPath ? `/${lang}` : currentPath;
+    const targetSearch = isStaleDeepPath ? '' : currentSearch;
+    const targetUrl = `${targetPath}${targetSearch}${resolved.canonicalHash}`;
+    const currentUrl = `${currentPath}${currentSearch}${rawHash}`;
+    if (targetUrl !== currentUrl) {
+      window.history.replaceState(window.history.state, '', targetUrl);
+      if (resolved.canonicalHash !== hash) setHash(resolved.canonicalHash);
+    }
+  }, [hash, route, lang]);
 
   // Document title follows the route and the language, always from the
   // centralized FAYQ identity.

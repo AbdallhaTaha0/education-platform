@@ -248,6 +248,18 @@ export function createSeoRouter(
       );
       return;
     }
+    const packagesList = /^\/(?:(ar|en)\/)?packages$/i.exec(normalized);
+    if (packagesList) {
+      const targetLang = packagesList[1]?.toLowerCase() || 'ar';
+      const targetPath = `/${targetLang}/courses`;
+      res.removeHeader('X-Robots-Tag');
+      res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+      res.redirect(
+        308,
+        targetPath + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),
+      );
+      return;
+    }
     const unprefixed = /^\/(courses(?:\/[^/]+)?|package\/[^/]+|packages\/[^/]+|support|terms|privacy|refunds)$/.exec(normalized);
     if (unprefixed) {
       const targetPath = normalized.startsWith('/packages/')
@@ -260,6 +272,31 @@ export function createSeoRouter(
           308,
           targetPath + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),
         );
+        return;
+      }
+    }
+    const privateMatch = /^\/(?:(ar|en)\/)?(login|register|forgot-password|reset-password|account(?:\/profile)?|dashboard|wallet(?:\/recharge)?|purchases|purchase\/[^/]+|notifications|practice|learn\/[^/]+|assessment\/[^/]+|admin(?:\/(?:summary|catalog|packages|recharge|students|policies|support|analytics|coupons|announcements|audit|practice|reviews|courses\/[^/]+))?|signin|signup|profile)$/i.exec(normalized);
+    if (privateMatch) {
+      const targetLang = privateMatch[1]?.toLowerCase() || 'ar';
+      const rawAppPath = privateMatch[2]!;
+      const lowerAppPath = rawAppPath.toLowerCase();
+      let appPath = lowerAppPath;
+      if (lowerAppPath === 'signin') appPath = 'login';
+      else if (lowerAppPath === 'signup') appPath = 'register';
+      else if (lowerAppPath === 'profile') appPath = 'account/profile';
+      else {
+        for (const prefix of ['learn/', 'purchase/', 'assessment/', 'admin/courses/']) {
+          if (lowerAppPath.startsWith(prefix)) {
+            appPath = prefix + rawAppPath.slice(prefix.length);
+            break;
+          }
+        }
+      }
+      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+      const target = `/${targetLang}#/${appPath}${qs}`;
+      if (target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\')) {
+        res.set('X-Robots-Tag', 'noindex, follow');
+        res.redirect(302, target);
         return;
       }
     }
