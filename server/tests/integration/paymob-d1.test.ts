@@ -405,4 +405,76 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
     });
     expect(auditRow).not.toBeNull();
   });
+
+  it('SEC-02: rejects unknown body fields on startPaymobCheckout', async () => {
+    await expect(
+      startPaymobCheckout(
+        prisma,
+        cfg,
+        studentId,
+        {
+          targetType: 'COURSE_PLAN',
+          targetId: planId,
+          amountPiastres: 1,
+        } as unknown as Parameters<typeof startPaymobCheckout>[3],
+        mockFetch,
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'INVALID_FIELD' });
+  });
+
+  it('SEC-02: enforces cross-grade confirmation on both course plans and packages', async () => {
+    const nowIso = new Date().toISOString();
+    const mismatchStudentId = randomUUID();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${mismatchStudentId}','sec1@fayq.local','+201000000107','Grade 1 Student','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "StudentProfile" ("userId","schoolYear","version","createdAt","updatedAt") VALUES ('${mismatchStudentId}','SECONDARY_1',0,'${nowIso}','${nowIso}')`,
+    );
+
+    // Course plan mismatch -> 409 with courseGrade
+    await expect(
+      startPaymobCheckout(prisma, cfg, mismatchStudentId, { targetType: 'COURSE_PLAN', targetId: planId }, mockFetch),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+      details: { studentGrade: 'FIRST_SECONDARY', courseGrade: 'SECOND_SECONDARY' },
+    });
+
+    // Confirmed course plan succeeds
+    const confirmedCourse = await startPaymobCheckout(
+      prisma,
+      cfg,
+      mismatchStudentId,
+      { targetType: 'COURSE_PLAN', targetId: planId, confirmGradeMismatch: true },
+      mockFetch,
+    );
+    expect(confirmedCourse.amountPiastres).toBe(20000);
+
+    // Package mismatch -> 409 with packageGrade
+    await expect(
+      startPaymobCheckout(prisma, cfg, mismatchStudentId, { targetType: 'PACKAGE', targetId: packageId }, mockFetch),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+      details: { studentGrade: 'FIRST_SECONDARY', packageGrade: 'SECOND_SECONDARY' },
+    });
+
+    // Confirmed package succeeds
+    const confirmedPkg = await startPaymobCheckout(
+      prisma,
+      cfg,
+      mismatchStudentId,
+      { targetType: 'PACKAGE', targetId: packageId, confirmGradeMismatch: true },
+      mockFetch,
+    );
+    expect(confirmedPkg.amountPiastres).toBe(45000);
+  });
+
+  it('SEC-02: rejects duplicate Paymob purchase for a presale package with upcoming slots', async () => {
+    // otherStudentId already purchased `packageId` (1 bound course + 2 upcoming slots) above.
+    await expect(
+      startPaymobCheckout(prisma, cfg, otherStudentId, { targetType: 'PACKAGE', targetId: packageId }, mockFetch),
+    ).rejects.toMatchObject({ status: 409, code: 'ALREADY_SUBSCRIBED' });
+  });
 });

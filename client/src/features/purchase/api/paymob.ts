@@ -37,6 +37,7 @@ export async function createPaymobCheckout(input: {
   targetType: 'COURSE_PLAN' | 'PACKAGE';
   targetId: string;
   couponCode?: string;
+  confirmGradeMismatch?: boolean;
 }): Promise<PaymobIntentionResponse> {
   const res = await apiFetch<{ data: PaymobIntentionResponse }>('/payments/paymob/intention', {
     method: 'POST',
@@ -44,6 +45,7 @@ export async function createPaymobCheckout(input: {
       targetType: input.targetType,
       targetId: input.targetId,
       ...(input.couponCode ? { couponCode: input.couponCode } : {}),
+      ...(input.confirmGradeMismatch ? { confirmGradeMismatch: true } : {}),
     },
   });
   return res.data;

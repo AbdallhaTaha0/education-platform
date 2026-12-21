@@ -30,6 +30,7 @@ import { createPublicParentReportRouter } from './modules/parent-reports/share.j
 import { createPlatformOpsRouter } from './modules/platform-ops/routes.js';
 import { createPaymentsRouter } from './modules/payments/routes.js';
 import { isPaymobEnabled } from './modules/payments/config.js';
+import { isManualRechargeEnabled } from './modules/wallet/routes/student.js';
 
 export interface AppDependencies {
   config: ServerConfig;
@@ -102,9 +103,11 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   const standardJson = express.json({ limit: '256kb' });
   const proofJson = express.json({ limit: '8mb' });
   const essayImagePath = /^\/assessments\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/essay-image$/i;
+  const manualRechargeEnabled = isManualRechargeEnabled(env);
   app.use((req, res, next) => {
     const parser =
-      req.method === 'POST' && (req.path === '/wallet/recharge-requests' || essayImagePath.test(req.path))
+      req.method === 'POST' &&
+      ((manualRechargeEnabled && req.path === '/wallet/recharge-requests') || essayImagePath.test(req.path))
         ? proofJson
         : standardJson;
     parser(req, res, next);
@@ -170,7 +173,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   app.use('/admin', catalog.adminRouter);
 
   // Wallet, manual recharge, and purchase (M4) — same app, own module.
-  const wallet = createWalletModule({ prisma: deps.prisma, config: deps.config });
+  const wallet = createWalletModule({ prisma: deps.prisma, config: deps.config, env });
   app.set('wallet', { prisma: deps.prisma, config: deps.config });
   // Authenticated student endpoints (guards inside the router).
   app.use('/wallet', wallet.studentRouter);

@@ -4,9 +4,16 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import { getLogger } from '../../logger.js';
 import { ApiError } from '../identity/errors.js';
 import { auditBestEffort } from '../catalog/audit.js';
+import { rejectUnknownFields } from '../catalog/validation.js';
 import { loadPackageWithMembers } from '../catalog/packages.js';
 import { effectiveSlotTuple, isSlotBindingValid } from '../catalog/packages-eligibility.js';
 import { fulfillItem } from '../catalog/packages-hooks.js';
+import {
+  checkGradeMismatch,
+  loadStudentSchoolYear,
+  type CanonicalGrade,
+} from '../wallet/purchase/grade-match.js';
+import { evaluateCoverage } from '../wallet/purchase/packages.js';
 import { computeCouponDiscount, deterministicPurchaseId } from '../wallet/purchase/service.js';
 import { grantReferralRewardIfEligible } from '../platform-ops/referrals.js';
 import type { PaymobConfig } from './config.js';
@@ -14,11 +21,18 @@ import { createPaymobIntention, type PaymobFetch } from './client.js';
 import { verifyPaymobTransactionHmac } from './hmac.js';
 
 const DAY_MS = 86_400_000;
+const START_PAYMOB_FIELDS = new Set([
+  'targetType',
+  'targetId',
+  'couponCode',
+  'confirmGradeMismatch',
+]);
 
 export interface StartPaymobCheckoutInput {
   targetType: 'COURSE_PLAN' | 'PACKAGE';
   targetId: string;
   couponCode?: string;
+  confirmGradeMismatch?: boolean;
 }
 
 function splitName(displayName: string): { firstName: string; lastName: string } {
@@ -82,6 +96,7 @@ export async function startPaymobCheckout(
   if (!cfg.enabled) {
     throw new ApiError(503, 'PAYMOB_NOT_CONFIGURED', 'Online card & wallet payments are not active yet.');
   }
+  rejectUnknownFields(input, START_PAYMOB_FIELDS);
   if (input.targetType !== 'COURSE_PLAN' && input.targetType !== 'PACKAGE') {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid checkout target type.');
   }
@@ -89,6 +104,12 @@ export async function startPaymobCheckout(
   if (!targetId || targetId.length > 64) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid checkout target ID.');
   }
+  if (input.confirmGradeMismatch !== undefined && typeof input.confirmGradeMismatch !== 'boolean') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'confirmGradeMismatch must be a boolean.', {
+      field: 'confirmGradeMismatch',
+    });
+  }
+  const confirmGradeMismatch = input.confirmGradeMismatch === true;
   const couponCode =
     typeof input.couponCode === 'string' && input.couponCode.trim().length > 0
       ? input.couponCode.trim().toUpperCase()
@@ -103,6 +124,7 @@ export async function startPaymobCheckout(
   }
 
   const now = new Date();
+  const studentSchoolYear = await loadStudentSchoolYear(prisma, studentId);
   let amountPiastres = 0;
   let itemName = '';
   let itemDescription = '';
@@ -112,7 +134,14 @@ export async function startPaymobCheckout(
       where: { id: targetId },
       include: {
         course: {
-          select: { id: true, titleEn: true, titleAr: true, status: true, deletionRequestedAt: true },
+          select: {
+            id: true,
+            titleEn: true,
+            titleAr: true,
+            grade: true,
+            status: true,
+            deletionRequestedAt: true,
+          },
         },
       },
     });
@@ -135,6 +164,15 @@ export async function startPaymobCheckout(
     if (existingSub) {
       throw new ApiError(409, 'COURSE_ALREADY_SUBSCRIBED', 'You already have access to this course.');
     }
+    const gradeCheck = checkGradeMismatch(studentSchoolYear, plan.course.grade);
+    if (gradeCheck.mismatch && !confirmGradeMismatch) {
+      throw new ApiError(
+        409,
+        'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+        'This course belongs to a different grade than your registered grade. Explicit confirmation is required.',
+        { studentGrade: gradeCheck.studentGrade, courseGrade: gradeCheck.targetGrade },
+      );
+    }
     const discount = await resolveDiscount(
       prisma,
       studentId,
@@ -151,27 +189,43 @@ export async function startPaymobCheckout(
     if (!pkg || pkg.status !== 'PUBLISHED' || pkg.endsAt <= now) {
       throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'This package is not available.');
     }
-    // Block duplicate payment when every slot is bound and already actively owned.
-    const hasUpcomingSlot = pkg.members.some((m) => !isSlotBindingValid(pkg, m, m.course));
-    const boundCourseIds = pkg.members
-      .filter((m) => isSlotBindingValid(pkg, m, m.course) && m.courseId !== null)
-      .map((m) => m.courseId!);
-    if (!hasUpcomingSlot && boundCourseIds.length > 0) {
-      const uniqueBoundIds = new Set(boundCourseIds);
-      const activeSubs = await prisma.subscription.findMany({
-        where: {
-          studentId,
-          courseId: { in: [...uniqueBoundIds] },
-          revokedAt: null,
-          startsAt: { lte: now },
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-        select: { courseId: true },
-      });
-      const ownedCourseIds = new Set(activeSubs.map((s) => s.courseId));
-      if (ownedCourseIds.size >= uniqueBoundIds.size) {
-        throw new ApiError(409, 'ALREADY_SUBSCRIBED', 'You already have active access to all courses in this package.');
+    // Check both active subscriptions and prior covering presale PackagePurchase rows.
+    const coverage = await evaluateCoverage(prisma, studentId, pkg, now);
+    if (!coverage.purchasable) {
+      throw new ApiError(
+        409,
+        'ALREADY_SUBSCRIBED',
+        'You already have active access to all courses in this package.',
+      );
+    }
+    const gradesToCheck: Array<string | null | undefined> = [pkg.grade];
+    for (const m of pkg.members) {
+      if (isSlotBindingValid(pkg, m, m.course)) {
+        gradesToCheck.push(m.course?.grade);
       }
+    }
+    const mismatchedGrades: CanonicalGrade[] = [];
+    let mismatchStudentGrade: CanonicalGrade | null = null;
+    for (const grade of gradesToCheck) {
+      const check = checkGradeMismatch(studentSchoolYear, grade);
+      if (check.mismatch) {
+        mismatchStudentGrade = check.studentGrade;
+        if (!mismatchedGrades.includes(check.targetGrade)) {
+          mismatchedGrades.push(check.targetGrade);
+        }
+      }
+    }
+    if (mismatchStudentGrade && mismatchedGrades.length > 0 && !confirmGradeMismatch) {
+      throw new ApiError(
+        409,
+        'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+        'This package belongs to a different grade than your registered grade. Explicit confirmation is required.',
+        {
+          studentGrade: mismatchStudentGrade,
+          packageGrade: mismatchedGrades[0]!,
+          ...(mismatchedGrades.length > 1 ? { mismatchedGrades } : {}),
+        },
+      );
     }
     const discount = await resolveDiscount(
       prisma,
@@ -326,9 +380,6 @@ async function fulfillPaidCoursePlan(
         coupon.discountValue,
       );
       appliedCoupon = { id: coupon.id, discountPiastres };
-      await prisma.$executeRaw(
-        Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${coupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
-      );
     }
   }
 
@@ -366,17 +417,27 @@ async function fulfillPaidCoursePlan(
     },
   });
 
+  // Increment Coupon.redeemedCount only after purchase exists and no redemption row exists (SEC-04).
   if (appliedCoupon) {
-    await prisma.couponRedemption
-      .create({
-        data: {
-          couponId: appliedCoupon.id,
-          studentId: payment.studentId,
-          purchaseId,
-          discountPiastres: appliedCoupon.discountPiastres,
-        },
-      })
-      .catch(() => undefined);
+    const existingRedemption = await prisma.couponRedemption.findFirst({
+      where: { purchaseId },
+      select: { id: true },
+    });
+    if (!existingRedemption) {
+      await prisma.$executeRaw(
+        Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${appliedCoupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+      );
+      await prisma.couponRedemption
+        .create({
+          data: {
+            couponId: appliedCoupon.id,
+            studentId: payment.studentId,
+            purchaseId,
+            discountPiastres: appliedCoupon.discountPiastres,
+          },
+        })
+        .catch(() => undefined);
+    }
   }
 
   return purchaseId;

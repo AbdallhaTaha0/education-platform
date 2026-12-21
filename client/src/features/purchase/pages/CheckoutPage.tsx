@@ -66,6 +66,18 @@ function planAccessLabel(
   return ar ? 'اشتراك رقمي مسجّل' : 'Recorded digital access';
 }
 
+export function extractGradeMismatchDetails(
+  details: Record<string, unknown> | undefined,
+): { studentGrade: CanonicalGrade; targetGrade: CanonicalGrade } | null {
+  if (!details) return null;
+  const studentGrade = normalizeGrade(String(details['studentGrade'] ?? ''));
+  const rawTargetGrade =
+    details['courseGrade'] ?? details['packageGrade'] ?? details['targetGrade'] ?? '';
+  const targetGrade = normalizeGrade(String(rawTargetGrade));
+  if (!studentGrade || !targetGrade) return null;
+  return { studentGrade, targetGrade };
+}
+
 export function CheckoutPage({
   go,
   query,
@@ -347,14 +359,14 @@ export function CheckoutPage({
         targetType: item.type === 'package' ? 'PACKAGE' : 'COURSE_PLAN',
         targetId: item.id,
         ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
+        ...(confirmGradeMismatch ? { confirmGradeMismatch: true } : {}),
       });
       window.location.assign(result.checkoutUrl);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'GRADE_MISMATCH_CONFIRMATION_REQUIRED') {
-        const sg = normalizeGrade(String(err.details?.['studentGrade'] ?? ''));
-        const tg = normalizeGrade(String(err.details?.['targetGrade'] ?? ''));
-        if (sg && tg) {
-          setGradeMismatch({ studentGrade: sg, targetGrade: tg });
+        const mismatch = extractGradeMismatchDetails(err.details);
+        if (mismatch) {
+          setGradeMismatch(mismatch);
           return;
         }
       }
