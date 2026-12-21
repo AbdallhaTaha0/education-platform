@@ -9,7 +9,7 @@ inputs:
   - docs/05-test/build-verification-report.md
   - docs/handoffs/judge-onboarding-001.md
   - docs/handoffs/judge-release-001.md
-version: 1.4
+version: 1.5
 date: 2026-12-21
 ---
 
@@ -39,3 +39,4 @@ date: 2026-12-21
 | T-020 | Implement guarded hard-delete (`DELETE /admin/catalog/packages/:id` + Admin UI) allowing delete only when `PackagePurchase` count is `0` (`409 PACKAGE_HAS_PURCHASES` otherwise) | `role-backend` + `role-frontend` -> `role-judge` | `D-008` | Locked on `package:{id}`, `PACKAGE_DELETED` audit, cache purge, bilingual Delete button/dialog gated on `existingPurchaseCount === 0`, tests & builds green | ACCEPTED (`judge-package-delete-001.md`) | Done |
 | T-021 | Implement 2-step Google registration (omit redundant Email input, focused Verify with Google Step 1) and consistent owned-course `Open course` UX across Landing, Catalog, Offer, and Purchase pages | `role-frontend` -> `role-judge` | Owner UX request | Shared `useOwnedCourseIds` / `activeCourseIdsFromSubscriptions` (0 anon requests), dark-mode-safe `Owned` pill, `Open course` CTA to `#/learn/:slug`, `62/62` client tests (`500/500`) & build green | ACCEPTED (`judge-ux-refactors-001.md`) | Done |
 | T-022 | Block already-registered Google accounts during registration OAuth callback (`/#/register?google=exists`), clear verified-email cookie, and show bilingual warning banner returning to Step 1 Verify with Google | `role-backend` + `role-frontend` -> `role-judge` | Owner bugfix request | Zero session cookies & zero role/disabled leakage (`select: { id: true }`), EN/AR warning banner with `#/login` link on Step 1, server (`12/12`) & client (`62/62` / `501/501`) tests & builds green | ACCEPTED (`judge-google-register-exists-001.md`) | Done |
+| T-023 | Execute full 23-item UX, redirect, and best-practices sweep (Google OAuth `next` preservation & `account_disabled`, checkout coupon visibility, owned-package UX, `CODING`-only assessment submit, `RechargePage` auth/unsaved/return flow, `CourseLearningPage` mobile tab & `SUBSCRIPTION_REQUIRED`, `DashboardPage` hero & slot links, logout URL cleanup, `Header` forced-password lock, Admin/Account/Notifications polish) | `role-backend` + `role-frontend` -> `role-judge` | Owner request ("Do them all") | 27 files clean; server `66/66` (`907/907`) & client `62/62` (`502/502` + `10/10` patch), builds, Wrangler dry-run & `gitleaks` (`0` leaks) green | ACCEPTED (`judge-ux-sweep-001.md`) | Done (Deploy pending Tier 3) |

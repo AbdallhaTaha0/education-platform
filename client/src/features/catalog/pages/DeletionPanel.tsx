@@ -3,7 +3,7 @@ import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
-import { IconAlert, IconTrash } from '../../../components/ui/Icons';
+import { IconAlert, IconArrowStart, IconTrash } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { fetchDeletion, requestDeletion, retryDeletion } from '../api/client';
 import type { DeletionOperation } from '../types/models';
@@ -243,6 +243,15 @@ export function DeletionPanel({
             >
               {t.actionRetry}
             </Button>
+          ) : kind === 'courses' ? (
+            <a
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-admin no-underline hover:underline"
+              href="#/admin/catalog"
+              data-testid="deletion-back-to-catalog"
+            >
+              <IconArrowStart size={16} />
+              <span>{ar ? 'العودة إلى الكتالوج' : 'Back to catalog'}</span>
+            </a>
           ) : null}
         </div>
       ) : null}

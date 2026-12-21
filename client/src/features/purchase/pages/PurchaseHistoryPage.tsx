@@ -20,6 +20,7 @@ import { Pagination, type PageInfo } from '../../../components/ui/Pagination';
 import { displayDeadline } from '../../academic/model';
 import { PackageReceiptItems } from '../../academic/PackageReceiptItems';
 import { learningApi } from '../../learning/api/client';
+import { loginHashWithReturn } from '../../identity/loginReturn';
 
 function accessModeChip(
   accessMode: 'DURATION' | 'TERM_END' | 'YEAR_END' | 'UNTIL_REMOVAL' | undefined,
@@ -34,7 +35,7 @@ function accessModeChip(
 }
 
 export function PurchaseHistoryPage(): JSX.Element {
-  const { status, user } = useAuth();
+  const { status, user, lastAuthCode } = useAuth();
   const [coursePage, setCoursePage] = useState(1);
   const [packagePage, setPackagePage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -109,7 +110,10 @@ export function PurchaseHistoryPage(): JSX.Element {
                   <Button
                     variant="primary"
                     onClick={() => {
-                      window.location.hash = '#/login';
+                      window.location.hash = loginHashWithReturn(
+                        '#/purchases',
+                        lastAuthCode === 'SESSION_EXPIRED',
+                      );
                     }}
                   >
                     {t.navLogin}

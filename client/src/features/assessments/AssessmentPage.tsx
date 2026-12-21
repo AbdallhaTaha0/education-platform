@@ -24,6 +24,7 @@ import { unansweredChoices, unansweredEssays } from './choiceValidation';
 import { ApiError } from '../../auth';
 import { textInputClassName } from '../../components/ui/Field';
 import { compressPhotoIfNeeded } from '../../utils/compressImage';
+import { useUnsavedChanges } from '../../components/ui/UnsavedChanges';
 const WebIDE = lazy(() => import('../ide/WebIDE').then((m) => ({ default: m.WebIDE })));
 interface EssayImageRef {
   storageKey: string;
@@ -86,6 +87,19 @@ interface Result {
       checksTotal: number;
     }>;
   } | null;
+}
+function isQuestionAnswered(q: Question, a: Answer | undefined): boolean {
+  if (q.type === 'ESSAY') return Boolean(a?.text?.trim() || a?.image);
+  if (q.type === 'CODING' || q.type === 'PROGRAM') {
+    return Boolean(
+      a?.source &&
+        (a.source.html?.trim() ||
+          a.source.css?.trim() ||
+          a.source.javascript?.trim() ||
+          a.source.python?.trim()),
+    );
+  }
+  return Boolean(a?.choiceId);
 }
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -181,6 +195,17 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   const submitKeyRef = useRef<{ signature: string; key: string } | null>(null);
   const [uploadingQuestions, setUploadingQuestions] = useState<Set<string>>(() => new Set());
   const anyUploading = uploadingQuestions.size > 0;
+  useUnsavedChanges(
+    dirty || anyUploading,
+    label(
+      anyUploading
+        ? 'جاري رفع صورة الحل الآن. هل تريد المغادرة قبل اكتمال الرفع؟'
+        : 'لديك تغييرات لم تُحفظ بعد. هل تريد المغادرة قبل حفظ المسودة؟',
+      anyUploading
+        ? 'A solution photo is still uploading. Leave before the upload finishes?'
+        : 'You have unsaved changes. Leave before your draft finishes saving?',
+    ),
+  );
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -190,14 +215,27 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
   }, []);
   const localPreviewsRef = useRef<Record<string, string>>({});
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
+  const pendingPreviewsRef = useRef<Record<string, string>>({});
+  const [pendingSnapshot, setPendingSnapshot] = useState<{
+    submissionId: string;
+    answers: Answer[];
+    previews: Record<string, string>;
+  } | null>(null);
   const clearLocalPreviews = (): void => {
     for (const url of Object.values(localPreviewsRef.current)) URL.revokeObjectURL(url);
     localPreviewsRef.current = {};
     setLocalPreviews({});
   };
+  const clearPendingSnapshot = (): void => {
+    for (const url of Object.values(pendingPreviewsRef.current)) URL.revokeObjectURL(url);
+    pendingPreviewsRef.current = {};
+    setPendingSnapshot(null);
+  };
   useEffect(() => () => {
     for (const url of Object.values(localPreviewsRef.current)) URL.revokeObjectURL(url);
     localPreviewsRef.current = {};
+    for (const url of Object.values(pendingPreviewsRef.current)) URL.revokeObjectURL(url);
+    pendingPreviewsRef.current = {};
   }, []);
   const [result, setResult] = useState<Result | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -252,6 +290,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
     setAssessment(null);
     setAnswers([]);
     clearLocalPreviews();
+    clearPendingSnapshot();
     setHistoryPage(1);
     setDirty(false);
     setResult(null);
@@ -460,7 +499,16 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
       if (!mountedRef.current) return;
       if (response.state === 'PENDING_REVIEW') {
         setChecking(null);
-        clearLocalPreviews();
+        for (const url of Object.values(pendingPreviewsRef.current)) URL.revokeObjectURL(url);
+        const transferredPreviews = { ...localPreviewsRef.current };
+        pendingPreviewsRef.current = transferredPreviews;
+        localPreviewsRef.current = {};
+        setLocalPreviews({});
+        setPendingSnapshot({
+          submissionId: response.id,
+          answers: submittedAnswers,
+          previews: transferredPreviews,
+        });
         setDirty(false);
         setAnswers((old) =>
           old.map((a) => {
@@ -489,6 +537,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setHistoryPage(1);
         setHistoryRetry((v) => v + 1);
       } else {
+        clearPendingSnapshot();
         setResult(null);
         setChecking(response.id);
       }
@@ -789,12 +838,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
             {(() => {
               const totalQ = assessment.content.questions.length;
               const clampedIndex = Math.min(activeQuestionIndex, Math.max(0, totalQ - 1));
-              const answeredCount = assessment.content.questions.filter((q) => {
-                const a = answers.find((item) => item.questionId === q.id);
-                if (q.type === 'ESSAY') return Boolean(a?.text?.trim() || a?.image);
-                if (q.type === 'PROGRAM') return Boolean(a?.source);
-                return Boolean(a?.choiceId);
-              }).length;
+              const answeredCount = assessment.content.questions.filter((q) =>
+                isQuestionAnswered(q, answers.find((item) => item.questionId === q.id)),
+              ).length;
               const saveFailed = saveStatus.includes('فشل') || saveStatus.toLowerCase().includes('fail') || saveStatus.toLowerCase().includes('error');
               return (
                 <>
@@ -827,12 +873,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                       <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 md:w-auto md:flex-wrap md:overflow-visible md:pb-0" role="navigation" aria-label={label('التنقل بين الأسئلة', 'Question navigator')}>
                         {assessment.content.questions.map((q, idx) => {
                           const a = answers.find((item) => item.questionId === q.id);
-                          const done =
-                            q.type === 'ESSAY'
-                              ? Boolean(a?.text?.trim() || a?.image)
-                              : q.type === 'PROGRAM'
-                                ? Boolean(a?.source)
-                                : Boolean(a?.choiceId);
+                          const done = isQuestionAnswered(q, a);
                           const isCurrent = !viewAllQuestions && idx === clampedIndex;
                           const isMissing = unanswered.includes(q.id);
                           return (
@@ -1189,11 +1230,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
               const currentQuestion = assessment.content.questions[clampedIndex];
               const currentAnswer = currentQuestion ? answers.find((item) => item.questionId === currentQuestion.id) : undefined;
               const currentAnswered = currentQuestion
-                ? currentQuestion.type === 'ESSAY'
-                  ? Boolean(currentAnswer?.text?.trim() || currentAnswer?.image)
-                  : currentQuestion.type === 'PROGRAM'
-                    ? Boolean(currentAnswer?.source)
-                    : Boolean(currentAnswer?.choiceId)
+                ? isQuestionAnswered(currentQuestion, currentAnswer)
                 : false;
               return (
                 <div
@@ -1237,12 +1274,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
             })() : null}
 
             {(() => {
-              const totalAnswered = assessment.content.questions.filter((q) => {
-                const a = answers.find((item) => item.questionId === q.id);
-                if (q.type === 'ESSAY') return Boolean(a?.text?.trim() || a?.image);
-                if (q.type === 'PROGRAM') return Boolean(a?.source);
-                return Boolean(a?.choiceId);
-              }).length;
+              const totalAnswered = assessment.content.questions.filter((q) =>
+                isQuestionAnswered(q, answers.find((item) => item.questionId === q.id)),
+              ).length;
               const noAnswersYet = totalAnswered === 0;
               return (
                 <div className="space-y-2 rounded-card border border-border bg-surface px-4 py-3">
@@ -1382,6 +1416,63 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                               )}
                             </p>
                           ) : null}
+                          {result?.state === 'PENDING_REVIEW' &&
+                          pendingSnapshot &&
+                          pendingSnapshot.submissionId === result.id
+                            ? (() => {
+                                const submittedEssays = pendingSnapshot.answers.filter((a) => {
+                                  const q = assessment.content.questions.find((item) => item.id === a.questionId);
+                                  return q?.type === 'ESSAY' && Boolean(a.text?.trim() || a.image);
+                                });
+                                if (!submittedEssays.length) return null;
+                                return (
+                                  <details
+                                    className="mt-3 rounded-control border border-current/25 bg-surface/90 p-3 text-ink"
+                                    open
+                                  >
+                                    <summary className="cursor-pointer text-xs font-extrabold text-ink">
+                                      {label('إجابتك المُرسَلة', 'Your submitted answer')}
+                                    </summary>
+                                    <div className="mt-2.5 space-y-3">
+                                      {submittedEssays.map((prev) => {
+                                        const qIdx = assessment.content.questions.findIndex(
+                                          (item) => item.id === prev.questionId,
+                                        );
+                                        return (
+                                          <div key={prev.questionId} className="space-y-2 text-sm">
+                                            {submittedEssays.length > 1 && qIdx >= 0 ? (
+                                              <p className="text-xs font-bold text-muted">
+                                                {label(`السؤال ${qIdx + 1}`, `Question ${qIdx + 1}`)}
+                                              </p>
+                                            ) : null}
+                                            {prev.text?.trim() ? (
+                                              <p className="whitespace-pre-wrap rounded-control border border-border bg-field px-3 py-2 text-sm text-ink">
+                                                {prev.text}
+                                              </p>
+                                            ) : null}
+                                            {prev.image ? (
+                                              <div className="space-y-1">
+                                                <p dir="ltr" className="font-mono text-xs text-muted">
+                                                  {prev.image.filename}
+                                                </p>
+                                                <img
+                                                  src={
+                                                    pendingSnapshot.previews[prev.questionId] ??
+                                                    `/api/assessments/submissions/${encodeURIComponent(pendingSnapshot.submissionId)}/images/${encodeURIComponent(prev.questionId)}`
+                                                  }
+                                                  alt={label('صورة إجابتك المُرسَلة', 'Your submitted solution photo')}
+                                                  className="max-h-64 w-auto rounded-control border border-border object-contain"
+                                                />
+                                              </div>
+                                            ) : null}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </details>
+                                );
+                              })()
+                            : null}
                           {otherRows.length > 0 ? (
                             <ul className="mt-3 space-y-1.5 text-sm">
                               {otherRows.map((q) => (
@@ -1413,13 +1504,9 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
                   <FormActions>
                     <Button
                       data-testid="assessment-continue"
-                      onClick={() =>
-                        window.location.replace(
-                          result?.state === 'PENDING_REVIEW'
-                            ? `#/learn/${encodeURIComponent(assessment.courseId)}`
-                            : `#/learn/${encodeURIComponent(assessment.courseId)}?lesson=${encodeURIComponent(assessment.lessonId)}&resume=1`,
-                        )
-                      }
+                      onClick={() => {
+                        window.location.hash = `#/learn/${encodeURIComponent(assessment.courseId)}`;
+                      }}
                     >
                       <span>
                         {result?.state === 'PENDING_REVIEW'

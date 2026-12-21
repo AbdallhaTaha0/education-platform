@@ -9,6 +9,7 @@ import { Container } from '../ui/Card';
 import type { Route } from '../../routes';
 import { Wordmark } from '../ui/Wordmark';
 import { NotificationEntry } from '../../features/notifications/components/NotificationEntry';
+import { loginHashWithReturn } from '../../features/identity/loginReturn';
 import { Button } from '../ui/Button';
 import {
   IconBook,
@@ -44,9 +45,11 @@ function NavIcon({ kind }: { kind: Icon }): JSX.Element {
 export function Header({
   onSwitch,
   route,
+  locked = false,
 }: {
   onSwitch: (lang: Lang) => void;
   route: Route;
+  locked?: boolean;
 }): JSX.Element {
   const { lang, t } = useLang();
   const publicData = usePublicData();
@@ -81,7 +84,7 @@ export function Header({
       active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
     },
     {
-      href: signedIn ? '#/dashboard' : '#/login',
+      href: signedIn ? '#/dashboard' : loginHashWithReturn('#/dashboard'),
       label: label('دوراتي', 'My learning'),
       icon: 'learning',
       active: route === 'dashboard' || route === 'learn' || route === 'assessment',
@@ -155,7 +158,7 @@ export function Header({
           active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
         },
         {
-          href: signedIn ? '#/dashboard' : '#/login',
+          href: signedIn ? '#/dashboard' : loginHashWithReturn('#/dashboard'),
           label: label('دوراتي', 'My learning'),
           icon: 'learning',
           active: signedIn && ['dashboard', 'learn', 'practice', 'assessment'].includes(route),
@@ -182,10 +185,16 @@ export function Header({
         <Container>
           <div className="site-header__inner">
             <div className="site-brand-group">
-              <a className="site-brand" href={publicHref("#/", lang)} aria-label={`${t.brand} — ${t.slogan}`}>
-                <Wordmark variant="compact" markSize={36} />
-              </a>
-              {admin ? (
+              {locked ? (
+                <span className="site-brand" aria-label={`${t.brand} — ${t.slogan}`}>
+                  <Wordmark variant="compact" markSize={36} />
+                </span>
+              ) : (
+                <a className="site-brand" href={publicHref("#/", lang)} aria-label={`${t.brand} — ${t.slogan}`}>
+                  <Wordmark variant="compact" markSize={36} />
+                </a>
+              )}
+              {admin && !locked ? (
                 <span
                   className="hidden items-center gap-1 rounded-full border border-admin-border bg-admin-selected px-2.5 py-0.5 text-xs font-extrabold text-admin lg:inline-flex"
                   data-testid="header-admin-badge"
@@ -195,7 +204,7 @@ export function Header({
                 </span>
               ) : null}
             </div>
-            {!admin ? (
+            {!admin && !locked ? (
               <nav
                 className="desktop-navigation"
                 aria-label={label('القائمة الرئيسية', 'Main navigation')}
@@ -222,35 +231,39 @@ export function Header({
               </nav>
             ) : null}
             <div className="site-header__tools">
-              {signedIn ? <NotificationEntry current={route === 'notifications'} compact /> : null}
-              <div className="header-auth-actions">
-                {status === 'anonymous' ? <a href="#/login" data-testid="header-login"
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-control bg-primary px-4 py-2 font-bold text-primary-ink shadow-rest transition-[background-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.98] whitespace-nowrap">
-                  <span className="hidden lg:inline">{t.navLogin}</span><span className="lg:hidden">{label('دخول', t.navLogin)}</span>
-                </a> : signedIn ? <Button variant="secondary" className="max-md:hidden min-h-[44px] rounded-xl border-border/80 bg-transparent px-3.5 text-sm text-muted hover:border-border-strong hover:bg-elevated hover:text-ink whitespace-nowrap"
-                  data-testid="header-logout" disabled={signingOut} onClick={() => void signOut()}>
-                  <span className="hidden lg:inline">{signingOut ? t.loading : t.logout}</span><span className="lg:hidden">{label('خروج', 'Exit')}</span>
-                </Button> : (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none inline-flex min-h-[44px] select-none items-center justify-center rounded-control px-4 py-2 font-bold whitespace-nowrap opacity-0"
-                  >
-                    <span className="hidden lg:inline">{t.navLogin}</span>
-                    <span className="lg:hidden">{label('دخول', t.navLogin)}</span>
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                className="header-tool"
-                onClick={toggleTheme}
-                aria-pressed={theme === 'dark'}
-                aria-label={t.themeToggle}
-                title={t.themeToggle}
-              >
-                <span key={theme} className="fayq-icon-swap" aria-hidden="true">{theme === 'dark' ? <IconMoon size={19} /> : <IconSun size={19} />}</span>
-              </button>
-              {alternateHref ? <a className="header-tool language-tool" href={alternateHref} hrefLang={lang === "ar" ? "en" : "ar"}
+              {signedIn && !locked ? <NotificationEntry current={route === 'notifications'} compact /> : null}
+              {!locked ? (
+                <div className="header-auth-actions">
+                  {status === 'anonymous' ? <a href="#/login" data-testid="header-login"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-control bg-primary px-4 py-2 font-bold text-primary-ink shadow-rest transition-[background-color,box-shadow,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.98] whitespace-nowrap">
+                    <span className="hidden lg:inline">{t.navLogin}</span><span className="lg:hidden">{label('دخول', t.navLogin)}</span>
+                  </a> : signedIn ? <Button variant="secondary" className="max-md:hidden min-h-[44px] rounded-xl border-border/80 bg-transparent px-3.5 text-sm text-muted hover:border-border-strong hover:bg-elevated hover:text-ink whitespace-nowrap"
+                    data-testid="header-logout" disabled={signingOut} onClick={() => void signOut()}>
+                    <span className="hidden lg:inline">{signingOut ? t.loading : t.logout}</span><span className="lg:hidden">{label('خروج', 'Exit')}</span>
+                  </Button> : (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none inline-flex min-h-[44px] select-none items-center justify-center rounded-control px-4 py-2 font-bold whitespace-nowrap opacity-0"
+                    >
+                      <span className="hidden lg:inline">{t.navLogin}</span>
+                      <span className="lg:hidden">{label('دخول', t.navLogin)}</span>
+                    </span>
+                  )}
+                </div>
+              ) : null}
+              {!locked ? (
+                <button
+                  type="button"
+                  className="header-tool"
+                  onClick={toggleTheme}
+                  aria-pressed={theme === 'dark'}
+                  aria-label={t.themeToggle}
+                  title={t.themeToggle}
+                >
+                  <span key={theme} className="fayq-icon-swap" aria-hidden="true">{theme === 'dark' ? <IconMoon size={19} /> : <IconSun size={19} />}</span>
+                </button>
+              ) : null}
+              {alternateHref && !locked ? <a className="header-tool language-tool" href={alternateHref} hrefLang={lang === "ar" ? "en" : "ar"}
                 lang={lang === "ar" ? "en" : "ar"} aria-label={lang === "ar" ? "EN — Switch to English" : "ع — التبديل إلى العربية"}>{lang === "ar" ? "EN" : "ع"}</a> : <button
                 type="button"
                 className="header-tool language-tool"
@@ -265,21 +278,23 @@ export function Header({
           {logoutError ? <Notice kind="error">{label('ما قدرناش نسجّل خروجك دلوقتي. جرّب تاني.', 'Could not log out. Please retry.')}</Notice> : null}
         </Container>
       </header>
-      <nav
-        className={`mobile-dock md:hidden${admin ? ' mobile-dock--admin' : ''}`}
-        style={{ gridTemplateColumns: `repeat(${mobileEntries.length}, minmax(0, 1fr))` }}
-        aria-label={label('التنقل السفلي', 'Mobile navigation')}
-        data-testid="mobile-dock"
-      >
-        {mobileEntries.map((entry) => (
-          <a key={entry.href} href={publicHref(entry.href, lang)} aria-current={entry.active ? 'page' : undefined}>
-            <span className="mobile-dock__icon">
-              <NavIcon kind={entry.icon} />
-            </span>
-            <span>{entry.label}</span>
-          </a>
-        ))}
-      </nav>
+      {!locked ? (
+        <nav
+          className={`mobile-dock md:hidden${admin ? ' mobile-dock--admin' : ''}`}
+          style={{ gridTemplateColumns: `repeat(${mobileEntries.length}, minmax(0, 1fr))` }}
+          aria-label={label('التنقل السفلي', 'Mobile navigation')}
+          data-testid="mobile-dock"
+        >
+          {mobileEntries.map((entry) => (
+            <a key={entry.href} href={publicHref(entry.href, lang)} aria-current={entry.active ? 'page' : undefined}>
+              <span className="mobile-dock__icon">
+                <NavIcon kind={entry.icon} />
+              </span>
+              <span>{entry.label}</span>
+            </a>
+          ))}
+        </nav>
+      ) : null}
     </>
   );
 }

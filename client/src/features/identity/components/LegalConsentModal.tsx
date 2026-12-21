@@ -7,7 +7,7 @@ import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
 import { useLang } from '../../../i18n';
 import { publicHref } from '../../../seo/paths';
 import { publishedPolicy } from '../pages/HelpPages';
-import { clearLegalConsentCookie, saveLegalConsentCookie } from '../consent';
+import { saveLegalConsentCookie } from '../consent';
 
 interface LegalConsentModalProps {
   open: boolean;
@@ -15,7 +15,7 @@ interface LegalConsentModalProps {
   onSignedOut?: () => void;
 }
 
-export function LegalConsentModal({ open, onAccepted, onSignedOut }: LegalConsentModalProps): JSX.Element | null {
+export function LegalConsentModal({ open, onAccepted }: LegalConsentModalProps): JSX.Element | null {
   const { lang } = useLang();
   const { logout } = useAuth();
   const ar = lang === 'ar';
@@ -72,8 +72,6 @@ export function LegalConsentModal({ open, onAccepted, onSignedOut }: LegalConsen
         setError('logout');
         return;
       }
-      clearLegalConsentCookie();
-      onSignedOut?.();
     } finally {
       setBusy(false);
     }

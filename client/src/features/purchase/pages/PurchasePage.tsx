@@ -210,6 +210,9 @@ export function PurchasePage({
         retryOnAuth: true,
       });
       setAppliedCoupon(res.data);
+      if (balance !== null && balance >= res.data.finalPricePiastres) {
+        setErrorCode((prev) => (prev === 'INSUFFICIENT_FUNDS' ? null : prev));
+      }
     } catch (err) {
       setAppliedCoupon(null);
       const code = err instanceof ApiError ? err.code : 'COUPON_INVALID';
@@ -602,7 +605,7 @@ export function PurchasePage({
               ) : null}
             </dl>
 
-            {price > 0 && !needsRecharge ? (
+            {price > 0 ? (
               <div className="mt-3 rounded-control border border-border bg-field/60 p-3 sm:mt-4 sm:p-3.5">
                 <label htmlFor="purchase-coupon-input" className="block text-xs font-bold text-ink">
                   {ar ? 'هل لديك كود خصم؟' : 'Have a promo coupon?'}

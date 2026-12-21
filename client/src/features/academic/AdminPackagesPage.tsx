@@ -17,6 +17,7 @@ import {
   IconPlus,
 } from '../../components/ui/Icons';
 import { useUnsavedChanges } from '../../components/ui/UnsavedChanges';
+import { useSuccessFeedback } from '../../components/ui/ErrorFeedback';
 import {
   fetchAdminCourses,
   fetchAdminSubjects,
@@ -89,6 +90,8 @@ export function AdminPackagesPage(): JSX.Element {
   const { lang, t } = useLang();
   const ar = lang === 'ar';
   const { status, user } = useAuth();
+  const showSuccess = useSuccessFeedback();
+  const formCardRef = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState<AdminPackage[]>([]);
   const [courses, setCourses] = useState<AdminCourseSummary[]>([]);
   const [subjects, setSubjects] = useState<AdminSubject[]>([]);
@@ -165,6 +168,7 @@ export function AdminPackagesPage(): JSX.Element {
       setError('');
       setErrorDetail('');
       setShowForm(true);
+      requestAnimationFrame(() => formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     });
   }
 
@@ -201,6 +205,7 @@ export function AdminPackagesPage(): JSX.Element {
     };
     baseline.current = next;
     setForm(next);
+    requestAnimationFrame(() => formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   function updateSlot(index: number, patch: Partial<{ teachingMonth: string; overrideCourseId: string }>) {
@@ -277,12 +282,22 @@ export function AdminPackagesPage(): JSX.Element {
 
     setBusy(true);
     try {
+      const wasEditing = editing !== null;
       await saveSchoolPackage(editing?.id ?? null, body);
       setEditing(null);
       const next = createBlankForm();
       setForm(next);
       baseline.current = next;
       setShowForm(false);
+      showSuccess(
+        wasEditing
+          ? ar
+            ? 'تم حفظ تعديلات الباقة.'
+            : 'Package changes saved.'
+          : ar
+            ? 'تم إنشاء الباقة.'
+            : 'Package created.',
+      );
       await load();
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'VALIDATION_ERROR';
@@ -340,6 +355,7 @@ export function AdminPackagesPage(): JSX.Element {
     setErrorDetail('');
     try {
       await saveSchoolPackage(p.id, { expectedVersion: p.version, status: 'ARCHIVED' });
+      showSuccess(ar ? 'تمت أرشفة الباقة.' : 'Package archived.');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
@@ -356,6 +372,7 @@ export function AdminPackagesPage(): JSX.Element {
     setErrorDetail('');
     try {
       await deleteSchoolPackage(p.id);
+      showSuccess(ar ? 'تم حذف الباقة.' : 'Package deleted.');
       if (editing?.id === p.id) {
         const blank = createBlankForm();
         setEditing(null);
@@ -535,7 +552,8 @@ export function AdminPackagesPage(): JSX.Element {
               ) : null}
 
               {showForm ? (
-                <Card tone="admin" className="mt-6 rounded-2xl !p-5 sm:!p-6">
+                <div ref={formCardRef} className="mt-6 scroll-mt-6">
+                <Card tone="admin" className="rounded-2xl !p-5 sm:!p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-admin-border/70 pb-4">
                     <h2 className="text-xl font-extrabold text-ink">
                       {editing
@@ -890,6 +908,7 @@ export function AdminPackagesPage(): JSX.Element {
                     </fieldset>
                   </form>
                 </Card>
+                </div>
               ) : null}
 
               {!loading && !rows.length && !showForm ? (

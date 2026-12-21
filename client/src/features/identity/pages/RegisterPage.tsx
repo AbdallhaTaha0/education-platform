@@ -54,11 +54,19 @@ export function RegisterScreen({
     () => initialErrorCode ?? readInitialGoogleError(),
   );
   const [errorField, setErrorField] = useState<string | undefined>(undefined);
+  const [localFieldError, setLocalFieldError] = useState<string | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState(initialGoogleState?.enabled ?? false);
   const [googleVerifiedEmail, setGoogleVerifiedEmail] = useState<string | null>(
     initialGoogleState?.verifiedEmail ?? null,
   );
   const [googleStatusLoaded, setGoogleStatusLoaded] = useState(initialGoogleState !== undefined);
+  const nextParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('next')
+      : null;
+  const googleStartHref = nextParam
+    ? `/api/auth/google/start?next=${encodeURIComponent(nextParam)}`
+    : '/api/auth/google/start';
   const formRef = useRef<HTMLFormElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const confirmInputRef = useRef<HTMLInputElement>(null);
@@ -98,6 +106,7 @@ export function RegisterScreen({
   function clearServerError(): void {
     if (errorCode !== null) setErrorCode(null);
     if (errorField !== undefined) setErrorField(undefined);
+    if (localFieldError !== null) setLocalFieldError(null);
   }
 
   function focusFirstInvalid(): void {
@@ -106,20 +115,24 @@ export function RegisterScreen({
     });
   }
 
+  function failField(field: string, message: string): void {
+    setErrorCode('VALIDATION_ERROR');
+    setErrorField(field);
+    setLocalFieldError(message);
+    focusFirstInvalid();
+  }
+
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (busy) return;
     setSubmitted(true);
+    setLocalFieldError(null);
     if (!firstName.trim()) {
-      setErrorCode('VALIDATION_ERROR');
-      setErrorField('firstName');
-      focusFirstInvalid();
+      failField('firstName', ar ? 'أدخل الاسم الأول.' : 'Enter your first name.');
       return;
     }
     if (!lastName.trim()) {
-      setErrorCode('VALIDATION_ERROR');
-      setErrorField('lastName');
-      focusFirstInvalid();
+      failField('lastName', ar ? 'أدخل الاسم الأخير.' : 'Enter your last name.');
       return;
     }
     if (googleEnabled && !googleVerifiedEmail) {
@@ -128,24 +141,50 @@ export function RegisterScreen({
       focusFirstInvalid();
       return;
     }
+    if (!googleEnabled) {
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        failField(
+          'email',
+          ar
+            ? 'أدخل بريدًا إلكترونيًا صحيحًا (مثال: student@example.com).'
+            : 'Enter a valid email address (e.g. student@example.com).',
+        );
+        return;
+      }
+    }
     const cleanPhone = normalizePhoneDigits(phone);
     if (!cleanPhone || cleanPhone.length < 10) {
-      setErrorCode('VALIDATION_ERROR');
-      setErrorField('phone');
-      focusFirstInvalid();
+      failField(
+        'phone',
+        ar
+          ? 'أدخل رقم هاتف مصري صحيح (مثال: 01012345678 أو +20 1012345678).'
+          : 'Enter a valid mobile number (e.g. 01012345678 or +20 1012345678).',
+      );
       return;
     }
     const cleanParent = normalizePhoneDigits(details.parentPhone);
     if (!cleanParent || cleanParent.length < 10) {
-      setErrorCode('VALIDATION_ERROR');
-      setErrorField('parentPhone');
-      focusFirstInvalid();
+      failField(
+        'parentPhone',
+        ar
+          ? 'أدخل رقم هاتف ولي أمر صحيح (مثال: 01012345678 أو +20 1012345678).'
+          : 'Enter a valid parent/guardian phone number (e.g. 01012345678 or +20 1012345678).',
+      );
       return;
     }
     if (cleanPhone && cleanParent && cleanPhone === cleanParent) {
       setErrorCode('PARENT_PHONE_SAME_AS_STUDENT');
       setErrorField('parentPhone');
       focusFirstInvalid();
+      return;
+    }
+    if (!details.schoolYear) {
+      failField('schoolYear', ar ? 'يرجى اختيار الصف الدراسي.' : 'Please select your grade level.');
+      return;
+    }
+    if (!details.governorate) {
+      failField('governorate', ar ? 'يرجى اختيار المحافظة.' : 'Please select your governorate.');
       return;
     }
     const pwdErr = passwordErrorMessage(password, ar);
@@ -165,6 +204,7 @@ export function RegisterScreen({
     setBusy(true);
     setErrorCode(null);
     setErrorField(undefined);
+    setLocalFieldError(null);
     try {
       const displayName = `${firstName.trim()} ${lastName.trim()}`.trim();
       await apiFetch('/auth/register', {
@@ -209,19 +249,23 @@ export function RegisterScreen({
           <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-extrabold text-ink sm:text-3xl">
             {t.registerTitle}
           </h1>
-          <p className="mt-1.5 text-sm font-medium text-ink/80">
-            {needsGoogleVerification
-              ? ar
-                ? 'الخطوة ١ من ٢: أكّد حساب جوجل الخاص بك للمتابعة.'
-                : 'Step 1 of 2: Verify your Google account to continue.'
-              : googleEnabled && googleVerifiedEmail
+          {!googleStatusLoaded ? (
+            <div className="fayq-skeleton mt-2 h-5 w-56 rounded" aria-hidden="true" />
+          ) : (
+            <p className="mt-1.5 text-sm font-medium text-ink/80">
+              {needsGoogleVerification
                 ? ar
-                  ? 'الخطوة ٢ من ٢: أكمل بياناتك لإنشاء الحساب. الحقول المعلّمة بـ * مطلوبة.'
-                  : 'Step 2 of 2: Complete your details to create your account. Fields marked with * are required.'
-                : ar
-                  ? 'الحقول المعلّمة بـ * مطلوبة لإنشاء الحساب.'
-                  : 'Fields marked with * are required.'}
-          </p>
+                  ? 'الخطوة ١ من ٢: أكّد حساب جوجل الخاص بك للمتابعة.'
+                  : 'Step 1 of 2: Verify your Google account to continue.'
+                : googleEnabled && googleVerifiedEmail
+                  ? ar
+                    ? 'الخطوة ٢ من ٢: أكمل بياناتك لإنشاء الحساب. الحقول المعلّمة بـ * مطلوبة.'
+                    : 'Step 2 of 2: Complete your details to create your account. Fields marked with * are required.'
+                  : ar
+                    ? 'الحقول المعلّمة بـ * مطلوبة لإنشاء الحساب.'
+                    : 'Fields marked with * are required.'}
+            </p>
+          )}
         </div>
 
         {errorCode === 'GOOGLE_ACCOUNT_EXISTS' ? (
@@ -235,7 +279,9 @@ export function RegisterScreen({
           </Notice>
         ) : (
           <Notice kind="error">
-            {errorCode === 'MISMATCH'
+            {localFieldError
+              ? localFieldError
+              : errorCode === 'MISMATCH'
               ? t.passwordsMismatch
               : errorCode === 'GOOGLE_EMAIL_REQUIRED'
                 ? ar
@@ -277,7 +323,7 @@ export function RegisterScreen({
                   : 'We use your Google account to verify your email automatically before you fill in the form, so you never lose your progress.'}
               </p>
               <a
-                href="/api/auth/google/start"
+                href={googleStartHref}
                 data-testid="register-google-verify"
                 className="inline-flex min-h-[48px] w-full max-w-xs items-center justify-center gap-2.5 rounded-control border border-border-strong bg-surface px-5 py-2.5 text-sm font-extrabold text-ink no-underline shadow-rest transition-colors hover:border-primary-strong/55 hover:bg-interactive"
               >
@@ -303,7 +349,7 @@ export function RegisterScreen({
                   </span>
                 </div>
                 <a
-                  href="/api/auth/google/start"
+                  href={googleStartHref}
                   className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-border bg-surface px-3.5 text-xs font-bold text-ink no-underline transition-colors hover:bg-interactive"
                 >
                   {ar ? 'تغيير الحساب' : 'Change'}
@@ -322,7 +368,13 @@ export function RegisterScreen({
                     <Field
                       id="reg-first-name"
                       label={ar ? 'الاسم الأول *' : 'First name *'}
-                      error={firstNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+                      error={
+                        firstNameInvalid
+                          ? (errorField === 'firstName' && localFieldError
+                              ? localFieldError
+                              : fieldError(t, errorCode ?? undefined, errorField))
+                          : undefined
+                      }
                     >
                       <input
                         id="reg-first-name"
@@ -345,7 +397,13 @@ export function RegisterScreen({
                     <Field
                       id="reg-last-name"
                       label={ar ? 'الاسم الأخير *' : 'Last name *'}
-                      error={lastNameInvalid ? fieldError(t, errorCode ?? undefined, errorField) : undefined}
+                      error={
+                        lastNameInvalid
+                          ? (errorField === 'lastName' && localFieldError
+                              ? localFieldError
+                              : fieldError(t, errorCode ?? undefined, errorField))
+                          : undefined
+                      }
                     >
                       <input
                         id="reg-last-name"
@@ -369,7 +427,13 @@ export function RegisterScreen({
                       <Field
                         id="reg-email"
                         label={`${t.fieldEmail} *`}
-                        error={emailInvalid ? fieldError(t, errorCode ?? undefined, 'email') : undefined}
+                        error={
+                          emailInvalid
+                            ? (errorField === 'email' && localFieldError
+                                ? localFieldError
+                                : fieldError(t, errorCode ?? undefined, 'email'))
+                            : undefined
+                        }
                       >
                         <input
                           id="reg-email"
@@ -394,7 +458,13 @@ export function RegisterScreen({
                     <Field
                       id="reg-phone"
                       label={`${ar ? 'رقم الهاتف' : t.fieldPhone} *`}
-                      error={phoneInvalid ? fieldError(t, errorCode ?? undefined, 'phone') : undefined}
+                      error={
+                        phoneInvalid
+                          ? (errorField === 'phone' && localFieldError
+                              ? localFieldError
+                              : fieldError(t, errorCode ?? undefined, 'phone'))
+                          : undefined
+                      }
                     >
                       <input
                         id="reg-phone"

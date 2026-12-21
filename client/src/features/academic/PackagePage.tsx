@@ -17,6 +17,7 @@ import {
 } from '../../components/ui/Icons';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { fetchWallet } from '../wallet/api/client';
+import { loginHashWithReturn } from '../identity/loginReturn';
 import { fetchPublicCourses } from '../catalog/api/client';
 import { formatEgp } from '../catalog/types/models';
 import { newIdempotencyKey } from '../../utils';
@@ -172,6 +173,11 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     setError('');
     try {
       setReceipt(await buySchoolPackage(pkg.id, review.version, key, appliedCoupon?.code));
+      try {
+        window.sessionStorage.removeItem('fayq_return_purchase_hash');
+      } catch {
+        /* ignore */
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
     } finally {
@@ -201,6 +207,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                 : '';
 
   const slots = pkg ? resolvePublicSlots(pkg) : [];
+  const ownedSlotCourseIds = new Set(review?.existingAccess?.courseIds ?? []);
   const isPresale =
     pkg !== null && (pkg.presale === true || slots.some((s) => s.state === 'COMING_SOON'));
   const scopeMetaLine = pkg
@@ -238,7 +245,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
           </nav>
 
           {loading ? <Loading text={t.loading} /> : null}
-          {error ? (
+          {error && error !== 'ALREADY_SUBSCRIBED' ? (
             <div className="mb-4 space-y-3">
               <Notice kind="error">{message}</Notice>
               {error === 'OFFER_CHANGED' ? (
@@ -373,6 +380,8 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     <ol className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-field">
                       {slots.map((slot, idx) => {
                         const isAvailable = slot.state === 'AVAILABLE' && Boolean(slot.course);
+                        const isSlotOwned =
+                          isAvailable && slot.course ? ownedSlotCourseIds.has(slot.course.id) : false;
                         const monthLabel =
                           localizeTeachingMonth(slot.teachingMonth, lang) ?? slot.teachingMonth;
                         return (
@@ -402,17 +411,25 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                                       ) : null}
                                     </span>
                                   )}
-                                  <span
-                                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${
-                                      isAvailable
-                                        ? 'border-success-fg/35 bg-success-bg text-success-fg'
-                                        : 'border-pending-fg/35 bg-pending-bg text-pending-fg'
-                                    }`}
-                                  >
-                                    {isAvailable
-                                      ? t.packageSlotAvailable
-                                      : t.packageSlotComingSoonHint}
-                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {isSlotOwned ? (
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-success-fg/40 bg-success-bg px-2.5 py-0.5 text-xs font-extrabold text-success-fg">
+                                        <IconCheck size={12} />
+                                        <span>{ar ? 'مشترك' : 'Owned'}</span>
+                                      </span>
+                                    ) : null}
+                                    <span
+                                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                        isAvailable
+                                          ? 'border-success-fg/35 bg-success-bg text-success-fg'
+                                          : 'border-pending-fg/35 bg-pending-bg text-pending-fg'
+                                      }`}
+                                    >
+                                      {isAvailable
+                                        ? t.packageSlotAvailable
+                                        : t.packageSlotComingSoonHint}
+                                    </span>
+                                  </div>
                                 </div>
                                 {isAvailable && monthLabel ? (
                                   <p className="mt-1 text-xs font-semibold text-muted">{monthLabel}</p>
@@ -473,6 +490,21 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                       >
                         <span>{ar ? 'تصفّح الدورات' : 'Browse courses'}</span>
+                        <IconArrowEnd size={18} />
+                      </a>
+                    </div>
+                  ) : error === 'ALREADY_SUBSCRIBED' ? (
+                    <div className="mt-4 space-y-4" data-testid="package-already-owned">
+                      <Notice kind="success">
+                        {ar
+                          ? 'اشتراكك في هذه الباقة أو جميع كورساتها نشط بالفعل. يمكنك المتابعة من صفحة دوراتي.'
+                          : 'You already have active access to this package or all of its courses. Continue from My learning.'}
+                      </Notice>
+                      <a
+                        href="#/dashboard"
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                      >
+                        <span>{ar ? 'افتح دوراتي' : 'Open my learning'}</span>
                         <IconArrowEnd size={18} />
                       </a>
                     </div>
@@ -588,7 +620,13 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                           </button>
                         </div>
                       ) : (
-                        <div className="mt-2 flex flex-wrap gap-2">
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void applyCoupon();
+                          }}
+                          className="mt-2 flex flex-wrap gap-2"
+                        >
                           <input
                             id="package-coupon-input"
                             type="text"
@@ -600,16 +638,15 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                             className={`${textInputClassName(false, 'font-mono uppercase')} min-w-[140px] flex-1`}
                           />
                           <Button
-                            type="button"
+                            type="submit"
                             size="sm"
                             variant="secondary"
                             data-testid="package-coupon-apply"
                             disabled={couponBusy || !couponInput.trim()}
-                            onClick={() => void applyCoupon()}
                           >
                             {couponBusy ? (ar ? 'جاري التحقق…' : 'Checking…') : ar ? 'تطبيق الكود' : 'Apply'}
                           </Button>
-                        </div>
+                        </form>
                       )}
                       {couponError ? (
                         <p role="alert" className="mt-2 text-xs font-bold text-error-fg">
@@ -624,17 +661,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       <div className="space-y-3">
                         <a
                           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                          href="#/login"
-                          onClick={() => {
-                            try {
-                              window.sessionStorage.setItem(
-                                'fayq_return_purchase_hash',
-                                `#/package/${encodeURIComponent(pkg.id)}`,
-                              );
-                            } catch {
-                              /* ignore */
-                            }
-                          }}
+                          href={loginHashWithReturn(`#/package/${encodeURIComponent(pkg.id)}`)}
                         >
                           <span>
                             {ar
@@ -655,8 +682,6 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                           ? 'شراء الباقات متاح لحسابات الطلاب فقط.'
                           : 'Package purchases are available to student accounts.'}
                       </Notice>
-                    ) : error === 'ALREADY_SUBSCRIBED' ? (
-                      <Notice kind="info">{t.err_ALREADY_SUBSCRIBED}</Notice>
                     ) : balance !== null &&
                       balance < (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) ? (
                       <a

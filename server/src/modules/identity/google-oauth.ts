@@ -21,6 +21,20 @@ const GOOGLE_FETCH_TIMEOUT_MS = 5_000;
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
+const SAFE_STUDENT_RETURN =
+  /^#\/(?:dashboard|wallet(?:\/recharge)?|notifications|purchases|account(?:\/profile)?|practice|learn\/[^?#]+|package\/[^/?#]+|purchase\/[^/?#]+|assessment\/[^/?#]+)(?:\?[^#]*)?$/;
+const MAX_NEXT_LENGTH = 256;
+
+export function sanitizeGoogleNext(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  if (raw.length === 0 || raw.length > MAX_NEXT_LENGTH) return null;
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return null;
+  }
+  if (!raw.startsWith('#/') || raw.startsWith('#/admin')) return null;
+  return SAFE_STUDENT_RETURN.test(raw) ? raw : null;
+}
 
 async function fetchWithTimeout(
   fetchFn: typeof fetch,
@@ -93,14 +107,23 @@ export function buildGoogleAuthStart(
   flags: CookieFlags,
   origin: string,
   intent: GoogleAuthIntent = 'register',
+  next?: string | null,
 ): { redirectUrl: string; cookie: string } {
   const safeIntent: GoogleAuthIntent = intent === 'login' ? 'login' : 'register';
+  const safeNext = sanitizeGoogleNext(next);
   const state = randomBytes(24).toString('base64url');
   const codeVerifier = randomBytes(32).toString('base64url');
   const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
   const redirectUri = `${origin}/api/auth/google/callback`;
   const signedState = jwt.sign(
-    { purpose: 'google-oauth-state', state, redirectUri, codeVerifier, intent: safeIntent },
+    {
+      purpose: 'google-oauth-state',
+      state,
+      redirectUri,
+      codeVerifier,
+      intent: safeIntent,
+      ...(safeNext ? { next: safeNext } : {}),
+    },
     tokenCfg.secret,
     {
       algorithm: 'HS256',
@@ -191,26 +214,35 @@ function safeEqual(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
-export function readGoogleStateIntent(
+export function readGoogleStateMeta(
   tokenCfg: TokenConfig,
   cookieHeader: string | undefined,
-): GoogleAuthIntent {
+): { intent: GoogleAuthIntent; next: string | null } {
   const stateCookie = readCookie(cookieHeader, GOOGLE_STATE_COOKIE);
-  if (!stateCookie) return 'register';
+  if (!stateCookie) return { intent: 'register', next: null };
   try {
     const payload = verifyGoogleJwt(stateCookie, tokenCfg);
     if (
       typeof payload === 'object' &&
       payload !== null &&
-      payload['purpose'] === 'google-oauth-state' &&
-      payload['intent'] === 'login'
+      payload['purpose'] === 'google-oauth-state'
     ) {
-      return 'login';
+      return {
+        intent: payload['intent'] === 'login' ? 'login' : 'register',
+        next: sanitizeGoogleNext(payload['next']),
+      };
     }
   } catch {
     // Fall back to register intent when cookie is missing/expired/invalid.
   }
-  return 'register';
+  return { intent: 'register', next: null };
+}
+
+export function readGoogleStateIntent(
+  tokenCfg: TokenConfig,
+  cookieHeader: string | undefined,
+): GoogleAuthIntent {
+  return readGoogleStateMeta(tokenCfg, cookieHeader).intent;
 }
 
 export async function completeGoogleCallback(
@@ -220,7 +252,7 @@ export async function completeGoogleCallback(
   query: { code?: unknown; state?: unknown },
   cookieHeader: string | undefined,
   fetchFn: typeof fetch = fetch,
-): Promise<{ email: string; intent: GoogleAuthIntent; cookies: string[] }> {
+): Promise<{ email: string; intent: GoogleAuthIntent; next: string | null; cookies: string[] }> {
   const code = typeof query.code === 'string' ? query.code.trim() : '';
   const state = typeof query.state === 'string' ? query.state.trim() : '';
   const stateCookie = readCookie(cookieHeader, GOOGLE_STATE_COOKIE);
@@ -232,6 +264,7 @@ export async function completeGoogleCallback(
   let redirectUri = '';
   let codeVerifier = '';
   let intent: GoogleAuthIntent = 'register';
+  let next: string | null = null;
   try {
     const payload = verifyGoogleJwt(stateCookie, tokenCfg);
     if (
@@ -250,6 +283,7 @@ export async function completeGoogleCallback(
     } else if (payload['intent'] !== undefined && payload['intent'] !== 'register') {
       throw new Error('invalid state intent');
     }
+    next = sanitizeGoogleNext(payload['next']);
     expectedState = payload['state'];
     redirectUri = payload['redirectUri'];
     codeVerifier = payload['codeVerifier'];
@@ -306,6 +340,7 @@ export async function completeGoogleCallback(
   return {
     email,
     intent,
+    next,
     cookies: [
       clearGoogleStateCookie(flags),
       formatLaxCookie(

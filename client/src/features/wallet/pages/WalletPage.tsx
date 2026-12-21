@@ -286,7 +286,15 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                     onClick={() => go(returnPurchaseHash)}
                   >
                     <IconArrowEnd size={16} />
-                    <span>{ar ? 'العودة لإتمام الاشتراك' : 'Return to buy course now'}</span>
+                    <span>
+                      {returnPurchaseHash.startsWith('#/package/')
+                        ? ar
+                          ? 'العودة لشراء الباقة الآن'
+                          : 'Return to buy package now'
+                        : ar
+                          ? 'العودة لشراء الكورس الآن'
+                          : 'Return to buy course now'}
+                    </span>
                   </Button>
                 ) : null}
                 <a

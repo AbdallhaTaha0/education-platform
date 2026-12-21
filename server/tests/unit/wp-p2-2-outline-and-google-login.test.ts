@@ -11,6 +11,8 @@ import {
   GOOGLE_STATE_COOKIE,
   GOOGLE_VERIFIED_COOKIE,
   readGoogleStateIntent,
+  readGoogleStateMeta,
+  sanitizeGoogleNext,
 } from '../../src/modules/identity/google-oauth.js';
 import { createAuthRouter } from '../../src/modules/identity/routes.js';
 import { loginWithGoogle, type IdentityContext } from '../../src/modules/identity/service.js';
@@ -437,7 +439,7 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
     expect(fCb.headers['location']).toBe('/#/account');
     expect(hasCookieWithValue(collectCookieStrings(fCb.headers['set-cookie']), ACCESS_COOKIE)).toBe(true);
 
-    // Frozen user login -> 302 /#/login?google=disabled with ZERO session cookies
+    // Frozen user login -> 302 /#/login?google=account_disabled with ZERO session cookies
     const frozen = makeUser({ id: 'frozen-1', disabledAt: new Date('2026-05-01T00:00:00.000Z') });
     const { prisma: frozenPrisma } = makeAuthPrisma(frozen);
     const frozenApp = createTestApp(makeIdentityCtx(frozenPrisma));
@@ -448,7 +450,7 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
       .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(dState)}`)
       .set('Cookie', dStart.cookie.split(';')[0]!);
     expect(dCb.status).toBe(302);
-    expect(dCb.headers['location']).toBe('/#/login?google=disabled');
+    expect(dCb.headers['location']).toBe('/#/login?google=account_disabled');
     const dCookies = collectCookieStrings(dCb.headers['set-cookie']);
     expect(hasCookieWithValue(dCookies, ACCESS_COOKIE)).toBe(false);
     expect(hasCookieWithValue(dCookies, REFRESH_COOKIE)).toBe(false);
@@ -520,5 +522,92 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
     const rnCookies = collectCookieStrings(rnCb.headers['set-cookie']);
     expect(hasCookieWithValue(rnCookies, GOOGLE_VERIFIED_COOKIE)).toBe(true);
     expect(hasCookieWithValue(rnCookies, ACCESS_COOKIE)).toBe(false);
+  });
+
+  it('preserves safe next target across Google login and register callbacks and strips unsafe targets', async () => {
+    expect(sanitizeGoogleNext('#/package/abc')).toBe('#/package/abc');
+    expect(sanitizeGoogleNext('#/learn/python-101?lesson=l1')).toBe('#/learn/python-101?lesson=l1');
+    expect(sanitizeGoogleNext('//evil.com')).toBeNull();
+    expect(sanitizeGoogleNext('#/admin/summary')).toBeNull();
+    expect(sanitizeGoogleNext('#/dashboard\nLocation: evil')).toBeNull();
+    expect(sanitizeGoogleNext(`#/package/${'a'.repeat(260)}`)).toBeNull();
+    expect(sanitizeGoogleNext(123)).toBeNull();
+
+    const student = makeUser();
+    const { prisma: studentPrisma } = makeAuthPrisma(student);
+    const studentApp = createTestApp(makeIdentityCtx(studentPrisma));
+
+    // Safe next preserved on login start -> callback success
+    const startValid = await request(studentApp)
+      .get(`/api/auth/google/start?intent=login&next=${encodeURIComponent('#/package/abc')}`)
+      .set('Host', 'fayq.example')
+      .set('X-Forwarded-Proto', 'https');
+    expect(startValid.status).toBe(302);
+    const validCookie = collectCookieStrings(startValid.headers['set-cookie'])[0]!.split(';')[0]!;
+    expect(readGoogleStateMeta(tokenCfg, validCookie)).toEqual({
+      intent: 'login',
+      next: '#/package/abc',
+    });
+    const validState = new URL(startValid.headers['location']!).searchParams.get('state')!;
+    mockGoogleFetch(student.email, true);
+    const loginCb = await request(studentApp)
+      .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(validState)}`)
+      .set('Cookie', validCookie);
+    expect(loginCb.status).toBe(302);
+    expect(loginCb.headers['location']).toBe('/#/package/abc');
+
+    // Safe next preserved on register existing-user callback
+    const regExistingStart = await request(studentApp)
+      .get(`/api/auth/google/start?intent=register&next=${encodeURIComponent('#/package/abc')}`)
+      .set('Host', 'fayq.example')
+      .set('X-Forwarded-Proto', 'https');
+    const regExistingCookie = collectCookieStrings(regExistingStart.headers['set-cookie'])[0]!.split(';')[0]!;
+    const regExistingState = new URL(regExistingStart.headers['location']!).searchParams.get('state')!;
+    mockGoogleFetch(student.email, true);
+    const regExistingCb = await request(studentApp)
+      .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(regExistingState)}`)
+      .set('Cookie', regExistingCookie);
+    expect(regExistingCb.status).toBe(302);
+    expect(regExistingCb.headers['location']).toBe(
+      `/#/register?google=exists&next=${encodeURIComponent('#/package/abc')}`,
+    );
+
+    // Safe next preserved on register new-user callback
+    const { prisma: newPrisma } = makeAuthPrisma(null);
+    const newApp = createTestApp(makeIdentityCtx(newPrisma));
+    const regNewStart = await request(newApp)
+      .get(`/api/auth/google/start?intent=register&next=${encodeURIComponent('#/package/abc')}`)
+      .set('Host', 'fayq.example')
+      .set('X-Forwarded-Proto', 'https');
+    const regNewCookie = collectCookieStrings(regNewStart.headers['set-cookie'])[0]!.split(';')[0]!;
+    const regNewState = new URL(regNewStart.headers['location']!).searchParams.get('state')!;
+    mockGoogleFetch('brandnew@gmail.com', true);
+    const regNewCb = await request(newApp)
+      .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(regNewState)}`)
+      .set('Cookie', regNewCookie);
+    expect(regNewCb.status).toBe(302);
+    expect(regNewCb.headers['location']).toBe(
+      `/#/register?google=verified&next=${encodeURIComponent('#/package/abc')}`,
+    );
+
+    // Unsafe next targets stripped to default /#/account
+    for (const unsafeNext of ['//evil.com', '#/admin/summary']) {
+      const startUnsafe = await request(studentApp)
+        .get(`/api/auth/google/start?intent=login&next=${encodeURIComponent(unsafeNext)}`)
+        .set('Host', 'fayq.example')
+        .set('X-Forwarded-Proto', 'https');
+      const unsafeCookie = collectCookieStrings(startUnsafe.headers['set-cookie'])[0]!.split(';')[0]!;
+      expect(readGoogleStateMeta(tokenCfg, unsafeCookie)).toEqual({
+        intent: 'login',
+        next: null,
+      });
+      const unsafeState = new URL(startUnsafe.headers['location']!).searchParams.get('state')!;
+      mockGoogleFetch(student.email, true);
+      const unsafeCb = await request(studentApp)
+        .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(unsafeState)}`)
+        .set('Cookie', unsafeCookie);
+      expect(unsafeCb.status).toBe(302);
+      expect(unsafeCb.headers['location']).toBe('/#/account');
+    }
   });
 });

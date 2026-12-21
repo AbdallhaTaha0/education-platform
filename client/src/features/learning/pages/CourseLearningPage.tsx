@@ -246,19 +246,24 @@ export function CourseLearningPage({
   if (
     errorCode === 'SUBSCRIPTION_EXPIRED' ||
     errorCode === 'SUBSCRIPTION_REQUIRED' ||
-    playback.errorCode === 'SUBSCRIPTION_EXPIRED'
+    playback.errorCode === 'SUBSCRIPTION_EXPIRED' ||
+    playback.errorCode === 'SUBSCRIPTION_REQUIRED'
   ) {
+    const isExpired =
+      errorCode === 'SUBSCRIPTION_EXPIRED' || playback.errorCode === 'SUBSCRIPTION_EXPIRED';
     return (
       <Container id="main">
         <main className="py-8">
           <h1 className="mb-4 page-title text-ink">{t('learningTitle')}</h1>
           <RenewalRequired
-            message={
-              errorCode === 'SUBSCRIPTION_EXPIRED' || playback.errorCode === 'SUBSCRIPTION_EXPIRED'
-                ? t('learningExpiredNotice')
-                : t('learningRequiredNotice')
+            message={isExpired ? t('learningExpiredNotice') : t('learningRequiredNotice')}
+            actionLabel={
+              isExpired
+                ? t('learningRenew')
+                : lang === 'ar'
+                  ? 'عرض الكورس والاشتراك'
+                  : 'View course & subscribe'
             }
-            actionLabel={t('learningRenew')}
             action={() => onRenew(courseSlug)}
           />
         </main>
@@ -491,11 +496,15 @@ export function CourseLearningPage({
                             lang === 'ar'
                               ? 'ابدأ الواجب المطلوب لفتح الدرس التالي'
                               : 'Complete required assessment to unlock next',
-                          onClick: () =>
-                            scrollSmoothIfAllowed(
-                              document.getElementById('lesson-assessments-anchor'),
-                              { block: 'start' },
-                            ),
+                          onClick: () => {
+                            setBelowPlayerTab('assessments');
+                            requestAnimationFrame(() =>
+                              scrollSmoothIfAllowed(
+                                document.getElementById('lesson-assessments-anchor'),
+                                { block: 'start' },
+                              ),
+                            );
+                          },
                         }
                       : null
                 }

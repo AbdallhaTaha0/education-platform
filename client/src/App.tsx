@@ -77,7 +77,7 @@ function Shell(): JSX.Element {
   const hasUnsavedChanges = useHasUnsavedChanges();
   const allowHashChangeRef = useRef(false);
   const { lang, t, setLang } = useLang();
-  const { user, reload } = useAuth();
+  const { status, user, reload } = useAuth();
   const publicData = usePublicData();
   const [route, setRoute] = useState<Route>(() =>
     typeof window === 'undefined'
@@ -89,6 +89,10 @@ function Shell(): JSX.Element {
   const [hash, setHash] = useState(() => typeof window === "undefined" ? "" : window.location.hash);
   const mustAcceptLegal = user?.role === 'STUDENT' && !user.legalConsentAt;
   const readingPolicy = ['privacy', 'terms', 'refunds'].includes(route);
+  const redirectFromAuth =
+    status === 'authenticated' &&
+    (route === 'login' || route === 'register') &&
+    !user?.mustChangePassword;
 
   useEffect(() => {
     const onHash = (): void => {
@@ -134,6 +138,11 @@ function Shell(): JSX.Element {
     }
   }, [lang]);
 
+  useEffect(() => {
+    if (!redirectFromAuth) return;
+    go(user?.role === 'ADMIN' ? '#/admin/summary' : afterLoginHash(window.location.hash));
+  }, [redirectFromAuth, user?.role, go]);
+
   return (
     <div id="top" className="site-shell flex min-h-screen flex-col">
       <a
@@ -160,7 +169,7 @@ function Shell(): JSX.Element {
           });
         }}
       >
-        <Header onSwitch={setLang} route={route} />
+        <Header onSwitch={setLang} route={route} locked={Boolean(user?.mustChangePassword)} />
       </PageErrorBoundary>
       <MobileExperienceBanners lang={lang} />
       <PageErrorBoundary key={`${route}:${lang}`} lang={lang} onReload={() => {
@@ -210,18 +219,26 @@ function Shell(): JSX.Element {
       ) : null}
       {route === 'admin-course' ? <AccountWorkspace route={route}><AdminDetailPage key={adminCourseIdFromHash()} courseId={adminCourseIdFromHash()} /></AccountWorkspace> : null}
       {route === 'register' ? (
-        <main id="main">
-          <section className="py-8 md:max-lg:pb-12">
-            <RegisterScreen onDone={() => go('#/account')} />
-          </section>
-        </main>
+        redirectFromAuth ? (
+          <main id="main"><Container><Loading text={t.loading} /></Container></main>
+        ) : (
+          <main id="main">
+            <section className="py-8 md:max-lg:pb-12">
+              <RegisterScreen onDone={() => go(afterLoginHash(window.location.hash))} />
+            </section>
+          </main>
+        )
       ) : null}
       {route === 'login' ? (
-        <main id="main">
-          <section className="py-8 md:max-lg:pb-12">
-            <LoginScreen onDone={() => go(afterLoginHash(window.location.hash))} />
-          </section>
-        </main>
+        redirectFromAuth ? (
+          <main id="main"><Container><Loading text={t.loading} /></Container></main>
+        ) : (
+          <main id="main">
+            <section className="py-8 md:max-lg:pb-12">
+              <LoginScreen onDone={() => go(afterLoginHash(window.location.hash))} />
+            </section>
+          </main>
+        )
       ) : null}
       {route === 'forgot-password' ? (
         <main id="main">

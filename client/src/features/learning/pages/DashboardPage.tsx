@@ -167,22 +167,22 @@ export function DashboardPage({
             })()}
 
             {(() => {
-              if (data.active.length === 0) return null;
+              const learnable = data.active.filter((c) => c.availableForLearning !== false);
+              if (learnable.length === 0) return null;
               const featured =
-                data.active.find(
+                learnable.find(
                   (c) =>
-                    c.availableForLearning !== false &&
                     c.nextAction !== null &&
                     c.nextAction !== undefined &&
                     c.nextAction.kind !== 'COMPLETED',
                 ) ??
-                data.active.find(
+                learnable.find(
                   (c) =>
                     c.totalLessons > 0 &&
                     c.completedLessons < c.totalLessons &&
                     (c.completedLessons > 0 || c.lastLessonId !== null),
                 ) ??
-                data.active[0];
+                learnable[0];
               const pct = featured.percentComplete;
               const next = featured.nextAction ?? null;
               const paceHint = formatDailyPace(featured.remainingDurationSeconds, featured.expiresAt, lang);
@@ -484,7 +484,12 @@ export function DashboardPage({
                           </div>
                           <div>
                             <h3 className="text-base font-extrabold text-ink">
-                              {lang === 'ar' ? slot.packageTitleAr : slot.packageTitleEn}
+                              <a
+                                href={`#/package/${encodeURIComponent(slot.packageId)}`}
+                                className="text-ink no-underline transition-colors hover:text-primary-strong hover:underline underline-offset-4"
+                              >
+                                {lang === 'ar' ? slot.packageTitleAr : slot.packageTitleEn}
+                              </a>
                             </h3>
                             {metaParts.length > 0 ? (
                               <p className="mt-0.5 text-xs font-semibold text-muted">

@@ -48,6 +48,9 @@ function itemActionLabel(item: NotificationItem, lang: 'ar' | 'en'): string {
     return lang === 'ar' ? 'افتح الحل للمراجعة' : 'Review submission';
   }
   if (item.target?.kind === 'STUDENT_ASSESSMENT') {
+    if (item.type === 'ASSESSMENT_APPROVED') {
+      return lang === 'ar' ? 'عرض نتيجة التقييم' : 'View assessment result';
+    }
     return lang === 'ar' ? 'راجع الملاحظة وأعد الحل' : 'Review feedback & retry';
   }
   if (item.target?.kind === 'COURSE_LEARN') return lang === 'ar' ? 'العودة إلى الدورة' : 'Open course';

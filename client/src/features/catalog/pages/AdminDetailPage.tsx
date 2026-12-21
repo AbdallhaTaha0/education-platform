@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
+import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
 import { StatusBadge } from '../../../components/ui/Dialog';
 import {
+  IconArrowStart,
   IconCheck,
   IconClock,
   IconCourses,
@@ -145,16 +147,43 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
   }
   if (error !== null && course === null) {
     return (
-      <Container>
-        <Notice kind="error">{localizeCode(t, error)}</Notice>
-      </Container>
+      <main id="main" className="py-6 text-start md:py-8">
+        <Container>
+          <div className="space-y-4">
+            <a
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-admin no-underline hover:underline"
+              href="#/admin/catalog"
+            >
+              <IconArrowStart size={16} />
+              <span>{ar ? 'العودة إلى الكتالوج' : 'Back to catalog'}</span>
+            </a>
+            <Notice kind="error">{localizeCode(t, error)}</Notice>
+            <div>
+              <Button variant="secondary" size="sm" onClick={() => void reload()}>
+                {t.retryLabel}
+              </Button>
+            </div>
+          </div>
+        </Container>
+      </main>
     );
   }
   if (course === null) {
     return (
-      <Container>
-        <Notice kind="info">{t.empty}</Notice>
-      </Container>
+      <main id="main" className="py-6 text-start md:py-8">
+        <Container>
+          <div className="space-y-4">
+            <a
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-admin no-underline hover:underline"
+              href="#/admin/catalog"
+            >
+              <IconArrowStart size={16} />
+              <span>{ar ? 'العودة إلى الكتالوج' : 'Back to catalog'}</span>
+            </a>
+            <Notice kind="info">{t.empty}</Notice>
+          </div>
+        </Container>
+      </main>
     );
   }
 

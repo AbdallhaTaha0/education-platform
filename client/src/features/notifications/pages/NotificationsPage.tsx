@@ -388,15 +388,17 @@ export function NotificationsPage(): JSX.Element {
                           ? 'inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline shadow-rest transition-colors hover:bg-primary-hover'
                           : 'inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-elevated px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:bg-interactive'
                       }
-                      href={user?.role === 'ADMIN' ? '#/admin/summary' : '#/dashboard'}
+                      href={isAdmin ? '#/admin/summary' : '#/dashboard'}
                     >
                       <IconArrowStart size={16} />
                       <span>
-                        {lang === 'ar'
-                          ? user?.role === 'ADMIN'
+                        {isAdmin
+                          ? lang === 'ar'
                             ? 'العودة إلى لوحة الإدارة'
-                            : 'العودة إلى دوراتي'
-                          : 'Return to My learning'}
+                            : 'Return to Admin overview'
+                          : lang === 'ar'
+                            ? 'العودة إلى دوراتي'
+                            : 'Return to My learning'}
                       </span>
                     </a>
                   </div>
@@ -527,9 +529,18 @@ export function NotificationsPage(): JSX.Element {
                               ) : item.type === 'ADMIN_ANNOUNCEMENT' ? (
                                 <a
                                   href={isAdmin ? '#/admin/summary' : '#/dashboard'}
+                                  onClick={() => { if (!read) void store.setRead(item.id, true); }}
                                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border-strong bg-surface/80 px-3 text-xs font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:text-primary-strong sm:gap-2 sm:px-3.5 sm:text-sm"
                                 >
-                                  <span>{lang === 'ar' ? 'فتح دوراتي' : 'Open My learning'}</span>
+                                  <span>
+                                    {isAdmin
+                                      ? lang === 'ar'
+                                        ? 'فتح لوحة الإدارة'
+                                        : 'Open Admin overview'
+                                      : lang === 'ar'
+                                        ? 'فتح دوراتي'
+                                        : 'Open My learning'}
+                                  </span>
                                   <IconArrowEnd size={16} />
                                 </a>
                               ) : (

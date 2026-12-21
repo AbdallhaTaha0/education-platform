@@ -29,9 +29,10 @@ import {
   clearGoogleStateCookie,
   clearGoogleVerifiedCookie,
   completeGoogleCallback,
-  readGoogleStateIntent,
+  readGoogleStateMeta,
   readVerifiedGoogleEmail,
   resolveOAuthOrigin,
+  sanitizeGoogleNext,
   type GoogleAuthIntent,
 } from './google-oauth.js';
 import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
@@ -81,6 +82,12 @@ function setCookies(res: Response, cookies: string[]): void {
   const existing = res.getHeader('Set-Cookie');
   const merged = Array.isArray(existing) ? [...existing.map(String), ...cookies] : cookies;
   res.setHeader('Set-Cookie', merged);
+}
+
+function appendNext(baseHash: string, next: string | null): string {
+  if (!next) return baseHash;
+  const sep = baseHash.includes('?') ? '&' : '?';
+  return `${baseHash}${sep}next=${encodeURIComponent(next)}`;
 }
 
 function flagsOf(ctx: IdentityContext): CookieFlags {
@@ -228,6 +235,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
       throw new ApiError(503, 'GOOGLE_AUTH_UNCONFIGURED', 'Google verification is not configured.');
     }
     const intent: GoogleAuthIntent = req.query['intent'] === 'login' ? 'login' : 'register';
+    const next = sanitizeGoogleNext(req.query['next']);
     const origin = resolveOAuthOrigin(
       req.get('host'),
       req.get('x-forwarded-proto'),
@@ -239,18 +247,26 @@ export function createAuthRouter(ctx: IdentityContext): Router {
       flagsOf(ctx),
       origin,
       intent,
+      next,
     );
     setCookies(res, [cookie]);
     res.redirect(302, redirectUrl);
   }));
 
   router.get('/google/callback', limit('google-oauth', GOOGLE_OAUTH_LIMIT), asyncRoute(async (req, res) => {
+    const stateMeta = readGoogleStateMeta(ctx.auth, req.headers.cookie);
     if (!ctx.auth.googleOAuth) {
-      const fallbackIntent = readGoogleStateIntent(ctx.auth, req.headers.cookie);
-      res.redirect(302, fallbackIntent === 'login' ? '/#/login?google=error' : '/#/register?google=error');
+      res.redirect(
+        302,
+        `/${appendNext(
+          stateMeta.intent === 'login' ? '#/login?google=error' : '#/register?google=error',
+          stateMeta.next,
+        )}`,
+      );
       return;
     }
-    let intent: GoogleAuthIntent = readGoogleStateIntent(ctx.auth, req.headers.cookie);
+    let intent: GoogleAuthIntent = stateMeta.intent;
+    let next: string | null = stateMeta.next;
     try {
       const result = await completeGoogleCallback(
         ctx.auth.googleOAuth,
@@ -260,12 +276,13 @@ export function createAuthRouter(ctx: IdentityContext): Router {
         req.headers.cookie,
       );
       intent = result.intent;
+      next = result.next;
       if (intent === 'login') {
         const session = await loginWithGoogle(ctx, result.email);
         if (!session) {
           // Unknown account: never auto-create; keep verified-email cookie so Register pre-fills it.
           setCookies(res, result.cookies);
-          res.redirect(302, '/#/register?google=verified');
+          res.redirect(302, `/${appendNext('#/register?google=verified', next)}`);
           return;
         }
         setCookies(res, [
@@ -273,11 +290,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
           clearGoogleVerifiedCookie(flagsOf(ctx)),
           ...session.cookies,
         ]);
-        if (session.mustChangePassword) {
-          res.redirect(302, '/#/account');
-          return;
-        }
-        res.redirect(302, '/#/account');
+        res.redirect(302, `/${next ?? '#/account'}`);
         return;
       }
       const existingUser = await ctx.prisma.user.findUnique({
@@ -289,11 +302,11 @@ export function createAuthRouter(ctx: IdentityContext): Router {
           clearGoogleStateCookie(flagsOf(ctx)),
           clearGoogleVerifiedCookie(flagsOf(ctx)),
         ]);
-        res.redirect(302, '/#/register?google=exists');
+        res.redirect(302, `/${appendNext('#/register?google=exists', next)}`);
         return;
       }
       setCookies(res, result.cookies);
-      res.redirect(302, '/#/register?google=verified');
+      res.redirect(302, `/${appendNext('#/register?google=verified', next)}`);
     } catch (err) {
       if (intent === 'login') {
         const code = err instanceof ApiError ? err.code : '';
@@ -301,16 +314,17 @@ export function createAuthRouter(ctx: IdentityContext): Router {
           clearGoogleStateCookie(flagsOf(ctx)),
           clearGoogleVerifiedCookie(flagsOf(ctx)),
         ]);
-        res.redirect(
-          302,
-          code === 'ACCOUNT_DISABLED' || code === 'ADMIN_GOOGLE_LOGIN_DISABLED'
-            ? '/#/login?google=disabled'
-            : '/#/login?google=error',
-        );
+        const target =
+          code === 'ACCOUNT_DISABLED'
+            ? '#/login?google=account_disabled'
+            : code === 'ADMIN_GOOGLE_LOGIN_DISABLED'
+              ? '#/login?google=disabled'
+              : '#/login?google=error';
+        res.redirect(302, `/${appendNext(target, next)}`);
         return;
       }
       setCookies(res, [clearGoogleStateCookie(flagsOf(ctx))]);
-      res.redirect(302, '/#/register?google=error');
+      res.redirect(302, `/${appendNext('#/register?google=error', next)}`);
     }
   }));
 

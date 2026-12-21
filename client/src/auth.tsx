@@ -8,6 +8,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LanguageProvider, useLang, type Lang } from './i18n';
+import { clearLegalConsentCookie } from './features/identity/consent';
 
 const API_BASE: string = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
 const CSRF_COOKIE = 'edu_csrf';
@@ -217,6 +218,15 @@ function broadcastAuthLogout(): void {
   }
 }
 
+function redirectToLogin(): void {
+  clearLegalConsentCookie();
+  const alreadyOnLogin = window.location.pathname === '/' && window.location.hash === '#/login';
+  window.location.assign('/#/login');
+  if (alreadyOnLogin) {
+    window.location.reload();
+  }
+}
+
 export async function apiResponse(
   path: string,
   options: RequestInit & { retryOnAuth?: boolean; timeoutMs?: number } = {},
@@ -331,13 +341,12 @@ function AuthInner({ children }: { children: ReactNode }): JSX.Element {
     try {
       await apiFetch('/auth/logout', { method: 'POST', retryOnAuth: false });
       broadcastAuthLogout();
-      window.location.hash = '#/login';
-      window.location.reload();
       if (mounted.current) {
         setUser(null);
         setStatus('anonymous');
         setLastAuthCode(null);
       }
+      redirectToLogin();
       return null;
     } catch (err) {
       // Server logout failed: the session may still be active, so keep the
@@ -350,13 +359,12 @@ function AuthInner({ children }: { children: ReactNode }): JSX.Element {
     try {
       await apiFetch('/auth/logout-all', { method: 'POST', retryOnAuth: false });
       broadcastAuthLogout();
-      window.location.hash = '#/login';
-      window.location.reload();
       if (mounted.current) {
         setUser(null);
         setStatus('anonymous');
         setLastAuthCode(null);
       }
+      redirectToLogin();
       return null;
     } catch (err) {
       return err instanceof ApiError ? err.code : 'SERVICE_ERROR';

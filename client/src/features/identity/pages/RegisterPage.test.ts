@@ -23,8 +23,20 @@ describe('RegisterScreen 2-step Google verification UX', () => {
       }),
     );
     expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain('Fields marked with * are required.');
     expect(html).not.toContain('id="reg-email"');
     expect(html).not.toContain('data-testid="register-google-verify"');
+  });
+
+  it('does not flash required-fields subtitle in Arabic while Google auth status is loading', () => {
+    const html = renderToStaticMarkup(
+      createElement(LanguageProvider, {
+        initialLang: 'ar',
+        children: createElement(RegisterScreen, { onDone: vi.fn() }),
+      }),
+    );
+    expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain('الحقول المعلّمة بـ * مطلوبة');
   });
 
   it('Step 1 (Google enabled, unverified): shows Verify with Google CTA and hides form & email input', () => {

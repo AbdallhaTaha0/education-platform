@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import instaPayLogo from '../../../assets/payments/instapay.png';
 import vodafoneLogo from '../../../assets/payments/vodafone.svg';
-import { ApiError } from '../../../auth';
+import { ApiError, useAuth } from '../../../auth';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
@@ -13,6 +13,8 @@ import { IconArrowStart, IconCheck, IconUpload, IconWallet } from '../../../comp
 import { Notice, Loading } from '../../../components/ui/Notice';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { RechargeInstructionsSkeleton } from '../../../components/ui/Skeletons';
+import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
+import { loginHashWithReturn } from '../../identity/loginReturn';
 import { submitRecharge } from '../api/client';
 import { newIdempotencyKey } from '../../../utils';
 import { compressPhotoIfNeeded } from '../../../utils/compressImage';
@@ -65,6 +67,7 @@ function initialAmountFromHash(): string {
 }
 
 export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Element {
+  const { status, lastAuthCode } = useAuth();
   const { t, lang } = useLang();
   const ar = lang === 'ar';
   const { instructions, instructionsError, reload } = usePaymentInstructions();
@@ -88,6 +91,13 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const submittingRef = useRef(false);
   const channelRefs = useRef<Map<RechargeChannel, HTMLButtonElement>>(new Map());
+
+  useUnsavedChanges(
+    doneId === null && Boolean(reference || senderName || senderPhone || file),
+    ar
+      ? 'لديك بيانات طلب شحن غير مُرسَلة. هل تريد المغادرة وفقدان البيانات؟'
+      : 'You have unsent recharge details. Leave and discard them?',
+  );
 
   useEffect(() => {
     keyRef.current = null;
@@ -219,7 +229,62 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
     }
   }
 
+  if (status === 'loading') {
+    return (
+      <main id="main">
+        <section className="py-8">
+          <Container>
+            <Loading text={t.loading} />
+          </Container>
+        </section>
+      </main>
+    );
+  }
+
+  if (status === 'anonymous') {
+    const returnTo =
+      typeof window !== 'undefined' && window.location.hash
+        ? window.location.hash
+        : '#/wallet/recharge';
+    return (
+      <main id="main">
+        <section className="py-8">
+          <Container>
+            <Card elevated className="mx-auto max-w-[560px] rounded-2xl !p-6 text-start">
+              <h1 className="text-2xl font-extrabold text-ink sm:text-3xl">{t.rechargeTitle}</h1>
+              <div className="mt-4">
+                <Notice kind="info">
+                  {lastAuthCode === 'SESSION_EXPIRED' ? t.sessionExpiredNotice : t.needLogin}
+                </Notice>
+                <FormActions className="mt-3">
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      go(loginHashWithReturn(returnTo, lastAuthCode === 'SESSION_EXPIRED'))
+                    }
+                  >
+                    {t.navLogin}
+                  </Button>
+                </FormActions>
+              </div>
+            </Card>
+          </Container>
+        </section>
+      </main>
+    );
+  }
+
   if (doneId !== null) {
+    const returnHash = (() => {
+      try {
+        const saved = window.sessionStorage.getItem('fayq_return_purchase_hash');
+        return saved && (saved.startsWith('#/purchase/') || saved.startsWith('#/package/'))
+          ? saved
+          : null;
+      } catch {
+        return null;
+      }
+    })();
     return (
       <main id="main">
         <section className="py-8">
@@ -260,7 +325,21 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 </div>
               </dl>
               <FormActions>
-                <Button onClick={() => go('#/wallet')}>{t.backToWallet}</Button>
+                {returnHash ? (
+                  <a
+                    href={returnHash}
+                    data-testid="recharge-return-to-checkout"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-primary px-5 py-2.5 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                  >
+                    {ar ? 'العودة لإتمام الاشتراك' : 'Return to checkout'}
+                  </a>
+                ) : null}
+                <Button
+                  variant={returnHash ? 'secondary' : 'primary'}
+                  onClick={() => go('#/wallet')}
+                >
+                  {t.backToWallet}
+                </Button>
                 <Button variant="secondary" onClick={() => go('#/support')}>
                   {ar ? 'تواصل مع الدعم' : 'Contact support'}
                 </Button>

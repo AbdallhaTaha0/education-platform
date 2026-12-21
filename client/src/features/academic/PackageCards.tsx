@@ -1,15 +1,17 @@
 import { usePublicData } from '../../seo/publicData';
 import { publicHref } from '../../seo/paths';
 import { useEffect, useState } from 'react';
+import { useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card } from '../../components/ui/Card';
-import { IconArrowEnd, IconClock, IconPackage, IconUser } from '../../components/ui/Icons';
+import { IconArrowEnd, IconCheck, IconClock, IconPackage, IconUser } from '../../components/ui/Icons';
 import { Loading, Notice, EmptyState } from '../../components/ui/Notice';
 import { Button } from '../../components/ui/Button';
 import { PaginatedCollection } from '../../components/ui/Pagination';
+import { useOwnedCourseIds } from '../catalog/hooks/useOwnedCourseIds';
 import { formatEgp } from '../catalog/types/models';
 import { displayDeadline, gradeLabel, localizeTeachingMonth, resolvePublicSlots, termLabel } from './model';
-import { publicPackages, type SchoolPackage } from './api';
+import { packageHistory, publicPackages, type SchoolPackage } from './api';
 
 export function PackageCards({
   grade = '',
@@ -28,11 +30,39 @@ export function PackageCards({
 }): JSX.Element {
   const { lang, t } = useLang();
   const ar = lang === 'ar';
+  const { status, user } = useAuth();
+  const isStudent = status === 'authenticated' && user?.role === 'STUDENT';
+  const ownedCourseIds = useOwnedCourseIds();
+  const [ownedPackageIds, setOwnedPackageIds] = useState<ReadonlySet<string>>(() => new Set());
   const initial = usePublicData()?.packages;
   const [rows, setRows] = useState<SchoolPackage[]>(initial ?? []);
   const [loading, setLoading] = useState(initial === undefined);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    if (!isStudent) {
+      setOwnedPackageIds(new Set());
+      return;
+    }
+    let live = true;
+    const now = Date.now();
+    void packageHistory()
+      .then((purchases) => {
+        if (!live) return;
+        const ids = new Set<string>();
+        for (const item of purchases) {
+          if (Date.parse(item.endsAt) > now) ids.add(item.packageId);
+        }
+        setOwnedPackageIds(ids);
+      })
+      .catch(() => {
+        if (live) setOwnedPackageIds(new Set());
+      });
+    return () => {
+      live = false;
+    };
+  }, [isStudent, user?.id]);
 
   useEffect(() => {
     if (initial !== undefined && retry === 0) return;
@@ -107,6 +137,19 @@ export function PackageCards({
           !loading &&
           visible.map((p) => {
             const slots = resolvePublicSlots(p);
+            const hasSlots = Boolean(p.slots && p.slots.length > 0);
+            const hasLegacy = Boolean(p.courses && p.courses.length > 0);
+            const allCoursesOwned = hasSlots
+              ? slots.every(
+                  (s) =>
+                    s.state === 'AVAILABLE' &&
+                    Boolean(s.course) &&
+                    ownedCourseIds.has(s.course!.id),
+                )
+              : hasLegacy
+                ? p.courses!.every((c) => ownedCourseIds.has(c.id))
+                : false;
+            const owned = ownedPackageIds.has(p.id) || allCoursesOwned;
             const isPresale = p.presale === true || slots.some((s) => s.state === 'COMING_SOON');
             const metaLine = [
               p.subject ? (ar ? p.subject.nameAr : p.subject.nameEn) : null,
@@ -128,6 +171,12 @@ export function PackageCards({
                         : `${slots.length || 3} ${slots.length === 1 ? 'course' : 'months'} · One payment`}
                     </span>
                   </span>
+                  {owned ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-success-fg/40 bg-success-bg px-2.5 py-0.5 text-xs font-extrabold text-success-fg">
+                      <IconCheck size={12} />
+                      <span>{ar ? 'مشترك' : 'Owned'}</span>
+                    </span>
+                  ) : null}
                   {isPresale ? (
                     <span className="inline-flex items-center rounded-full border border-pending-fg/35 bg-pending-bg px-2.5 py-0.5 text-xs font-bold text-pending-fg">
                       {t.packagePresaleBadge}
@@ -204,34 +253,52 @@ export function PackageCards({
                   })}
                 </ol>
                 <div className="mt-auto space-y-3 border-t border-border pt-3.5 tabular-nums">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-xl font-extrabold tabular-nums text-ink">
-                      {formatEgp(p.pricePiastres, lang)}
-                    </p>
-                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
-                      <IconClock size={14} className="shrink-0 text-muted" />
-                      <span>
-                        {t.validUntil}:{' '}
-                        <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
-                          {displayDeadline(p.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
-                        </span>
-                      </span>
-                    </p>
-                  </div>
-                  {p.available ? (
-                    <a
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                      href={publicHref(`#/package/${p.id}`, lang)}
-                    >
-                      <span>{ar ? 'تفاصيل الباقة والاشتراك' : 'Review package and subscribe'}</span>
-                      <IconArrowEnd size={16} />
-                    </a>
+                  {owned ? (
+                    <>
+                      <p className="inline-flex items-center gap-1.5 text-xs font-bold text-success-fg">
+                        <IconCheck size={14} />
+                        <span>{ar ? 'اشتراكك نشط' : 'Active access'}</span>
+                      </p>
+                      <a
+                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                        href="#/dashboard"
+                      >
+                        <span>{ar ? 'افتح دوراتي' : 'Open my learning'}</span>
+                        <IconArrowEnd size={16} />
+                      </a>
+                    </>
                   ) : (
-                    <Notice kind="info">
-                      {ar
-                        ? 'هذه الباقة غير متاحة للشراء حاليًا.'
-                        : 'This package is currently unavailable for purchase.'}
-                    </Notice>
+                    <>
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-xl font-extrabold tabular-nums text-ink">
+                          {formatEgp(p.pricePiastres, lang)}
+                        </p>
+                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
+                          <IconClock size={14} className="shrink-0 text-muted" />
+                          <span>
+                            {t.validUntil}:{' '}
+                            <span dir={ar ? 'rtl' : 'ltr'} className="inline-block">
+                              {displayDeadline(p.endsAt, lang)} ({ar ? 'بتوقيت القاهرة' : 'Cairo'})
+                            </span>
+                          </span>
+                        </p>
+                      </div>
+                      {p.available ? (
+                        <a
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                          href={publicHref(`#/package/${p.id}`, lang)}
+                        >
+                          <span>{ar ? 'تفاصيل الباقة والاشتراك' : 'Review package and subscribe'}</span>
+                          <IconArrowEnd size={16} />
+                        </a>
+                      ) : (
+                        <Notice kind="info">
+                          {ar
+                            ? 'هذه الباقة غير متاحة للشراء حاليًا.'
+                            : 'This package is currently unavailable for purchase.'}
+                        </Notice>
+                      )}
+                    </>
                   )}
                 </div>
               </Card>

@@ -10,13 +10,14 @@ import { IconEye, IconEyeOff } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { localize, useTitleFocus } from '../components/IdentityForm';
+import { afterLoginHash } from '../loginReturn';
 import { PasswordFields } from '../components/PasswordFields';
 import { confirmPasswordErrorMessage, passwordErrorMessage } from '../components/passwordValidation';
 
 export function ForceChangePasswordPage({ go }: { go: (route: string) => void }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
-  const { reload, logout } = useAuth();
+  const { user, reload, logout } = useAuth();
   const showSuccess = useSuccessFeedback();
   const titleRef = useTitleFocus();
   const [tempPassword, setTempPassword] = useState('');
@@ -45,7 +46,16 @@ export function ForceChangePasswordPage({ go }: { go: (route: string) => void })
       });
       await reload();
       showSuccess(t.resetSuccess);
-      go('#/dashboard');
+      const hasNext =
+        typeof window !== 'undefined' &&
+        Boolean(new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('next'));
+      go(
+        user?.role === 'ADMIN'
+          ? '#/admin/summary'
+          : hasNext
+            ? afterLoginHash(window.location.hash)
+            : '#/dashboard',
+      );
     } catch (err) {
       setErrorCode(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
     } finally {

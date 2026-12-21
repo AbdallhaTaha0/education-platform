@@ -526,7 +526,13 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                           })}
                         </div>
                       )}
-                      {activePlan ? (
+                      {user?.role === 'ADMIN' ? (
+                        <Notice kind="info">
+                          {ar
+                            ? 'الاشتراك في الكورسات متاح لحسابات الطلاب فقط.'
+                            : 'Course enrollment is available to student accounts.'}
+                        </Notice>
+                      ) : activePlan ? (
                         <a
                           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
                           href={`#/purchase/${encodeURIComponent(activePlan.id)}`}

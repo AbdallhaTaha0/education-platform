@@ -9,6 +9,7 @@ import { IconLock, IconShield } from '../../../components/ui/Icons';
 import { Loading } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { localize, useTitleFocus } from '../components/IdentityForm';
+import { loginHashWithReturn } from '../loginReturn';
 import { AccountSettings } from './AccountSettings';
 
 function formatDate(value: string, lang: string): string {
@@ -65,7 +66,10 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
                 </Notice>
               </div>
               <FormActions>
-                <Button variant="primary" onClick={() => go('#/login')}>
+                <Button
+                  variant="primary"
+                  onClick={() => go(loginHashWithReturn('#/account/profile', lastAuthCode === 'SESSION_EXPIRED'))}
+                >
                   {t.navLogin}
                 </Button>
               </FormActions>
@@ -157,9 +161,13 @@ export function AccountProfile({ go }: { go: (route: string) => void }): JSX.Ele
             <p className="mt-3.5 flex items-start gap-2.5 rounded-control border border-border bg-field/70 px-3.5 py-2.5 text-xs leading-relaxed text-ink/90 sm:text-sm">
               <IconLock size={15} className="mt-0.5 shrink-0 text-primary-strong" />
               <span>
-                {ar
-                  ? 'الاسم والبريد الإلكتروني ورقم الهاتف للعرض فقط ولا يمكن تعديلها من هنا. لتحديث هذه البيانات أو استعادة كلمة المرور، تواصل مع فريق الدعم.'
-                  : 'Name, email, and phone are read-only. Contact support to update them or recover your password.'}
+                {person.role === 'ADMIN'
+                  ? ar
+                    ? 'البريد الإلكتروني ورقم الهاتف للعرض فقط ولا يمكن تعديلهما من هنا. لتحديث هذه البيانات أو استعادة كلمة المرور، تواصل مع فريق الدعم.'
+                    : 'Email and phone are read-only. Contact support to update them or recover your password.'
+                  : ar
+                    ? 'الاسم والبريد الإلكتروني ورقم الهاتف للعرض فقط ولا يمكن تعديلها من هنا. لتحديث هذه البيانات أو استعادة كلمة المرور، تواصل مع فريق الدعم.'
+                    : 'Name, email, and phone are read-only. Contact support to update them or recover your password.'}
               </span>
             </p>
           </Card>
