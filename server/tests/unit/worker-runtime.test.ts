@@ -490,4 +490,25 @@ describe('Cloudflare Worker isolate caching & AsyncLocalStorage bindings', () =>
       errorSpy.mockRestore();
     }
   });
+
+  it('forwards unprefixed private app and /packages paths to the SEO router while rejecting protocol-relative paths', async () => {
+    const { default: worker } = await import('../../src/worker.js');
+    const env = makeEnv();
+    const ctx = {
+      waitUntil: () => undefined,
+      passThroughOnException: () => undefined,
+    };
+
+    const walletRes = await worker.fetch(new Request('https://fayqedu.com/wallet'), env.env, ctx);
+    expect(walletRes.status).toBe(302);
+    expect(walletRes.headers.get('location')).toBe('/ar#/wallet');
+    expect(walletRes.headers.get('x-robots-tag')).toContain('noindex');
+
+    const packagesRes = await worker.fetch(new Request('https://fayqedu.com/packages'), env.env, ctx);
+    expect(packagesRes.status).toBe(308);
+    expect(packagesRes.headers.get('location')).toBe('/ar/courses');
+
+    const protoRelRes = await worker.fetch(new Request('https://fayqedu.com//courses'), env.env, ctx);
+    expect(protoRelRes.status).toBe(404);
+  });
 });

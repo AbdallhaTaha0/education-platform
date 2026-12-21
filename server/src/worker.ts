@@ -473,22 +473,45 @@ const SSR_PATHS = new Set([
   '/ar',
   '/en',
   '/courses',
+  '/packages',
   '/support',
   '/terms',
   '/privacy',
   '/refunds',
   '/sitemap.xml',
   '/robots.txt',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/account',
+  '/account/profile',
+  '/dashboard',
+  '/wallet',
+  '/wallet/recharge',
+  '/purchases',
+  '/notifications',
+  '/practice',
+  '/admin',
+  '/signin',
+  '/signup',
+  '/profile',
 ]);
 
 function isSsrPath(pathname: string): boolean {
-  if (SSR_PATHS.has(pathname)) return true;
+  if (pathname.startsWith('//') || pathname.startsWith('/\\')) return false;
+  const lower = pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '').toLowerCase() || '/';
+  if (SSR_PATHS.has(lower)) return true;
   return (
-    pathname.startsWith('/ar/') ||
-    pathname.startsWith('/en/') ||
-    pathname.startsWith('/courses/') ||
-    pathname.startsWith('/package/') ||
-    pathname.startsWith('/packages/')
+    lower.startsWith('/ar/') ||
+    lower.startsWith('/en/') ||
+    lower.startsWith('/courses/') ||
+    lower.startsWith('/package/') ||
+    lower.startsWith('/packages/') ||
+    lower.startsWith('/learn/') ||
+    lower.startsWith('/purchase/') ||
+    lower.startsWith('/assessment/') ||
+    lower.startsWith('/admin/')
   );
 }
 
