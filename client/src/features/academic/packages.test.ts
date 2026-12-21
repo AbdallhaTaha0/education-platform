@@ -2,7 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../i18n';
-import type { SchoolPackage } from './api';
+import { apiFetch } from '../../auth';
+import { deleteSchoolPackage, type SchoolPackage } from './api';
 
 const mockState = vi.hoisted(() => ({
   publicData: {} as { packages?: SchoolPackage[]; pkg?: SchoolPackage },
@@ -195,5 +196,15 @@ describe('auto-linked package UI', () => {
     expect(html).toContain('December 2026');
     expect(html).toContain('Package expired');
     expect(html).not.toContain('#/learn/null');
+  });
+
+  it('deleteSchoolPackage sends DELETE to /admin/catalog/packages/:id', async () => {
+    const mockedFetch = vi.mocked(apiFetch);
+    mockedFetch.mockResolvedValueOnce({ data: { deleted: true, id: 'pkg-1' } } as never);
+    await deleteSchoolPackage('pkg-1');
+    expect(mockedFetch).toHaveBeenCalledWith('/admin/catalog/packages/pkg-1', {
+      method: 'DELETE',
+      retryOnAuth: false,
+    });
   });
 });

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { memberInclude, publicPackageView, savePackage } from '../../src/modules/catalog/packages.js';
+import { deletePackage, memberInclude, publicPackageView, savePackage } from '../../src/modules/catalog/packages.js';
 import {
   fulfillItem,
   hasPendingPackageReconcileWork,
@@ -1008,5 +1008,85 @@ describe('Auto-linked 3-month presale packages (D1 SQLite end-to-end)', () => {
       await prisma.couponRedemption.count({ where: { couponId: coupon.id, studentId: stu.id } }),
     ).toBe(1);
     expect(c1.id).toBeTruthy();
+  });
+
+  it('hard-deletes a 0-purchase package (cascading slots + audit) and blocks deletion when purchases exist', async () => {
+    const endsAtDate = new Date(endsAtIso);
+    const zeroPkg = await savePackage(prisma, adminId, null, {
+      titleAr: 'باقة للحذف',
+      titleEn: 'Deletable Package',
+      descriptionAr: 'وصف',
+      descriptionEn: 'Desc',
+      pricePiastres: 20000,
+      endsAt: endsAtIso,
+      status: 'DRAFT',
+      grade: 'FIRST_SECONDARY',
+      subjectId,
+      teacherId,
+      academicYear: '2028/2029',
+      term: 1,
+      slots: [
+        { teachingMonth: '2028-10' },
+        { teachingMonth: '2028-11' },
+        { teachingMonth: '2028-12' },
+      ],
+    });
+    expect(await prisma.packageMember.count({ where: { packageId: zeroPkg.id } })).toBe(3);
+
+    const deleted = await deletePackage(prisma, adminId, zeroPkg.id);
+    expect(deleted).toEqual({ deleted: true, id: zeroPkg.id });
+    expect(await prisma.coursePackage.findUnique({ where: { id: zeroPkg.id } })).toBeNull();
+    expect(await prisma.packageMember.count({ where: { packageId: zeroPkg.id } })).toBe(0);
+
+    const delAudit = await prisma.auditEvent.findFirst({
+      where: { entityType: 'CoursePackage', entityId: zeroPkg.id, action: 'PACKAGE_DELETED' },
+    });
+    expect(delAudit).not.toBeNull();
+
+    // Missing UUID -> 404 NOT_FOUND
+    await expect(deletePackage(prisma, adminId, randomUUID())).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+
+    // Package with an existing purchase (even incomplete) -> 409 PACKAGE_HAS_PURCHASES
+    const boughtPkg = await savePackage(prisma, adminId, null, {
+      titleAr: 'باقة مباعة',
+      titleEn: 'Purchased Package',
+      descriptionAr: 'وصف',
+      descriptionEn: 'Desc',
+      pricePiastres: 20000,
+      endsAt: endsAtIso,
+      status: 'PUBLISHED',
+      grade: 'FIRST_SECONDARY',
+      subjectId,
+      teacherId,
+      academicYear: '2028/2029',
+      term: 2,
+      slots: [
+        { teachingMonth: '2029-01' },
+        { teachingMonth: '2029-02' },
+        { teachingMonth: '2029-03' },
+      ],
+    });
+    const buyer = await makeStudent(50000);
+    await prisma.packagePurchase.create({
+      data: {
+        studentId: buyer.id,
+        packageId: boughtPkg.id,
+        version: boughtPkg.version,
+        titleAr: boughtPkg.titleAr,
+        titleEn: boughtPkg.titleEn,
+        pricePiastres: 20000,
+        endsAt: endsAtDate,
+        idempotencyKey: `del-guard-${randomUUID()}`,
+        completedAt: null,
+      },
+    });
+    await expect(deletePackage(prisma, adminId, boughtPkg.id)).rejects.toMatchObject({
+      status: 409,
+      code: 'PACKAGE_HAS_PURCHASES',
+    });
+    expect(await prisma.coursePackage.findUnique({ where: { id: boughtPkg.id } })).not.toBeNull();
   });
 });

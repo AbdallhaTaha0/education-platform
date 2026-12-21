@@ -165,6 +165,13 @@ export async function saveSchoolPackage(
   return res?.data?.package;
 }
 
+export async function deleteSchoolPackage(id: string): Promise<void> {
+  await apiFetch(`/admin/catalog/packages/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    retryOnAuth: false,
+  });
+}
+
 export async function packageReview(id: string, couponCode?: string): Promise<PackageReviewResult> {
   const qs = couponCode ? `?couponCode=${encodeURIComponent(couponCode)}` : '';
   return (

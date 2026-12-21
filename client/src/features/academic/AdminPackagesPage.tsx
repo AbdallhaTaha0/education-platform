@@ -27,7 +27,7 @@ import type {
   AdminSubject,
   AdminTeacher,
 } from '../catalog/types/models';
-import { adminPackages, saveSchoolPackage, type AdminPackage } from './api';
+import { adminPackages, deleteSchoolPackage, saveSchoolPackage, type AdminPackage } from './api';
 import {
   buildPackagePayload,
   cairoWallTime,
@@ -119,6 +119,7 @@ export function AdminPackagesPage(): JSX.Element {
   >(null);
   const [showForm, setShowForm] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<AdminPackage | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminPackage | null>(null);
   const baseline = useRef<PackageFormState>(createBlankForm());
   const confirmDiscard = useUnsavedChanges(
     showForm && JSON.stringify(form) !== JSON.stringify(baseline.current),
@@ -348,6 +349,30 @@ export function AdminPackagesPage(): JSX.Element {
     }
   }
 
+  async function removePackage(p: AdminPackage) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setErrorDetail('');
+    try {
+      await deleteSchoolPackage(p.id);
+      if (editing?.id === p.id) {
+        const blank = createBlankForm();
+        setEditing(null);
+        setForm(blank);
+        baseline.current = blank;
+        setFieldError(null);
+        setShowForm(false);
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+    } finally {
+      setBusy(false);
+      setDeleteTarget(null);
+    }
+  }
+
   const selectableSubjects = subjects.filter((s) => s.active || s.id === form.subjectId);
   const selectableTeachers = teachers.filter((tc) => tc.active || tc.id === form.teacherId);
 
@@ -417,7 +442,11 @@ export function AdminPackagesPage(): JSX.Element {
       ? ar
         ? 'الباقة اتحدّثت من مكان تاني. حدّث القائمة واختارها من تاني.'
         : 'The package changed. Reload and select it again.'
-      : error === 'PACKAGE_SLOT_OVERRIDE_INVALID'
+      : error === 'PACKAGE_HAS_PURCHASES'
+        ? ar
+          ? 'لا يمكن حذف باقة تم شراؤها من قبل. استخدم «أرشفة» لإخفائها من البيع مع حفظ حقوق الطلاب.'
+          : 'Cannot delete a package that has purchases. Archive it instead to preserve student records.'
+        : error === 'PACKAGE_SLOT_OVERRIDE_INVALID'
         ? errorDetail || t.err_PACKAGE_SLOT_OVERRIDE_INVALID
         : error === 'PACKAGE_UNAVAILABLE'
           ? t.err_PACKAGE_UNAVAILABLE
@@ -1060,24 +1089,26 @@ export function AdminPackagesPage(): JSX.Element {
                                 : 'Archived (read-only)'}
                             </span>
                           ) : (
-                            <>
-                              <Button
-                                variant={isDraft ? 'admin' : 'secondary'}
-                                size="sm"
-                                onClick={() => void edit(p)}
-                                disabled={busy}
-                              >
-                                <IconEdit size={15} />
-                                <span>
-                                  {isDraft
-                                    ? ar
-                                      ? 'تعديل ونشر'
-                                      : 'Edit & publish'
-                                    : ar
-                                      ? 'تعديل'
-                                      : 'Edit'}
-                                </span>
-                              </Button>
+                            <Button
+                              variant={isDraft ? 'admin' : 'secondary'}
+                              size="sm"
+                              onClick={() => void edit(p)}
+                              disabled={busy}
+                            >
+                              <IconEdit size={15} />
+                              <span>
+                                {isDraft
+                                  ? ar
+                                    ? 'تعديل ونشر'
+                                    : 'Edit & publish'
+                                  : ar
+                                    ? 'تعديل'
+                                    : 'Edit'}
+                              </span>
+                            </Button>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {!isArchived ? (
                               <Button
                                 variant="secondary"
                                 size="sm"
@@ -1087,8 +1118,19 @@ export function AdminPackagesPage(): JSX.Element {
                               >
                                 {ar ? 'أرشفة' : 'Archive'}
                               </Button>
-                            </>
-                          )}
+                            ) : null}
+                            {(p.existingPurchaseCount ?? 0) === 0 ? (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="!border-error-fg/50 !text-error-fg hover:!bg-error-bg"
+                                onClick={() => setDeleteTarget(p)}
+                                disabled={busy}
+                              >
+                                {ar ? 'حذف' : 'Delete'}
+                              </Button>
+                            ) : null}
+                          </div>
                         </div>
                       </Card>
                     </li>
@@ -1111,6 +1153,23 @@ export function AdminPackagesPage(): JSX.Element {
                 }}
                 onCancel={() => {
                   if (!busy) setArchiveTarget(null);
+                }}
+              />
+              <ConfirmDialog
+                open={deleteTarget !== null}
+                title={ar ? 'حذف الباقة نهائيًا؟' : 'Delete package permanently?'}
+                body={
+                  ar
+                    ? `الباقة «${deleteTarget?.titleAr ?? ''}» لا توجد لها أي مشتريات وسيتم حذفها نهائيًا. لا يمكن التراجع عن هذا الإجراء.`
+                    : `“${deleteTarget?.titleEn ?? ''}” has no purchases and will be permanently deleted. This cannot be undone.`
+                }
+                confirmLabel={ar ? 'تأكيد الحذف' : 'Confirm delete'}
+                cancelLabel={t.cancel}
+                onConfirm={() => {
+                  if (deleteTarget) void removePackage(deleteTarget);
+                }}
+                onCancel={() => {
+                  if (!busy) setDeleteTarget(null);
                 }}
               />
             </>

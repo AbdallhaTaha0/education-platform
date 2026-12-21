@@ -8,15 +8,15 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 1.6
-date: 2026-12-20
+version: 1.7
+date: 2026-12-21
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Auto-Linked Pre-Creation Course Packages Live (`D-008`)
-- **Health:** On Track (Deployed live to `https://fayqedu.com`, Worker Version ID `539a204e-a085-4cdf-ac92-a0721aa6decf`, `53 ms` startup; `0012_auto_linked_packages.sql` verified on `fayq-platform-db`; all live smoke checks HTTP `200`)
-- **Last Updated:** 2026-12-20
+- **Stage:** Production (`D-008` live) — `T-020` Guarded Package Hard-Delete Ready for Tier 3 Deploy
+- **Health:** On Track (`T-020` verified & `role-judge` **`ACCEPTED`** — `judge-package-delete-001.md`; `origin/main` updated; awaiting explicit **Tier 3** approval to deploy Worker bundle to `https://fayqedu.com` — no D1 migration needed)
+- **Last Updated:** 2026-12-21
 
 ## Done
 - Completed Company OS onboarding (`T-001`–`T-005`, `docs/handoffs/judge-onboarding-001.md` `ACCEPTED`).
@@ -47,14 +47,18 @@ date: 2026-12-20
   - Deployed Worker `539a204e-a085-4cdf-ac92-a0721aa6decf` (`53 ms` startup, `38` updated static assets).
   - Live smoke checks passed: `GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200` (D1 `25 ms`, KV `51 ms`), `GET /api/catalog/packages` `200`.
 
+- Completed `T-020` — Guarded hard-delete for 0-purchase packages (`docs/handoffs/judge-package-delete-001.md` **`ACCEPTED`**):
+  - `DELETE /admin/catalog/packages/:id` (DO lock `package:{id}`, checks total `PackagePurchase` count including incomplete rows -> `409 PACKAGE_HAS_PURCHASES`, cascades `PackageMember`, emits zero-PII `PACKAGE_DELETED` audit, purges edge caches; no D1 migration needed).
+  - Admin UI bilingual **Delete** (`حذف`) button + `ConfirmDialog` gated on `existingPurchaseCount === 0` (`AdminPackagesPage.tsx`), full server (`906/906` unit, `auto-linked-packages` `9/9`, `cloudflare-d1-platform` `7/7`, `d1-hardening-integration` `6/6`, `build`, `wrangler deploy --dry-run`) and client (`59/59` incl. `packages.test.ts` `11/11`, `build:cloudflare`) green, `gitleaks` `0` leaks.
+
 ## In Progress
-- None (deployed and verified live).
+- None (`T-020` merged/pushed to `origin/main`).
 
 ## Blocked
-- None.
+- Deploying `T-020` Worker bundle to `https://fayqedu.com` awaits explicit **Tier 3** Owner approval (no DB migration required).
 
 ## Decisions Needed
-- None (`D-004`–`D-008` complete).
+- **Tier 3 Deploy Approval:** Approve deploying `T-020` (`DELETE /admin/catalog/packages/:id` + Admin UI) to `https://fayqedu.com`.
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

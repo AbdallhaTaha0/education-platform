@@ -223,6 +223,13 @@ Derived item states: `FULFILLED` (`courseId != null && fulfilledAt != null`), `P
 - **Response `200 OK`:** `{ "data": { "package": AdminPackageView } }` (includes `existingPurchaseCount`).
 - **Errors:** `400 VALIDATION_ERROR`, `401`, `403`, `404 NOT_FOUND`, `409 OFFER_CHANGED`, `409 OFFER_EXPIRED`, `409 PACKAGE_UNAVAILABLE`, `409 PACKAGE_SLOT_OVERRIDE_INVALID`, `503 LOCK_UNAVAILABLE`.
 
+### 3.4 `DELETE /api/admin/catalog/packages/:id` (`/admin/catalog/packages/:id`)
+- **Auth & Guards:** `ADMIN`, `requireOrigin`, `requireSessionCsrf`, rate limit.
+- **Lock:** `package:{id}` (serializes against concurrent `purchasePackage` and `savePackage`).
+- **Behavior:** Permanently deletes the `CoursePackage` (cascading its `PackageMember` slots) **only when total `PackagePurchase` count is `0`** (including incomplete rows). Emits `PACKAGE_DELETED` audit event (`status`, `version`, zero PII) and purges package edge caches.
+- **Response `200 OK`:** `{ "data": { "deleted": true, "id": "uuid" } }`.
+- **Errors:** `400 VALIDATION_ERROR`, `401`, `403`, `404 NOT_FOUND`, `409 PACKAGE_HAS_PURCHASES` (must archive instead), `429 RATE_LIMITED`, `503 LOCK_UNAVAILABLE`.
+
 ---
 
 ## 4. Public Catalog Endpoints

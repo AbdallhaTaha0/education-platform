@@ -773,3 +773,43 @@ export async function listPackagesPage(
   });
   return { packages, pagination };
 }
+
+export async function deletePackage(
+  prisma: PrismaClient,
+  actorId: string,
+  id: string,
+): Promise<{ deleted: true; id: string }> {
+  assertUuid(id);
+  return withEntityLocks([`package:${id}`], async (signal) => {
+    if (signal.aborted) {
+      throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Package lock expired; please retry.');
+    }
+    const existing = await prisma.coursePackage.findUnique({
+      where: { id },
+      select: { id: true, status: true, version: true },
+    });
+    if (!existing) {
+      throw new ApiError(404, 'NOT_FOUND', 'Package not found.');
+    }
+    const purchaseCount = await prisma.packagePurchase.count({
+      where: { packageId: id },
+    });
+    if (purchaseCount > 0) {
+      throw new ApiError(
+        409,
+        'PACKAGE_HAS_PURCHASES',
+        'Cannot delete a package that has purchases. Archive it instead.',
+      );
+    }
+    await prisma.coursePackage.delete({ where: { id } });
+    await auditBestEffort(prisma, {
+      actorUserId: actorId,
+      action: 'PACKAGE_DELETED',
+      entityType: 'CoursePackage',
+      entityId: id,
+      metadata: { status: existing.status, version: existing.version },
+    });
+    await purgePackageEdgeCaches([id]);
+    return { deleted: true, id };
+  });
+}

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
-import { listPackages, listPackagesPage, savePackage } from '../packages.js';
+import { deletePackage, listPackages, listPackagesPage, savePackage } from '../packages.js';
 import type { CatalogRouteContext } from '../types.js';
 import { readGuard, writeGuard, limit } from './guards.js';
 import { asyncRoute, authOf } from './shared.js';
@@ -43,6 +43,13 @@ export function createPackageAdminRouter(ctx: CatalogRouteContext) {
           ),
         }),
       );
+    }),
+  );
+  router.delete(
+    '/catalog/packages/:id',
+    [...writeGuard, limit()],
+    asyncRoute(async (req, res) => {
+      res.json(ok(await deletePackage(ctx.prisma, authOf(req).userId, req.params.id as string)));
     }),
   );
   return router;
