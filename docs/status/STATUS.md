@@ -14,11 +14,12 @@ date: 2026-12-21
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Paymob Compliance Pages, Unified Checkout, Intention API & 450 EGP Term 2 Package Live (`D-015`, `D-016`, `PAYMOB_ENABLED = "false"`)
-- **Health:** On Track (All 16+ live smoke, redirect, package SSR & API checks pass; Worker Version ID `b27e1fcb-bb82-4a9f-b15d-db8664b97446`)
+- **Stage:** Production — Paymob-Only Checkout Live, Student Recharge Routing Disabled (`D-015`–`D-017`, `PAYMOB_ENABLED = "false"`)
+- **Health:** On Track (All live smoke, recharge redirect, package SSR & API checks pass; Worker Version ID `d7244129-cd89-4273-ac86-7327d1069e6a`)
 - **Last Updated:** 2026-12-21
 
 ## Done
+- Deployed `main @ 1b1f5d0` (`D-017` — disabled student `#/wallet/recharge` routing redirecting to `/courses`, removed manual recharge UI & old wallet-checkout CTAs, made `#/checkout` Paymob-only; no D1 migration): Worker Version ID `d7244129-cd89-4273-ac86-7327d1069e6a` (`133 ms` startup, `39` assets uploaded, `7022.22 KiB` / gzip `1730.55 KiB`).
 - Completed & Deployed `T-025`–`T-029` — Paymob compliance pages, Footer payment logos, Unified Checkout, Accept Intention API & HMAC-SHA512 webhook (`D-015`, `D-016`, `docs/handoffs/judge-paymob-checkout-001.md` **`ACCEPTED`**):
   - Remote D1 (`fayq-platform-db`): applied `0016_paymob_payments.sql` (`6` commands, `1.87 ms`) and seeded UUID package `45000000-0000-4000-8000-000000000001` (`450 EGP` `TERM_END`, linking `9754d04b-5352-4af5-bb7a-fe13eee90d50` + 2 upcoming slots) & `200 EGP` `TERM_END` course plan `20000000-0000-4000-8000-000000000001` (bookmark `000019df-00000016-00005148-b3a979c82c39b24d63a29e3f37905cf6`).
   - Deployed `main @ 63c2427` via local `wrangler deploy`: Worker Version ID `b27e1fcb-bb82-4a9f-b15d-db8664b97446` (`82 ms` startup, `42` uploaded assets, `7027.49 KiB` / gzip `1731.38 KiB`, `PAYMOB_ENABLED = "false"`).
