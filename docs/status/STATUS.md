@@ -8,14 +8,14 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 1.9
+version: 2.0
 date: 2026-12-21
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production (`D-008`, `D-010` live) — `T-021` UX Refactors Ready for Tier 3 Deploy
-- **Health:** On Track (`T-021` verified & `role-judge` **`ACCEPTED`** — `judge-ux-refactors-001.md` v1.1; `origin/main` updated; awaiting explicit **Tier 3** approval to deploy client/Worker bundle to `https://fayqedu.com` — zero backend/DB changes)
+- **Stage:** Production — Auto-Linked Packages, Hard-Delete & UX Refactors Live (`D-008`, `D-010`, `D-011`)
+- **Health:** On Track (All live smoke checks HTTP `200`; Worker Version ID `75c47932-9a18-43e0-9463-5dcaa17a91ec`)
 - **Last Updated:** 2026-12-21
 
 ## Done
@@ -56,15 +56,16 @@ date: 2026-12-21
   - `RegisterPage.tsx`: Step 1 focused **Verify with Google** card (hiding disabled form & email input); Step 2 verified email pill (`dir="ltr"`) + `Change` link without redundant Email input (fallback preserved when Google OAuth is disabled; loading skeleton avoids flash).
   - `useOwnedCourseIds.ts` / `activeCourseIdsFromSubscriptions` (0 calls for anon/loading/ADMIN) wired across `CourseCard.tsx`, `PublicCatalogPage.tsx`, `HomeCourseCarousel.tsx` (dark-mode-safe Tailwind `Owned` pill + `aria-label`), `OfferPage.tsx`, and `PurchasePage.tsx` (friendly non-error info card + `Open course` CTA on `COURSE_ALREADY_SUBSCRIBED`).
   - Verified: client `typecheck` exit `0`, `npm test` `62/62` (`500/500` Vitest + `10/10` patch), `build:cloudflare` exit `0`, `wrangler deploy --dry-run` exit `0`, `gitleaks` `0` leaks.
+  - Deployed live (`D-011`): Worker Version ID `75c47932-9a18-43e0-9463-5dcaa17a91ec` (`81 ms` startup, `38` updated static assets, `46` already uploaded, zero backend/DB changes); smoke checks passed (`GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200` D1 `20 ms` / KV `54 ms`, `GET /api/catalog/packages` `200`).
 
 ## In Progress
-- None (`T-021` pushed to `origin/main`).
+- None.
 
 ## Blocked
-- Deploying `T-021` to `https://fayqedu.com` awaits explicit **Tier 3** Owner approval (zero backend/DB changes).
+- None.
 
 ## Decisions Needed
-- **Tier 3 Deploy Approval:** Approve deploying `T-021` (2-step Google registration + owned `Open course` UX) to `https://fayqedu.com`.
+- None.
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

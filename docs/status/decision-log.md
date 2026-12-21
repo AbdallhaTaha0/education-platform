@@ -4,7 +4,7 @@ status: approved
 inputs:
   - PROJECT.md
   - docs/04-risk/risk-register.md
-version: 1.4
+version: 1.5
 date: 2026-12-21
 ---
 
@@ -22,3 +22,4 @@ date: 2026-12-21
 | D-008 | 2026-12-20 | Tier 3 | Owner explicitly authorized applying `server/migrations/0012_auto_linked_packages.sql` to remote production D1 (`fayq-platform-db`) and deploying the verified `main @ 7cad002` Worker bundle to `https://fayqedu.com` via local `wrangler deploy` following `APK-13` rehearsal & live AR/EN browser E2E `PASS` | Production has `0` legacy package rows, `PF-01`–`PF-06` clean, `< 6 s` restore rollback verified, and all code/security/QA/judge gates **`ACCEPTED`** | Owner (explicit session approval: "Approve Option A Go production") | `docs/05-test/apk-13-rehearsal-report.md`, `docs/handoffs/judge-packages-001.md` |
 | D-009 | 2026-12-20 | Tier 3 | Owner explicitly approved rewriting `Codex <codex@users.noreply.github.com>` author/committer metadata on `main` to `AbdallhaTaha0 <AT010Abdallha@gmail.com>` and force-pushing `origin/main` via `--force-with-lease` (`deployment`, `dev`, and `testing` untouched) | Removes `codex` from GitHub's Contributors list with identical tree SHA (`04c1bc8abb3f8447570cb7cb3ade90284589a225`) and zero production redeploy | Owner (explicit session approval: "Approve Option A") | `git shortlog -sne main` |
 | D-010 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-020` (`main @ c8cd46b`, guarded hard-delete of 0-purchase packages; no D1 migration needed) to `https://fayqedu.com` via local `wrangler deploy` | All tests, builds, `gitleaks`, and `role-judge` (`judge-package-delete-001.md`) **`ACCEPTED`** | Owner (explicit session approval: "deploy") | `docs/handoffs/judge-package-delete-001.md` |
+| D-011 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-021` (`main @ 70e1d36`, 2-step Google registration + consistent owned-course `Open course` UX; zero backend/DB changes) to `https://fayqedu.com` via local `wrangler deploy` | All client checks (`62/62` / `500/500`), Cloudflare build, Wrangler dry-run, `gitleaks`, and `role-judge` (`judge-ux-refactors-001.md` v1.1) **`ACCEPTED`** | Owner (explicit session approval: "Deploy") | `docs/handoffs/judge-ux-refactors-001.md` |
