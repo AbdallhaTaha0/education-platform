@@ -25,6 +25,23 @@ export interface PaymobIntentionResult {
 
 export type PaymobFetch = (url: string, init: RequestInit) => Promise<Response>;
 
+const PAYMOB_FETCH_TIMEOUT_MS = 15_000;
+
+async function fetchWithTimeout(
+  fetchFn: PaymobFetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs = PAYMOB_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function createPaymobIntention(
   cfg: PaymobConfig,
   input: PaymobIntentionRequest,
@@ -67,7 +84,7 @@ export async function createPaymobIntention(
 
   let response: Response;
   try {
-    response = await fetchFn(`${cfg.apiBase}/v1/intention/`, {
+    response = await fetchWithTimeout(fetchFn, `${cfg.apiBase}/v1/intention/`, {
       method: 'POST',
       headers: {
         Authorization: `Token ${cfg.secretKey}`,
@@ -117,7 +134,7 @@ export async function refundPaymobTransaction(
   }
   let response: Response;
   try {
-    response = await fetchFn(`${cfg.apiBase}/api/acceptance/void_refund/refund`, {
+    response = await fetchWithTimeout(fetchFn, `${cfg.apiBase}/api/acceptance/void_refund/refund`, {
       method: 'POST',
       headers: {
         Authorization: `Token ${cfg.secretKey}`,
@@ -159,7 +176,7 @@ export async function voidPaymobTransaction(
   }
   let response: Response;
   try {
-    response = await fetchFn(`${cfg.apiBase}/api/acceptance/void_refund/void`, {
+    response = await fetchWithTimeout(fetchFn, `${cfg.apiBase}/api/acceptance/void_refund/void`, {
       method: 'POST',
       headers: {
         Authorization: `Token ${cfg.secretKey}`,

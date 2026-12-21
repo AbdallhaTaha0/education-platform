@@ -19,6 +19,7 @@ date: 2026-12-21
 - **Last Updated:** 2026-12-21
 
 ## Done
+- Completed `T-035` (`docs/handoffs/judge-paymob-refunds-001.md` v2.0 **`ACCEPTED`**, **NOT deployed yet** — no D1 migration needed): caught & fixed **3 High + 2 Medium** bugs in the refund/revoke flow (`BUG-1` mark all refunded `PackagePurchaseItem` rows `REFUNDED` to allow re-purchase, `BUG-2` ignore failed refund/void webhooks, `BUG-3` crash-safe revoke-before-status-flip order, `BUG-4` `CheckoutResultPage` `REFUNDED`/`VOIDED` UI, `BUG-5` 15s `AbortController` timeout on outbound Paymob `fetch` calls). Verified: server `72/72` (`995/995`), D1 integration `4/4` (`34/34`, `paymob-d1` `13/13`), client `66/66` (`535/535` + `10/10` patch), `gitleaks` `0`, `audit-server-prod` PASS, dry-run `7041.69 KiB`.
 - Deployed `main @ 405f805` (`D-022` / `T-032`–`T-034` — `docs/handoffs/judge-paymob-refunds-001.md` **`ACCEPTED`**): applied `0017_paymob_refunds.sql` to remote D1 (`fayq-platform-db`, `6` commands, `10.17 ms`), deployed Worker Version ID `550d517a-f4d1-4367-9933-a18c4d5bd3f9` (`74 ms` startup, `38` assets uploaded, `7040.32 KiB` / gzip `1733.93 KiB`, `PAYMOB_ENABLED = "false"`). Live checks passed: `/api/health/ready` `200`, `/api/payments/paymob/config` `enabled: false`, `/ar/package/45000000-0000-4000-8000-000000000001` `200`, `GET /api/admin/payments/paymob` `401`, `POST /api/admin/payments/paymob/:id/refund` `403`.
 - Deployed `main @ f428fc2` (`D-020` / `T-030`–`T-031` — resolved `SEC-01` `CheckoutPage` `courseGrade`/`packageGrade` field bug + `confirmGradeMismatch` forwarding, `SEC-02` `startPaymobCheckout` `rejectUnknownFields` + `checkGradeMismatch` + `evaluateCoverage` presale duplicate guard, `SEC-03` `MANUAL_RECHARGE_ENABLED` fail-closed `410` gate on dormant student recharge endpoints & `8mb` body parser exemption, `SEC-04` `fulfillPaidCoursePlan` coupon increment reorder; `docs/handoffs/judge-paymob-security-002.md` v2.0 **`ACCEPTED`**; no D1 migration): Worker Version ID `a481bb18-5262-439d-b3b4-32800283d9c0` (`50 ms` startup, `38` assets uploaded, `7026.23 KiB` / gzip `1731.54 KiB`).
 - Deployed `main @ bfdc853` (`D-019` — fixed `HIGH-1` crash-safe `fulfillPaidPackage`, `HIGH-2` cross-grade `GradeMismatchConfirmDialog` in `CheckoutPage`, `MEDIUM-1` post-paid refund/void webhook audit logging, `MEDIUM-2` `?coupon=` auto-apply, `cloudflare-d1-platform.test.ts` `60s` timeout; `paymob-d1` `8/8`, `cloudflare-d1-platform` `7/7`, `auto-linked-packages` `9/9`, `coupon-d1` `5/5`, client `64/64` / `530/530`): Worker Version ID `f03cd98a-e9ac-4bdf-b3e0-7706fe84f615` (`50 ms` startup, `38` assets uploaded, `7023.79 KiB` / gzip `1730.89 KiB`).
@@ -100,7 +101,8 @@ date: 2026-12-21
 - None (awaiting Paymob website review approval & API keys before flipping `PAYMOB_ENABLED = "true"`).
 
 ## Decisions Needed
-- None (awaiting Paymob website review approval & API keys before sandbox refund verification and flipping `PAYMOB_ENABLED = "true"`).
+- **Tier 3 Approval (`T-035`):** Approve deploying the `BUG-1`–`BUG-5` fixes (no D1 migration needed) to `https://fayqedu.com` via local `wrangler deploy`.
+- *(External dependency: still awaiting Paymob website review approval & API keys before sandbox refund verification and flipping `PAYMOB_ENABLED = "true"`.)*
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

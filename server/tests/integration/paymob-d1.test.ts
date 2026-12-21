@@ -422,7 +422,17 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
     const skippedItems = await prisma.packagePurchaseItem.count({
       where: { purchaseId: payment.purchaseId!, skipReason: 'REFUNDED' },
     });
-    expect(skippedItems).toBe(2);
+    // BUG-1: all 3 items (1 fulfilled + 2 upcoming) are marked REFUNDED so re-purchase is allowed.
+    expect(skippedItems).toBe(3);
+
+    const repurchase = await startPaymobCheckout(
+      prisma,
+      cfg,
+      webhookRefundStudentId,
+      { targetType: 'PACKAGE', targetId: packageId },
+      mockFetch,
+    );
+    expect(repurchase.amountPiastres).toBe(45000);
 
     // Replay must return idempotently with zero duplicate AuditEvents (SEC-05).
     const replay = await handlePaymobWebhook(prisma, cfg, refundHmac, {
@@ -434,6 +444,43 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
       where: { action: 'PAYMOB_PAYMENT_REFUNDED_OR_VOIDED', entityId: started.paymentId },
     });
     expect(auditCount).toBe(1);
+  });
+
+  it('BUG-2: ignores failed refund/void webhook without revoking paid access', async () => {
+    const nowIso = new Date().toISOString();
+    const sId = randomUUID();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${sId}','failedrefund@fayq.local','+201000000166','Failed Refund Student','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+    const started = await startPaymobCheckout(
+      prisma,
+      cfg,
+      sId,
+      { targetType: 'COURSE_PLAN', targetId: planId },
+      mockFetch,
+    );
+    const paidPayload = buildSignedPayload(started.merchantOrderId, 20000, 10008, true);
+    await handlePaymobWebhook(prisma, cfg, paidPayload.hmac, paidPayload.body);
+
+    const failedRefundObj = { ...paidPayload.body.obj, is_refunded: true, success: false, error_occured: true };
+    const failedRefundHmac = computePaymobTransactionHmac(failedRefundObj, cfg.hmacSecret);
+    const res = await handlePaymobWebhook(prisma, cfg, failedRefundHmac, {
+      type: 'TRANSACTION',
+      obj: failedRefundObj,
+    });
+    expect(res).toMatchObject({
+      ok: true,
+      ignored: true,
+      status: 'PAID',
+      reason: 'REFUND_OR_VOID_NOT_SUCCESSFUL',
+    });
+
+    const payment = await prisma.paymobPayment.findUniqueOrThrow({ where: { id: started.paymentId } });
+    expect(payment.status).toBe('PAID');
+    const activeSubs = await prisma.subscription.count({
+      where: { studentId: sId, courseId, revokedAt: null },
+    });
+    expect(activeSubs).toBe(1);
   });
 
   it('T-032: step-up adminRefundPaymobPayment verifies password, calls Paymob refund API, revokes entitlements, and is idempotent', async () => {

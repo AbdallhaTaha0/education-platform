@@ -645,32 +645,57 @@ export async function handlePaymobWebhook(
       const isRefunded = txObj['is_refunded'] === true;
       const isVoided = txObj['is_voided'] === true;
       if (isRefunded || isVoided) {
+        if (txObj['success'] !== true || txObj['error_occured'] === true) {
+          getLogger().warn(
+            {
+              merchantOrderId: payment.merchantOrderId,
+              paymobTransactionId: paymobTxId,
+              isRefunded,
+              isVoided,
+              success: txObj['success'],
+              errorOccured: txObj['error_occured'],
+            },
+            'paymob_failed_refund_or_void_ignored',
+          );
+          return {
+            ok: true,
+            ignored: true,
+            status: 'PAID',
+            reason: 'REFUND_OR_VOID_NOT_SUCCESSFUL',
+          };
+        }
         const postPaidEvent = isRefunded ? 'REFUNDED' : 'VOIDED';
         const reason = isRefunded ? 'Paymob refund webhook' : 'Paymob void webhook';
         const now = new Date();
+        const refundedAmountPiastres =
+          Number.isSafeInteger(amountCents) && amountCents > 0
+            ? amountCents
+            : payment.amountPiastres;
         getLogger().warn(
           {
             merchantOrderId: payment.merchantOrderId,
             paymobTransactionId: paymobTxId,
             purchaseId: payment.purchaseId,
             postPaidEvent,
+            refundedAmountPiastres,
           },
           'paymob_post_paid_refund_or_void',
         );
+        // Crash-safe order (BUG-3): revoke entitlements BEFORE flipping status so retries finish on D1 failure.
+        const revoked = await revokeRefundedEntitlements(prisma, payment, {
+          revokedByUserId: null,
+          reason,
+          now,
+        });
         await prisma.paymobPayment.update({
           where: { id: payment.id },
           data: {
             status: postPaidEvent,
             refundedAt: now,
-            refundedAmountPiastres: payment.amountPiastres,
+            refundedAmountPiastres,
             refundTransactionId: paymobTxId,
             refundReason: isRefunded ? 'PAYMOB_WEBHOOK_REFUND' : 'PAYMOB_WEBHOOK_VOID',
           },
-        });
-        const revoked = await revokeRefundedEntitlements(prisma, payment, {
-          revokedByUserId: null,
-          reason,
-          now,
         });
         await auditBestEffort(prisma, {
           actorUserId: payment.studentId,
@@ -681,6 +706,7 @@ export async function handlePaymobWebhook(
             merchantOrderId: payment.merchantOrderId,
             paymobTransactionId: paymobTxId,
             purchaseId: payment.purchaseId,
+            refundedAmountPiastres,
             isRefunded,
             isVoided,
             ...revoked,
@@ -850,17 +876,24 @@ export async function revokeRefundedEntitlements(
       revokedReason: safeReason,
     },
   });
-  const slots = await prisma.packagePurchaseItem.updateMany({
+  const upcomingCount = await prisma.packagePurchaseItem.count({
     where: {
       purchaseId: payment.purchaseId,
       fulfilledAt: null,
+      skipReason: null,
+    },
+  });
+  // BUG-1: mark ALL items (fulfilled + upcoming) REFUNDED so evaluateCoverage no longer blocks re-purchase.
+  await prisma.packagePurchaseItem.updateMany({
+    where: {
+      purchaseId: payment.purchaseId,
       skipReason: null,
     },
     data: { skipReason: 'REFUNDED' },
   });
   return {
     revokedSubscriptionsCount: subs.count,
-    cancelledUpcomingSlotsCount: slots.count,
+    cancelledUpcomingSlotsCount: upcomingCount,
   };
 }
 
@@ -1004,6 +1037,12 @@ export async function adminRefundPaymobPayment(
 
     const now = new Date();
     const nextStatus = mode === 'VOID' ? 'VOIDED' : 'REFUNDED';
+    // Crash-safe order (BUG-3): revoke entitlements BEFORE flipping status so retries finish on D1 failure.
+    const revoked = await revokeRefundedEntitlements(prisma, payment, {
+      revokedByUserId: input.adminUserId,
+      reason,
+      now,
+    });
     await prisma.paymobPayment.update({
       where: { id: payment.id },
       data: {
@@ -1014,12 +1053,6 @@ export async function adminRefundPaymobPayment(
         refundReason: reason,
         refundedByUserId: input.adminUserId,
       },
-    });
-
-    const revoked = await revokeRefundedEntitlements(prisma, payment, {
-      revokedByUserId: input.adminUserId,
-      reason,
-      now,
     });
 
     await auditBestEffort(prisma, {
