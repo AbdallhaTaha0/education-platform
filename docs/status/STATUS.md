@@ -14,12 +14,12 @@ date: 2026-12-21
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Paymob Unified Checkout Hardened & Live (`D-015`–`D-019`, `PAYMOB_ENABLED = "false"`)
-- **Health:** On Track (All live checks pass; Worker Version ID `a481bb18-5262-439d-b3b4-32800283d9c0`)
+- **Stage:** Production — Paymob Unified Checkout & Full Refund/Revoke Live (`D-015`–`D-022`, `PAYMOB_ENABLED = "false"`)
+- **Health:** On Track (All live checks pass; Worker Version ID `550d517a-f4d1-4367-9933-a18c4d5bd3f9`)
 - **Last Updated:** 2026-12-21
 
 ## Done
-- Implemented `T-032`–`T-034` (`D-021`, **NOT deployed yet** — `docs/handoffs/judge-paymob-refunds-001.md` **`ACCEPTED`**): forward-only D1 migration `0017_paymob_refunds.sql`, Paymob Refund/Void API client, shared `revokeRefundedEntitlements` (active subscriptions + upcoming presale `PackagePurchaseItem` `skipReason='REFUNDED'`), webhook auto-sync & dedupe (`SEC-05`), step-up `POST /api/admin/payments/paymob/:paymentId/refund` & `GET /api/admin/payments/paymob`, bilingual `AdminPaymobPaymentsPanel.tsx`, and `threat-model.md` update (`72/72` server unit / `995/995`, `4/4` D1 integration / `33/33`, `66/66` client / `535/535` + `10/10` patch, `cf:migrate:local`, `gitleaks` `0`, `audit-server-prod` PASS, dry-run `7040.32 KiB`).
+- Deployed `main @ 405f805` (`D-022` / `T-032`–`T-034` — `docs/handoffs/judge-paymob-refunds-001.md` **`ACCEPTED`**): applied `0017_paymob_refunds.sql` to remote D1 (`fayq-platform-db`, `6` commands, `10.17 ms`), deployed Worker Version ID `550d517a-f4d1-4367-9933-a18c4d5bd3f9` (`74 ms` startup, `38` assets uploaded, `7040.32 KiB` / gzip `1733.93 KiB`, `PAYMOB_ENABLED = "false"`). Live checks passed: `/api/health/ready` `200`, `/api/payments/paymob/config` `enabled: false`, `/ar/package/45000000-0000-4000-8000-000000000001` `200`, `GET /api/admin/payments/paymob` `401`, `POST /api/admin/payments/paymob/:id/refund` `403`.
 - Deployed `main @ f428fc2` (`D-020` / `T-030`–`T-031` — resolved `SEC-01` `CheckoutPage` `courseGrade`/`packageGrade` field bug + `confirmGradeMismatch` forwarding, `SEC-02` `startPaymobCheckout` `rejectUnknownFields` + `checkGradeMismatch` + `evaluateCoverage` presale duplicate guard, `SEC-03` `MANUAL_RECHARGE_ENABLED` fail-closed `410` gate on dormant student recharge endpoints & `8mb` body parser exemption, `SEC-04` `fulfillPaidCoursePlan` coupon increment reorder; `docs/handoffs/judge-paymob-security-002.md` v2.0 **`ACCEPTED`**; no D1 migration): Worker Version ID `a481bb18-5262-439d-b3b4-32800283d9c0` (`50 ms` startup, `38` assets uploaded, `7026.23 KiB` / gzip `1731.54 KiB`).
 - Deployed `main @ bfdc853` (`D-019` — fixed `HIGH-1` crash-safe `fulfillPaidPackage`, `HIGH-2` cross-grade `GradeMismatchConfirmDialog` in `CheckoutPage`, `MEDIUM-1` post-paid refund/void webhook audit logging, `MEDIUM-2` `?coupon=` auto-apply, `cloudflare-d1-platform.test.ts` `60s` timeout; `paymob-d1` `8/8`, `cloudflare-d1-platform` `7/7`, `auto-linked-packages` `9/9`, `coupon-d1` `5/5`, client `64/64` / `530/530`): Worker Version ID `f03cd98a-e9ac-4bdf-b3e0-7706fe84f615` (`50 ms` startup, `38` assets uploaded, `7023.79 KiB` / gzip `1730.89 KiB`).
 - Deployed `main @ 4fc6886` (`D-018` — removed all manual-verification/InstaPay/Vodafone Cash copy, unified 0 EGP/100% coupon/voucher-credit checkout, Paymob `ALREADY_SUBSCRIBED` distinct-course guard & referral reward parity, full server `71/71` + `5/5` D1 integration & client `64/64` green; no D1 migration): Worker Version ID `03f260e6-6d80-4030-ac23-8bf6ea131100` (`204 ms` startup, `39` assets uploaded, `7021.89 KiB` / gzip `1730.54 KiB`).
@@ -100,8 +100,7 @@ date: 2026-12-21
 - None (awaiting Paymob website review approval & API keys before flipping `PAYMOB_ENABLED = "true"`).
 
 ## Decisions Needed
-- **Tier 3 Approval (`T-032`–`T-034`):** Approve applying `server/migrations/0017_paymob_refunds.sql` to remote production D1 (`fayq-platform-db`) and deploying the verified refund & revoke flow to `https://fayqedu.com` via local `wrangler deploy`.
-- *(External dependency: still awaiting Paymob website review approval & keys before flipping `PAYMOB_ENABLED = "true"`.)*
+- None (awaiting Paymob website review approval & API keys before sandbox refund verification and flipping `PAYMOB_ENABLED = "true"`).
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).
