@@ -21,7 +21,7 @@ INSERT OR IGNORE INTO "CoursePackage" (
   "createdAt",
   "updatedAt"
 ) VALUES (
-  'fayq-term2-2026-2027-sec2-pkg',
+  '45000000-0000-4000-8000-000000000001',
   'باقة البرمجة والذكاء الاصطناعي — الترم الثاني (تانية ثانوي)',
   'Programming & AI Term 2 Package (3 Courses)',
   'باقة 3 شهور للترم الثاني 2026/2027 بسعر ثابت 450 جنيه مصري، تشمل الفصل 5 (متاح الآن) + دورتين قادمتين تُفتح تلقائيًا داخل حساب الطالب فور نشرهما.',
@@ -43,16 +43,16 @@ INSERT OR IGNORE INTO "CoursePackage" (
 INSERT OR IGNORE INTO "PackageMember" (
   "packageId", "position", "teachingMonth", "courseId", "bindingMode", "scopeException", "boundAt"
 ) VALUES
-  ('fayq-term2-2026-2027-sec2-pkg', 1, '2026-12', '9754d04b-5352-4af5-bb7a-fe13eee90d50', 'AUTO', 0, '2026-12-21T16:00:00.000Z'),
-  ('fayq-term2-2026-2027-sec2-pkg', 2, '2027-01', NULL, 'AUTO', 0, NULL),
-  ('fayq-term2-2026-2027-sec2-pkg', 3, '2027-02', NULL, 'AUTO', 0, NULL);
+  ('45000000-0000-4000-8000-000000000001', 1, '2026-12', '9754d04b-5352-4af5-bb7a-fe13eee90d50', 'AUTO', 0, '2026-12-21T16:00:00.000Z'),
+  ('45000000-0000-4000-8000-000000000001', 2, '2027-01', NULL, 'AUTO', 0, NULL),
+  ('45000000-0000-4000-8000-000000000001', 3, '2027-02', NULL, 'AUTO', 0, NULL);
 
 -- Optional static-priced TERM_END plan on the existing course (200 EGP).
 -- Note: Replace or remove if the existing 0 EGP free plan should remain the sole plan.
 INSERT OR IGNORE INTO "SubscriptionPlan" (
   "id", "courseId", "currentPricePiastres", "previousPricePiastres", "durationDays", "accessMode", "accessEndsAt", "createdAt", "updatedAt"
 ) VALUES (
-  'fayq-ch5-static-200-term-end',
+  '20000000-0000-4000-8000-000000000001',
   '9754d04b-5352-4af5-bb7a-fe13eee90d50',
   20000,
   NULL,

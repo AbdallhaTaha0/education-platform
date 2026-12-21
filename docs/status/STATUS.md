@@ -14,12 +14,15 @@ date: 2026-12-21
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Auto-Linked Packages, Hard-Delete, UX Refactors, Google Register Fix, UX Sweep, Landing Redesign & Smart Routing Live (`D-008`, `D-010`–`D-014`)
-- **Health:** On Track (All 6 live smoke & redirect checks pass; Worker Version ID `e263eff8-c9aa-40d8-af95-4bbb6c213a6e`)
+- **Stage:** Production — Paymob Compliance Pages, Unified Checkout, Intention API & 450 EGP Term 2 Package Live (`D-015`, `D-016`, `PAYMOB_ENABLED = "false"`)
+- **Health:** On Track (All 16+ live smoke, redirect, package SSR & API checks pass; Worker Version ID `b27e1fcb-bb82-4a9f-b15d-db8664b97446`)
 - **Last Updated:** 2026-12-21
 
 ## Done
-- Completed `T-025`–`T-029` — Paymob compliance pages, Footer payment logos, Unified Checkout, Accept Intention API & HMAC-SHA512 webhook (`D-015`, `docs/handoffs/judge-paymob-checkout-001.md` **`ACCEPTED`**, on branch `feat/paymob-checkout-compliance`, pending Tier 3 deploy approval):
+- Completed & Deployed `T-025`–`T-029` — Paymob compliance pages, Footer payment logos, Unified Checkout, Accept Intention API & HMAC-SHA512 webhook (`D-015`, `D-016`, `docs/handoffs/judge-paymob-checkout-001.md` **`ACCEPTED`**):
+  - Remote D1 (`fayq-platform-db`): applied `0016_paymob_payments.sql` (`6` commands, `1.87 ms`) and seeded UUID package `45000000-0000-4000-8000-000000000001` (`450 EGP` `TERM_END`, linking `9754d04b-5352-4af5-bb7a-fe13eee90d50` + 2 upcoming slots) & `200 EGP` `TERM_END` course plan `20000000-0000-4000-8000-000000000001` (bookmark `000019df-00000016-00005148-b3a979c82c39b24d63a29e3f37905cf6`).
+  - Deployed `main @ 63c2427` via local `wrangler deploy`: Worker Version ID `b27e1fcb-bb82-4a9f-b15d-db8664b97446` (`82 ms` startup, `42` uploaded assets, `7027.49 KiB` / gzip `1731.38 KiB`, `PAYMOB_ENABLED = "false"`).
+  - Live smoke checks passed: all 14 AR/EN pages (`/`, `/about`, `/delivery`, `/terms`, `/privacy`, `/refunds`, `/support`) `200` with zero pending copy, `/shipping`/`/contact`/`/about-us` `308`, `/ar/package/45000000-0000-4000-8000-000000000001` & `/en/package/...` `200`, `/checkout?...` `302`, `/api/health/ready` `ready` (D1 `20ms` / KV `50ms`), `/api/payments/paymob/config` `enabled: false`.
   - Docs & ADR: `adr-0002-paymob-checkout.md`, `paymob-onboarding-and-integration.md`, and Paymob STRIDE section in `threat-model.md`.
   - Compliance & SEO: `/about` & `/delivery` SSR pages, `/shipping` / `/contact` / `/about-us` `308` aliases, adopted metadata (removed stale "pending adoption" labels), No-DRM + Paymob policy copy, `sitemap.xml`, Worker `isSsrPath`, and shared `PaymentBadges.tsx` (Visa, Mastercard, Meeza, Wallets) in `Footer.tsx` & `CheckoutPage.tsx`.
   - Backend & D1: `0016_paymob_payments.sql` (applied locally, 6 commands), `PaymobPayment` Prisma model, `server/src/modules/payments/` (`config`, `hmac`, `client`, `service`, `routes`) behind `PAYMOB_ENABLED = "false"`, rate-limit scopes registered.
@@ -92,7 +95,7 @@ date: 2026-12-21
 - None.
 
 ## Decisions Needed
-- **Tier 3 Approval Needed:** Authorize merging `feat/paymob-checkout-compliance` to `main`, applying `server/migrations/0016_paymob_payments.sql` + `server/scripts/seed-paymob-package.sql` to remote production D1 (`fayq-platform-db`), and deploying to `https://fayqedu.com` via `wrangler deploy` (`PAYMOB_ENABLED = "false"` until Paymob approves the website and secrets are configured).
+- None (awaiting Paymob website review approval; once keys arrive, follow `docs/07-operations/paymob-onboarding-and-integration.md` to set secrets via `wrangler secret put` and flip `PAYMOB_ENABLED = "true"`).
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).
