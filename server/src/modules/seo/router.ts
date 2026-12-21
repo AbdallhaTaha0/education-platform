@@ -294,7 +294,14 @@ export function createSeoRouter(
         return;
       }
     }
-    const privateMatch = /^\/(?:(ar|en)\/)?(login|register|forgot-password|reset-password|account(?:\/profile)?|dashboard|wallet(?:\/recharge)?|purchases|purchase\/[^/]+|checkout(?:\/result)?|notifications|practice|learn\/[^/]+|assessment\/[^/]+|admin(?:\/(?:summary|catalog|packages|recharge|students|policies|support|analytics|coupons|announcements|audit|practice|reviews|courses\/[^/]+))?|signin|signup|profile)$/i.exec(normalized);
+    const disabledRechargeMatch = /^\/(?:(ar|en)\/)?wallet\/recharge$/i.exec(normalized);
+    if (disabledRechargeMatch) {
+      const targetLang = disabledRechargeMatch[1]?.toLowerCase() || 'ar';
+      res.set('X-Robots-Tag', 'noindex, follow');
+      res.redirect(302, `/${targetLang}/courses`);
+      return;
+    }
+    const privateMatch = /^\/(?:(ar|en)\/)?(login|register|forgot-password|reset-password|account(?:\/profile)?|dashboard|wallet|purchases|purchase\/[^/]+|checkout(?:\/result)?|notifications|practice|learn\/[^/]+|assessment\/[^/]+|admin(?:\/(?:summary|catalog|packages|recharge|students|policies|support|analytics|coupons|announcements|audit|practice|reviews|courses\/[^/]+))?|signin|signup|profile)$/i.exec(normalized);
     if (privateMatch) {
       const targetLang = privateMatch[1]?.toLowerCase() || 'ar';
       const rawAppPath = privateMatch[2]!;

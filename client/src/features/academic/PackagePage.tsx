@@ -6,7 +6,6 @@ import { useLang } from '../../i18n';
 import { Card, Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { textInputClassName } from '../../components/ui/Field';
-import { FormActions } from '../../components/ui/FormActions';
 import {
   IconArrowEnd,
   IconArrowStart,
@@ -17,7 +16,6 @@ import {
 } from '../../components/ui/Icons';
 import { Loading, Notice } from '../../components/ui/Notice';
 import { fetchWallet } from '../wallet/api/client';
-import { loginHashWithReturn } from '../identity/loginReturn';
 import { fetchPublicCourses } from '../catalog/api/client';
 import { CourseCover } from '../catalog/components/CourseCover';
 import { formatEgp } from '../catalog/types/models';
@@ -712,7 +710,13 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                   ) : null}
 
                   <div className="mt-5">
-                    {status === 'anonymous' ? (
+                    {user?.role === 'ADMIN' ? (
+                      <Notice kind="info">
+                        {ar
+                          ? 'شراء الباقات متاح لحسابات الطلاب فقط.'
+                          : 'Package purchases are available to student accounts.'}
+                      </Notice>
+                    ) : (
                       <div className="space-y-3">
                         <a
                           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
@@ -720,99 +724,16 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                         >
                           <span>
                             {ar
-                              ? `إتمام الشراء (Checkout) — ${formatEgp(pkg.pricePiastres, 'ar')}`
-                              : `Proceed to checkout — ${formatEgp(pkg.pricePiastres, 'en')}`}
+                              ? `إتمام الشراء (Checkout) — ${formatEgp(appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres, 'ar')}`
+                              : `Proceed to checkout — ${formatEgp(appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres, 'en')}`}
                           </span>
                           <IconArrowEnd size={18} />
                         </a>
-                        <a
-                          className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-border px-4 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-primary-strong hover:text-primary-strong"
-                          href={loginHashWithReturn(`#/package/${encodeURIComponent(pkg.id)}`)}
-                        >
-                          {ar ? 'تسجيل الدخول للدفع بالمحفظة' : 'Sign in to pay with wallet'}
-                        </a>
                         <p className="text-xs leading-relaxed text-muted">
                           {ar
-                            ? 'دفع آمن بالجنيه المصري عبر بوابة الدفع الإلكتروني (قيد التفعيل) أو محفظة FAYQ (فودافون كاش / إنستاباي).'
-                            : 'Pay securely in EGP via online payment gateway (awaiting activation) or FAYQ wallet (Vodafone Cash / InstaPay).'}
+                            ? 'دفع إلكتروني آمن بالجنيه المصري عبر Paymob (بطاقات بنكية / محافظ إلكترونية).'
+                            : 'Secure online payment in EGP via Paymob (Visa, Mastercard, Meeza, Mobile Wallets).'}
                         </p>
-                      </div>
-                    ) : user?.role === 'ADMIN' ? (
-                      <Notice kind="info">
-                        {ar
-                          ? 'شراء الباقات متاح لحسابات الطلاب فقط.'
-                          : 'Package purchases are available to student accounts.'}
-                      </Notice>
-                    ) : balance !== null &&
-                      balance < (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) ? (
-                      <a
-                        href={`#/wallet/recharge?amount=${Math.max(1, Math.ceil(((appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres) - balance) / 100))}`}
-                        onClick={() => {
-                          try {
-                            window.sessionStorage.setItem(
-                              'fayq_return_purchase_hash',
-                              `#/package/${encodeURIComponent(pkg.id)}`,
-                            );
-                          } catch {
-                            /* ignore */
-                          }
-                        }}
-                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                      >
-                        <span>{t.goRecharge}</span>
-                        <IconArrowEnd size={18} />
-                      </a>
-                    ) : (
-                      <div className="space-y-3">
-                        {balance !== null ? (
-                          <div className="flex items-center justify-between rounded-control border border-border bg-field px-3 py-2 text-xs font-semibold tabular-nums">
-                            <span className="text-muted">
-                              {ar ? 'رصيدك بعد الشراء' : 'Balance after purchase'}
-                            </span>
-                            <span className="font-extrabold text-ink">
-                              {formatEgp(
-                                Math.max(
-                                  0,
-                                  balance - (appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres),
-                                ),
-                                lang,
-                              )}
-                            </span>
-                          </div>
-                        ) : null}
-                        <FormActions className="!mt-2">
-                        <Button
-                          className="w-full"
-                          disabled={busy || !review}
-                          disabledReason={
-                            busy
-                              ? undefined
-                              : {
-                                  ar: 'استنّى لحظة لحد ما بيانات الباقة تتحمّل الأول قبل ما تأكّد الشراء.',
-                                  en: 'Wait for the package review to load before confirming purchase.',
-                                }
-                          }
-                          onClick={() => {
-                            if (effectiveMismatch) {
-                              setMismatchOpen(true);
-                            } else {
-                              void buy(false);
-                            }
-                          }}
-                        >
-                          {busy
-                            ? t.loading
-                            : ar
-                              ? 'تأكيد شراء الباقة'
-                              : 'Confirm package purchase'}
-                        </Button>
-                      </FormActions>
-                        <a
-                          className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-border px-4 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-primary-strong hover:text-primary-strong"
-                          href={`#/checkout?type=package&id=${encodeURIComponent(pkg.id)}`}
-                        >
-                          {ar ? 'الدفع عبر صفحة إتمام الشراء (Checkout)' : 'Open full checkout page'}
-                        </a>
                       </div>
                     )}
                   </div>

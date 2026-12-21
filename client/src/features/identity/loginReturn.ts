@@ -2,7 +2,7 @@ import { normalizeHash } from '../../routes';
 import { purchaseAfterLogin } from '../purchase/loginRedirect';
 
 const SAFE_STUDENT_RETURN =
-  /^#\/(?:dashboard|wallet(?:\/recharge)?|notifications|purchases|account(?:\/profile)?|practice|learn\/[^?#]+|package\/[^/?#]+|purchase\/[^/?#]+|assessment\/[^/?#]+)(?:\?[^#]*)?$/;
+  /^#\/(?:dashboard|wallet|notifications|purchases|account(?:\/profile)?|practice|checkout(?:\/result)?|learn\/[^?#]+|package\/[^/?#]+|purchase\/[^/?#]+|assessment\/[^/?#]+)(?:\?[^#]*)?$/;
 
 function isSafeStudentReturn(target: string): boolean {
   if (!target.startsWith('#/')) return false;

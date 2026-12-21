@@ -195,6 +195,8 @@ describe('initial public HTML and HTTP semantics', () => {
     ['/admin/catalog', '/ar#/admin/catalog'],
     ['/checkout?type=package&id=123', '/ar#/checkout?type=package&id=123'],
     ['/en/checkout/result?merchant_order_id=x', '/en#/checkout/result?merchant_order_id=x'],
+    ['/wallet/recharge', '/ar/courses'],
+    ['/en/wallet/recharge', '/en/courses'],
   ])('redirects direct private path %s to %s with 302 noindex', async (path, target) => {
     const res = await request(fixture().app).get(path);
     expect(res.status).toBe(302);

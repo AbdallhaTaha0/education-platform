@@ -552,26 +552,18 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                             : 'Course enrollment is available to student accounts.'}
                         </Notice>
                       ) : activePlan ? (
-                        <div className="space-y-2.5">
-                          <a
-                            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                            href={`#/checkout?type=course&id=${encodeURIComponent(activePlan.id)}`}
-                          >
-                            <span>{t.subscribeAction}</span>
-                            <IconArrowEnd size={18} />
-                          </a>
-                          <a
-                            className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-border px-4 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-primary-strong hover:text-primary-strong"
-                            href={`#/purchase/${encodeURIComponent(activePlan.id)}`}
-                          >
-                            {ar ? 'الدفع السريع من رصيد المحفظة' : 'Quick pay with wallet balance'}
-                          </a>
-                        </div>
+                        <a
+                          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                          href={`#/checkout?type=course&id=${encodeURIComponent(activePlan.id)}`}
+                        >
+                          <span>{t.subscribeAction}</span>
+                          <IconArrowEnd size={18} />
+                        </a>
                       ) : null}
                       <p className="border-t border-border pt-3 text-sm leading-relaxed text-ink/80">
                         {ar
-                          ? 'دروس مسجّلة بالكامل · يُفتح المنهج والملفات فور تأكيد الاشتراك · الدفع عبر المحفظة (فودافون كاش / إنستاباي).'
-                          : 'Recorded lessons · Full curriculum unlocks on enrollment · Pay via wallet (Vodafone Cash / InstaPay).'}
+                          ? 'دروس مسجّلة بالكامل · يُفتح المنهج والملفات فور تأكيد الاشتراك · دفع إلكتروني آمن عبر Paymob (البطاقات البنكية / المحافظ الإلكترونية).'
+                          : 'Recorded lessons · Full curriculum unlocks on enrollment · Secure online payment via Paymob (Cards / Mobile Wallets).'}
                       </p>
                     </div>
                   )}

@@ -173,7 +173,6 @@ export function Header({
             'login',
             'register',
             'wallet',
-            'wallet-recharge',
             'purchases',
             'notifications',
           ].includes(route as string),
@@ -221,9 +220,7 @@ export function Header({
                 {signedIn ? (
                   <a
                     href="#/wallet"
-                    aria-current={
-                      route === 'wallet' || route === 'wallet-recharge' ? 'page' : undefined
-                    }
+                    aria-current={route === 'wallet' ? 'page' : undefined}
                   >
                     {t.navWallet}
                   </a>

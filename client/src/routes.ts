@@ -85,7 +85,6 @@ const STATIC_ROUTES: Record<string, Route> = {
   '#/account/profile': 'account-profile',
   '#/account': 'account',
   '#/purchases': 'purchases',
-  '#/wallet/recharge': 'wallet-recharge',
   '#/wallet': 'wallet',
   '#/dashboard': 'dashboard',
   '#/notifications': 'notifications',
@@ -104,6 +103,7 @@ const STATIC_ALIASES: Record<string, string> = {
   '#/contact': '#/support',
   '#/contact-us': '#/support',
   '#/about-us': '#/about',
+  '#/wallet/recharge': '#/courses',
 };
 
 const PARAM_ROUTES: Array<{ prefix: string; param: string; route: Route }> = [

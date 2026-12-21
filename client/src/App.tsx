@@ -54,9 +54,7 @@ const AdminDetailPage = lazy(() => import('./features/catalog/pages/AdminDetailP
 const AdminPendingReviewsPage = lazy(() => import('./features/assessments/AdminPendingReviewsPage').then(module => ({ default: module.AdminPendingReviewsPage })));
 import { HomePage } from './features/home/pages/HomePage';
 const WalletPage = lazy(() => import('./features/wallet/pages/WalletPage').then(module => ({ default: module.WalletPage })));
-const RechargePage = lazy(() => import('./features/wallet/pages/RechargePage').then(module => ({ default: module.RechargePage })));
 const AdminRechargePage = lazy(() => import('./features/wallet/pages/AdminRechargePage').then(module => ({ default: module.AdminRechargePage })));
-const PurchasePage = lazy(() => import('./features/purchase/pages/PurchasePage').then(module => ({ default: module.PurchasePage })));
 const CheckoutPage = lazy(() => import('./features/purchase/pages/CheckoutPage').then(module => ({ default: module.CheckoutPage })));
 const CheckoutResultPage = lazy(() => import('./features/purchase/pages/CheckoutResultPage').then(module => ({ default: module.CheckoutResultPage })));
 const PurchaseHistoryPage = lazy(() => import('./features/purchase/pages/PurchaseHistoryPage').then(module => ({ default: module.PurchaseHistoryPage })));
@@ -309,10 +307,13 @@ function Shell(): JSX.Element {
         <PublicParentReportPage token={parentReportTokenFromHash()} />
       ) : null}
       {route === 'wallet' ? <AccountWorkspace route={route}><WalletPage go={go} /></AccountWorkspace> : null}
-      {route === 'wallet-recharge' ? <AccountWorkspace route={route}><RechargePage go={go} /></AccountWorkspace> : null}
       {route === 'purchases' ? <AccountWorkspace route={route}><PurchaseHistoryPage /></AccountWorkspace> : null}
       {route === 'purchase' ? (
-        <PurchasePage key={planIdFromHash()} planId={planIdFromHash()} go={go} />
+        <CheckoutPage
+          key={hash}
+          go={go}
+          query={new URLSearchParams({ type: 'course', id: planIdFromHash() })}
+        />
       ) : null}
       {route === 'checkout' ? (
         <CheckoutPage key={hash} go={go} query={resolveRoute(hash).query} />

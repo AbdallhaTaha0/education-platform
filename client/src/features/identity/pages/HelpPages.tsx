@@ -66,11 +66,11 @@ export function SupportPage(): JSX.Element {
   const helpTopics: { title: string; text: string; href: string; kind: TopicKind }[] = (
     [
       {
-        title: ar ? 'الشحن والاشتراك' : 'Recharge and access',
+        title: ar ? 'الدفع والاشتراك' : 'Payment and access',
         text: ar
-          ? 'تراجع الإدارة إيصال التحويل أولًا قبل إضافة الرصيد إلى المحفظة. بعد الموافقة، اختر الدورة وأكّد الاشتراك بنفسك.'
-          : 'An admin verifies your transfer before crediting the wallet. After approval, choose a course and purchase the appropriate offer.',
-        href: '#/wallet',
+          ? 'اختر الدورة أو الباقة وأتمّ الدفع الإلكتروني بأمان عبر صفحة إتمام الشراء (Paymob) بالبطاقات البنكية أو المحافظ الإلكترونية لتفعيل الوصول فورًا.'
+          : 'Choose a course or package and complete secure online payment on the Paymob checkout page using bank cards or mobile wallets for instant access.',
+        href: '#/courses',
         kind: 'wallet' as const,
       },
       {
