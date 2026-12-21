@@ -303,9 +303,9 @@ const policyDrafts = [
     ar: 'الاسترداد',
     en: 'Refunds',
     bodyAr:
-      'شحن المحفظة يتم يدويًا بالجنيه المصري ويتطلب مراجعة الإدارة قبل إضافة الرصيد. يحتفظ إيصال الشراء بالسعر وشروط الاشتراك المدفوعة وقت الشراء. ولا تحدد هذه المسودة حقًا أو مهلة أو مبلغًا للاسترداد. ما زال مطلوبًا من المالك تحديد: شروط الاستحقاق، والمهلة الزمنية، والاستثناءات، وخطوات تقديم الطلب، وقناة التواصل، ومدة المعالجة، وآلية رد المبالغ، وذلك بعد المراجعة القانونية.',
+      'تتم المدفوعات بالجنيه المصري عبر بوابة الدفع الإلكتروني المرخّصة (Paymob) أو أكواد الخصم وقسائم الرصيد. يحتفظ إيصال الشراء بالسعر وشروط الاشتراك المدفوعة وقت الشراء.',
     bodyEn:
-      'Recharge is manual in EGP and requires admin verification before wallet credit. Purchase receipts retain paid price/access terms. This draft does not set a refund entitlement, deadline or amount. Owner input required after legal review: eligibility, time limits, exceptions, request steps/contact channel, processing time and payment method.',
+      'Payments are processed in EGP via the licensed Paymob online payment gateway, discount coupons, or wallet vouchers. Purchase receipts retain paid price and access terms.',
   },
   {
     key: 'delivery',
@@ -357,7 +357,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. الأسعار والدفع ومدة الاشتراك',
               items: [
                 'تُعرض جميع الأسعار بوضوح بالجنيه المصري (EGP) قبل تأكيد الشراء.',
-                'يتم السداد بالجنيه المصري عبر بوابات الدفع الإلكتروني المرخّصة داخل مصر (بما في ذلك Paymob للبطاقات البنكية والمحافظ الإلكترونية) و/أو شحن المحفظة اليدوي بعد مراجعة الإدارة.',
+                'يتم السداد بالجنيه المصري عبر بوابات الدفع الإلكتروني المرخّصة داخل مصر (بما في ذلك Paymob للبطاقات البنكية والمحافظ الإلكترونية) أو باستخدام كوبونات الخصم وأكواد رصيد FAYQ.',
                 'يُحدَّد نوع ومدة الوصول بوضوح في صفحة كل عرض (مدة محددة بالأيام أو حتى نهاية الترم أو العام الدراسي)، ويتوقف الوصول تلقائيًا بانتهاء المدة دون تجديد تلقائي.',
               ],
             },
@@ -408,7 +408,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. Pricing, Payments & Access Duration',
               items: [
                 'All prices are clearly displayed in Egyptian Pounds (EGP) before purchase confirmation.',
-                'Payments are accepted in EGP via licensed Egyptian online payment gateways (including Paymob for bank cards and mobile wallets) and/or admin-verified manual wallet recharges.',
+                'Payments are accepted in EGP via licensed Egyptian online payment gateways (including Paymob for bank cards and mobile wallets), discount coupons, or FAYQ wallet credit.',
                 'Each offer clearly states its access terms (fixed number of days, term/year deadline, or offer-specific access). Access stops automatically upon expiry with no automatic recurring billing.',
               ],
             },
@@ -529,7 +529,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '1. البيانات التي نجمعها',
               items: [
                 'بيانات الحساب: الاسم، البريد الإلكتروني، رقم الهاتف المحمول، والبيانات الدراسية التي يختار الطالب إضافتها في ملفه.',
-                'بيانات الدفع والاشتراكات: سجلات الشحن والشراء والاشتراكات، وإيصالات التحويل اليدوي إن وُجدت. لا نقوم بتخزين أرقام البطاقات البنكية أو رموز CVV على خوادمنا؛ وتتم معالجة المدفوعات الإلكترونية مباشرة عبر بوابة دفع مرخّصة ومعتمدة (Paymob).',
+                'بيانات الدفع والاشتراكات: سجلات الشراء والاشتراكات والفواتير الإلكترونية. لا نقوم بتخزين أرقام البطاقات البنكية أو رموز CVV على خوادمنا؛ وتتم معالجة المدفوعات الإلكترونية مباشرة عبر بوابة دفع مرخّصة ومعتمدة (Paymob).',
                 'بيانات التعلّم: الدورات المشترك بها، تقدّم مشاهدة الدروس، إجابات التقييمات والاختبارات، والإشعارات داخل المنصة.',
                 'بيانات تقنية وأمنية: بيانات الجلسات لحماية الحساب، ومعرّفات تقنية لازمة لتشغيل الفيديوهات المحمية بروابط مؤقتة وعلامة مائية شخصية.',
               ],
@@ -538,7 +538,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '2. كيف نستخدم بياناتك',
               items: [
                 'تقديم الدورات المسجّلة، ومتابعة تقدّم الطالب، وتفعيل الاشتراكات والتحقّق من صلاحيتها.',
-                'مراجعة عمليات الدفع وشحن المحفظة، وإرسال رسائل استعادة كلمة المرور والتنبيهات المهمة.',
+                'تأكيد عمليات الدفع الإلكتروني وتفعيل الاشتراكات، وإرسال رسائل استعادة كلمة المرور والتنبيهات المهمة.',
                 'حماية المنصة والمحتوى من مشاركة الحسابات أو الاستخدام غير المصرّح به، وتقديم الدعم الفني.',
               ],
             },
@@ -565,7 +565,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
             {
               heading: '6. حماية البيانات والاحتفاظ بها وحقوقك',
               items: [
-                'تُحفظ كلمات المرور بصورة مشفّرة، وتُحذف ملفات إيصالات التحويل اليدوي تلقائيًا بعد 180 يومًا من مراجعتها مع الاحتفاظ بسجلات التدقيق الأساسية فقط.',
+                'تُحفظ كلمات المرور بصورة مشفّرة، وتُحتفظ بسجلات المعاملات والتدقيق الأساسية وفقًا للمتطلبات التنظيمية وحماية الحساب.',
                 'يحق لك أو لولي أمرك طلب تحديث بيانات الحساب أو حذفها أو الاستفسار عن أي أمر يتعلق بالخصوصية عبر التواصل معنا من خلال صفحة المساعدة والدعم.',
               ],
             },
@@ -581,7 +581,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '1. Data We Collect',
               items: [
                 'Account details: display name, email address, mobile phone number, and any academic profile information you choose to provide.',
-                'Payment & subscription records: wallet top-up requests, purchase receipts, subscription records, and manual transfer proofs when uploaded. We never store bank card numbers or CVV codes on our servers; online payments are processed directly by licensed payment gateways (including Paymob).',
+                'Payment & subscription records: order receipts, payment confirmation records, and subscription logs. We never store bank card numbers or CVV codes on our servers; online payments are processed directly by licensed payment gateways (including Paymob).',
                 'Learning activity: enrolled courses, lesson viewing progress, quiz/assessment submissions, and in-app notifications.',
                 'Technical & security data: session records to keep accounts secure and technical playback identifiers required to serve signed video links and personal watermarking.',
               ],
@@ -590,7 +590,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '2. How We Use Your Data',
               items: [
                 'Delivering recorded courses, tracking student progress, and managing active course/package access.',
-                'Verifying payments and wallet top-ups, and sending password-recovery emails and essential account notices.',
+                'Confirming online payments and activating subscriptions, and sending password-recovery emails and essential account notices.',
                 'Preventing unauthorized account sharing or content piracy, and providing customer support.',
               ],
             },
@@ -617,7 +617,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
             {
               heading: '6. Security, Retention & Your Rights',
               items: [
-                'Passwords are stored securely using cryptographic hashing, and manual transfer proof files are automatically deleted 180 days after review while retaining minimal audit records.',
+                'Passwords are stored securely using cryptographic hashing, and essential transaction and audit records are retained strictly as needed for security and compliance.',
                 'You or your parent/guardian may contact us via the Help & Support page to request updating or deleting your account data or to ask any privacy-related question.',
               ],
             },
@@ -650,7 +650,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. مدة التفعيل ونطاق التغطية',
               items: [
                 'الدفع الإلكتروني (البطاقات البنكية / المحافظ الإلكترونية عبر Paymob): تفعيل فوري خلال ثوانٍ من استلام تأكيد الدفع من بوابة الدفع.',
-                'شحن المحفظة اليدوي (إنستاباي / فودافون كاش): تتم المراجعة والتفعيل خلال نفس يوم العمل بحد أقصى 24 ساعة من إرسال إيصال التحويل.',
+                'قسائم الرصيد والكوبونات (بنسبة 100% أو رصيد محفظة متاح): تفعيل فوري داخل الحساب فور تأكيد الاشتراك.',
                 'التغطية الجغرافية: الخدمة متاحة عبر الإنترنت على مدار الساعة (24/7) في جميع محافظات جمهورية مصر العربية.',
               ],
             },
@@ -687,7 +687,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. Activation Timeline & Coverage',
               items: [
                 'Online payments (bank cards & mobile wallets via Paymob): instant activation within seconds of payment gateway confirmation.',
-                'Manual wallet recharges (InstaPay / Vodafone Cash): reviewed and credited within the same business day (up to 24 hours after submitting the transfer proof).',
+                'Vouchers & 100% discount coupons (or available wallet credit): instant activation upon enrollment confirmation.',
                 'Coverage: accessible online 24/7 across all governorates of Egypt.',
               ],
             },

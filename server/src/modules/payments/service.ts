@@ -8,6 +8,7 @@ import { loadPackageWithMembers } from '../catalog/packages.js';
 import { effectiveSlotTuple, isSlotBindingValid } from '../catalog/packages-eligibility.js';
 import { fulfillItem } from '../catalog/packages-hooks.js';
 import { computeCouponDiscount, deterministicPurchaseId } from '../wallet/purchase/service.js';
+import { grantReferralRewardIfEligible } from '../platform-ops/referrals.js';
 import type { PaymobConfig } from './config.js';
 import { createPaymobIntention, type PaymobFetch } from './client.js';
 import { verifyPaymobTransactionHmac } from './hmac.js';
@@ -149,6 +150,28 @@ export async function startPaymobCheckout(
     const pkg = await loadPackageWithMembers(prisma, targetId);
     if (!pkg || pkg.status !== 'PUBLISHED' || pkg.endsAt <= now) {
       throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'This package is not available.');
+    }
+    // Block duplicate payment when every slot is bound and already actively owned.
+    const hasUpcomingSlot = pkg.members.some((m) => !isSlotBindingValid(pkg, m, m.course));
+    const boundCourseIds = pkg.members
+      .filter((m) => isSlotBindingValid(pkg, m, m.course) && m.courseId !== null)
+      .map((m) => m.courseId!);
+    if (!hasUpcomingSlot && boundCourseIds.length > 0) {
+      const uniqueBoundIds = new Set(boundCourseIds);
+      const activeSubs = await prisma.subscription.findMany({
+        where: {
+          studentId,
+          courseId: { in: [...uniqueBoundIds] },
+          revokedAt: null,
+          startsAt: { lte: now },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        select: { courseId: true },
+      });
+      const ownedCourseIds = new Set(activeSubs.map((s) => s.courseId));
+      if (ownedCourseIds.size >= uniqueBoundIds.size) {
+        throw new ApiError(409, 'ALREADY_SUBSCRIBED', 'You already have active access to all courses in this package.');
+      }
     }
     const discount = await resolveDiscount(
       prisma,
@@ -583,6 +606,20 @@ export async function handlePaymobWebhook(
         amountPiastres: payment.amountPiastres,
         purchaseId,
       },
+    });
+
+    // Best-effort referral reward parity with wallet purchases.
+    await grantReferralRewardIfEligible(
+      prisma,
+      payment.studentId,
+      purchaseId,
+      payment.amountPiastres,
+      now,
+    ).catch((err) => {
+      getLogger().warn(
+        { err, studentId: payment.studentId, purchaseId },
+        'referral_reward_grant_failed',
+      );
     });
 
     return { ok: true, status: 'PAID', purchaseId };

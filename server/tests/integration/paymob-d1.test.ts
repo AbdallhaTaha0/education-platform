@@ -237,4 +237,78 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
     expect(pkgPurchase?.subscriptions).toHaveLength(1);
     expect(pkgPurchase?.subscriptions[0]?.courseId).toBe(courseId);
   });
+
+  it('rejects ALREADY_SUBSCRIBED when all 3 package courses are bound and actively owned', async () => {
+    const nowIso = new Date().toISOString();
+    const termEndIso = new Date(Date.now() + 90 * 86_400_000).toISOString();
+    const c2 = randomUUID();
+    const c3 = randomUUID();
+    const fullPkgId = randomUUID();
+    const buyerId = randomUUID();
+
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${buyerId}','fullbuyer@fayq.local','+201000000103','Buyer','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+    for (const [id, slug, month] of [
+      [c2, 'ch-6', '2027-01'],
+      [c3, 'ch-7', '2027-02'],
+    ] as const) {
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "Course" ("id","slug","titleAr","titleEn","descriptionAr","descriptionEn","status","subjectId","teacherId","grade","academicYear","term","courseKind","teachingMonth","publishedAt","createdAt","updatedAt") VALUES ('${id}','${slug}','دورة','Course','وصف','Desc','PUBLISHED','${subjectId}','${teacherId}','SECOND_SECONDARY','2026/2027',2,'MONTHLY_EXPLANATION','${month}','${nowIso}','${nowIso}','${nowIso}')`,
+      );
+    }
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "CoursePackage" ("id","titleAr","titleEn","descriptionAr","descriptionEn","grade","subjectId","teacherId","academicYear","term","mixedScope","status","pricePiastres","endsAt","version","createdAt","updatedAt") VALUES ('${fullPkgId}','باقة كاملة','Full Pkg','وصف','Desc','SECOND_SECONDARY','${subjectId}','${teacherId}','2026/2027',2,0,'PUBLISHED',45000,'${termEndIso}',1,'${nowIso}','${nowIso}')`,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "PackageMember" ("packageId","position","teachingMonth","courseId","bindingMode","scopeException","boundAt") VALUES ('${fullPkgId}',1,'2026-12','${courseId}','AUTO',0,'${nowIso}'),('${fullPkgId}',2,'2027-01','${c2}','AUTO',0,'${nowIso}'),('${fullPkgId}',3,'2027-02','${c3}','AUTO',0,'${nowIso}')`,
+    );
+    const start = new Date(Date.now() - 60_000);
+    const termEnd = new Date(Date.now() + 90 * 86_400_000);
+    for (const cid of [courseId, c2, c3]) {
+      await prisma.subscription.create({
+        data: {
+          studentId: buyerId,
+          courseId: cid,
+          startsAt: start,
+          expiresAt: termEnd,
+        },
+      });
+    }
+
+    await expect(
+      startPaymobCheckout(prisma, cfg, buyerId, { targetType: 'PACKAGE', targetId: fullPkgId }, mockFetch),
+    ).rejects.toMatchObject({ status: 409, code: 'ALREADY_SUBSCRIBED' });
+  });
+
+  it('grants referral reward on qualifying Paymob payment (>= 50 EGP)', async () => {
+    const nowIso = new Date().toISOString();
+    const referrerId = randomUUID();
+    const referredId = randomUUID();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${referrerId}','ref1@fayq.local','+201000000104','Referrer','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${referredId}','ref2@fayq.local','+201000000105','Referred','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "ReferralReward" ("id","referrerId","referredStudentId","code","referrerRewardPiastres","referredRewardPiastres","status","createdAt") VALUES ('${randomUUID()}','${referrerId}','${referredId}','FAYQ-REF1',0,0,'PENDING','${nowIso}')`,
+    );
+
+    const started = await startPaymobCheckout(
+      prisma,
+      cfg,
+      referredId,
+      { targetType: 'COURSE_PLAN', targetId: planId },
+      mockFetch,
+    );
+    const signed = buildSignedPayload(started.merchantOrderId, 20000, 10004, true);
+    const res = await handlePaymobWebhook(prisma, cfg, signed.hmac, signed.body);
+    expect(res).toMatchObject({ ok: true, status: 'PAID' });
+
+    const referrerWallet = await prisma.wallet.findUnique({ where: { userId: referrerId } });
+    const referredWallet = await prisma.wallet.findUnique({ where: { userId: referredId } });
+    expect(referrerWallet?.balancePiastres).toBe(2500);
+    expect(referredWallet?.balancePiastres).toBe(2500);
+  });
 });

@@ -209,8 +209,8 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <IconShield size={14} className="text-primary-strong" />
                   <span>
                     {ar
-                      ? 'تُراجع الطلبات يدويًا قبل إضافة الرصيد'
-                      : 'Requests verified manually before credit'}
+                      ? 'الدفع الفوري عبر بوابة Paymob'
+                      : 'Instant online checkout via Paymob'}
                   </span>
                 </span>
               </div>
@@ -323,8 +323,8 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
           <div className="mt-6">
             <Notice kind="info">
               {ar
-                ? 'تم إيقاف صفحة شحن المحفظة اليدوي مؤقتًا. تتم جميع مدفوعات الدورات والباقات الآن عبر صفحة الدفع الإلكتروني الآمنة (Paymob).'
-                : 'Manual wallet recharge is currently disabled. All course and package payments now go through Paymob online checkout.'}
+                ? 'يعرض هذا الرصيد قسائم الشحن ومكافآت الدعوة والأرصدة المتاحة للاستخدام عند إتمام الشراء. تتم مدفوعات الدورات والباقات عبر صفحة الدفع الإلكتروني الآمنة (Paymob).'
+                : 'This balance holds redeemed voucher codes, referral rewards, and credits usable at checkout. Course and package payments go through Paymob online checkout.'}
             </Notice>
           </div>
 

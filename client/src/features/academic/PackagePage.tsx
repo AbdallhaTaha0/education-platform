@@ -720,7 +720,7 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       <div className="space-y-3">
                         <a
                           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                          href={`#/checkout?type=package&id=${encodeURIComponent(pkg.id)}`}
+                          href={`#/checkout?type=package&id=${encodeURIComponent(pkg.id)}${appliedCoupon ? `&coupon=${encodeURIComponent(appliedCoupon.code)}` : ''}`}
                         >
                           <span>
                             {ar

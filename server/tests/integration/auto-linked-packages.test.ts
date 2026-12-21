@@ -126,8 +126,12 @@ describe('Auto-linked 3-month presale packages (D1 SQLite end-to-end)', () => {
        VALUES ('${legacySubId}', '${legacyStudentId}', '${c1}', '${legacyPurchaseId}', '${nowIso}', '${legacyEndIso}', '${nowIso}')`,
     );
 
-    // Now apply 0012 migration on top of the legacy rows!
+    // Now apply 0012 migration on top of the legacy rows, then bring schema up to HEAD (0013..0016).
     await applySqlFile(prisma, join(migrationsDir, '0012_auto_linked_packages.sql'));
+    const post0012 = files.filter((f) => f >= '0013_');
+    for (const file of post0012) {
+      await applySqlFile(prisma, join(migrationsDir, file));
+    }
   });
 
   afterAll(async () => {

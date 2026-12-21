@@ -1,27 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
 import { textInputClassName } from '../../../components/ui/Field';
 import {
   IconArrowEnd,
+  IconCheck,
   IconClock,
   IconLock,
   IconPackage,
   IconShield,
+  IconWallet,
 } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { PaymentBadges } from '../../../components/ui/PaymentBadges';
 import { useLang } from '../../../i18n';
 import { publicHref } from '../../../seo/paths';
 import { displayDeadline, type AccessMode } from '../../academic/model';
-import { packageReview, type SchoolPackage } from '../../academic/api';
+import { buySchoolPackage, packageReview, type SchoolPackage } from '../../academic/api';
 import { fetchPublicPlan } from '../../catalog/api/client';
 import { formatEgp } from '../../catalog/types/models';
 import { loginHashWithReturn } from '../../identity/loginReturn';
+import { fetchWallet } from '../../wallet/api/client';
+import { newIdempotencyKey, purchaseCourse } from '../api/client';
 import { createPaymobCheckout, fetchPaymobConfig } from '../api/paymob';
 
 type TargetType = 'course' | 'package';
+type PaymentMethod = 'paymob' | 'wallet';
 
 interface CheckoutItem {
   type: TargetType;
@@ -31,6 +36,8 @@ interface CheckoutItem {
   pricePiastres: number;
   accessLabelAr: string;
   accessLabelEn: string;
+  courseSlug?: string;
+  packageVersion?: number;
 }
 
 function planAccessLabel(
@@ -67,13 +74,16 @@ export function CheckoutPage({
   const rawType = (query.get('type') ?? '').toLowerCase();
   const targetType: TargetType = rawType === 'package' ? 'package' : 'course';
   const targetId = (query.get('id') ?? '').trim();
+  const initialCoupon = (query.get('coupon') ?? '').trim().toUpperCase();
 
   const [item, setItem] = useState<CheckoutItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [paymobEnabled, setPaymobEnabled] = useState(false);
+  const [method, setMethod] = useState<PaymentMethod>('paymob');
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
-  const [couponInput, setCouponInput] = useState('');
+  const [couponInput, setCouponInput] = useState(initialCoupon);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -83,8 +93,10 @@ export function CheckoutPage({
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [successReceiptId, setSuccessReceiptId] = useState<string | null>(null);
+  const idempotencyKey = useMemo(() => newIdempotencyKey(), [targetType, targetId, appliedCoupon?.code]);
 
-  const currentHash = `#/checkout?type=${targetType}&id=${encodeURIComponent(targetId)}`;
+  const currentHash = `#/checkout?type=${targetType}&id=${encodeURIComponent(targetId)}${appliedCoupon ? `&coupon=${encodeURIComponent(appliedCoupon.code)}` : ''}`;
 
   useEffect(() => {
     let live = true;
@@ -122,6 +134,7 @@ export function CheckoutPage({
             pricePiastres: pkg.pricePiastres,
             accessLabelAr: `باقة 3 دورات — متاحة حتى ${endAr}`,
             accessLabelEn: `3-course package — access until ${endEn}`,
+            packageVersion: pkg.version,
           });
           setPaymobEnabled(cfg.enabled);
         } else {
@@ -139,6 +152,7 @@ export function CheckoutPage({
               pricePiastres: plan.currentPricePiastres,
               accessLabelAr: planAccessLabel(plan.accessMode ?? 'DURATION', plan.durationDays, plan.accessEndsAt ?? null, 'ar'),
               accessLabelEn: planAccessLabel(plan.accessMode ?? 'DURATION', plan.durationDays, plan.accessEndsAt ?? null, 'en'),
+              courseSlug: course.slug,
             });
           }
           setPaymobEnabled(cfg.enabled);
@@ -156,17 +170,47 @@ export function CheckoutPage({
     };
   }, [targetType, targetId, ar]);
 
+  useEffect(() => {
+    if (status !== 'authenticated' || user?.role !== 'STUDENT') {
+      setWalletBalance(null);
+      return;
+    }
+    let live = true;
+    void fetchWallet()
+      .then((w) => {
+        if (live) setWalletBalance(w.balancePiastres);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [status, user?.role]);
+
   const effectivePrice = item
     ? appliedCoupon
       ? appliedCoupon.finalPricePiastres
       : item.pricePiastres
     : 0;
+  const isFree = item !== null && effectivePrice === 0;
+  const canUseWalletCredit =
+    !isFree &&
+    status === 'authenticated' &&
+    user?.role === 'STUDENT' &&
+    walletBalance !== null &&
+    walletBalance >= effectivePrice;
+
+  // Fall back to Paymob if wallet balance can no longer cover the total.
+  useEffect(() => {
+    if (method === 'wallet' && !canUseWalletCredit) {
+      setMethod('paymob');
+    }
+  }, [method, canUseWalletCredit]);
 
   async function applyCoupon(): Promise<void> {
     const code = couponInput.trim().toUpperCase();
     if (!code || !item || couponBusy) return;
     if (status !== 'authenticated') {
-      go(loginHashWithReturn(currentHash));
+      go(loginHashWithReturn(`${currentHash}${currentHash.includes('?') ? '&' : '?'}coupon=${encodeURIComponent(code)}`));
       return;
     }
     setCouponBusy(true);
@@ -193,14 +237,27 @@ export function CheckoutPage({
       }
     } catch (err) {
       setAppliedCoupon(null);
+      const errCode = err instanceof ApiError ? err.code : '';
       setCouponError(
-        err instanceof ApiError
+        errCode === 'COUPON_WALLET_ONLY'
           ? ar
-            ? 'كود الخصم غير صالح أو منتهي الصلاحية.'
-            : 'Coupon code is invalid or expired.'
-          : ar
-            ? 'تعذّر التحقق من الكوبون.'
-            : 'Could not validate coupon.',
+            ? 'هذا الكود قسيمة رصيد للمحفظة — استخدمه من صفحة المحفظة أولًا.'
+            : 'This code is a wallet voucher. Redeem it on your Wallet page first.'
+          : errCode === 'COUPON_ALREADY_USED'
+            ? ar
+              ? 'استخدمت هذا الكوبون من قبل.'
+              : 'You have already used this coupon.'
+            : errCode === 'COUPON_EXHAUSTED'
+              ? ar
+                ? 'انتهى الحد الأقصى لاستخدام هذا الكوبون.'
+                : 'This coupon has reached its usage limit.'
+              : err instanceof ApiError
+                ? ar
+                  ? 'كود الخصم غير صالح أو منتهي الصلاحية.'
+                  : 'Coupon code is invalid or expired.'
+                : ar
+                  ? 'تعذّر التحقق من الكوبون.'
+                  : 'Could not validate coupon.',
       );
     } finally {
       setCouponBusy(false);
@@ -231,6 +288,23 @@ export function CheckoutPage({
 
     setSubmitting(true);
     try {
+      // Free offer / 100% coupon OR student explicitly paying with sufficient voucher/referral wallet credit.
+      if (isFree || (method === 'wallet' && canUseWalletCredit)) {
+        if (item.type === 'package') {
+          const receipt = await buySchoolPackage(
+            item.id,
+            item.packageVersion ?? 1,
+            idempotencyKey,
+            appliedCoupon?.code,
+          );
+          setSuccessReceiptId(receipt.id);
+        } else {
+          const receipt = await purchaseCourse(item.id, idempotencyKey, appliedCoupon?.code);
+          setSuccessReceiptId(receipt.id);
+        }
+        return;
+      }
+
       const result = await createPaymobCheckout({
         targetType: item.type === 'package' ? 'PACKAGE' : 'COURSE_PLAN',
         targetId: item.id,
@@ -244,17 +318,21 @@ export function CheckoutPage({
           ? ar
             ? 'الدفع الإلكتروني عبر Paymob قيد التفعيل بعد مراجعة الموقع. يرجى المحاولة لاحقًا.'
             : 'Online payment via Paymob is awaiting activation after website review. Please check back shortly.'
-          : code === 'COURSE_ALREADY_SUBSCRIBED'
+          : code === 'COURSE_ALREADY_SUBSCRIBED' || code === 'ALREADY_SUBSCRIBED'
             ? ar
-              ? 'لديك اشتراك نشط بالفعل في هذه الدورة.'
-              : 'You already have an active subscription to this course.'
-            : code === 'PAYMOB_ZERO_AMOUNT'
+              ? 'لديك اشتراك نشط بالفعل في هذا المحتوى.'
+              : 'You already have an active subscription to this offer.'
+            : code === 'INSUFFICIENT_FUNDS'
               ? ar
-                ? 'هذا العرض مجاني ولا يحتاج إلى بوابة دفع.'
-                : 'This offer is free and does not require payment.'
-              : ar
-                ? 'تعذّر إنشاء جلسة الدفع عبر Paymob. يرجى المحاولة مرة أخرى.'
-                : 'Unable to start Paymob checkout. Please try again.',
+                ? 'رصيد محفظتك غير كافٍ لإتمام هذا الطلب. استخدم الدفع الإلكتروني عبر Paymob.'
+                : 'Your wallet credit is insufficient for this order. Please pay with Paymob.'
+              : code === 'PAYMOB_ZERO_AMOUNT'
+                ? ar
+                  ? 'هذا العرض مجاني — اضغط تأكيد الاشتراك المجاني.'
+                  : 'This offer is free — confirm free enrollment instead.'
+                : ar
+                  ? 'تعذّر إتمام الطلب. يرجى المحاولة مرة أخرى.'
+                  : 'Unable to complete checkout. Please try again.',
       );
     } finally {
       setSubmitting(false);
@@ -286,37 +364,130 @@ export function CheckoutPage({
               <IconArrowEnd size={16} />
             </a>
           </Card>
+        ) : successReceiptId ? (
+          <Card elevated className="space-y-5 rounded-2xl !p-6 sm:!p-8">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
+                <IconCheck size={20} />
+              </span>
+              <div className="space-y-1">
+                <h2 className="text-xl font-extrabold text-ink">
+                  {ar ? 'تم تأكيد اشتراكك بنجاح!' : 'Enrollment confirmed!'}
+                </h2>
+                <p className="text-sm text-muted">
+                  {ar
+                    ? `رقم الإيصال: ${successReceiptId}. تم تفعيل الوصول داخل حسابك مباشرة.`
+                    : `Receipt ID: ${successReceiptId}. Access is now active in your account.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <a
+                href={item.courseSlug ? `#/learn/${encodeURIComponent(item.courseSlug)}` : '#/dashboard'}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline hover:bg-primary-hover"
+              >
+                <span>{item.courseSlug ? (ar ? 'افتح الكورس الآن' : 'Open course now') : ar ? 'لوحة الطالب' : 'Go to dashboard'}</span>
+                <IconArrowEnd size={16} />
+              </a>
+              <a
+                href="#/purchases"
+                className="inline-flex min-h-[44px] items-center rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline hover:border-primary-strong"
+              >
+                {ar ? 'سجل المشتريات' : 'Purchase history'}
+              </a>
+            </div>
+          </Card>
         ) : (
           <div className="grid gap-6 lg:grid-cols-[1.25fr_0.95fr]">
             <div className="space-y-5">
               <Card elevated className="space-y-4 rounded-2xl !p-5 sm:!p-6">
                 <h2 className="flex items-center gap-2 text-lg font-extrabold text-ink">
                   <IconLock size={18} />
-                  <span>{ar ? 'الدفع الإلكتروني عبر Paymob' : 'Online Payment via Paymob'}</span>
+                  <span>{isFree ? (ar ? 'تفعيل مجاني فوري' : 'Instant Free Enrollment') : ar ? 'الدفع الإلكتروني عبر Paymob' : 'Online Payment via Paymob'}</span>
                 </h2>
 
-                <div className="rounded-xl border border-primary bg-primary/10 p-4 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-extrabold text-ink">
-                      {ar
-                        ? 'البطاقات البنكية والمحافظ الإلكترونية (Visa / Mastercard / Meeza)'
-                        : 'Bank Cards & Mobile Wallets (Visa / Mastercard / Meeza)'}
-                    </span>
-                    {!paymobEnabled ? (
-                      <span className="rounded-full border border-pending-fg/40 bg-pending-bg px-2.5 py-0.5 text-[11px] font-bold text-pending-fg">
-                        {ar ? 'قيد التفعيل' : 'Awaiting activation'}
-                      </span>
+                {isFree ? (
+                  <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-ink">
+                    {ar
+                      ? 'الإجمالي المستحق 0 جنيه مصري (عرض مجاني أو كوبون خصم 100%). لا يلزم استخدام بوابة دفع.'
+                      : 'Total due is 0 EGP (free offer or 100% discount coupon). No payment gateway needed.'}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <label
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+                        method === 'paymob'
+                          ? 'border-primary bg-primary/10'
+                          : 'border-border bg-field hover:border-primary/50'
+                      }`}
+                    >
+                      {canUseWalletCredit ? (
+                        <input
+                          type="radio"
+                          name="payment-method"
+                          className="mt-1"
+                          checked={method === 'paymob'}
+                          onChange={() => setMethod('paymob')}
+                        />
+                      ) : null}
+                      <div className="min-w-0 flex-1 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-extrabold text-ink">
+                            {ar
+                              ? 'البطاقات البنكية والمحافظ الإلكترونية (Visa / Mastercard / Meeza)'
+                              : 'Bank Cards & Mobile Wallets (Visa / Mastercard / Meeza)'}
+                          </span>
+                          {!paymobEnabled ? (
+                            <span className="rounded-full border border-pending-fg/40 bg-pending-bg px-2.5 py-0.5 text-[11px] font-bold text-pending-fg">
+                              {ar ? 'قيد التفعيل' : 'Awaiting activation'}
+                            </span>
+                          ) : null}
+                        </div>
+                        <PaymentBadges compact />
+                        <p className="text-xs leading-relaxed text-muted">
+                          {ar
+                            ? 'سيتم تحويلك إلى صفحة الدفع المستضافة الآمنة من Paymob لإتمام السداد. لا نقوم بتخزين بيانات بطاقتك على خوادمنا.'
+                            : 'You will be redirected to Paymob’s secure hosted checkout page. FAYQ never stores your card details.'}
+                        </p>
+                      </div>
+                    </label>
+
+                    {canUseWalletCredit && walletBalance !== null ? (
+                      <label
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+                          method === 'wallet'
+                            ? 'border-primary bg-primary/10'
+                            : 'border-border bg-field hover:border-primary/50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="payment-method"
+                          className="mt-1"
+                          checked={method === 'wallet'}
+                          onChange={() => setMethod('wallet')}
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <span className="flex items-center gap-2 font-extrabold text-ink">
+                            <IconWallet size={16} />
+                            <span>
+                              {ar
+                                ? `استخدام رصيد محفظة FAYQ (${formatEgp(walletBalance, 'ar')})`
+                                : `Pay with FAYQ Wallet credit (${formatEgp(walletBalance, 'en')})`}
+                            </span>
+                          </span>
+                          <p className="text-xs text-muted">
+                            {ar
+                              ? 'يشمل رصيد قسائم الرصيد ومكافآت الدعوة المتوفرة في حسابك.'
+                              : 'Uses existing voucher or referral credits already in your account.'}
+                          </p>
+                        </div>
+                      </label>
                     ) : null}
                   </div>
-                  <PaymentBadges compact />
-                  <p className="text-xs leading-relaxed text-muted">
-                    {ar
-                      ? 'سيتم تحويلك إلى صفحة الدفع المستضافة الآمنة من Paymob لإتمام السداد. لا نقوم بتخزين بيانات بطاقتك على خوادمنا.'
-                      : 'You will be redirected to Paymob’s secure hosted checkout page. FAYQ never stores your card details.'}
-                  </p>
-                </div>
+                )}
 
-                {!paymobEnabled ? (
+                {!isFree && method === 'paymob' && !paymobEnabled ? (
                   <Notice kind="pending">
                     {ar
                       ? 'بوابة الدفع الإلكتروني (Paymob) قيد المراجعة النهائية لتفعيل المعاملات المباشرة.'
@@ -480,20 +651,35 @@ export function CheckoutPage({
 
                 <Button
                   className="w-full"
-                  disabled={submitting || (effectivePrice > 0 && !paymobEnabled && status === 'authenticated')}
+                  disabled={
+                    submitting ||
+                    (!isFree && method === 'paymob' && !paymobEnabled && status === 'authenticated')
+                  }
                   onClick={() => void handlePay()}
                 >
                   {submitting
                     ? ar
-                      ? 'جاري التحويل إلى Paymob…'
-                      : 'Redirecting to Paymob…'
+                      ? 'جاري المعالجة…'
+                      : 'Processing…'
                     : status === 'anonymous'
-                      ? ar
-                        ? `سجّل الدخول للدفع — ${formatEgp(effectivePrice, 'ar')}`
-                        : `Sign in to pay — ${formatEgp(effectivePrice, 'en')}`
-                      : ar
-                        ? `ادفع الآن عبر Paymob — ${formatEgp(effectivePrice, 'ar')}`
-                        : `Pay now with Paymob — ${formatEgp(effectivePrice, 'en')}`}
+                      ? isFree
+                        ? ar
+                          ? 'سجّل الدخول للاشتراك المجاني'
+                          : 'Sign in for free enrollment'
+                        : ar
+                          ? `سجّل الدخول للدفع — ${formatEgp(effectivePrice, 'ar')}`
+                          : `Sign in to pay — ${formatEgp(effectivePrice, 'en')}`
+                      : isFree
+                        ? ar
+                          ? 'تأكيد الاشتراك المجاني (0 ج.م)'
+                          : 'Confirm free enrollment (0 EGP)'
+                        : method === 'wallet' && canUseWalletCredit
+                          ? ar
+                            ? `ادفع من رصيد المحفظة — ${formatEgp(effectivePrice, 'ar')}`
+                            : `Pay with Wallet credit — ${formatEgp(effectivePrice, 'en')}`
+                          : ar
+                            ? `ادفع الآن عبر Paymob — ${formatEgp(effectivePrice, 'ar')}`
+                            : `Pay now with Paymob — ${formatEgp(effectivePrice, 'en')}`}
                 </Button>
 
                 <p className="flex items-center justify-center gap-1.5 text-center text-[11px] font-semibold text-muted">
