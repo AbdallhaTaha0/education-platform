@@ -14,7 +14,7 @@ import type { SeoSettings } from './config';
 export interface SiteData {
   lang: 'ar' | 'en';
   path: string;
-  page: 'home' | 'courses' | 'course-detail' | 'package' | 'support' | 'terms' | 'privacy' | 'refunds' | 'not-found';
+  page: 'home' | 'courses' | 'course-detail' | 'package' | 'support' | 'about' | 'delivery' | 'terms' | 'privacy' | 'refunds' | 'not-found';
   pageNumber: number;
   pageSize: number;
   origin?: string;
@@ -177,6 +177,11 @@ export function createSeoRouter(
         '',
         '/courses',
         '/support',
+        '/about',
+        '/delivery',
+        '/terms',
+        '/privacy',
+        '/refunds',
         ...courses.map((c) => '/courses/' + encodeURIComponent(c.slug)),
         ...packages.filter((p) => publicPackageView(p).available).map((p) => '/package/' + p.id),
       ];
@@ -260,7 +265,21 @@ export function createSeoRouter(
       );
       return;
     }
-    const unprefixed = /^\/(courses(?:\/[^/]+)?|package\/[^/]+|packages\/[^/]+|support|terms|privacy|refunds)$/.exec(normalized);
+    const complianceAlias = /^\/(?:(ar|en)\/)?(shipping|contact|contact-us|about-us)$/i.exec(normalized);
+    if (complianceAlias) {
+      const targetLang = complianceAlias[1]?.toLowerCase() || 'ar';
+      const alias = complianceAlias[2]!.toLowerCase();
+      const targetSlug = alias === 'shipping' ? 'delivery' : alias === 'about-us' ? 'about' : 'support';
+      const targetPath = `/${targetLang}/${targetSlug}`;
+      res.removeHeader('X-Robots-Tag');
+      res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+      res.redirect(
+        308,
+        targetPath + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''),
+      );
+      return;
+    }
+    const unprefixed = /^\/(courses(?:\/[^/]+)?|package\/[^/]+|packages\/[^/]+|support|about|delivery|terms|privacy|refunds)$/.exec(normalized);
     if (unprefixed) {
       const targetPath = normalized.startsWith('/packages/')
         ? '/ar/package/' + normalized.slice('/packages/'.length)
@@ -275,7 +294,7 @@ export function createSeoRouter(
         return;
       }
     }
-    const privateMatch = /^\/(?:(ar|en)\/)?(login|register|forgot-password|reset-password|account(?:\/profile)?|dashboard|wallet(?:\/recharge)?|purchases|purchase\/[^/]+|notifications|practice|learn\/[^/]+|assessment\/[^/]+|admin(?:\/(?:summary|catalog|packages|recharge|students|policies|support|analytics|coupons|announcements|audit|practice|reviews|courses\/[^/]+))?|signin|signup|profile)$/i.exec(normalized);
+    const privateMatch = /^\/(?:(ar|en)\/)?(login|register|forgot-password|reset-password|account(?:\/profile)?|dashboard|wallet(?:\/recharge)?|purchases|purchase\/[^/]+|checkout(?:\/result)?|notifications|practice|learn\/[^/]+|assessment\/[^/]+|admin(?:\/(?:summary|catalog|packages|recharge|students|policies|support|analytics|coupons|announcements|audit|practice|reviews|courses\/[^/]+))?|signin|signup|profile)$/i.exec(normalized);
     if (privateMatch) {
       const targetLang = privateMatch[1]?.toLowerCase() || 'ar';
       const rawAppPath = privateMatch[2]!;
@@ -300,7 +319,7 @@ export function createSeoRouter(
         return;
       }
     }
-    const match = /^\/(ar|en)(?:\/(courses|support|package|terms|privacy|refunds)(?:\/([^/]+))?)?$/.exec(pathname);
+    const match = /^\/(ar|en)(?:\/(courses|support|about|delivery|package|terms|privacy|refunds)(?:\/([^/]+))?)?$/.exec(pathname);
     const lang = pathname.startsWith('/en') ? 'en' : 'ar';
     let status = 200;
     const pageRaw = String(req.query['page'] ?? '1');
@@ -393,9 +412,8 @@ export function createSeoRouter(
           where: { id: 1 },
           select: { email: true, phone: true, addressAr: true, addressEn: true, version: true },
         });
-      } else if ((match[2] === 'terms' || match[2] === 'privacy' || match[2] === 'refunds') && !match[3]) {
+      } else if ((match[2] === 'about' || match[2] === 'delivery' || match[2] === 'terms' || match[2] === 'privacy' || match[2] === 'refunds') && !match[3]) {
         data.page = match[2];
-        data.indexing = false;
       } else status = 404;
     } catch (error) {
       if ((error as { status?: number }).status === 404) status = 404;

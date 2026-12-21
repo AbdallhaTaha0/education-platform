@@ -32,6 +32,15 @@ date: 2026-12-20
 | **Denial of Service** | Flooded logins, oversized uploads, ReDoS, WS connection exhaustion | 6 native `[[ratelimits]]` bindings + fail-closed DO rate limits; streaming body caps (`256 KiB`/`12 MiB`); 10 WS/user cap; `semver` ReDoS patched & CI High-CVE gate restored (`RISK-04`) |
 | **Elevation of Privilege** | Mass-assignment, cross-role route access, expired subscription bypass | `rejectPrivilegeFields`; `requireAdmin`/`requireStudent`; server-side entitlement & course/lesson binding checks; last-admin freeze protection; step-up admin password required for student password reset & anonymization |
 
+## 2b. Paymob Payment Gateway Threats (`ADR-0002` / `D-015`)
+| Threat | Attack Vector | Active Controls |
+| :--- | :--- | :--- |
+| **Spoofed Webhook (Forged Payment)** | Attacker posts fake `success: true` to `/api/payments/paymob/webhook` | Mandatory Paymob canonical 20-field **HMAC-SHA512** verified with `crypto.timingSafeEqual` against `PAYMOB_HMAC_SECRET`; invalid/missing HMAC returns `401` before any DB write |
+| **Price / Currency Tampering** | Client sends fake amount or replays intention for wrong currency | Server computes integer `amountPiastres` from authoritative D1 plan/package/coupon rows; webhook asserts `amount_cents === payment.amountPiastres` and `currency === 'EGP'` before fulfilling |
+| **Replay / Double Entitlement** | Duplicate webhook delivery or concurrent redirect + webhook | `MutexDurableObject` lock (`paymob:<merchantOrderId>`), unique `merchantOrderId` & `paymobTransactionId`, idempotent `status === 'PAID'` short-circuit, and `deterministicPurchaseId` |
+| **Redirect Trust Bypass** | Student edits `#/checkout/result?success=true` | Redirect params never grant access; result page strictly polls owner-scoped `GET /api/payments/paymob/status/:merchantOrderId` backed by webhook-confirmed D1 state |
+| **Cardholder Data Exposure** | Storing or proxying PAN/CVV on FAYQ servers | Hosted **Unified Checkout** redirect (SAQ-A); zero card fields exist in FAYQ UI, APIs, logs, or D1; `PAYMOB_SECRET_KEY`/`PAYMOB_HMAC_SECRET` live only in Worker secrets |
+
 ## 3. Accepted Trade-Offs (Documented)
 - **No-DRM 15-Minute R2 Presigned Video Lease (`RISK-12`):** In No-DRM mode, a presigned R2 video URL remains valid up to 15 minutes after subscription revocation or account freeze (renewals at 12 minutes are immediately blocked, and single-stream sessions are terminated). Accepted by Owner until/unless commercial Widevine/FairPlay DRM is adopted.
 - **Workers WebCrypto PBKDF2-SHA256 `100k` Ceiling (`RISK-03`):** Formal exception documented in `docs/03-architecture/adr/adr-0001-password-hashing-pbkdf2-pepper.md`, mitigated with `PASSWORD_PEPPER`.

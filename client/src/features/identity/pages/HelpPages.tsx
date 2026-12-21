@@ -307,6 +307,15 @@ const policyDrafts = [
     bodyEn:
       'Recharge is manual in EGP and requires admin verification before wallet credit. Purchase receipts retain paid price/access terms. This draft does not set a refund entitlement, deadline or amount. Owner input required after legal review: eligibility, time limits, exceptions, request steps/contact channel, processing time and payment method.',
   },
+  {
+    key: 'delivery',
+    ar: 'سياسة التوصيل والشحن',
+    en: 'Delivery Policy',
+    bodyAr:
+      'منصة FAYQ تقدم دورات برمجة رقمية مسجّلة فقط ولا توجد منتجات مادية أو رسوم شحن. يتم تفعيل الوصول داخل حساب الطالب فور تأكيد الدفع.',
+    bodyEn:
+      'FAYQ provides recorded digital programming courses only with no physical shipping or shipping fees. Access activates inside the student account immediately upon payment confirmation.',
+  },
 ];
 
 interface PolicySection {
@@ -348,7 +357,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. الأسعار والدفع ومدة الاشتراك',
               items: [
                 'تُعرض جميع الأسعار بوضوح بالجنيه المصري (EGP) قبل تأكيد الشراء.',
-                'يتم السداد عبر بوابات الدفع الإلكتروني المرخصة داخل مصر و/أو شحن المحفظة اليدوي بعد مراجعة الإدارة.',
+                'يتم السداد بالجنيه المصري عبر بوابات الدفع الإلكتروني المرخّصة داخل مصر (بما في ذلك Paymob للبطاقات البنكية والمحافظ الإلكترونية) و/أو شحن المحفظة اليدوي بعد مراجعة الإدارة.',
                 'يُحدَّد نوع ومدة الوصول بوضوح في صفحة كل عرض (مدة محددة بالأيام أو حتى نهاية الترم أو العام الدراسي)، ويتوقف الوصول تلقائيًا بانتهاء المدة دون تجديد تلقائي.',
               ],
             },
@@ -356,7 +365,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '4. استخدام الحساب وحماية المحتوى',
               items: [
                 'الحساب شخصي ومخصص لاستخدام طالب واحد فقط؛ يُحظر مشاركة بيانات الدخول أو بيع الحساب أو تأجيره.',
-                'جميع الفيديوهات والشروحات والمواد التعليمية والأسئلة محمية بحقوق الملكية الفكرية وبأنظمة حماية المحتوى (DRM)، ويُحظر تنزيلها أو تسجيل الشاشة أو إعادة نشرها بأي وسيلة.',
+                'جميع الفيديوهات والشروحات والمواد التعليمية والأسئلة محمية بحقوق الملكية الفكرية وبروابط تشغيل مؤقتة وعلامة مائية شخصية، ويُحظر تنزيلها أو تسجيل الشاشة أو إعادة نشرها بأي وسيلة.',
                 'تحتفظ المنصة بحق إيقاف أو إنهاء الحساب فورًا ودون استرداد في حال ثبوت أي مخالفة لحقوق الملكية الفكرية أو إساءة استخدام.',
               ],
             },
@@ -399,7 +408,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. Pricing, Payments & Access Duration',
               items: [
                 'All prices are clearly displayed in Egyptian Pounds (EGP) before purchase confirmation.',
-                'Payments are accepted via licensed Egyptian online payment gateways and/or admin-verified manual wallet recharges.',
+                'Payments are accepted in EGP via licensed Egyptian online payment gateways (including Paymob for bank cards and mobile wallets) and/or admin-verified manual wallet recharges.',
                 'Each offer clearly states its access terms (fixed number of days, term/year deadline, or offer-specific access). Access stops automatically upon expiry with no automatic recurring billing.',
               ],
             },
@@ -407,7 +416,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '4. Account Use & Intellectual Property',
               items: [
                 'Each account is strictly personal to one student. Sharing login credentials, reselling, or transferring accounts is prohibited.',
-                'All videos, course materials, and assessments are protected by intellectual property laws and DRM. Downloading, screen-recording, copying, or redistributing any content is strictly prohibited.',
+                'All videos, course materials, and assessments are protected by intellectual property laws, short-lived signed playback links, and personal watermarking. Downloading, screen-recording, copying, or redistributing any content is strictly prohibited.',
                 'FAYQ reserves the right to suspend or terminate any account immediately and without refund in case of copyright infringement or misuse.',
               ],
             },
@@ -520,9 +529,9 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '1. البيانات التي نجمعها',
               items: [
                 'بيانات الحساب: الاسم، البريد الإلكتروني، رقم الهاتف المحمول، والبيانات الدراسية التي يختار الطالب إضافتها في ملفه.',
-                'بيانات الدفع والاشتراكات: سجلات الشحن والشراء والاشتراكات، وإيصالات التحويل اليدوي إن وُجدت. لا نقوم بتخزين أرقام البطاقات البنكية على خوادمنا؛ وتتم معالجة المدفوعات الإلكترونية عبر بوابات دفع مرخّصة.',
+                'بيانات الدفع والاشتراكات: سجلات الشحن والشراء والاشتراكات، وإيصالات التحويل اليدوي إن وُجدت. لا نقوم بتخزين أرقام البطاقات البنكية أو رموز CVV على خوادمنا؛ وتتم معالجة المدفوعات الإلكترونية مباشرة عبر بوابة دفع مرخّصة ومعتمدة (Paymob).',
                 'بيانات التعلّم: الدورات المشترك بها، تقدّم مشاهدة الدروس، إجابات التقييمات والاختبارات، والإشعارات داخل المنصة.',
-                'بيانات تقنية وأمنية: بيانات الجلسات لحماية الحساب، ومعرّفات تقنية لازمة لتشغيل وحماية الفيديوهات عبر نظام حماية المحتوى (DRM).',
+                'بيانات تقنية وأمنية: بيانات الجلسات لحماية الحساب، ومعرّفات تقنية لازمة لتشغيل الفيديوهات المحمية بروابط مؤقتة وعلامة مائية شخصية.',
               ],
             },
             {
@@ -544,7 +553,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '4. مشاركة البيانات ومزوّدو الخدمة',
               items: [
                 'لا نبيع أو نؤجّر بيانات الطلاب لأي طرف ثالث.',
-                'تُعالج البيانات فقط عبر مزوّدي البنية التحتية الأساسيين اللازمين لتشغيل المنصة (الاستضافة السحابية وتخزين الملفات، خدمة إرسال البريد الإلكتروني لاستعادة كلمة المرور، خدمة حماية الفيديو المستقلة DRM، وبوابات الدفع المرخّصة عند الدفع الإلكتروني).',
+                'تُعالج البيانات فقط عبر مزوّدي البنية التحتية الأساسيين اللازمين لتشغيل المنصة (الاستضافة السحابية وتخزين الملفات، خدمة إرسال البريد الإلكتروني لاستعادة كلمة المرور، وبوابات الدفع المرخّصة مثل Paymob عند الدفع الإلكتروني).',
               ],
             },
             {
@@ -572,9 +581,9 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '1. Data We Collect',
               items: [
                 'Account details: display name, email address, mobile phone number, and any academic profile information you choose to provide.',
-                'Payment & subscription records: wallet top-up requests, purchase receipts, subscription records, and manual transfer proofs when uploaded. We never store bank card numbers on our servers; online payments are processed by licensed payment gateways.',
+                'Payment & subscription records: wallet top-up requests, purchase receipts, subscription records, and manual transfer proofs when uploaded. We never store bank card numbers or CVV codes on our servers; online payments are processed directly by licensed payment gateways (including Paymob).',
                 'Learning activity: enrolled courses, lesson viewing progress, quiz/assessment submissions, and in-app notifications.',
-                'Technical & security data: session records to keep accounts secure and technical playback identifiers required for DRM video protection.',
+                'Technical & security data: session records to keep accounts secure and technical playback identifiers required to serve signed video links and personal watermarking.',
               ],
             },
             {
@@ -596,7 +605,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '4. Data Sharing & Service Providers',
               items: [
                 'We never sell or rent student personal data to third parties.',
-                'Data is processed only by essential infrastructure providers needed to operate the platform (cloud hosting and storage, email delivery for password recovery, our independent external video DRM service, and licensed Egyptian payment gateways when you pay online).',
+                'Data is processed only by essential infrastructure providers needed to operate the platform (cloud hosting and storage, email delivery for password recovery, and licensed Egyptian payment gateways such as Paymob when you pay online).',
               ],
             },
             {
@@ -615,7 +624,169 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
           ],
         };
   }
+  if (kind === 'delivery') {
+    return ar
+      ? {
+          title: 'سياسة التوصيل والشحن (المحتوى الرقمي)',
+          updated: '21 ديسمبر 2026',
+          intro:
+            'تُقدّم منصة FAYQ دورات برمجة وذكاء اصطناعي رقمية مسجّلة عبر الإنترنت فقط لطلاب المرحلة الثانوية في جمهورية مصر العربية. لا تبيع المنصة منتجات مادية، ولا توجد أي عمليات شحن أو توصيل عبر شركات البريد أو المناديب.',
+          sections: [
+            {
+              heading: '1. طريقة التسليم (تسليم رقمي فوري)',
+              items: [
+                'يتم تسليم جميع الدورات والباقات رقميًا بالكامل عبر إتاحة المحتوى داخل حساب الطالب على منصة FAYQ مباشرة.',
+                'بالنسبة لباقات الدورات التي تحتوي على شهور قادمة (حجز مسبق)، تُتاح الدروس المنشورة فورًا وتُفعَّل الدورات القادمة تلقائيًا داخل حساب الطالب فور نشرها خلال فترة الباقة.',
+              ],
+            },
+            {
+              heading: '2. رسوم الشحن والتوصيل',
+              items: [
+                'رسوم الشحن والتوصيل: 0 جنيه مصري (مجاني بالكامل — محتوى رقمي).',
+                'السعر المعروض على صفحة الدورة أو الباقة وصفحة الدفع (Checkout) هو السعر النهائي المطلوب سداده بالجنيه المصري.',
+              ],
+            },
+            {
+              heading: '3. مدة التفعيل ونطاق التغطية',
+              items: [
+                'الدفع الإلكتروني (البطاقات البنكية / المحافظ الإلكترونية عبر Paymob): تفعيل فوري خلال ثوانٍ من استلام تأكيد الدفع من بوابة الدفع.',
+                'شحن المحفظة اليدوي (إنستاباي / فودافون كاش): تتم المراجعة والتفعيل خلال نفس يوم العمل بحد أقصى 24 ساعة من إرسال إيصال التحويل.',
+                'التغطية الجغرافية: الخدمة متاحة عبر الإنترنت على مدار الساعة (24/7) في جميع محافظات جمهورية مصر العربية.',
+              ],
+            },
+            {
+              heading: '4. في حالة تأخّر التفعيل أو وجود مشكلة فنية',
+              items: [
+                'إذا تم خصم المبلغ ولم يُفعَّل الاشتراك خلال 15 دقيقة من الدفع الإلكتروني، يُرجى التواصل مع فريق الدعم عبر صفحة المساعدة والدعم (support@fayqedu.com أو +201062419263) مع إرفاق رقم الطلب أو إيصال الدفع.',
+                'في حالة وجود خصم مكرر أو تعذّر تقني مؤكّد، تسري سياسة الاستبدال والاسترجاع المنشورة على المنصة.',
+              ],
+            },
+          ],
+        }
+      : {
+          title: 'Delivery & Shipping Policy (Digital Courses)',
+          updated: 'December 21, 2026',
+          intro:
+            'FAYQ delivers recorded online programming and AI courses exclusively in digital format to secondary-school students in Egypt. No physical goods are sold or shipped via couriers.',
+          sections: [
+            {
+              heading: '1. Fulfillment Method (Instant Digital Access)',
+              items: [
+                'All courses and packages are delivered digitally by unlocking access directly inside the student’s FAYQ account.',
+                'For 3-course packages containing upcoming monthly slots, already-published courses unlock immediately upon payment confirmation and upcoming slots unlock automatically as soon as they are published during the package period.',
+              ],
+            },
+            {
+              heading: '2. Shipping Fees',
+              items: [
+                'Shipping & delivery fee: 0 EGP (completely free — digital delivery).',
+                'The total price displayed on the course/package page and checkout page is the final amount payable in Egyptian Pounds (EGP).',
+              ],
+            },
+            {
+              heading: '3. Activation Timeline & Coverage',
+              items: [
+                'Online payments (bank cards & mobile wallets via Paymob): instant activation within seconds of payment gateway confirmation.',
+                'Manual wallet recharges (InstaPay / Vodafone Cash): reviewed and credited within the same business day (up to 24 hours after submitting the transfer proof).',
+                'Coverage: accessible online 24/7 across all governorates of Egypt.',
+              ],
+            },
+            {
+              heading: '4. Delayed Activation or Technical Issues',
+              items: [
+                'If a payment succeeds and access does not unlock within 15 minutes, please contact Help & Support (support@fayqedu.com or +201062419263) with your order reference or payment receipt.',
+                'Duplicate charges or confirmed platform-side access failures are handled under our published Return & Refund Policy.',
+              ],
+            },
+          ],
+        };
+  }
   return null;
+}
+
+export function AboutPage(): JSX.Element {
+  const { lang } = useLang();
+  const ar = lang === 'ar';
+  return (
+    <Container>
+      <main id="main" className="mx-auto max-w-[760px] space-y-6 py-10 text-start md:py-14">
+        <div className="space-y-2">
+          <h1 className="page-title text-ink">
+            {ar ? 'عن منصة FAYQ (فايق)' : 'About FAYQ'}
+          </h1>
+          <p className="text-sm leading-relaxed text-muted sm:text-base">
+            {ar
+              ? 'منصة تعليمية إلكترونية مصرية متخصصة في تدريس البرمجة والذكاء الاصطناعي لطلاب المرحلة الثانوية (أولى وتانية ثانوي).'
+              : 'An Egyptian online educational platform specializing in programming and AI courses for secondary-school students (Grades 10 & 11).'}
+          </p>
+        </div>
+        <Card elevated className="space-y-6 rounded-2xl !p-6 sm:!p-8">
+          <section className="space-y-2">
+            <h2 className="text-lg font-extrabold text-ink">
+              {ar ? 'رسالتنا التعليمية' : 'Our Mission'}
+            </h2>
+            <p className="text-sm leading-relaxed text-muted sm:text-base">
+              {ar
+                ? 'نهدف في FAYQ إلى جعل تعلم البرمجة والذكاء الاصطناعي واضحًا وعمليًا لطلاب الثانوية في مصر باللغتين العربية والإنجليزية، من خلال شرح مبسّط ومنظّم يربط المنهج الدراسي بالتطبيق العملي والتقييم المستمر.'
+                : 'FAYQ makes learning programming and AI clear and practical for high school students in Egypt in both Arabic and English—combining structured recorded lessons with hands-on assessments and guided progression.'}
+            </p>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-extrabold text-ink">
+              {ar ? 'ماذا نقدّم؟' : 'What We Offer'}
+            </h2>
+            <ul className="list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-muted sm:text-base">
+              <li>
+                {ar
+                  ? 'دورات وباقات برمجة مسجّلة متاحة على مدار الساعة داخل حساب الطالب.'
+                  : 'Recorded programming courses and 3-course study packages accessible 24/7 inside the student account.'}
+              </li>
+              <li>
+                {ar
+                  ? 'معاينة مجانية للدروس التعريفية قبل الاشتراك، وأسعار واضحة بالجنيه المصري (EGP).'
+                  : 'Free preview lessons before purchase and transparent pricing in Egyptian Pounds (EGP).'}
+              </li>
+              <li>
+                {ar
+                  ? 'اختبارات اختيار من متعدد ومقالية بمراجعة حقيقية وتتبّع تقدّم الطالب.'
+                  : 'Multiple-choice and essay assessments with real review and structured progress tracking.'}
+              </li>
+              <li>
+                {ar
+                  ? 'وسائل دفع آمنة ومرنة تشمل بوابات الدفع الإلكتروني المرخّصة (Visa / Mastercard / Meeza / المحافظ الإلكترونية) وشحن المحفظة.'
+                  : 'Secure payment options including licensed online payment gateways (Visa, Mastercard, Meeza, and Mobile Wallets) alongside wallet top-up.'}
+              </li>
+            </ul>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-extrabold text-ink">
+              {ar ? 'مقر التشغيل والتواصل' : 'Operations & Contact'}
+            </h2>
+            <p className="text-sm leading-relaxed text-muted sm:text-base">
+              {ar
+                ? 'تعمل منصة FAYQ عبر الإنترنت في جمهورية مصر العربية (القاهرة، مصر — دون مقر لاستقبال الزوار). لأي استفسار، تواصل معنا عبر صفحة المساعدة والدعم.'
+                : 'FAYQ operates online across Egypt (Cairo, Egypt — online-only with no walk-in office). For inquiries, reach our team through the Help & Support page.'}
+            </p>
+          </section>
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            <a
+              href={publicHref('#/courses', lang)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+            >
+              <span>{ar ? 'تصفّح الكورسات والباقات' : 'Browse courses & packages'}</span>
+              <IconArrowEnd size={16} />
+            </a>
+            <a
+              href={publicHref('#/support', lang)}
+              className="inline-flex min-h-[44px] items-center rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:text-primary-strong"
+            >
+              {ar ? 'تواصل معنا' : 'Contact us'}
+            </a>
+          </div>
+        </Card>
+      </main>
+    </Container>
+  );
 }
 
 export function PolicyPage({ kind, review = false }: { kind: string; review?: boolean }): JSX.Element {

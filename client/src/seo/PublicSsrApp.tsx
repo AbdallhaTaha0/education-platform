@@ -13,7 +13,7 @@ import { PackagePage } from '../features/academic/PackagePage';
 import { OfferPage } from '../features/catalog/pages/OfferPage';
 import { PublicCatalogPage } from '../features/catalog/pages/PublicCatalogPage';
 import { HomePage } from '../features/home/pages/HomePage';
-import { NotFoundPage, PolicyPage, SupportPage } from '../features/identity/pages/HelpPages';
+import { AboutPage, NotFoundPage, PolicyPage, SupportPage } from '../features/identity/pages/HelpPages';
 import { NotificationsProvider } from '../features/notifications/context';
 import { useLang } from '../i18n';
 import { ThemeProvider } from '../theme';
@@ -60,7 +60,8 @@ function PublicSsrShell(): JSX.Element {
         >
           <>
             {route === 'support' ? <SupportPage /> : null}
-            {['terms', 'privacy', 'refunds'].includes(route) ? (
+            {route === 'about' ? <AboutPage /> : null}
+            {['terms', 'privacy', 'refunds', 'delivery'].includes(route) ? (
               <PolicyPage kind={route} review={false} />
             ) : null}
             {route === 'not-found' ? <NotFoundPage /> : null}

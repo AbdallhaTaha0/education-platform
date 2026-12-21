@@ -1,0 +1,632 @@
+import { randomUUID } from 'node:crypto';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { withEntityLocks } from '../../infra/locks-do.js';
+import { getLogger } from '../../logger.js';
+import { ApiError } from '../identity/errors.js';
+import { auditBestEffort } from '../catalog/audit.js';
+import { loadPackageWithMembers } from '../catalog/packages.js';
+import { effectiveSlotTuple, isSlotBindingValid } from '../catalog/packages-eligibility.js';
+import { fulfillItem } from '../catalog/packages-hooks.js';
+import { computeCouponDiscount, deterministicPurchaseId } from '../wallet/purchase/service.js';
+import type { PaymobConfig } from './config.js';
+import { createPaymobIntention, type PaymobFetch } from './client.js';
+import { verifyPaymobTransactionHmac } from './hmac.js';
+
+const DAY_MS = 86_400_000;
+
+export interface StartPaymobCheckoutInput {
+  targetType: 'COURSE_PLAN' | 'PACKAGE';
+  targetId: string;
+  couponCode?: string;
+}
+
+function splitName(displayName: string): { firstName: string; lastName: string } {
+  const parts = displayName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { firstName: 'Student', lastName: 'FAYQ' };
+  if (parts.length === 1) return { firstName: parts[0]!, lastName: 'FAYQ' };
+  return { firstName: parts[0]!, lastName: parts.slice(1).join(' ') };
+}
+
+async function resolveDiscount(
+  prisma: PrismaClient,
+  studentId: string,
+  basePricePiastres: number,
+  courseId: string | null,
+  couponCode: string | null,
+  now: Date,
+): Promise<{ couponId: string; code: string; discountPiastres: number; effectivePrice: number } | null> {
+  if (!couponCode) return null;
+  const coupon = await prisma.coupon.findUnique({ where: { code: couponCode } });
+  if (
+    !coupon ||
+    !coupon.active ||
+    (coupon.expiresAt !== null && coupon.expiresAt <= now) ||
+    (coupon.courseId !== null && courseId !== null && coupon.courseId !== courseId) ||
+    (coupon.courseId !== null && courseId === null)
+  ) {
+    throw new ApiError(400, 'COUPON_INVALID', 'Coupon code is invalid or expired.');
+  }
+  if (coupon.discountType === 'WALLET_CREDIT_PIASTRES') {
+    throw new ApiError(400, 'COUPON_WALLET_ONLY', 'This code is a wallet recharge voucher.');
+  }
+  if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) {
+    throw new ApiError(409, 'COUPON_EXHAUSTED', 'This coupon has reached its usage limit.');
+  }
+  const alreadyUsed = await prisma.couponRedemption.findUnique({
+    where: { couponId_studentId: { couponId: coupon.id, studentId } },
+  });
+  if (alreadyUsed) {
+    throw new ApiError(409, 'COUPON_ALREADY_USED', 'You have already used this coupon.');
+  }
+  const discountPiastres = computeCouponDiscount(
+    basePricePiastres,
+    coupon.discountType,
+    coupon.discountValue,
+  );
+  return {
+    couponId: coupon.id,
+    code: coupon.code,
+    discountPiastres,
+    effectivePrice: Math.max(0, basePricePiastres - discountPiastres),
+  };
+}
+
+export async function startPaymobCheckout(
+  prisma: PrismaClient,
+  cfg: PaymobConfig,
+  studentId: string,
+  input: StartPaymobCheckoutInput,
+  fetchFn?: PaymobFetch,
+) {
+  if (!cfg.enabled) {
+    throw new ApiError(503, 'PAYMOB_NOT_CONFIGURED', 'Online card & wallet payments are not active yet.');
+  }
+  if (input.targetType !== 'COURSE_PLAN' && input.targetType !== 'PACKAGE') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid checkout target type.');
+  }
+  const targetId = typeof input.targetId === 'string' ? input.targetId.trim() : '';
+  if (!targetId || targetId.length > 64) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid checkout target ID.');
+  }
+  const couponCode =
+    typeof input.couponCode === 'string' && input.couponCode.trim().length > 0
+      ? input.couponCode.trim().toUpperCase()
+      : null;
+
+  const student = await prisma.user.findUnique({
+    where: { id: studentId },
+    select: { id: true, email: true, phone: true, displayName: true, disabledAt: true },
+  });
+  if (!student || student.disabledAt) {
+    throw new ApiError(403, 'FORBIDDEN', 'Account is not active.');
+  }
+
+  const now = new Date();
+  let amountPiastres = 0;
+  let itemName = '';
+  let itemDescription = '';
+
+  if (input.targetType === 'COURSE_PLAN') {
+    const plan = await prisma.subscriptionPlan.findUnique({
+      where: { id: targetId },
+      include: {
+        course: {
+          select: { id: true, titleEn: true, titleAr: true, status: true, deletionRequestedAt: true },
+        },
+      },
+    });
+    if (!plan || plan.course.status !== 'PUBLISHED' || plan.course.deletionRequestedAt !== null) {
+      throw new ApiError(404, 'NOT_FOUND', 'This plan is not available for purchase.');
+    }
+    if (['TERM_END', 'YEAR_END'].includes(plan.accessMode) && (!plan.accessEndsAt || plan.accessEndsAt <= now)) {
+      throw new ApiError(409, 'OFFER_EXPIRED', 'The access deadline has passed.');
+    }
+    const existingSub = await prisma.subscription.findFirst({
+      where: {
+        studentId,
+        courseId: plan.course.id,
+        revokedAt: null,
+        startsAt: { lte: now },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      select: { id: true },
+    });
+    if (existingSub) {
+      throw new ApiError(409, 'COURSE_ALREADY_SUBSCRIBED', 'You already have access to this course.');
+    }
+    const discount = await resolveDiscount(
+      prisma,
+      studentId,
+      plan.currentPricePiastres,
+      plan.course.id,
+      couponCode,
+      now,
+    );
+    amountPiastres = discount ? discount.effectivePrice : plan.currentPricePiastres;
+    itemName = plan.course.titleEn || plan.course.titleAr;
+    itemDescription = `FAYQ Course Access (${plan.accessMode})`;
+  } else {
+    const pkg = await loadPackageWithMembers(prisma, targetId);
+    if (!pkg || pkg.status !== 'PUBLISHED' || pkg.endsAt <= now) {
+      throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'This package is not available.');
+    }
+    const discount = await resolveDiscount(
+      prisma,
+      studentId,
+      pkg.pricePiastres,
+      null,
+      couponCode,
+      now,
+    );
+    amountPiastres = discount ? discount.effectivePrice : pkg.pricePiastres;
+    itemName = pkg.titleEn || pkg.titleAr;
+    itemDescription = 'FAYQ 3-Course Study Package';
+  }
+
+  if (!Number.isSafeInteger(amountPiastres) || amountPiastres <= 0) {
+    throw new ApiError(
+      400,
+      'PAYMOB_ZERO_AMOUNT',
+      'Use wallet checkout for free or 100%-discounted items.',
+    );
+  }
+
+  const merchantOrderId = `fayq-${randomUUID()}`;
+  const payment = await prisma.paymobPayment.create({
+    data: {
+      merchantOrderId,
+      studentId,
+      targetType: input.targetType,
+      targetId,
+      couponCode,
+      amountPiastres,
+      currency: 'EGP',
+      status: 'PENDING',
+    },
+  });
+
+  const { firstName, lastName } = splitName(student.displayName);
+  const intention = await createPaymobIntention(
+    cfg,
+    {
+      amountPiastres,
+      currency: 'EGP',
+      merchantOrderId,
+      itemName,
+      itemDescription,
+      customer: {
+        firstName,
+        lastName,
+        email: student.email,
+        phone: student.phone,
+      },
+      redirectionUrl: `${cfg.appPublicUrl}/#/checkout/result?merchant_order_id=${encodeURIComponent(merchantOrderId)}`,
+      notificationUrl: `${cfg.appPublicUrl}/api/payments/paymob/webhook`,
+    },
+    fetchFn,
+  ).catch(async (err) => {
+    await prisma.paymobPayment
+      .update({
+        where: { id: payment.id },
+        data: { status: 'FAILED', failureReason: 'INTENTION_ERROR' },
+      })
+      .catch(() => undefined);
+    throw err;
+  });
+
+  await prisma.paymobPayment.update({
+    where: { id: payment.id },
+    data: { intentionId: intention.intentionId },
+  });
+
+  return {
+    paymentId: payment.id,
+    merchantOrderId,
+    amountPiastres,
+    currency: 'EGP' as const,
+    checkoutUrl: intention.checkoutUrl,
+  };
+}
+
+function extractMerchantOrderId(obj: Record<string, unknown>): string | null {
+  const order = obj['order'];
+  if (order && typeof order === 'object') {
+    const orderRecord = order as Record<string, unknown>;
+    if (typeof orderRecord['merchant_order_id'] === 'string' && orderRecord['merchant_order_id'].trim()) {
+      return orderRecord['merchant_order_id'].trim();
+    }
+  }
+  if (typeof obj['special_reference'] === 'string' && obj['special_reference'].trim()) {
+    return obj['special_reference'].trim();
+  }
+  return null;
+}
+
+async function fulfillPaidCoursePlan(
+  prisma: PrismaClient,
+  payment: {
+    id: string;
+    merchantOrderId: string;
+    studentId: string;
+    targetId: string;
+    couponCode: string | null;
+    amountPiastres: number;
+  },
+  now: Date,
+): Promise<string> {
+  const purchaseId = deterministicPurchaseId('purchase', payment.studentId, `paymob:${payment.merchantOrderId}`);
+  const existing = await prisma.purchase.findUnique({ where: { id: purchaseId } });
+  if (existing) {
+    const existingSub = await prisma.subscription.findUnique({ where: { purchaseId: existing.id } });
+    if (!existingSub) {
+      await prisma.subscription.create({
+        data: {
+          studentId: payment.studentId,
+          courseId: existing.courseId,
+          purchaseId: existing.id,
+          startsAt: existing.createdAt,
+          expiresAt:
+            existing.accessMode === 'DURATION'
+              ? new Date(existing.createdAt.getTime() + (existing.durationDays ?? 0) * DAY_MS)
+              : existing.accessEndsAt,
+        },
+      });
+    }
+    return existing.id;
+  }
+
+  const plan = await prisma.subscriptionPlan.findUnique({
+    where: { id: payment.targetId },
+    include: {
+      course: {
+        select: {
+          id: true,
+          subjectId: true,
+          teacherId: true,
+          subject: { select: { nameAr: true, nameEn: true } },
+          teacher: { select: { nameAr: true, nameEn: true } },
+        },
+      },
+    },
+  });
+  if (!plan) {
+    throw new ApiError(404, 'NOT_FOUND', 'Target plan no longer exists.');
+  }
+
+  let appliedCoupon: { id: string; discountPiastres: number } | null = null;
+  if (payment.couponCode) {
+    const coupon = await prisma.coupon.findUnique({ where: { code: payment.couponCode } });
+    if (coupon) {
+      const discountPiastres = computeCouponDiscount(
+        plan.currentPricePiastres,
+        coupon.discountType,
+        coupon.discountValue,
+      );
+      appliedCoupon = { id: coupon.id, discountPiastres };
+      await prisma.$executeRaw(
+        Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${coupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+      );
+    }
+  }
+
+  await prisma.purchase.create({
+    data: {
+      id: purchaseId,
+      studentId: payment.studentId,
+      planId: plan.id,
+      courseId: plan.course.id,
+      subjectId: plan.course.subjectId,
+      subjectNameAr: plan.course.subject?.nameAr ?? null,
+      subjectNameEn: plan.course.subject?.nameEn ?? null,
+      teacherId: plan.course.teacherId,
+      teacherNameAr: plan.course.teacher?.nameAr ?? null,
+      teacherNameEn: plan.course.teacher?.nameEn ?? null,
+      pricePiastres: payment.amountPiastres,
+      durationDays: plan.durationDays,
+      accessMode: plan.accessMode,
+      accessEndsAt: plan.accessEndsAt,
+      idempotencyKey: `paymob:${payment.merchantOrderId}`,
+      createdAt: now,
+    },
+  });
+
+  await prisma.subscription.create({
+    data: {
+      studentId: payment.studentId,
+      courseId: plan.course.id,
+      purchaseId,
+      startsAt: now,
+      expiresAt:
+        plan.accessMode === 'DURATION'
+          ? new Date(now.getTime() + (plan.durationDays ?? 0) * DAY_MS)
+          : plan.accessEndsAt,
+    },
+  });
+
+  if (appliedCoupon) {
+    await prisma.couponRedemption
+      .create({
+        data: {
+          couponId: appliedCoupon.id,
+          studentId: payment.studentId,
+          purchaseId,
+          discountPiastres: appliedCoupon.discountPiastres,
+        },
+      })
+      .catch(() => undefined);
+  }
+
+  return purchaseId;
+}
+
+async function fulfillPaidPackage(
+  prisma: PrismaClient,
+  payment: {
+    id: string;
+    merchantOrderId: string;
+    studentId: string;
+    targetId: string;
+    couponCode: string | null;
+    amountPiastres: number;
+  },
+  now: Date,
+): Promise<string> {
+  const purchaseId = deterministicPurchaseId(
+    'package-purchase',
+    payment.studentId,
+    `paymob:${payment.merchantOrderId}`,
+  );
+  const existing = await prisma.packagePurchase.findUnique({
+    where: { id: purchaseId },
+    include: { items: true },
+  });
+
+  let boundItems: Array<{ position: number; courseId: string }> = [];
+  if (!existing) {
+    const pkg = await loadPackageWithMembers(prisma, payment.targetId);
+    if (!pkg) throw new ApiError(404, 'NOT_FOUND', 'Target package no longer exists.');
+
+    await prisma.packagePurchase.create({
+      data: {
+        id: purchaseId,
+        studentId: payment.studentId,
+        packageId: pkg.id,
+        version: pkg.version,
+        titleAr: pkg.titleAr,
+        titleEn: pkg.titleEn,
+        pricePiastres: payment.amountPiastres,
+        endsAt: pkg.endsAt,
+        idempotencyKey: `paymob:${payment.merchantOrderId}`,
+        completedAt: now,
+        createdAt: now,
+      },
+    });
+
+    for (const m of pkg.members) {
+      const valid = isSlotBindingValid(pkg, m, m.course);
+      const effTuple = effectiveSlotTuple(pkg, m);
+      await prisma.packagePurchaseItem.create({
+        data: {
+          purchaseId,
+          position: m.position,
+          courseId: valid ? m.courseId : null,
+          titleAr: valid && m.course ? m.course.titleAr : null,
+          titleEn: valid && m.course ? m.course.titleEn : null,
+          grade: effTuple?.grade ?? pkg.grade,
+          subjectId: effTuple?.subjectId ?? pkg.subjectId,
+          subjectNameAr: m.course?.subject?.nameAr ?? pkg.subject?.nameAr ?? null,
+          subjectNameEn: m.course?.subject?.nameEn ?? pkg.subject?.nameEn ?? null,
+          teacherId: effTuple?.teacherId ?? pkg.teacherId,
+          teacherNameAr: m.course?.teacher?.nameAr ?? pkg.teacher?.nameAr ?? null,
+          teacherNameEn: m.course?.teacher?.nameEn ?? pkg.teacher?.nameEn ?? null,
+          academicYear: effTuple?.academicYear ?? pkg.academicYear,
+          term: effTuple?.term ?? pkg.term,
+          teachingMonth: m.teachingMonth,
+        },
+      });
+      if (valid && m.courseId) {
+        boundItems.push({ position: m.position, courseId: m.courseId });
+      }
+    }
+
+    if (payment.couponCode) {
+      const coupon = await prisma.coupon.findUnique({ where: { code: payment.couponCode } });
+      if (coupon) {
+        const discountPiastres = computeCouponDiscount(
+          pkg.pricePiastres,
+          coupon.discountType,
+          coupon.discountValue,
+        );
+        await prisma.$executeRaw(
+          Prisma.sql`UPDATE "Coupon" SET "redeemedCount" = "redeemedCount" + 1, "updatedAt" = ${now} WHERE "id" = ${coupon.id} AND ("maxRedemptions" IS NULL OR "redeemedCount" < "maxRedemptions")`,
+        );
+        await prisma.couponRedemption
+          .create({
+            data: {
+              couponId: coupon.id,
+              studentId: payment.studentId,
+              purchaseId,
+              discountPiastres,
+            },
+          })
+          .catch(() => undefined);
+      }
+    }
+  } else {
+    boundItems = existing.items
+      .filter((it) => it.courseId !== null && it.fulfilledAt === null && it.skipReason === null)
+      .map((it) => ({ position: it.position, courseId: it.courseId! }));
+  }
+
+  for (const bound of boundItems) {
+    await fulfillItem(prisma, purchaseId, bound.position, bound.courseId, {
+      trigger: 'save',
+      startsAt: existing?.createdAt ?? now,
+      now,
+    });
+  }
+
+  return purchaseId;
+}
+
+export async function handlePaymobWebhook(
+  prisma: PrismaClient,
+  cfg: PaymobConfig,
+  queryHmac: unknown,
+  body: unknown,
+) {
+  if (!cfg.hmacSecret) {
+    throw new ApiError(503, 'PAYMOB_NOT_CONFIGURED', 'Paymob webhook secret is not configured.');
+  }
+  const envelope = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const receivedHmac =
+    typeof queryHmac === 'string' && queryHmac.trim()
+      ? queryHmac.trim()
+      : typeof envelope['hmac'] === 'string'
+        ? envelope['hmac'].trim()
+        : '';
+
+  if (envelope['type'] !== undefined && envelope['type'] !== 'TRANSACTION') {
+    return { ok: true, ignored: true, reason: 'NON_TRANSACTION' };
+  }
+
+  const txObj = (envelope['obj'] && typeof envelope['obj'] === 'object'
+    ? envelope['obj']
+    : null) as Record<string, unknown> | null;
+
+  if (!txObj || !verifyPaymobTransactionHmac(txObj, receivedHmac, cfg.hmacSecret)) {
+    throw new ApiError(401, 'INVALID_PAYMOB_HMAC', 'Invalid Paymob webhook signature.');
+  }
+
+  if (txObj['pending'] === true) {
+    return { ok: true, ignored: true, reason: 'PENDING' };
+  }
+
+  const merchantOrderId = extractMerchantOrderId(txObj);
+  if (!merchantOrderId) {
+    return { ok: true, ignored: true, reason: 'MISSING_MERCHANT_ORDER_ID' };
+  }
+
+  const paymobTxId = txObj['id'] !== undefined && txObj['id'] !== null ? String(txObj['id']) : null;
+  const amountCents = Number(txObj['amount_cents']);
+  const currency = typeof txObj['currency'] === 'string' ? txObj['currency'].toUpperCase() : '';
+  const success =
+    txObj['success'] === true &&
+    txObj['error_occured'] !== true &&
+    txObj['is_voided'] !== true &&
+    txObj['is_refunded'] !== true;
+
+  return withEntityLocks([`paymob:${merchantOrderId}`], async () => {
+    const payment = await prisma.paymobPayment.findUnique({ where: { merchantOrderId } });
+    if (!payment) {
+      getLogger().warn({ merchantOrderId }, 'paymob_webhook_unknown_order');
+      return { ok: true, ignored: true, reason: 'UNKNOWN_ORDER' };
+    }
+    if (payment.status === 'PAID') {
+      return { ok: true, idempotent: true, status: 'PAID' };
+    }
+
+    if (!success) {
+      await prisma.paymobPayment.update({
+        where: { id: payment.id },
+        data: {
+          status: 'FAILED',
+          paymobTransactionId: paymobTxId,
+          failureReason: 'GATEWAY_DECLINED',
+        },
+      });
+      return { ok: true, status: 'FAILED' };
+    }
+
+    if (amountCents !== payment.amountPiastres || currency !== payment.currency) {
+      getLogger().error(
+        { merchantOrderId, expected: payment.amountPiastres, received: amountCents, currency },
+        'paymob_amount_currency_mismatch',
+      );
+      await prisma.paymobPayment.update({
+        where: { id: payment.id },
+        data: {
+          status: 'FAILED',
+          paymobTransactionId: paymobTxId,
+          failureReason: 'AMOUNT_OR_CURRENCY_MISMATCH',
+        },
+      });
+      throw new ApiError(400, 'PAYMOB_AMOUNT_MISMATCH', 'Transaction amount or currency mismatch.');
+    }
+
+    const now = new Date();
+    const purchaseId =
+      payment.targetType === 'COURSE_PLAN'
+        ? await fulfillPaidCoursePlan(prisma, payment, now)
+        : await fulfillPaidPackage(prisma, payment, now);
+
+    await prisma.paymobPayment.update({
+      where: { id: payment.id },
+      data: {
+        status: 'PAID',
+        paymobTransactionId: paymobTxId,
+        purchaseId,
+        paidAt: now,
+        failureReason: null,
+      },
+    });
+
+    await auditBestEffort(prisma, {
+      actorUserId: payment.studentId,
+      action: 'PAYMOB_PAYMENT_CONFIRMED',
+      entityType: 'PaymobPayment',
+      entityId: payment.id,
+      metadata: {
+        merchantOrderId: payment.merchantOrderId,
+        targetType: payment.targetType,
+        targetId: payment.targetId,
+        amountPiastres: payment.amountPiastres,
+        purchaseId,
+      },
+    });
+
+    return { ok: true, status: 'PAID', purchaseId };
+  });
+}
+
+export async function getPaymobPaymentStatus(
+  prisma: PrismaClient,
+  studentId: string,
+  merchantOrderId: string,
+) {
+  const cleanId = merchantOrderId.trim();
+  if (!cleanId || cleanId.length > 80) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid order reference.');
+  }
+  const payment = await prisma.paymobPayment.findUnique({
+    where: { merchantOrderId: cleanId },
+    select: {
+      merchantOrderId: true,
+      studentId: true,
+      targetType: true,
+      targetId: true,
+      amountPiastres: true,
+      currency: true,
+      status: true,
+      purchaseId: true,
+      failureReason: true,
+      paidAt: true,
+      createdAt: true,
+    },
+  });
+  if (!payment || payment.studentId !== studentId) {
+    throw new ApiError(404, 'NOT_FOUND', 'Payment order not found.');
+  }
+  return {
+    merchantOrderId: payment.merchantOrderId,
+    targetType: payment.targetType,
+    targetId: payment.targetId,
+    amountPiastres: payment.amountPiastres,
+    currency: payment.currency,
+    status: payment.status,
+    purchaseId: payment.purchaseId,
+    failureReason: payment.failureReason,
+    paidAt: payment.paidAt ? payment.paidAt.toISOString() : null,
+    createdAt: payment.createdAt.toISOString(),
+  };
+}

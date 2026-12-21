@@ -50,17 +50,25 @@ const copy = {
       'مركز مساعدة منصة فايق (FAYQ): إجابات سريعة حول إنشاء الحساب، شحن المحفظة بإنستاباي أو فودافون كاش أو أكواد الشحن، الاشتراك في الكورسات، والتواصل مع الدعم الفني.',
     ],
     'not-found': ['الصفحة غير موجودة | FAYQ', 'اتأكد من الرابط أو ارجع تصفّح كورسات البرمجة على FAYQ.'],
+    about: [
+      'عن منصة فايق (FAYQ) — تعليم البرمجة والذكاء الاصطناعي',
+      'تعرّف على منصة فايق (FAYQ): منصة تعليمية مصرية عبر الإنترنت تقدّم دورات برمجة وذكاء اصطناعي مسجّلة لطلاب أولى وتانية ثانوي باللغتين العربية والإنجليزية.',
+    ],
+    delivery: [
+      'سياسة التوصيل والشحن الرقمي | فايق (FAYQ)',
+      'تُقدّم منصة فايق دورات رقمية مسجّلة فقط بتسليم فوري داخل حساب الطالب بعد تأكيد الدفع، بدون شحن مادي وبدون أي رسوم توصيل.',
+    ],
     terms: [
-      'شروط الاستخدام — قيد الاعتماد | FAYQ',
-      'صفحة شروط الاستخدام في انتظار مراجعة الإدارة واعتماد النص النهائي.',
+      'الشروط والأحكام | فايق (FAYQ)',
+      'الشروط والأحكام المنظمة لاستخدام منصة فايق (FAYQ)، الأسعار بالجنيه المصري، طرق الدفع الإلكتروني عبر Paymob والمحفظة، وحماية المحتوى.',
     ],
     privacy: [
-      'سياسة الخصوصية — قيد الاعتماد | FAYQ',
-      'صفحة سياسة الخصوصية في انتظار مراجعة الإدارة واعتماد النص النهائي.',
+      'سياسة الخصوصية | فايق (FAYQ)',
+      'سياسة خصوصية منصة فايق (FAYQ): كيف نجمع بيانات الطلاب ونحميها. لا نقوم بتخزين أرقام البطاقات البنكية وتتم معالجة المدفوعات عبر بوابات مرخّصة.',
     ],
     refunds: [
-      'سياسة الاسترداد — قيد الاعتماد | FAYQ',
-      'صفحة سياسة الاسترداد في انتظار مراجعة الإدارة واعتماد النص النهائي.',
+      'سياسة الاستبدال والاسترجاع | فايق (FAYQ)',
+      'شروط الاستبدال والاسترجاع على منصة فايق (FAYQ) للدورات والباقات الرقمية بالجنيه المصري، بما في ذلك الاسترجاع خلال 14 يومًا للدورات غير المشاهدة.',
     ],
   },
   en: {
@@ -77,17 +85,25 @@ const copy = {
       'FAYQ Help Center: answers on account sign-in, wallet recharge, subscribing to recorded programming courses, lessons, assessments, and contacting support.',
     ],
     'not-found': ['Page not found | FAYQ', 'Check the link or browse programming courses on FAYQ.'],
+    about: [
+      'About FAYQ — Online Programming & AI Education',
+      'Learn about FAYQ, an Egyptian online learning platform delivering recorded programming and AI courses for secondary-school students in Arabic and English.',
+    ],
+    delivery: [
+      'Delivery & Shipping Policy (Digital Courses) | FAYQ',
+      'FAYQ delivers recorded digital courses with instant account activation after payment confirmation. Zero shipping fees and no physical courier.',
+    ],
     terms: [
-      'Terms of use — pending adoption | FAYQ',
-      'Terms are pending owner review and adoption.',
+      'Terms & Conditions | FAYQ',
+      'Terms and Conditions governing FAYQ account usage, EGP pricing, online payments via Paymob and wallet recharge, and intellectual property.',
     ],
     privacy: [
-      'Privacy — pending adoption | FAYQ',
-      'The privacy policy is pending owner review and adoption.',
+      'Privacy Policy | FAYQ',
+      'FAYQ Privacy Policy: how we collect and protect student data. We never store bank card details; online payments are processed by licensed gateways.',
     ],
     refunds: [
-      'Refunds — pending adoption | FAYQ',
-      'The refund policy is pending owner review and adoption.',
+      'Return & Refund Policy | FAYQ',
+      'Exchange and refund policy for FAYQ recorded digital courses and packages in EGP, including 14-day unwatched eligibility.',
     ],
   },
 };
@@ -108,7 +124,7 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
   const description = item
     ? (lang === 'ar' ? item.titleAr + ' — ' + item.descriptionAr : item.titleEn + ' — ' + item.descriptionEn)
     : (base?.[1] ?? (lang === 'ar' ? 'حسابك على FAYQ.' : 'Your account workspace on FAYQ.'));
-  const publicPage = ['home', 'courses', 'course-detail', 'package', 'support'].includes(route);
+  const publicPage = ['home', 'courses', 'course-detail', 'package', 'support', 'about', 'delivery', 'terms', 'privacy', 'refunds'].includes(route);
   const valid =
     data?.page === route &&
     (route !== 'course-detail' || !!course) &&

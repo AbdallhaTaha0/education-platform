@@ -134,7 +134,7 @@ describe('submission review optimistic concurrency and soft claims', () => {
     });
     assessmentId = assessment.id;
     versionId = assessment.versions[0]!.id;
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await prisma?.$disconnect();

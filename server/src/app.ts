@@ -28,6 +28,8 @@ import { createSupportRouter } from './modules/support/routes.js';
 import { createParentReportsRouter } from './modules/parent-reports/index.js';
 import { createPublicParentReportRouter } from './modules/parent-reports/share.js';
 import { createPlatformOpsRouter } from './modules/platform-ops/routes.js';
+import { createPaymentsRouter } from './modules/payments/routes.js';
+import { isPaymobEnabled } from './modules/payments/config.js';
 
 export interface AppDependencies {
   config: ServerConfig;
@@ -93,7 +95,7 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   setCodingIdeEnv(deps.env);
   app.use('/seo', createSeoRouter(deps.prisma, readSeoSettings(env)));
   app.use(cors({ origin: false }));
-  app.get('/features', (_req, res) => { res.json({ data: { codingIdeEnabled: codingIdeEnabled(env) } }); });
+  app.get('/features', (_req, res) => { res.json({ data: { codingIdeEnabled: codingIdeEnabled(env), paymobEnabled: isPaymobEnabled(env) } }); });
   // Proof submission is the only JSON route allowed above the global 256 KiB
   // ceiling. Select the parser before any body has been consumed; mounting a
   // second parser inside the wallet router would be too late.
@@ -174,6 +176,9 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   app.use('/wallet', wallet.studentRouter);
   // Admin review endpoints (guards inside the router).
   app.use('/admin', wallet.adminRouter);
+
+  // Paymob Unified Checkout (hosted redirect) & HMAC-SHA512 webhook (ADR-0002 / D-015).
+  app.use('/payments', createPaymentsRouter({ prisma: deps.prisma, env }));
 
   // Protected learning, playback, progress and expiry (M5) — same app.
   const learningDeps = {

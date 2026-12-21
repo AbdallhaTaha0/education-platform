@@ -17,6 +17,8 @@ export type Route =
   | 'wallet-recharge'
   | 'purchases'
   | 'purchase'
+  | 'checkout'
+  | 'checkout-result'
   | 'package'
   | 'admin-packages'
   | 'admin-summary'
@@ -36,6 +38,8 @@ export type Route =
   | 'admin-announcements'
   | 'admin-audit'
   | 'support'
+  | 'about'
+  | 'delivery'
   | 'terms'
   | 'privacy'
   | 'refunds'
@@ -66,9 +70,13 @@ const STATIC_ROUTES: Record<string, Route> = {
   '#/admin/catalog': 'admin-catalog',
   '#/admin': 'admin',
   '#/support': 'support',
+  '#/about': 'about',
+  '#/delivery': 'delivery',
   '#/terms': 'terms',
   '#/privacy': 'privacy',
   '#/refunds': 'refunds',
+  '#/checkout/result': 'checkout-result',
+  '#/checkout': 'checkout',
   '#/practice': 'practice',
   '#/register': 'register',
   '#/login': 'login',
@@ -92,6 +100,10 @@ const STATIC_ALIASES: Record<string, string> = {
   '#/my-courses': '#/dashboard',
   '#/my-learning': '#/dashboard',
   '#/packages': '#/courses',
+  '#/shipping': '#/delivery',
+  '#/contact': '#/support',
+  '#/contact-us': '#/support',
+  '#/about-us': '#/about',
 };
 
 const PARAM_ROUTES: Array<{ prefix: string; param: string; route: Route }> = [
@@ -107,10 +119,17 @@ const PARAM_ROUTES: Array<{ prefix: string; param: string; route: Route }> = [
 const KNOWN_FIRST_SEGMENTS = new Set([
   'admin',
   'support',
+  'about',
+  'about-us',
+  'delivery',
+  'shipping',
+  'contact',
+  'contact-us',
   'terms',
   'privacy',
   'refunds',
   'parent-report',
+  'checkout',
   'practice',
   'register',
   'login',

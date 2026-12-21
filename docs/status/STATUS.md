@@ -8,7 +8,7 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 2.6
+version: 2.7
 date: 2026-12-21
 ---
 
@@ -19,6 +19,12 @@ date: 2026-12-21
 - **Last Updated:** 2026-12-21
 
 ## Done
+- Completed `T-025`–`T-029` — Paymob compliance pages, Footer payment logos, Unified Checkout, Accept Intention API & HMAC-SHA512 webhook (`D-015`, `docs/handoffs/judge-paymob-checkout-001.md` **`ACCEPTED`**, on branch `feat/paymob-checkout-compliance`, pending Tier 3 deploy approval):
+  - Docs & ADR: `adr-0002-paymob-checkout.md`, `paymob-onboarding-and-integration.md`, and Paymob STRIDE section in `threat-model.md`.
+  - Compliance & SEO: `/about` & `/delivery` SSR pages, `/shipping` / `/contact` / `/about-us` `308` aliases, adopted metadata (removed stale "pending adoption" labels), No-DRM + Paymob policy copy, `sitemap.xml`, Worker `isSsrPath`, and shared `PaymentBadges.tsx` (Visa, Mastercard, Meeza, Wallets) in `Footer.tsx` & `CheckoutPage.tsx`.
+  - Backend & D1: `0016_paymob_payments.sql` (applied locally, 6 commands), `PaymobPayment` Prisma model, `server/src/modules/payments/` (`config`, `hmac`, `client`, `service`, `routes`) behind `PAYMOB_ENABLED = "false"`, rate-limit scopes registered.
+  - UI & Seed: Bilingual `CheckoutPage.tsx` (anonymous auditor + student flows) & `CheckoutResultPage.tsx` (owner-scoped status polling), linked from `OfferPage`/`PackagePage`, plus `server/scripts/seed-paymob-package.sql` (450 EGP `TERM_END` 3-course package linking `9754d04b-5352-4af5-bb7a-fe13eee90d50`).
+  - Verified: server `typecheck`, `test:unit` + re-run (`rate-limit-scopes` `4/4`, `submission-review-concurrency` `3/3`), D1 integration (`paymob-d1` `4/4`, `cloudflare-d1-platform` `7/7`, `auto-linked-packages` `9/9`), `build`, client `typecheck` + `npm test` (`63/63` / `522/522` + `10/10` patch) + `build:cloudflare`, `wrangler deploy --dry-run` (`13248.58 KiB` / gzip `2823.72 KiB`), `gitleaks` (`0` leaks in new Paymob files).
 - Completed Company OS onboarding (`T-001`–`T-005`, `docs/handoffs/judge-onboarding-001.md` `ACCEPTED`).
 - Logged Owner Tier 2 (`D-004`), GitHub privacy confirmation (`D-005`), and Tier 3 local Wrangler deploy authorization (`D-006`).
 - Implemented and verified all `RISK-01`–`RISK-12` fixes (`T-006`–`T-013`):
@@ -86,7 +92,7 @@ date: 2026-12-21
 - None.
 
 ## Decisions Needed
-- None.
+- **Tier 3 Approval Needed:** Authorize merging `feat/paymob-checkout-compliance` to `main`, applying `server/migrations/0016_paymob_payments.sql` + `server/scripts/seed-paymob-package.sql` to remote production D1 (`fayq-platform-db`), and deploying to `https://fayqedu.com` via `wrangler deploy` (`PAYMOB_ENABLED = "false"` until Paymob approves the website and secrets are configured).
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

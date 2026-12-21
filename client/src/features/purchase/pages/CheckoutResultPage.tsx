@@ -1,0 +1,173 @@
+import { useEffect, useState } from 'react';
+import { useAuth } from '../../../auth';
+import { Card, Container } from '../../../components/ui/Card';
+import { IconArrowEnd, IconCheck, IconClock, IconInfo } from '../../../components/ui/Icons';
+import { Loading, Notice } from '../../../components/ui/Notice';
+import { useLang } from '../../../i18n';
+import { formatEgp } from '../../catalog/types/models';
+import { fetchPaymobPaymentStatus, type PaymobPaymentStatusResponse } from '../api/paymob';
+
+/**
+ * Result screen returned to by Paymob Unified Checkout.
+ * NEVER trusts redirect query parameters alone — always polls backend HMAC-verified status.
+ */
+export function CheckoutResultPage({
+  query,
+}: {
+  query: URLSearchParams;
+}): JSX.Element {
+  const { lang } = useLang();
+  const ar = lang === 'ar';
+  const { status: authStatus } = useAuth();
+  const merchantOrderId = (query.get('merchant_order_id') ?? '').trim();
+
+  const [payment, setPayment] = useState<PaymobPaymentStatusResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (authStatus === 'loading') return;
+    if (authStatus !== 'authenticated') {
+      setLoading(false);
+      setError(ar ? 'يرجى تسجيل الدخول لمراجعة حالة طلبك.' : 'Please sign in to view your order status.');
+      return;
+    }
+    if (!merchantOrderId) {
+      setLoading(false);
+      setError(ar ? 'رقم الطلب غير موجود في الرابط.' : 'Missing order reference.');
+      return;
+    }
+
+    let active = true;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      try {
+        const res = await fetchPaymobPaymentStatus(merchantOrderId);
+        if (!active) return;
+        setPayment(res);
+        setLoading(false);
+        if (res.status === 'PENDING' && attempts < 6) {
+          attempts += 1;
+          timer = setTimeout(() => void poll(), 2500);
+        }
+      } catch {
+        if (!active) return;
+        setLoading(false);
+        setError(ar ? 'تعذّر التحقّق من حالة الدفع حاليًا.' : 'Unable to verify payment status right now.');
+      }
+    };
+
+    void poll();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [authStatus, merchantOrderId, ar]);
+
+  return (
+    <Container>
+      <main id="main" className="mx-auto max-w-2xl py-10 text-start md:py-16">
+        <Card elevated className="space-y-5 rounded-2xl !p-6 sm:!p-8">
+          {loading ? (
+            <Loading text={ar ? 'جاري التحقّق من تأكيد الدفع…' : 'Verifying payment confirmation…'} />
+          ) : error ? (
+            <>
+              <Notice kind="error">{error}</Notice>
+              <a
+                href="#/dashboard"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline"
+              >
+                <span>{ar ? 'العودة إلى حسابي' : 'Back to dashboard'}</span>
+                <IconArrowEnd size={16} />
+              </a>
+            </>
+          ) : payment?.status === 'PAID' ? (
+            <>
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
+                  <IconCheck size={22} />
+                </span>
+                <div className="space-y-1">
+                  <h1 className="text-2xl font-extrabold text-ink">
+                    {ar ? 'تم الدفع وتفعيل الاشتراك بنجاح!' : 'Payment confirmed!'}
+                  </h1>
+                  <p className="text-sm text-muted">
+                    {ar
+                      ? `المبلغ المدفوع: ${formatEgp(payment.amountPiastres, 'ar')} · رقم الطلب: ${payment.merchantOrderId}`
+                      : `Paid: ${formatEgp(payment.amountPiastres, 'en')} · Order: ${payment.merchantOrderId}`}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href="#/dashboard"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline hover:bg-primary-hover"
+                >
+                  <span>{ar ? 'افتح لوحة الطالب' : 'Open dashboard'}</span>
+                  <IconArrowEnd size={16} />
+                </a>
+                <a
+                  href="#/purchases"
+                  className="inline-flex min-h-[44px] items-center rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline hover:border-primary-strong"
+                >
+                  {ar ? 'سجل المشتريات' : 'Purchase history'}
+                </a>
+              </div>
+            </>
+          ) : payment?.status === 'FAILED' ? (
+            <>
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-500/15 text-red-500">
+                  <IconInfo size={22} />
+                </span>
+                <div className="space-y-1">
+                  <h1 className="text-2xl font-extrabold text-ink">
+                    {ar ? 'لم تكتمل عملية الدفع' : 'Payment was not completed'}
+                  </h1>
+                  <p className="text-sm text-muted">
+                    {ar
+                      ? 'لم يتم خصم أي مبلغ أو تأكيد الاشتراك. يمكنك المحاولة مرة أخرى أو اختيار وسيلة دفع أخرى.'
+                      : 'No subscription was activated. You can retry checkout or choose another payment method.'}
+                  </p>
+                </div>
+              </div>
+              <a
+                href={`#/checkout?type=${payment.targetType === 'PACKAGE' ? 'package' : 'course'}&id=${encodeURIComponent(payment.targetId)}`}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline hover:bg-primary-hover"
+              >
+                <span>{ar ? 'إعادة المحاولة' : 'Try again'}</span>
+                <IconArrowEnd size={16} />
+              </a>
+            </>
+          ) : (
+            <>
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pending-bg text-pending-fg">
+                  <IconClock size={22} />
+                </span>
+                <div className="space-y-1">
+                  <h1 className="text-2xl font-extrabold text-ink">
+                    {ar ? 'جاري انتظار تأكيد بوابة الدفع' : 'Waiting for payment confirmation'}
+                  </h1>
+                  <p className="text-sm text-muted">
+                    {ar
+                      ? `رقم الطلب: ${merchantOrderId}. سيتم تفعيل الاشتراك تلقائيًا فور وصول إشعار Paymob.`
+                      : `Order: ${merchantOrderId}. Your access activates automatically as soon as Paymob confirms the transaction.`}
+                  </p>
+                </div>
+              </div>
+              <a
+                href="#/dashboard"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline hover:border-primary-strong"
+              >
+                <span>{ar ? 'العودة إلى لوحة الطالب' : 'Back to dashboard'}</span>
+              </a>
+            </>
+          )}
+        </Card>
+      </main>
+    </Container>
+  );
+}

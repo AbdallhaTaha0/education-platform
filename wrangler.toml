@@ -30,12 +30,13 @@ EMAIL_DRIVER = "binding"
 EMAIL_FROM = "no-reply@fayqedu.com"
 EMAIL_FROM_NAME = "FAYQ"
 APP_PUBLIC_URL = "https://fayqedu.com"
+PAYMOB_ENABLED = "false"
 
 [assets]
 directory = "client/dist"
 binding = "ASSETS"
 not_found_handling = "none"
-run_worker_first = ["/api/*", "/ar", "/ar/*", "/en", "/en/*", "/", "/index.html", "/courses/*", "/package/*", "/packages/*", "/support", "/terms", "/privacy", "/refunds", "/sitemap.xml", "/robots.txt"]
+run_worker_first = ["/api/*", "/ar", "/ar/*", "/en", "/en/*", "/", "/index.html", "/courses/*", "/package/*", "/packages/*", "/support", "/about", "/about-us", "/delivery", "/shipping", "/contact", "/contact-us", "/terms", "/privacy", "/refunds", "/checkout", "/checkout/*", "/sitemap.xml", "/robots.txt"]
 
 [[d1_databases]]
 binding = "DB"

@@ -57,6 +57,8 @@ const WalletPage = lazy(() => import('./features/wallet/pages/WalletPage').then(
 const RechargePage = lazy(() => import('./features/wallet/pages/RechargePage').then(module => ({ default: module.RechargePage })));
 const AdminRechargePage = lazy(() => import('./features/wallet/pages/AdminRechargePage').then(module => ({ default: module.AdminRechargePage })));
 const PurchasePage = lazy(() => import('./features/purchase/pages/PurchasePage').then(module => ({ default: module.PurchasePage })));
+const CheckoutPage = lazy(() => import('./features/purchase/pages/CheckoutPage').then(module => ({ default: module.CheckoutPage })));
+const CheckoutResultPage = lazy(() => import('./features/purchase/pages/CheckoutResultPage').then(module => ({ default: module.CheckoutResultPage })));
 const PurchaseHistoryPage = lazy(() => import('./features/purchase/pages/PurchaseHistoryPage').then(module => ({ default: module.PurchaseHistoryPage })));
 const DashboardPage = lazy(() => import('./features/learning/pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const PublicParentReportPage = lazy(() => import('./features/parent-reports/PublicParentReportPage').then(module => ({ default: module.PublicParentReportPage })));
@@ -69,7 +71,7 @@ const CourseLearningPage = lazy(() =>
 import { NotificationsProvider } from './features/notifications/context';
 const NotificationsPage = lazy(() => import('./features/notifications/pages/NotificationsPage').then(module => ({ default: module.NotificationsPage })));
 const StudentDirectoryPage = lazy(() => import('./features/identity/pages/StudentDirectoryPage').then(module => ({ default: module.StudentDirectoryPage })));
-import { SupportPage, PolicyPage, NotFoundPage } from './features/identity/pages/HelpPages';
+import { SupportPage, AboutPage, PolicyPage, NotFoundPage } from './features/identity/pages/HelpPages';
 const SupportSettings = lazy(() => import('./features/identity/pages/SupportSettings').then(module => ({ default: module.SupportSettings })));
 const PracticePage = lazy(() => import('./features/ide/PracticePage').then((m) => ({ default: m.PracticePage })));
 const AssessmentPage = lazy(() => import('./features/assessments/AssessmentPage').then((m) => ({ default: m.AssessmentPage })));
@@ -92,7 +94,7 @@ function Shell(): JSX.Element {
   );
   const [hash, setHash] = useState(() => typeof window === "undefined" ? "" : window.location.hash);
   const mustAcceptLegal = user?.role === 'STUDENT' && !user.legalConsentAt;
-  const readingPolicy = ['privacy', 'terms', 'refunds'].includes(route);
+  const readingPolicy = ['about', 'delivery', 'privacy', 'terms', 'refunds'].includes(route);
   const redirectFromAuth =
     status === 'authenticated' &&
     (route === 'login' || route === 'register') &&
@@ -217,9 +219,10 @@ function Shell(): JSX.Element {
       <>
       {route==='admin-students'?<AccountWorkspace route={route}><StudentDirectoryPage/></AccountWorkspace>:null}
       {route==='support'?<SupportPage/>:null}
+      {route==='about'?<AboutPage/>:null}
       {route==='admin-support'?<AccountWorkspace route={route}><SupportSettings/></AccountWorkspace>:null}
       {route==='admin-policies'?<AccountWorkspace route={route}><PolicyPage kind={route} review={true}/></AccountWorkspace>:null}
-      {['terms','privacy','refunds'].includes(route)?<PolicyPage kind={route} review={false}/>:null}
+      {['terms','privacy','refunds','delivery'].includes(route)?<PolicyPage kind={route} review={false}/>:null}
       {route==='not-found'?<NotFoundPage/>:null}
       {route === 'home' ? (
         <HomePage onSelectCourse={(slug) => go(`#/courses/${encodeURIComponent(slug)}`)} />
@@ -310,6 +313,12 @@ function Shell(): JSX.Element {
       {route === 'purchases' ? <AccountWorkspace route={route}><PurchaseHistoryPage /></AccountWorkspace> : null}
       {route === 'purchase' ? (
         <PurchasePage key={planIdFromHash()} planId={planIdFromHash()} go={go} />
+      ) : null}
+      {route === 'checkout' ? (
+        <CheckoutPage key={hash} go={go} query={resolveRoute(hash).query} />
+      ) : null}
+      {route === 'checkout-result' ? (
+        <CheckoutResultPage key={hash} query={resolveRoute(hash).query} />
       ) : null}
       {route === 'admin-recharge' ? <AccountWorkspace route={route}><AdminRechargePage /></AccountWorkspace> : null}
       {route === 'admin-reviews' ? <AccountWorkspace route={route}><AdminPendingReviewsPage /></AccountWorkspace> : null}

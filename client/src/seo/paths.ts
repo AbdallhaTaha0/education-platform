@@ -15,7 +15,10 @@ export function publicHref(hash: string, lang: Lang): string {
   if (/^\/packages\/([^/?#]+)$/.test(lower)) {
     return '/' + lang + '/package/' + clean.slice('/packages/'.length);
   }
-  if (/^\/(courses(?:\/[^/?#]+)?|package\/[^/?#]+|support|terms|privacy|refunds)$/.test(lower)) {
+  if (lower === '/shipping') return '/' + lang + '/delivery';
+  if (lower === '/contact' || lower === '/contact-us') return '/' + lang + '/support';
+  if (lower === '/about-us') return '/' + lang + '/about';
+  if (/^\/(courses(?:\/[^/?#]+)?|package\/[^/?#]+|support|about|delivery|terms|privacy|refunds)$/.test(lower)) {
     if (lower.startsWith('/courses/')) return '/' + lang + '/courses/' + clean.slice('/courses/'.length);
     if (lower.startsWith('/package/')) return '/' + lang + '/package/' + clean.slice('/package/'.length);
     return '/' + lang + lower;

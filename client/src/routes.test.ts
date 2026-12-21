@@ -23,7 +23,12 @@ describe('student and admin journey route mapping', () => {
     ['#/admin/recharge?request=11111111-1111-1111-1111-111111111111', 'admin-recharge'],
     ['#/admin/students', 'admin-students'], ['#/admin/support', 'admin-support'],
     ['#/admin/policies', 'admin-policies'], ['#/support', 'support'],
+    ['#/about', 'about'], ['#/about-us', 'about'],
+    ['#/delivery', 'delivery'], ['#/shipping', 'delivery'],
+    ['#/contact', 'support'], ['#/contact-us', 'support'],
     ['#/terms', 'terms'], ['#/privacy', 'privacy'], ['#/refunds', 'refunds'],
+    ['#/checkout?type=package&id=pkg-1', 'checkout'],
+    ['#/checkout/result?merchant_order_id=fayq-1', 'checkout-result'],
   ];
   it.each(destinations)('maps %s to %s', (hash, expected) => {
     location(hash);

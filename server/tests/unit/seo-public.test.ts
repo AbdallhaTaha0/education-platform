@@ -159,9 +159,15 @@ describe('initial public HTML and HTTP semantics', () => {
     ['/package/10000000-0000-4000-8000-000000000001', '/ar/package/10000000-0000-4000-8000-000000000001'],
     ['/packages/10000000-0000-4000-8000-000000000001', '/ar/package/10000000-0000-4000-8000-000000000001'],
     ['/support', '/ar/support'],
+    ['/about', '/ar/about'],
+    ['/delivery', '/ar/delivery'],
     ['/terms', '/ar/terms'],
     ['/privacy', '/ar/privacy'],
     ['/refunds', '/ar/refunds'],
+    ['/shipping', '/ar/delivery'],
+    ['/en/shipping', '/en/delivery'],
+    ['/contact', '/ar/support'],
+    ['/about-us', '/ar/about'],
   ])('redirects unprefixed public path %s to %s with 308', async (path, target) => {
     const res = await request(fixture().app).get(path);
     expect(res.status).toBe(308);
@@ -187,6 +193,8 @@ describe('initial public HTML and HTTP semantics', () => {
     ['/ar/signin', '/ar#/login'],
     ['/en/profile', '/en#/account/profile'],
     ['/admin/catalog', '/ar#/admin/catalog'],
+    ['/checkout?type=package&id=123', '/ar#/checkout?type=package&id=123'],
+    ['/en/checkout/result?merchant_order_id=x', '/en#/checkout/result?merchant_order_id=x'],
   ])('redirects direct private path %s to %s with 302 noindex', async (path, target) => {
     const res = await request(fixture().app).get(path);
     expect(res.status).toBe(302);

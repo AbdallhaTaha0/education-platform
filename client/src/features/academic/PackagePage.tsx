@@ -716,19 +716,25 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                       <div className="space-y-3">
                         <a
                           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                          href={loginHashWithReturn(`#/package/${encodeURIComponent(pkg.id)}`)}
+                          href={`#/checkout?type=package&id=${encodeURIComponent(pkg.id)}`}
                         >
                           <span>
                             {ar
-                              ? `سجّل الدخول للاشتراك — ${formatEgp(pkg.pricePiastres, 'ar')}`
-                              : `Sign in to subscribe — ${formatEgp(pkg.pricePiastres, 'en')}`}
+                              ? `إتمام الشراء (Checkout) — ${formatEgp(pkg.pricePiastres, 'ar')}`
+                              : `Proceed to checkout — ${formatEgp(pkg.pricePiastres, 'en')}`}
                           </span>
                           <IconArrowEnd size={18} />
                         </a>
+                        <a
+                          className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-border px-4 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-primary-strong hover:text-primary-strong"
+                          href={loginHashWithReturn(`#/package/${encodeURIComponent(pkg.id)}`)}
+                        >
+                          {ar ? 'تسجيل الدخول للدفع بالمحفظة' : 'Sign in to pay with wallet'}
+                        </a>
                         <p className="text-xs leading-relaxed text-muted">
                           {ar
-                            ? 'يُؤكّد الاشتراك من محفظتك بعد مراجعة الإدارة لطلب الشحن (فودافون كاش / إنستاباي).'
-                            : 'Enrollment is confirmed from your wallet after manual recharge approval (Vodafone Cash / InstaPay).'}
+                            ? 'دفع آمن بالجنيه المصري عبر بوابة الدفع الإلكتروني (قيد التفعيل) أو محفظة FAYQ (فودافون كاش / إنستاباي).'
+                            : 'Pay securely in EGP via online payment gateway (awaiting activation) or FAYQ wallet (Vodafone Cash / InstaPay).'}
                         </p>
                       </div>
                     ) : user?.role === 'ADMIN' ? (
@@ -801,6 +807,12 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                               : 'Confirm package purchase'}
                         </Button>
                       </FormActions>
+                        <a
+                          className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-border px-4 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-primary-strong hover:text-primary-strong"
+                          href={`#/checkout?type=package&id=${encodeURIComponent(pkg.id)}`}
+                        >
+                          {ar ? 'الدفع عبر صفحة إتمام الشراء (Checkout)' : 'Open full checkout page'}
+                        </a>
                       </div>
                     )}
                   </div>

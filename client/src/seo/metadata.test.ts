@@ -9,6 +9,11 @@ describe('public SEO boundaries', () => {
     expect(publicHref('#/terms', 'ar')).toBe('/ar/terms');
     expect(publicHref('#/privacy', 'en')).toBe('/en/privacy');
     expect(publicHref('#/refunds', 'ar')).toBe('/ar/refunds');
+    expect(publicHref('#/delivery', 'ar')).toBe('/ar/delivery');
+    expect(publicHref('#/shipping', 'en')).toBe('/en/delivery');
+    expect(publicHref('#/about', 'ar')).toBe('/ar/about');
+    expect(publicHref('#/about-us', 'en')).toBe('/en/about');
+    expect(publicHref('#/contact', 'en')).toBe('/en/support');
     expect(publicHref('#/learn/js-course?lesson=x', 'en')).toBe('#/learn/js-course?lesson=x');
     expect(publicLocation('/en/courses')).toEqual({ lang: 'en', hash: '#/courses' });
   });
@@ -24,9 +29,15 @@ describe('public SEO boundaries', () => {
     expect(meta.image).toContain('/assets/fayq-founders-1280');
     expect(meta.preloadImage).toMatchObject({ href: expect.stringContaining('/assets/fayq-founders-1280') });
   });
-  it.each(['account', 'admin', 'learn', 'assessment', 'wallet', 'login', 'register', 'terms', 'privacy', 'refunds', 'not-found'] as const)('excludes %s and removes stale public identity', route => {
+  it.each(['account', 'admin', 'learn', 'assessment', 'wallet', 'login', 'register', 'checkout', 'checkout-result', 'not-found'] as const)('excludes %s and removes stale public identity', route => {
     const meta = pageMetadata('en', route, base);
     expect(meta.robots).toBe('noindex, follow'); expect(meta.canonical).toBeUndefined(); expect(meta.schema).toEqual([]);
+  });
+  it.each(['about', 'delivery', 'terms', 'privacy', 'refunds'] as const)('indexes %s with adopted titles and canonical URLs', route => {
+    const meta = pageMetadata('en', route, { ...base, page: route, path: `/en/${route}` });
+    expect(meta.robots).toBe('index, follow');
+    expect(meta.canonical).toBe(`https://seo.example.test/en/${route}`);
+    expect(meta.title.toLowerCase()).not.toContain('pending');
   });
   it('does not guess a production origin or enable staging indexing', () => {
     expect(pageMetadata('en', 'home', { ...base, origin: undefined, indexing: false }).canonical).toBeUndefined();
