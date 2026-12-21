@@ -58,3 +58,58 @@ export async function readCourseCover(
   if (!course.cover.bytes) throw new ApiError(404, 'NOT_FOUND', 'Course photo not found.');
   return { bytes: new Uint8Array(course.cover.bytes), mime: course.cover.mime };
 }
+
+/** Draft package covers are visible only to administrators; public reads check PUBLISHED status. */
+export async function readPackageCover(
+  prisma: PrismaClient,
+  packageId: string,
+  admin = false,
+  storage?: { getObject(key: string): Promise<{ body: Uint8Array; contentType: string }> } | null,
+): Promise<{ bytes: Uint8Array; mime: string }> {
+  assertUuid(packageId, 'packageId');
+  const pkg = await prisma.coursePackage.findUnique({ where: { id: packageId }, include: { cover: true } });
+  if (!pkg?.cover || (!admin && pkg.status !== 'PUBLISHED'))
+    throw new ApiError(404, 'NOT_FOUND', 'Package photo not found.');
+  if (pkg.cover.storageKey && storage) {
+    const obj = await storage.getObject(pkg.cover.storageKey);
+    return { bytes: obj.body, mime: pkg.cover.mime };
+  }
+  if (!pkg.cover.bytes) throw new ApiError(404, 'NOT_FOUND', 'Package photo not found.');
+  return { bytes: new Uint8Array(pkg.cover.bytes), mime: pkg.cover.mime };
+}
+
+/**
+ * Hard-delete an unreferenced CourseCover row from D1 (and its backing R2 object
+ * if `storageKey` is present). Safe to call best-effort after replacing/removing
+ * a cover or deleting a package/course.
+ */
+export async function cleanupUnusedCover(
+  prisma: PrismaClient,
+  coverId: string | null | undefined,
+  storage?: { deleteObject(key: string): Promise<void> } | null,
+): Promise<boolean> {
+  if (!coverId) return false;
+  const [courseRefs, packageRefs] = await Promise.all([
+    typeof prisma.course?.count === 'function'
+      ? prisma.course.count({ where: { coverId } })
+      : Promise.resolve(0),
+    typeof prisma.coursePackage?.count === 'function'
+      ? prisma.coursePackage.count({ where: { coverId } })
+      : Promise.resolve(0),
+  ]);
+  if (courseRefs > 0 || packageRefs > 0) return false;
+  const cover =
+    typeof prisma.courseCover?.findUnique === 'function'
+      ? await prisma.courseCover
+          .findUnique({ where: { id: coverId }, select: { storageKey: true } })
+          .catch(() => null)
+      : null;
+  if (cover?.storageKey && storage && typeof storage.deleteObject === 'function') {
+    await storage.deleteObject(cover.storageKey).catch(() => undefined);
+  }
+  if (typeof prisma.courseCover?.deleteMany === 'function') {
+    await prisma.courseCover.deleteMany({ where: { id: coverId } }).catch(() => undefined);
+    return true;
+  }
+  return false;
+}

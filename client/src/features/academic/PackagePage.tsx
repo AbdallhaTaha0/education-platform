@@ -19,17 +19,21 @@ import { Loading, Notice } from '../../components/ui/Notice';
 import { fetchWallet } from '../wallet/api/client';
 import { loginHashWithReturn } from '../identity/loginReturn';
 import { fetchPublicCourses } from '../catalog/api/client';
+import { CourseCover } from '../catalog/components/CourseCover';
 import { formatEgp } from '../catalog/types/models';
 import { newIdempotencyKey } from '../../utils';
 import { buySchoolPackage, packageReview, type SchoolPackage, type PackageReceipt } from './api';
 import { PackageReceiptItems } from './PackageReceiptItems';
 import {
   displayDeadline,
-  gradeLabel,
+  gradeMismatchInfo,
   localizeTeachingMonth,
+  normalizeGrade,
   resolvePublicSlots,
-  termLabel,
+  type CanonicalGrade,
 } from './model';
+import { GradeBadge, GradeMismatchBanner } from './GradeBadge';
+import { GradeMismatchConfirmDialog } from '../purchase/components/GradeMismatchConfirmDialog';
 
 export function PackagePage({ id }: { id: string }): JSX.Element {
   const { lang, t } = useLang();
@@ -45,6 +49,11 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(initial === undefined);
   const [busy, setBusy] = useState(false);
+  const [mismatchOpen, setMismatchOpen] = useState(false);
+  const [serverMismatch, setServerMismatch] = useState<{
+    studentGrade: CanonicalGrade;
+    targetGrade: CanonicalGrade;
+  } | null>(null);
   const [key] = useState(newIdempotencyKey);
   const [couponInput, setCouponInput] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
@@ -167,18 +176,33 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     }
   }
 
-  async function buy(): Promise<void> {
+  async function buy(confirmGradeMismatch = false): Promise<void> {
     if (busy || !review || !pkg || !pkg.available) return;
+    setMismatchOpen(false);
     setBusy(true);
     setError('');
     try {
-      setReceipt(await buySchoolPackage(pkg.id, review.version, key, appliedCoupon?.code));
+      setReceipt(await buySchoolPackage(pkg.id, review.version, key, appliedCoupon?.code, confirmGradeMismatch));
       try {
         window.sessionStorage.removeItem('fayq_return_purchase_hash');
       } catch {
         /* ignore */
       }
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'GRADE_MISMATCH_CONFIRMATION_REQUIRED') {
+        const studentGrade = normalizeGrade(
+          err.details?.['studentGrade'] as string | undefined,
+        );
+        const targetGrade = normalizeGrade(
+          (err.details?.['packageGrade'] ?? pkg.grade) as string | undefined,
+        );
+        if (studentGrade && targetGrade) {
+          setServerMismatch({ studentGrade, targetGrade });
+          setError('');
+          setMismatchOpen(true);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
     } finally {
       setBusy(false);
@@ -192,6 +216,8 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
         : 'The offer changed. Review the new price and terms before purchase.'
       : error === 'ALREADY_SUBSCRIBED'
         ? t.err_ALREADY_SUBSCRIBED
+        : error === 'GRADE_MISMATCH_CONFIRMATION_REQUIRED'
+          ? t.err_GRADE_MISMATCH_CONFIRMATION_REQUIRED
         : error === 'OFFER_EXPIRED'
           ? t.err_OFFER_EXPIRED
           : error === 'PACKAGE_UNAVAILABLE'
@@ -207,6 +233,9 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                 : '';
 
   const slots = pkg ? resolvePublicSlots(pkg) : [];
+  const studentSchoolYear = user?.role === 'STUDENT' ? (user.schoolYear ?? null) : null;
+  const mismatch = gradeMismatchInfo(studentSchoolYear, pkg?.grade);
+  const effectiveMismatch = serverMismatch ?? mismatch;
   const ownedSlotCourseIds = new Set(review?.existingAccess?.courseIds ?? []);
   const isPresale =
     pkg !== null && (pkg.presale === true || slots.some((s) => s.state === 'COMING_SOON'));
@@ -297,6 +326,14 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
           ) : !loading && pkg ? (
             <div className="grid items-start gap-7 lg:grid-cols-[1.35fr_0.85fr] lg:gap-8">
               <Card className="rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6">
+                <div className="relative mb-5 overflow-hidden rounded-xl">
+                  <CourseCover
+                    path={pkg.coverUrl}
+                    title={ar ? pkg.titleAr : pkg.titleEn}
+                    subtitle={pkg.subject ? (ar ? pkg.subject.nameAr : pkg.subject.nameEn) : null}
+                    priority
+                  />
+                </div>
                 <h1 className="text-balance text-2xl font-extrabold text-ink sm:text-3xl">
                   {ar ? pkg.titleAr : pkg.titleEn}
                 </h1>
@@ -325,11 +362,16 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     </span>
                   ) : null}
                   {pkg.grade ? (
-                    <span className="rounded-full border border-border bg-elevated px-3 py-1 font-semibold text-ink">
-                      {gradeLabel(pkg.grade, lang)}
-                      {pkg.term ? ` · ${termLabel(pkg.term, lang)}` : ''}
-                      {pkg.academicYear ? ` · ${pkg.academicYear}` : ''}
-                    </span>
+                    <GradeBadge
+                      grade={pkg.grade}
+                      term={pkg.term}
+                      academicYear={pkg.academicYear}
+                      lang={lang}
+                      studentSchoolYear={studentSchoolYear}
+                      fullLabel
+                      showMismatchTag
+                      size="md"
+                    />
                   ) : null}
                   {pkg.subject ? (
                     <span className="rounded-full border border-primary-strong/30 bg-selected px-3 py-1 font-bold text-primary-strong">
@@ -478,6 +520,15 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                     <IconPackage size={17} className="text-primary-strong" />
                     <span>{ar ? 'ملخص الباقة والاشتراك' : 'Package summary'}</span>
                   </h2>
+                  {effectiveMismatch ? (
+                    <GradeMismatchBanner
+                      studentGrade={effectiveMismatch.studentGrade}
+                      targetGrade={effectiveMismatch.targetGrade}
+                      itemType="package"
+                      lang={lang}
+                      className="mt-4"
+                    />
+                  ) : null}
                   {!pkg.available ? (
                     <div className="mt-4 space-y-4">
                       <Notice kind="info">
@@ -731,7 +782,13 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
                                   en: 'Wait for the package review to load before confirming purchase.',
                                 }
                           }
-                          onClick={() => void buy()}
+                          onClick={() => {
+                            if (effectiveMismatch) {
+                              setMismatchOpen(true);
+                            } else {
+                              void buy(false);
+                            }
+                          }}
                         >
                           {busy
                             ? t.loading
@@ -751,6 +808,20 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
           ) : null}
         </section>
       </Container>
+      {pkg && effectiveMismatch ? (
+        <GradeMismatchConfirmDialog
+          open={mismatchOpen}
+          itemType="package"
+          itemTitle={ar ? pkg.titleAr : pkg.titleEn}
+          studentGrade={effectiveMismatch.studentGrade}
+          targetGrade={effectiveMismatch.targetGrade}
+          pricePiastres={appliedCoupon ? appliedCoupon.finalPricePiastres : pkg.pricePiastres}
+          lang={lang}
+          busy={busy}
+          onCancel={() => setMismatchOpen(false)}
+          onConfirm={() => void buy(true)}
+        />
+      ) : null}
     </main>
   );
 }

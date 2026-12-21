@@ -445,7 +445,23 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     '/me',
     requireAuth,
     asyncRoute(async (req, res) => {
-      res.status(200).json(ok({ user: req.auth?.user ?? null }));
+      res.setHeader('Cache-Control', 'no-store');
+      const user = req.auth?.user ?? null;
+      if (user && user.role === 'STUDENT' && typeof ctx.prisma.studentProfile?.findUnique === 'function') {
+        let schoolYear: string | null = null;
+        try {
+          const profile = await ctx.prisma.studentProfile.findUnique({
+            where: { userId: user.id },
+            select: { schoolYear: true },
+          });
+          schoolYear = profile?.schoolYear ?? null;
+        } catch {
+          schoolYear = null;
+        }
+        res.status(200).json(ok({ user: { ...user, schoolYear } }));
+        return;
+      }
+      res.status(200).json(ok({ user }));
     }),
   );
   router.post(

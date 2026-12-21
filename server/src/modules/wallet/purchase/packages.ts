@@ -11,6 +11,7 @@ import { publicSlotView, type PublicSlotView } from '../../catalog/packages-publ
 import { fulfillItem } from '../../catalog/packages-hooks.js';
 import { compensateEntry, lockWallet, postEntry } from '../ledger.js';
 import { assertIdempotencyKey } from '../money.js';
+import { checkGradeMismatch, loadStudentSchoolYear, type CanonicalGrade } from './grade-match.js';
 import { computeCouponDiscount, deterministicPurchaseId } from './service.js';
 
 const purchaseInclude = {
@@ -369,10 +370,16 @@ export async function purchasePackage(
   raw: unknown,
 ): Promise<PackagePurchaseReceipt> {
   await requireStudent(prisma, studentId);
-  rejectUnknownFields(raw, new Set(['packageId', 'expectedVersion', 'idempotencyKey', 'couponCode']));
+  rejectUnknownFields(raw, new Set(['packageId', 'expectedVersion', 'idempotencyKey', 'couponCode', 'confirmGradeMismatch']));
   const body = raw as Record<string, unknown>;
   const packageId = assertUuid(body.packageId, 'packageId');
   const key = assertIdempotencyKey(body.idempotencyKey);
+  if (body.confirmGradeMismatch !== undefined && typeof body.confirmGradeMismatch !== 'boolean') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'confirmGradeMismatch must be a boolean.', {
+      field: 'confirmGradeMismatch',
+    });
+  }
+  const confirmGradeMismatch = body.confirmGradeMismatch === true;
   const couponCode =
     typeof body.couponCode === 'string' && body.couponCode.trim().length > 0
       ? body.couponCode.trim().toUpperCase()
@@ -446,6 +453,38 @@ export async function purchasePackage(
     }
 
     const pkg = await loadPackageWithMembers(prisma, packageId);
+    const orderedSlots = [...pkg.members].sort((a, b) => a.position - b.position);
+    // M1: evaluate package scope grade AND every slot's effective legacy/bound grade.
+    // M2: compute confirmedMismatch outside `if (!existing)` so crash-resume still audits it.
+    const studentSchoolYear = await loadStudentSchoolYear(prisma, studentId);
+    const candidateGrades = [
+      pkg.grade,
+      ...orderedSlots.map((m) => effectiveSlotTuple(pkg, m)?.grade ?? m.course?.grade ?? null),
+    ];
+    let confirmedMismatch: {
+      studentGrade: CanonicalGrade;
+      packageGrade: CanonicalGrade;
+      mismatchedGrades?: CanonicalGrade[];
+    } | null = null;
+    const mismatchedGrades: CanonicalGrade[] = [];
+    let mismatchStudentGrade: CanonicalGrade | null = null;
+    for (const candidate of candidateGrades) {
+      const check = checkGradeMismatch(studentSchoolYear, candidate);
+      if (check.mismatch) {
+        mismatchStudentGrade = check.studentGrade;
+        if (!mismatchedGrades.includes(check.targetGrade)) {
+          mismatchedGrades.push(check.targetGrade);
+        }
+      }
+    }
+    if (mismatchStudentGrade && mismatchedGrades.length > 0) {
+      confirmedMismatch = {
+        studentGrade: mismatchStudentGrade,
+        packageGrade: mismatchedGrades[0]!,
+        ...(mismatchedGrades.length > 1 ? { mismatchedGrades } : {}),
+      };
+    }
+
     if (!existing) {
       if (pkg.status !== 'PUBLISHED') {
         throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'Package is not published.');
@@ -467,9 +506,20 @@ export async function purchasePackage(
           'You already have active access to all courses in this package. No payment was taken.',
         );
       }
+      if (confirmedMismatch && !confirmGradeMismatch) {
+        throw new ApiError(
+          409,
+          'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+          'This package belongs to a different grade than your registered grade. Explicit confirmation is required.',
+          {
+            studentGrade: confirmedMismatch.studentGrade,
+            packageGrade: confirmedMismatch.packageGrade,
+            ...(confirmedMismatch.mismatchedGrades ? { mismatchedGrades: confirmedMismatch.mismatchedGrades } : {}),
+          },
+        );
+      }
     }
 
-    const orderedSlots = [...pkg.members].sort((a, b) => a.position - b.position);
     const snapshotItems = orderedSlots.map((m) => {
       const valid = isSlotBindingValid(pkg, m, m.course);
       // CR-01: snapshot effectiveSlotTuple(pkg, m) so legacy scopeException courses pass fulfillItem's ELIGIBLE check.
@@ -698,6 +748,7 @@ export async function purchasePackage(
       boundItems,
       createdNow: true,
       couponApplied: Boolean(appliedCoupon || existingRedemption),
+      confirmedMismatch,
       now,
     };
   });
@@ -737,6 +788,16 @@ export async function purchasePackage(
       boundCount,
       pendingCount,
       couponApplied: outerResult.couponApplied,
+      ...(outerResult.confirmedMismatch
+        ? {
+            gradeMismatchConfirmed: true,
+            studentGrade: outerResult.confirmedMismatch.studentGrade,
+            packageGrade: outerResult.confirmedMismatch.packageGrade,
+            ...(outerResult.confirmedMismatch.mismatchedGrades
+              ? { mismatchedGrades: outerResult.confirmedMismatch.mismatchedGrades }
+              : {}),
+          }
+        : {}),
     },
   });
 

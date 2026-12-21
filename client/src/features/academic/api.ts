@@ -37,6 +37,7 @@ export interface SchoolPackage {
   titleEn: string;
   descriptionAr: string;
   descriptionEn: string;
+  coverUrl?: string | null;
   pricePiastres: number;
   endsAt: string;
   version?: number;
@@ -73,6 +74,7 @@ export interface AdminPackage {
   titleEn: string;
   descriptionAr: string;
   descriptionEn: string;
+  coverUrl?: string | null;
   pricePiastres: number;
   endsAt: string;
   version: number;
@@ -187,6 +189,7 @@ export async function buySchoolPackage(
   expectedVersion: number,
   idempotencyKey: string,
   couponCode?: string,
+  confirmGradeMismatch?: boolean,
 ): Promise<PackageReceipt> {
   return (
     await apiFetch<{ data: PackageReceipt }>('/wallet/package-purchases', {
@@ -197,6 +200,7 @@ export async function buySchoolPackage(
         expectedVersion,
         idempotencyKey,
         ...(couponCode ? { couponCode } : {}),
+        ...(confirmGradeMismatch ? { confirmGradeMismatch: true } : {}),
       },
     })
   ).data;

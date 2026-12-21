@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
+import { createStorageClient } from '../../../infra/storage.js';
+import { readPackageCover } from '../courses/cover.js';
 import { deletePackage, listPackages, listPackagesPage, savePackage } from '../packages.js';
 import type { CatalogRouteContext } from '../types.js';
 import { readGuard, writeGuard, limit } from './guards.js';
@@ -8,6 +10,25 @@ import { parseListPage } from '../../../list-pagination.js';
 
 export function createPackageAdminRouter(ctx: CatalogRouteContext) {
   const router = Router();
+  router.get(
+    '/catalog/packages/:id/cover',
+    [...readGuard],
+    asyncRoute(async (req, res) => {
+      const image = await readPackageCover(
+        ctx.prisma,
+        req.params.id as string,
+        true,
+        createStorageClient(ctx.config),
+      );
+      res
+        .set({
+          'Content-Type': image.mime,
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        .send(Buffer.from(image.bytes));
+    }),
+  );
   router.get(
     '/catalog/packages',
     [...readGuard],
@@ -26,7 +47,17 @@ export function createPackageAdminRouter(ctx: CatalogRouteContext) {
     asyncRoute(async (req, res) => {
       res
         .status(201)
-        .json(ok({ package: await savePackage(ctx.prisma, authOf(req).userId, null, req.body) }));
+        .json(
+          ok({
+            package: await savePackage(
+              ctx.prisma,
+              authOf(req).userId,
+              null,
+              req.body,
+              createStorageClient(ctx.config),
+            ),
+          }),
+        );
     }),
   );
   router.patch(
@@ -40,6 +71,7 @@ export function createPackageAdminRouter(ctx: CatalogRouteContext) {
             authOf(req).userId,
             req.params.id as string,
             req.body,
+            createStorageClient(ctx.config),
           ),
         }),
       );
@@ -49,7 +81,16 @@ export function createPackageAdminRouter(ctx: CatalogRouteContext) {
     '/catalog/packages/:id',
     [...writeGuard, limit()],
     asyncRoute(async (req, res) => {
-      res.json(ok(await deletePackage(ctx.prisma, authOf(req).userId, req.params.id as string)));
+      res.json(
+        ok(
+          await deletePackage(
+            ctx.prisma,
+            authOf(req).userId,
+            req.params.id as string,
+            createStorageClient(ctx.config),
+          ),
+        ),
+      );
     }),
   );
   return router;

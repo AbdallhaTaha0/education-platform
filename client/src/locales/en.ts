@@ -133,6 +133,7 @@ export const en = {
   err_OFFER_EXPIRED: 'The access deadline for this offer has passed.',
   err_PACKAGE_UNAVAILABLE: 'This package is currently unavailable. Check its status and end date.',
   err_ALREADY_SUBSCRIBED: 'You already have active access covering all three months in this package (individually or via another active package).',
+  err_GRADE_MISMATCH_CONFIRMATION_REQUIRED: 'This course or package belongs to a different grade than your registered grade. Complete all three confirmation steps before purchasing.',
   err_PACKAGE_SLOT_OVERRIDE_INVALID: 'The selected manual course override is not eligible for this slot. It must be a published monthly explanation course matching the exact grade, subject, teacher, academic year, term, and month, and not duplicated in this package.',
   navCourses: 'Courses',
   navCatalog: 'Course management',

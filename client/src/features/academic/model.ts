@@ -130,9 +130,39 @@ export function localizeTeachingMonth(month: string | null | undefined, lang: st
   }
   return trimmed;
 }
+export type CanonicalGrade = 'FIRST_SECONDARY' | 'SECOND_SECONDARY';
+
+export function normalizeGrade(raw: string | null | undefined): CanonicalGrade | null {
+  if (raw === 'FIRST_SECONDARY' || raw === 'SECONDARY_1') return 'FIRST_SECONDARY';
+  if (raw === 'SECOND_SECONDARY' || raw === 'SECONDARY_2') return 'SECOND_SECONDARY';
+  return null;
+}
+
+export function gradeMismatchInfo(
+  studentSchoolYear: string | null | undefined,
+  targetGrade: string | null | undefined,
+): { studentGrade: CanonicalGrade; targetGrade: CanonicalGrade } | null {
+  const studentGrade = normalizeGrade(studentSchoolYear);
+  const normalizedTarget = normalizeGrade(targetGrade);
+  if (!studentGrade || !normalizedTarget || studentGrade === normalizedTarget) return null;
+  return { studentGrade, targetGrade: normalizedTarget };
+}
+
+export function gradeFullLabel(grade: string | null | undefined, lang: string): string {
+  const normalized = normalizeGrade(grade);
+  if (normalized === 'FIRST_SECONDARY') {
+    return lang === 'ar' ? 'الصف الأول الثانوي' : '1st Secondary';
+  }
+  if (normalized === 'SECOND_SECONDARY') {
+    return lang === 'ar' ? 'الصف الثاني الثانوي' : '2nd Secondary';
+  }
+  return lang === 'ar' ? 'كورسات أخرى' : 'Other courses';
+}
+
 export function gradeLabel(grade: string | null | undefined, lang: string): string {
-  if (grade === 'FIRST_SECONDARY') return lang === 'ar' ? 'أولى ثانوي' : 'First secondary';
-  if (grade === 'SECOND_SECONDARY') return lang === 'ar' ? 'تانية ثانوي' : 'Second secondary';
+  const normalized = normalizeGrade(grade);
+  if (normalized === 'FIRST_SECONDARY') return lang === 'ar' ? 'أولى ثانوي' : 'First secondary';
+  if (normalized === 'SECOND_SECONDARY') return lang === 'ar' ? 'تانية ثانوي' : 'Second secondary';
   return lang === 'ar' ? 'كورسات أخرى' : 'Other courses';
 }
 export function termLabel(term: number | null | undefined, lang: string): string {

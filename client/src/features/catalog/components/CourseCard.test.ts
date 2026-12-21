@@ -75,4 +75,41 @@ describe('CourseCard ownership UX', () => {
     expect(arHtml).toContain('افتح الكورس');
     expect(arHtml).toContain('href="#/learn/prog-oct-2026"');
   });
+
+  it('renders one clean, high-contrast grade badge visible on mobile without mismatch clutter', () => {
+    const arHtml = renderToStaticMarkup(
+      createElement(LanguageProvider, {
+        initialLang: 'ar',
+        children: createElement(CourseCard, {
+          course: sampleCourse,
+          lang: 'ar',
+        }),
+      }),
+    );
+    expect(arHtml).toContain('أولى ثانوي');
+    expect(arHtml).toContain('data-grade-badge="FIRST_SECONDARY"');
+    expect(arHtml).toContain('bg-canvas/95');
+    expect(arHtml).toContain('text-success-fg');
+    expect(arHtml).not.toContain('course-card-grade-mismatch');
+    expect(arHtml).not.toContain('ليس صفك');
+    expect(arHtml).not.toContain('hidden items-center gap-1.5 rounded-lg border border-border-strong');
+
+    const secondHtml = renderToStaticMarkup(
+      createElement(LanguageProvider, {
+        initialLang: 'en',
+        children: createElement(CourseCard, {
+          course: {
+            ...sampleCourse,
+            academic: { ...sampleCourse.academic!, grade: 'SECOND_SECONDARY' },
+          },
+          lang: 'en',
+        }),
+      }),
+    );
+    expect(secondHtml).toContain('Second secondary');
+    expect(secondHtml).toContain('data-grade-badge="SECOND_SECONDARY"');
+    expect(secondHtml).toContain('text-info-fg');
+    expect(secondHtml).not.toContain('course-card-grade-mismatch');
+    expect(secondHtml).not.toContain('Not your grade');
+  });
 });

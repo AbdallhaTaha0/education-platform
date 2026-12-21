@@ -53,6 +53,7 @@ export interface PublicPackageView {
   titleEn: string;
   descriptionAr: string;
   descriptionEn: string;
+  coverUrl: string | null;
   pricePiastres: number;
   endsAt: string;
   grade: string | null;
@@ -90,6 +91,7 @@ export interface PackageRowForPublic {
   titleEn: string;
   descriptionAr: string;
   descriptionEn: string;
+  coverId?: string | null;
   grade: string | null;
   subjectId: string | null;
   teacherId: string | null;
@@ -203,12 +205,22 @@ export function publicPackageView(row: PackageRowForPublic, now: Date = new Date
     });
   }
 
+  const rawFallbackCoverUrl =
+    slots.find((s) => s.state === 'AVAILABLE' && s.course?.coverUrl)?.course?.coverUrl ?? null;
+  const fallbackCourseCoverUrl = rawFallbackCoverUrl
+    ? rawFallbackCoverUrl.replace(/^\/api(?=\/)/, '')
+    : null;
+  const coverUrl = row.coverId
+    ? `/catalog/packages/${row.id}/cover?v=${row.coverId}`
+    : fallbackCourseCoverUrl;
+
   return {
     id: row.id,
     titleAr: row.titleAr,
     titleEn: row.titleEn,
     descriptionAr: row.descriptionAr,
     descriptionEn: row.descriptionEn,
+    coverUrl,
     pricePiastres: row.pricePiastres,
     endsAt: row.endsAt.toISOString(),
     grade: row.grade,

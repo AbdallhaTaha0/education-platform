@@ -4,10 +4,13 @@ import {
   cairoDeadlineInput,
   cairoWallTime,
   deriveReceiptItemState,
+  gradeFullLabel,
+  gradeMismatchInfo,
   isValidAcademicYear,
   isValidTeachingMonth,
   localizeTeachingMonth,
   moneyInput,
+  normalizeGrade,
   resolvePublicSlots,
 } from './model';
 describe('academic checkout inputs', () => {
@@ -167,5 +170,27 @@ describe('auto-linked package helpers', () => {
     expect(deriveReceiptItemState({ courseId: null, fulfilledAt: null }, future)).toBe('PENDING');
     expect(deriveReceiptItemState({ courseId: null, fulfilledAt: null }, past)).toBe('EXPIRED');
     expect(deriveReceiptItemState({ courseId: null, fulfilledAt: null, state: 'EXPIRED' }, future)).toBe('EXPIRED');
+  });
+
+  it('normalizes grade values and detects cross-grade mismatch accurately', () => {
+    expect(normalizeGrade('SECONDARY_1')).toBe('FIRST_SECONDARY');
+    expect(normalizeGrade('SECONDARY_2')).toBe('SECOND_SECONDARY');
+    expect(normalizeGrade('FIRST_SECONDARY')).toBe('FIRST_SECONDARY');
+    expect(normalizeGrade('SECOND_SECONDARY')).toBe('SECOND_SECONDARY');
+    expect(normalizeGrade(null)).toBeNull();
+    expect(gradeFullLabel('SECONDARY_1', 'ar')).toBe('الصف الأول الثانوي');
+    expect(gradeFullLabel('SECOND_SECONDARY', 'ar')).toBe('الصف الثاني الثانوي');
+    expect(gradeFullLabel('FIRST_SECONDARY', 'en')).toBe('1st Secondary');
+    expect(gradeFullLabel('SECOND_SECONDARY', 'en')).toBe('2nd Secondary');
+    expect(gradeMismatchInfo('SECONDARY_1', 'SECOND_SECONDARY')).toEqual({
+      studentGrade: 'FIRST_SECONDARY',
+      targetGrade: 'SECOND_SECONDARY',
+    });
+    expect(gradeMismatchInfo('SECONDARY_2', 'FIRST_SECONDARY')).toEqual({
+      studentGrade: 'SECOND_SECONDARY',
+      targetGrade: 'FIRST_SECONDARY',
+    });
+    expect(gradeMismatchInfo('SECONDARY_1', 'FIRST_SECONDARY')).toBeNull();
+    expect(gradeMismatchInfo(null, 'FIRST_SECONDARY')).toBeNull();
   });
 });

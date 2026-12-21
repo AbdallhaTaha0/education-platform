@@ -132,6 +132,9 @@ export interface PublicPlanLookup {
     slug: string;
     titleAr: string;
     titleEn: string;
+    grade?: string | null;
+    academicYear?: string | null;
+    term?: number | null;
     subject: PublicSubject | null;
     teacher: Pick<PublicTeacher, 'id' | 'slug' | 'nameAr' | 'nameEn'> | null;
   };

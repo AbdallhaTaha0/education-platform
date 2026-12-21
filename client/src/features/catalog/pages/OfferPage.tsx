@@ -25,7 +25,8 @@ import { useOutline } from '../../learning/hooks/useLearning';
 import { formatClock, isKnownDuration } from '../../learning/materials/duration';
 import { ErrorBlock } from '../../learning/components/Learning';
 import { CourseCover } from '../components/CourseCover';
-import { displayDeadline, gradeLabel, localizeTeachingMonth } from '../../academic/model';
+import { displayDeadline, gradeMismatchInfo, localizeTeachingMonth } from '../../academic/model';
+import { GradeBadge, GradeMismatchBanner } from '../../academic/GradeBadge';
 
 export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.Element {
   const { t, lang } = useLang();
@@ -210,25 +211,31 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                     <div className="relative mb-5 overflow-hidden rounded-xl">
                       <CourseCover path={course.coverUrl} title={title} priority />
                       {course.academic?.grade ? (
-                        <span className="pointer-events-none absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-3 py-1 text-xs font-bold tabular-nums text-ink backdrop-blur-md">
-                          {gradeLabel(course.academic.grade, lang)}
-                          {course.academic.term
-                            ? ` · ${ar ? 'ترم' : 'Term'} ${course.academic.term}`
-                            : ''}
-                        </span>
+                        <div className="pointer-events-none absolute start-3 top-3">
+                          <GradeBadge
+                            grade={course.academic.grade}
+                            term={course.academic.term}
+                            lang={lang}
+                            overlay
+                            size="md"
+                          />
+                        </div>
                       ) : null}
                     </div>
                   ) : null}
                   <div className="space-y-3.5">
                     {course.academic?.grade || course.subject || course.teacher || kindOrMonth || course.academic?.academicYear ? (
                       <div className="flex flex-wrap items-center gap-2">
-                        {!course.coverUrl && course.academic?.grade ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-elevated px-3 py-1 text-xs font-bold tabular-nums text-ink">
-                            {gradeLabel(course.academic.grade, lang)}
-                            {course.academic.term
-                              ? ` · ${ar ? 'ترم' : 'Term'} ${course.academic.term}`
-                              : ''}
-                          </span>
+                        {course.academic?.grade ? (
+                          <GradeBadge
+                            grade={course.academic.grade}
+                            term={!course.coverUrl ? course.academic.term : null}
+                            lang={lang}
+                            studentSchoolYear={user?.role === 'STUDENT' ? (user.schoolYear ?? null) : null}
+                            fullLabel
+                            showMismatchTag={!owned}
+                            size="md"
+                          />
                         ) : null}
                         {course.subject ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-strong/30 bg-selected px-3 py-1 text-xs font-bold text-primary-strong">
@@ -396,6 +403,18 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                             : 'Enrollment details'}
                     </span>
                   </h2>
+                  {!owned && user?.role === 'STUDENT' ? (() => {
+                    const mismatch = gradeMismatchInfo(user.schoolYear, course.academic?.grade);
+                    return mismatch ? (
+                      <GradeMismatchBanner
+                        studentGrade={mismatch.studentGrade}
+                        targetGrade={mismatch.targetGrade}
+                        itemType="course"
+                        lang={lang}
+                        className="mt-4"
+                      />
+                    ) : null;
+                  })() : null}
                   {ownershipChecking ? (
                     <div className="mt-4 space-y-3" aria-busy="true" role="status">
                       <span className="sr-only">{t.loading}</span>

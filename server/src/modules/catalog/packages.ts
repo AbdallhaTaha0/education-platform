@@ -6,6 +6,7 @@ import { pageInfo, type ListPage } from '../../list-pagination.js';
 import { ApiError } from '../identity/errors.js';
 import { cairoDeadline, invalid } from './academic.js';
 import { auditBestEffort } from './audit.js';
+import { cleanupUnusedCover, validateCourseCover } from './courses/cover.js';
 import {
   COURSE_ELIGIBLE_SELECT,
   overrideInvalidReason,
@@ -30,6 +31,7 @@ const PACKAGE_FIELDS = new Set([
   'titleEn',
   'descriptionAr',
   'descriptionEn',
+  'coverImage',
   'pricePiastres',
   'endsAt',
   'status',
@@ -105,6 +107,7 @@ export interface AdminPackageView {
   titleEn: string;
   descriptionAr: string;
   descriptionEn: string;
+  coverUrl: string | null;
   pricePiastres: number;
   endsAt: string;
   status: string;
@@ -146,6 +149,7 @@ export function adminPackageView(row: LoadedPackage, existingPurchaseCount: numb
     titleEn: row.titleEn,
     descriptionAr: row.descriptionAr,
     descriptionEn: row.descriptionEn,
+    coverUrl: row.coverId ? `/admin/catalog/packages/${row.id}/cover?v=${row.coverId}` : null,
     pricePiastres: row.pricePiastres,
     endsAt: row.endsAt.toISOString(),
     status: row.status,
@@ -259,6 +263,7 @@ export async function savePackage(
   actorId: string,
   id: string | null,
   raw: unknown,
+  storage?: { deleteObject(key: string): Promise<void> } | null,
 ): Promise<AdminPackageView> {
   rejectUnknownFields(raw, PACKAGE_FIELDS);
   const body = raw as Record<string, unknown>;
@@ -351,6 +356,11 @@ export async function savePackage(
       academicYear,
       term,
     };
+
+    // Hoist cover validation BEFORE any PackageMember pre-clear writes on non-transactional D1.
+    const hasCoverUpdate = 'coverImage' in body && body.coverImage !== undefined;
+    const validatedCover =
+      hasCoverUpdate && body.coverImage !== null ? validateCourseCover(body.coverImage) : null;
 
     const nextScope: PackageScope = { grade, subjectId, teacherId, academicYear, term };
     const priorScope: PackageScope | null = prior
@@ -568,26 +578,60 @@ export async function savePackage(
       }
     }
 
+    // Optional cover image: `undefined` leaves untouched, `null` clears, object uploads a new CourseCover.
+    let coverIdPatch: { coverId?: string | null } = {};
+    let createdCoverId: string | null = null;
+    if (hasCoverUpdate) {
+      if (body.coverImage === null) {
+        coverIdPatch = { coverId: null };
+      } else if (validatedCover) {
+        const createdCover = await prisma.courseCover.create({
+          data: validatedCover,
+          select: { id: true },
+        });
+        createdCoverId = createdCover.id;
+        coverIdPatch = { coverId: createdCover.id };
+      }
+    }
+
     // Step 3: CAS package write.
     let savedId: string;
     let savedVersion: number;
-    if (prior) {
-      const updated = await prisma.coursePackage.updateMany({
-        where: { id: prior.id, version: prior.version },
-        data: { ...data, mixedScope: newMixedScope, version: { increment: 1 }, updatedAt: now },
-      });
-      if (updated.count === 0) {
-        throw new ApiError(409, 'OFFER_CHANGED', 'Review the latest package version.');
+    try {
+      if (prior) {
+        const updated = await prisma.coursePackage.updateMany({
+          where: { id: prior.id, version: prior.version },
+          data: {
+            ...data,
+            ...coverIdPatch,
+            mixedScope: newMixedScope,
+            version: { increment: 1 },
+            updatedAt: now,
+          },
+        });
+        if (updated.count === 0) {
+          throw new ApiError(409, 'OFFER_CHANGED', 'Review the latest package version.');
+        }
+        savedId = prior.id;
+        savedVersion = prior.version + 1;
+      } else {
+        const created = await prisma.coursePackage.create({
+          data: { ...data, ...coverIdPatch, mixedScope: false },
+          select: { id: true, version: true },
+        });
+        savedId = created.id;
+        savedVersion = created.version;
       }
-      savedId = prior.id;
-      savedVersion = prior.version + 1;
-    } else {
-      const created = await prisma.coursePackage.create({
-        data: { ...data, mixedScope: false },
-        select: { id: true, version: true },
-      });
-      savedId = created.id;
-      savedVersion = created.version;
+    } catch (err) {
+      if (createdCoverId) {
+        await prisma.courseCover.delete({ where: { id: createdCoverId } }).catch(() => undefined);
+      }
+      throw err;
+    }
+
+    // Hard-delete replaced/removed prior cover row (and R2 object if storageKey set) when unreferenced.
+    if (hasCoverUpdate && prior?.coverId && prior.coverId !== createdCoverId) {
+      await cleanupUnusedCover(prisma, prior.coverId, storage);
     }
 
     // Step 4 (CR-05): Never deleteMany + createMany on D1 (no SQL rollback).
@@ -778,6 +822,7 @@ export async function deletePackage(
   prisma: PrismaClient,
   actorId: string,
   id: string,
+  storage?: { deleteObject(key: string): Promise<void> } | null,
 ): Promise<{ deleted: true; id: string }> {
   assertUuid(id);
   return withEntityLocks([`package:${id}`], async (signal) => {
@@ -786,7 +831,7 @@ export async function deletePackage(
     }
     const existing = await prisma.coursePackage.findUnique({
       where: { id },
-      select: { id: true, status: true, version: true },
+      select: { id: true, status: true, version: true, coverId: true },
     });
     if (!existing) {
       throw new ApiError(404, 'NOT_FOUND', 'Package not found.');
@@ -802,6 +847,9 @@ export async function deletePackage(
       );
     }
     await prisma.coursePackage.delete({ where: { id } });
+    if (existing.coverId) {
+      await cleanupUnusedCover(prisma, existing.coverId, storage);
+    }
     await auditBestEffort(prisma, {
       actorUserId: actorId,
       action: 'PACKAGE_DELETED',

@@ -45,4 +45,5 @@ export interface PurchaseInput {
   planId: string;
   idempotencyKey: string;
   couponCode?: string;
+  confirmGradeMismatch?: boolean;
 }

@@ -3,6 +3,7 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import { chunkForCreateMany, chunkForIn } from '../../infra/d1-chunk.js';
 import type { Clock } from '../identity/tokens.js';
 import { lockCourseRowShared } from '../catalog/locks.js';
+import { toStudentSchoolYear } from '../wallet/purchase/grade-match.js';
 import {
   NOTIFICATION_RETENTION_MS,
   materializeNotification,
@@ -160,10 +161,11 @@ export async function recordFirstPublication(tx: NotificationTx, courseId: strin
     courseId,
   );
   if (course.grade) {
+    const schoolYear = toStudentSchoolYear(course.grade) ?? course.grade;
     await tx.$executeRaw`INSERT OR IGNORE INTO "NotificationAudience" ("eventId", "recipientId")
       SELECT ${event.id}, u.id FROM "User" u
       LEFT JOIN "StudentProfile" sp ON sp."userId" = u.id
-      WHERE u.role = 'STUDENT' AND (sp."schoolYear" IS NULL OR sp."schoolYear" = ${course.grade})`;
+      WHERE u.role = 'STUDENT' AND (sp."schoolYear" IS NULL OR sp."schoolYear" = ${schoolYear} OR sp."schoolYear" = ${course.grade})`;
   } else {
     await tx.$executeRaw`INSERT OR IGNORE INTO "NotificationAudience" ("eventId", "recipientId")
       SELECT ${event.id}, id FROM "User" WHERE role = 'STUDENT'`;

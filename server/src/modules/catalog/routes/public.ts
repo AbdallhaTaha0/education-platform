@@ -10,7 +10,7 @@ import { asyncRoute } from './shared.js';
 import { listPackages, listPackagesPage, memberInclude, publicPackageView } from '../packages.js';
 import { assertUuid, UUID_PATTERN } from '../validation.js';
 import { ApiError } from '../../identity/errors.js';
-import { readCourseCover } from '../courses/cover.js';
+import { readCourseCover, readPackageCover } from '../courses/cover.js';
 import { createStorageClient } from '../../../infra/storage.js';
 import { listPublicSubjects } from '../subjects.js';
 import { listPublicTeachers } from '../teachers.js';
@@ -33,6 +33,14 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
   );
   router.get('/courses/:id/cover', asyncRoute(async (req, res) => {
     const image = await readCourseCover(ctx.prisma, req.params.id, false, createStorageClient(ctx.config));
+    const cacheControl =
+      typeof req.query.v === 'string' && req.query.v.length > 0
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=0, must-revalidate';
+    res.set({ 'Content-Type': image.mime, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(image.bytes));
+  }));
+  router.get('/packages/:id/cover', asyncRoute(async (req, res) => {
+    const image = await readPackageCover(ctx.prisma, req.params.id, false, createStorageClient(ctx.config));
     const cacheControl =
       typeof req.query.v === 'string' && req.query.v.length > 0
         ? 'public, max-age=31536000, immutable'
@@ -88,6 +96,9 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
               status: true,
               historical: true,
               deletionRequestedAt: true,
+              grade: true,
+              academicYear: true,
+              term: true,
               subject: { select: { id: true, slug: true, nameAr: true, nameEn: true } },
               teacher: { select: { id: true, slug: true, nameAr: true, nameEn: true } },
             },
@@ -118,6 +129,9 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
             slug: row.course.slug,
             titleAr: row.course.titleAr,
             titleEn: row.course.titleEn,
+            grade: row.course.grade,
+            academicYear: row.course.academicYear,
+            term: row.course.term,
             subject: row.course.subject,
             teacher: row.course.teacher,
           },

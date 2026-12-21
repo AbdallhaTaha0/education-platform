@@ -259,12 +259,13 @@ model Course {
 
 // M9: platform-owned assessments, never external DRM records.
 model CourseCover {
-  id         String   @id @default(uuid())
+  id         String          @id @default(uuid())
   bytes      Bytes?
-  storageKey String?  @unique
+  storageKey String?         @unique
   mime       String
   courses    Course[]
-  createdAt  DateTime @default(now())
+  packages   CoursePackage[]
+  createdAt  DateTime        @default(now())
 }
 
 model Assessment {
@@ -757,6 +758,8 @@ model CoursePackage {
   titleEn       String
   descriptionAr String
   descriptionEn String
+  coverId       String?
+  cover         CourseCover?    @relation(fields: [coverId], references: [id], onDelete: SetNull)
   grade         String?
   subjectId     String?
   subject       Subject?        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
@@ -774,6 +777,7 @@ model CoursePackage {
   members       PackageMember[]
 
   @@index([status, createdAt])
+  @@index([coverId])
   @@index([grade, subjectId, teacherId, academicYear, term, status], map: "CoursePackage_scope_status_idx")
 }
 

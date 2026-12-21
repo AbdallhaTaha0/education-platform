@@ -19,7 +19,16 @@ import type { RechargeRequestView } from '../../wallet/types/models';
 import { Money } from '../../wallet/components/Money';
 import { fetchMySubscriptions, newIdempotencyKey, purchaseCourse } from '../api/client';
 import type { PurchaseReceipt } from '../types/models';
-import { displayDeadline, type AccessMode } from '../../academic/model';
+import {
+  displayDeadline,
+  gradeFullLabel,
+  gradeMismatchInfo,
+  normalizeGrade,
+  type AccessMode,
+  type CanonicalGrade,
+} from '../../academic/model';
+import { GradeBadge, GradeMismatchBanner } from '../../academic/GradeBadge';
+import { GradeMismatchConfirmDialog } from '../components/GradeMismatchConfirmDialog';
 
 type Phase = 'loading' | 'review' | 'confirming' | 'receipt' | 'failed';
 
@@ -32,20 +41,39 @@ function accessModeLabel(mode: AccessMode | undefined, durationDays: number | nu
 }
 
 function SnapshotBadges({
+  grade,
+  term,
+  studentSchoolYear,
   subjectName,
   teacherName,
   accessMode,
   durationDays,
   ar,
+  lang,
 }: {
+  grade?: string | null;
+  term?: number | null;
+  studentSchoolYear?: string | null;
   subjectName: string | null;
   teacherName: string | null;
   accessMode?: AccessMode;
   durationDays: number | null;
   ar: boolean;
+  lang: 'ar' | 'en';
 }): JSX.Element {
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {grade ? (
+        <GradeBadge
+          grade={grade}
+          term={term}
+          lang={lang}
+          studentSchoolYear={studentSchoolYear}
+          fullLabel
+          showMismatchTag
+          size="md"
+        />
+      ) : null}
       {subjectName ? (
         <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary-strong sm:text-sm">
           <IconBook size={13} />
@@ -75,7 +103,8 @@ export function PurchasePage({
 }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const studentSchoolYear = user?.role === 'STUDENT' ? (user.schoolYear ?? null) : null;
   const [phase, setPhase] = useState<Phase>('loading');
   const [price, setPrice] = useState<number | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
@@ -85,10 +114,18 @@ export function PurchasePage({
     titleAr: string;
     titleEn: string;
     slug: string;
+    grade: string | null;
+    term: number | null;
+    academicYear: string | null;
     subjectAr: string | null;
     subjectEn: string | null;
     teacherAr: string | null;
     teacherEn: string | null;
+  } | null>(null);
+  const [mismatchOpen, setMismatchOpen] = useState(false);
+  const [serverMismatch, setServerMismatch] = useState<{
+    studentGrade: CanonicalGrade;
+    targetGrade: CanonicalGrade;
   } | null>(null);
   const [courseId, setCourseId] = useState('');
   const courseTitle = courseMeta ? (ar ? courseMeta.titleAr : courseMeta.titleEn) : '';
@@ -165,6 +202,9 @@ export function PurchasePage({
             titleAr: course.titleAr,
             titleEn: course.titleEn,
             slug: course.slug,
+            grade: course.grade ?? null,
+            term: course.term ?? null,
+            academicYear: course.academicYear ?? null,
             subjectAr: course.subject?.nameAr ?? null,
             subjectEn: course.subject?.nameEn ?? null,
             teacherAr: course.teacher?.nameAr ?? null,
@@ -238,13 +278,14 @@ export function PurchasePage({
     }
   }
 
-  async function confirm(): Promise<void> {
+  async function confirm(confirmGradeMismatch = false): Promise<void> {
     if (confirmingRef.current || phase === 'confirming' || phase === 'receipt') return;
     confirmingRef.current = true;
+    setMismatchOpen(false);
     setPhase('confirming');
     setErrorCode(null);
     try {
-      const created = await purchaseCourse(planId, key, appliedCoupon?.code);
+      const created = await purchaseCourse(planId, key, appliedCoupon?.code, confirmGradeMismatch);
       try {
         window.sessionStorage.removeItem('fayq_return_purchase_hash');
       } catch {
@@ -260,7 +301,20 @@ export function PurchasePage({
         return;
       }
       setErrorCode(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
-      if (err instanceof ApiError && err.code === 'INSUFFICIENT_FUNDS') {
+      if (err instanceof ApiError && err.code === 'GRADE_MISMATCH_CONFIRMATION_REQUIRED') {
+        const studentGrade = normalizeGrade(
+          err.details?.['studentGrade'] as string | undefined,
+        );
+        const targetGrade = normalizeGrade(
+          (err.details?.['courseGrade'] ?? courseMeta?.grade) as string | undefined,
+        );
+        setPhase('review');
+        if (studentGrade && targetGrade) {
+          setServerMismatch({ studentGrade, targetGrade });
+          setErrorCode(null);
+          setMismatchOpen(true);
+        }
+      } else if (err instanceof ApiError && err.code === 'INSUFFICIENT_FUNDS') {
         setAttemptNonce((n) => n + 1);
         setPhase('review');
       } else {
@@ -302,11 +356,14 @@ export function PurchasePage({
               <h1 className="mt-3 text-2xl font-extrabold text-ink">{t.purchaseReceipt}</h1>
               <p className="mt-1.5 text-lg font-extrabold text-ink">{courseTitle}</p>
               <SnapshotBadges
+                grade={courseMeta?.grade}
+                term={courseMeta?.term}
                 subjectName={receiptSubject}
                 teacherName={receiptTeacher}
                 accessMode={receipt.accessMode ?? mode}
                 durationDays={receipt.durationDays}
                 ar={ar}
+                lang={lang}
               />
               <dl className="mt-5 divide-y divide-border/70 rounded-control border border-border bg-field px-4">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
@@ -441,6 +498,8 @@ export function PurchasePage({
   }
 
   const finalPrice = effectivePrice ?? price;
+  const mismatch = gradeMismatchInfo(studentSchoolYear, courseMeta?.grade);
+  const effectiveMismatch = serverMismatch ?? mismatch;
   const short = balance !== null && balance < finalPrice;
   const needsRecharge = short || errorCode === 'INSUFFICIENT_FUNDS';
   const shortfall = short && balance !== null ? finalPrice - balance : null;
@@ -510,14 +569,48 @@ export function PurchasePage({
             </div>
             <p className="mt-2 text-base font-extrabold text-ink sm:mt-3 sm:text-lg">{courseTitle}</p>
             <SnapshotBadges
+              grade={courseMeta?.grade}
+              term={courseMeta?.term}
+              studentSchoolYear={studentSchoolYear}
               subjectName={subjectName}
               teacherName={teacherName}
               accessMode={mode}
               durationDays={duration}
               ar={ar}
+              lang={lang}
             />
 
+            {effectiveMismatch ? (
+              <GradeMismatchBanner
+                studentGrade={effectiveMismatch.studentGrade}
+                targetGrade={effectiveMismatch.targetGrade}
+                itemType="course"
+                lang={lang}
+                onBrowseOwnGrade={() =>
+                  go(`#/courses?grade=${encodeURIComponent(effectiveMismatch.studentGrade)}`)
+                }
+                className="mt-4"
+              />
+            ) : null}
+
             <dl className="mt-3.5 divide-y divide-border/70 rounded-control border border-border bg-field px-3.5 sm:mt-5 sm:px-4">
+              {courseMeta?.grade ? (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:py-3">
+                  <dt className="shrink-0 text-sm text-muted">
+                    {ar ? 'الصف الدراسي' : 'Grade level'}
+                  </dt>
+                  <dd className="flex flex-wrap items-center justify-end gap-2 text-end text-sm font-extrabold text-ink">
+                    <span>{gradeFullLabel(courseMeta.grade, lang)}</span>
+                    {effectiveMismatch ? (
+                      <span className="rounded-md border border-error-fg/50 bg-error-bg px-2 py-0.5 text-xs font-extrabold text-error-fg">
+                        {ar
+                          ? `صفك: ${gradeFullLabel(effectiveMismatch.studentGrade, lang)}`
+                          : `Yours: ${gradeFullLabel(effectiveMismatch.studentGrade, lang)}`}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:py-3">
                 <dt className="shrink-0 text-sm text-muted">{t.priceLabel}</dt>
                 <dd className="text-lg font-extrabold text-ink">
@@ -776,7 +869,17 @@ export function PurchasePage({
 
             {!needsRecharge ? (
               <FormActions className="mt-4">
-                <Button onClick={() => void confirm()} disabled={phase === 'confirming'}>
+                <Button
+                  data-testid="purchase-confirm-btn"
+                  onClick={() => {
+                    if (effectiveMismatch) {
+                      setMismatchOpen(true);
+                    } else {
+                      void confirm(false);
+                    }
+                  }}
+                  disabled={phase === 'confirming'}
+                >
                   {phase === 'confirming' ? (
                     t.confirming
                   ) : price === 0 ? (
@@ -797,6 +900,24 @@ export function PurchasePage({
           </Card>
         </Container>
       </section>
+      {effectiveMismatch ? (
+        <GradeMismatchConfirmDialog
+          open={mismatchOpen}
+          itemType="course"
+          itemTitle={courseTitle}
+          studentGrade={effectiveMismatch.studentGrade}
+          targetGrade={effectiveMismatch.targetGrade}
+          pricePiastres={finalPrice}
+          lang={lang}
+          busy={phase === 'confirming'}
+          onCancel={() => setMismatchOpen(false)}
+          onBrowseOwnGrade={() => {
+            setMismatchOpen(false);
+            go(`#/courses?grade=${encodeURIComponent(effectiveMismatch.studentGrade)}`);
+          }}
+          onConfirm={() => void confirm(true)}
+        />
+      ) : null}
     </main>
   );
 }

@@ -1,7 +1,8 @@
 import { publicHref } from '../../../seo/paths';
 import { Card } from '../../../components/ui/Card';
 import { IconArrowEnd, IconCheck, IconPlay, IconUser } from '../../../components/ui/Icons';
-import { gradeLabel, localizeTeachingMonth } from '../../academic/model';
+import { localizeTeachingMonth } from '../../academic/model';
+import { GradeBadge } from '../../academic/GradeBadge';
 import type { Lang } from '../../../i18n';
 import type { PublicCourse } from '../types/models';
 import { CourseCover } from './CourseCover';
@@ -41,18 +42,21 @@ export function CourseCard({
             </span>
           ) : null}
           {course.academic?.grade ? (
-            <span className="pointer-events-none absolute start-2.5 top-2.5 hidden items-center gap-1.5 rounded-lg border border-border-strong bg-canvas/95 px-2.5 py-1 text-xs font-bold tabular-nums text-ink shadow-rest backdrop-blur-md sm:inline-flex">
-              {gradeLabel(course.academic.grade, lang)}
-              {course.academic.term ? ` · ${lang === 'ar' ? 'ترم' : 'Term'} ${course.academic.term}` : ''}
-            </span>
+            <div className="pointer-events-none absolute start-2.5 top-2.5 max-w-[calc(100%-5.5rem)]">
+              <GradeBadge
+                grade={course.academic.grade}
+                term={course.academic.term}
+                lang={lang}
+                overlay
+                size="sm"
+              />
+            </div>
           ) : null}
         </div>
         <div className="flex flex-1 flex-col gap-2.5 px-1 pt-0.5">
-          {[course.academic?.grade ? gradeLabel(course.academic.grade, lang) : null, subjectName, teacherName, kindOrMonth]
-            .filter(Boolean)
-            .length > 0 ? (
+          {[subjectName, teacherName, kindOrMonth].filter(Boolean).length > 0 ? (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-muted tabular-nums sm:hidden">
-              {[course.academic?.grade ? gradeLabel(course.academic.grade, lang) : null, subjectName, teacherName, kindOrMonth]
+              {[subjectName, teacherName, kindOrMonth]
                 .filter(Boolean)
                 .map((item, idx) => (
                   <span key={`${item}-${idx}`} className="inline-flex items-center gap-1.5">

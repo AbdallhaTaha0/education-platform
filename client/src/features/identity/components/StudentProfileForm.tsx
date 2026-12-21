@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { apiFetch, ApiError } from '../../../auth';
+import { apiFetch, ApiError, useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/Dialog';
@@ -23,6 +23,7 @@ interface Profile extends Omit<StudentDetails, 'nationalId'> {
 
 export function StudentProfileForm({ studentId }: { studentId?: string }): JSX.Element {
   const { lang } = useLang();
+  const { reload } = useAuth();
   const ar = lang === 'ar';
   const admin = Boolean(studentId);
   const path = admin ? `/admin/students/${studentId}/profile` : '/auth/student-profile';
@@ -103,6 +104,9 @@ export function StudentProfileForm({ studentId }: { studentId?: string }): JSX.E
       setValue(next);
       setBaseline(JSON.stringify({ value: next, displayName: admin ? nextName : '' }));
       setSuccess(true);
+      if (!admin) {
+        void reload();
+      }
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined;
       setErrorCode(code);

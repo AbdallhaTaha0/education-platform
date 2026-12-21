@@ -9,10 +9,11 @@ import { lockCourseRowShared } from '../../catalog/locks.js';
 import { rejectUnknownFields } from '../../catalog/validation.js';
 import { compensateEntry, lockWallet, postEntry } from '../ledger.js';
 import { assertIdempotencyKey, assertNonEmptyString } from '../money.js';
+import { checkGradeMismatch, loadStudentSchoolYear, type CanonicalGrade } from './grade-match.js';
 import type { PurchaseInput } from '../types.js';
 
 const DAY_MS = 86_400_000;
-const PURCHASE_FIELDS = new Set(['planId', 'idempotencyKey', 'couponCode']);
+const PURCHASE_FIELDS = new Set(['planId', 'idempotencyKey', 'couponCode', 'confirmGradeMismatch']);
 
 /** Deterministic UUID derived from (scope, studentId, idempotencyKey) so retries
  * after a mid-flight D1 crash can detect an already-posted ledger debit and resume
@@ -110,6 +111,12 @@ export async function purchaseCourse(
     typeof input.couponCode === 'string' && input.couponCode.trim().length > 0
       ? input.couponCode.trim().toUpperCase()
       : null;
+  if (input.confirmGradeMismatch !== undefined && typeof input.confirmGradeMismatch !== 'boolean') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'confirmGradeMismatch must be a boolean.', {
+      field: 'confirmGradeMismatch',
+    });
+  }
+  const confirmGradeMismatch = input.confirmGradeMismatch === true;
   if (
     await prisma.packagePurchase.findUnique({
       where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
@@ -181,6 +188,7 @@ export async function purchaseCourse(
               slug: true,
               status: true,
               deletionRequestedAt: true,
+              grade: true,
               subjectId: true,
               teacherId: true,
               subject: { select: { nameAr: true, nameEn: true } },
@@ -191,6 +199,23 @@ export async function purchaseCourse(
       });
       if (!plan || plan.course.status !== 'PUBLISHED' || plan.course.deletionRequestedAt !== null) {
         throw new ApiError(404, 'NOT_FOUND', 'This plan is not available for purchase.');
+      }
+      const studentSchoolYear = await loadStudentSchoolYear(tx, studentId);
+      const gradeCheck = checkGradeMismatch(studentSchoolYear, plan.course.grade);
+      let confirmedMismatch: { studentGrade: CanonicalGrade; courseGrade: CanonicalGrade } | null = null;
+      if (gradeCheck.mismatch) {
+        if (!confirmGradeMismatch) {
+          throw new ApiError(
+            409,
+            'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+            'This course belongs to a different grade than your registered grade. Explicit confirmation is required.',
+            { studentGrade: gradeCheck.studentGrade, courseGrade: gradeCheck.targetGrade },
+          );
+        }
+        confirmedMismatch = {
+          studentGrade: gradeCheck.studentGrade,
+          courseGrade: gradeCheck.targetGrade,
+        };
       }
       const wallet = await lockWallet(tx, studentId);
       if (
@@ -431,6 +456,13 @@ export async function purchaseCourse(
           originalPricePiastres: plan.currentPricePiastres,
           ...(appliedCoupon
             ? { couponCode: appliedCoupon.code, discountPiastres: appliedCoupon.discountPiastres }
+            : {}),
+          ...(confirmedMismatch
+            ? {
+                gradeMismatchConfirmed: true,
+                studentGrade: confirmedMismatch.studentGrade,
+                courseGrade: confirmedMismatch.courseGrade,
+              }
             : {}),
           durationDays: plan.durationDays,
         },

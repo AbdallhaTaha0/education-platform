@@ -9,8 +9,10 @@ import { Loading, Notice, EmptyState } from '../../components/ui/Notice';
 import { Button } from '../../components/ui/Button';
 import { PaginatedCollection } from '../../components/ui/Pagination';
 import { useOwnedCourseIds } from '../catalog/hooks/useOwnedCourseIds';
+import { CourseCover } from '../catalog/components/CourseCover';
 import { formatEgp } from '../catalog/types/models';
-import { displayDeadline, gradeLabel, localizeTeachingMonth, resolvePublicSlots, termLabel } from './model';
+import { displayDeadline, localizeTeachingMonth, resolvePublicSlots } from './model';
+import { GradeBadge } from './GradeBadge';
 import { packageHistory, publicPackages, type SchoolPackage } from './api';
 
 export function PackageCards({
@@ -160,8 +162,32 @@ export function PackageCards({
             return (
               <Card
                 key={p.id}
-                className="flex h-full flex-col gap-3 rounded-2xl border-border bg-surface !p-5 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60"
+                className="group flex h-full flex-col gap-3 overflow-hidden rounded-2xl border-border bg-surface !p-4 text-start transition-[border-color,transform] duration-200 ease-[var(--ease-out)] hover:-translate-y-0.5 hover:border-primary-strong/60"
               >
+                <div className="relative overflow-hidden rounded-xl">
+                  <CourseCover
+                    path={p.coverUrl}
+                    title={ar ? p.titleAr : p.titleEn}
+                    subtitle={p.subject ? (ar ? p.subject.nameAr : p.subject.nameEn) : null}
+                  />
+                  {p.grade ? (
+                    <div className="pointer-events-none absolute start-2.5 top-2.5 max-w-[calc(100%-5.5rem)]">
+                      <GradeBadge
+                        grade={p.grade}
+                        term={p.term}
+                        lang={lang}
+                        overlay
+                        size="sm"
+                      />
+                    </div>
+                  ) : null}
+                  {owned ? (
+                    <span className="pointer-events-none absolute end-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg border border-success-fg/40 bg-success-bg/95 px-2.5 py-1 text-xs font-extrabold text-success-fg shadow-rest backdrop-blur-md">
+                      <IconCheck size={13} />
+                      <span>{ar ? 'مشترك' : 'Owned'}</span>
+                    </span>
+                  ) : null}
+                </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-field px-2.5 py-0.5 text-xs font-bold tabular-nums text-ink">
                     <IconPackage size={13} className="text-primary-strong" />
@@ -171,21 +197,9 @@ export function PackageCards({
                         : `${slots.length || 3} ${slots.length === 1 ? 'course' : 'months'} · One payment`}
                     </span>
                   </span>
-                  {owned ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-success-fg/40 bg-success-bg px-2.5 py-0.5 text-xs font-extrabold text-success-fg">
-                      <IconCheck size={12} />
-                      <span>{ar ? 'مشترك' : 'Owned'}</span>
-                    </span>
-                  ) : null}
                   {isPresale ? (
                     <span className="inline-flex items-center rounded-full border border-pending-fg/35 bg-pending-bg px-2.5 py-0.5 text-xs font-bold text-pending-fg">
                       {t.packagePresaleBadge}
-                    </span>
-                  ) : null}
-                  {p.grade ? (
-                    <span className="inline-flex items-center rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-semibold text-ink">
-                      {gradeLabel(p.grade, lang)}
-                      {p.term ? ` · ${termLabel(p.term, lang)}` : ''}
                     </span>
                   ) : null}
                   {p.subject ? (

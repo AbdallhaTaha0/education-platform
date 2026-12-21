@@ -28,6 +28,8 @@ import type {
   AdminSubject,
   AdminTeacher,
 } from '../catalog/types/models';
+import { prepareCoursePhoto, type CoursePhoto } from '../catalog/api/coursePhoto';
+import { CourseCover } from '../catalog/components/CourseCover';
 import { adminPackages, deleteSchoolPackage, saveSchoolPackage, type AdminPackage } from './api';
 import {
   buildPackagePayload,
@@ -98,6 +100,9 @@ export function AdminPackagesPage(): JSX.Element {
   const [teachers, setTeachers] = useState<AdminTeacher[]>([]);
   const [form, setForm] = useState<PackageFormState>(() => createBlankForm());
   const [editing, setEditing] = useState<AdminPackage | null>(null);
+  const [coverPhoto, setCoverPhoto] = useState<CoursePhoto | null>(null);
+  const [removeCover, setRemoveCover] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -125,7 +130,10 @@ export function AdminPackagesPage(): JSX.Element {
   const [deleteTarget, setDeleteTarget] = useState<AdminPackage | null>(null);
   const baseline = useRef<PackageFormState>(createBlankForm());
   const confirmDiscard = useUnsavedChanges(
-    showForm && JSON.stringify(form) !== JSON.stringify(baseline.current),
+    showForm &&
+      (JSON.stringify(form) !== JSON.stringify(baseline.current) ||
+        coverPhoto !== null ||
+        removeCover),
     ar
       ? 'في تعديلات على الباقة لسه ما اتحفظتش. متأكد إنك عايز تخرج من غير حفظ؟'
       : 'Package changes are unsaved. Leave without saving?',
@@ -162,6 +170,9 @@ export function AdminPackagesPage(): JSX.Element {
       if (!ok) return;
       const next = createBlankForm();
       setEditing(null);
+      setCoverPhoto(null);
+      setRemoveCover(false);
+      setPhotoError('');
       baseline.current = next;
       setForm(next);
       setFieldError(null);
@@ -176,6 +187,9 @@ export function AdminPackagesPage(): JSX.Element {
     if (!(await confirmDiscard())) return;
     setShowForm(true);
     setEditing(p);
+    setCoverPhoto(null);
+    setRemoveCover(false);
+    setPhotoError('');
     setError('');
     setErrorDetail('');
     setFieldError(null);
@@ -280,11 +294,20 @@ export function AdminPackagesPage(): JSX.Element {
       return;
     }
 
+    if (coverPhoto) {
+      body.coverImage = coverPhoto;
+    } else if (removeCover && editing?.coverUrl) {
+      body.coverImage = null;
+    }
+
     setBusy(true);
     try {
       const wasEditing = editing !== null;
       await saveSchoolPackage(editing?.id ?? null, body);
       setEditing(null);
+      setCoverPhoto(null);
+      setRemoveCover(false);
+      setPhotoError('');
       const next = createBlankForm();
       setForm(next);
       baseline.current = next;
@@ -625,6 +648,75 @@ export function AdminPackagesPage(): JSX.Element {
                             ) : null}
                           </Field>
                         ))}
+                      </div>
+
+                      <div className="rounded-xl border border-border bg-field/60 p-4">
+                        <p className="mb-3 text-sm font-bold text-ink">
+                          {ar ? 'صورة غلاف الباقة (اختياري)' : 'Package cover photo (optional)'}
+                        </p>
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                          <div className="w-full max-w-[260px] shrink-0 overflow-hidden rounded-xl">
+                            {coverPhoto ? (
+                              <img
+                                src={`data:${coverPhoto.mime};base64,${coverPhoto.base64}`}
+                                alt={ar ? form.titleAr || 'معاينة غلاف الباقة' : form.titleEn || 'Package cover preview'}
+                                className="aspect-video w-full rounded-xl border border-border object-cover"
+                              />
+                            ) : (
+                              <CourseCover
+                                path={removeCover ? null : editing?.coverUrl}
+                                title={ar ? form.titleAr || 'باقة' : form.titleEn || 'Package'}
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-2.5">
+                            <input
+                              id="pkg-cover-input"
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              className="block w-full text-xs text-muted file:me-3 file:cursor-pointer file:rounded-control file:border file:border-border-strong file:bg-surface file:px-3 file:py-2 file:text-xs file:font-bold file:text-ink hover:file:bg-elevated"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                setPhotoError('');
+                                try {
+                                  const prepared = await prepareCoursePhoto(file);
+                                  setCoverPhoto(prepared);
+                                  setRemoveCover(false);
+                                } catch {
+                                  setPhotoError(
+                                    ar
+                                      ? 'اختر صورة صالحة (JPEG / PNG / WebP) بحجم معقول.'
+                                      : 'Choose a valid image (JPEG / PNG / WebP).',
+                                  );
+                                }
+                              }}
+                            />
+                            <p className="text-xs text-muted">
+                              {ar
+                                ? 'لو لم ترفع صورة، سيُعرض تلقائيًا غلاف أول كورس متاح داخل الباقة.'
+                                : 'If left empty, the cover of the first available course in this package is used automatically.'}
+                            </p>
+                            {coverPhoto || (editing?.coverUrl && !removeCover) ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCoverPhoto(null);
+                                  if (editing?.coverUrl) setRemoveCover(true);
+                                }}
+                                className="inline-flex min-h-[38px] items-center rounded-control border border-error-fg/45 bg-error-bg px-3 py-1.5 text-xs font-bold text-error-fg transition-colors hover:border-error-fg"
+                              >
+                                {ar ? 'إزالة الصورة' : 'Remove photo'}
+                              </button>
+                            ) : null}
+                            {photoError ? (
+                              <p role="alert" className="text-xs font-bold text-error-fg">
+                                {photoError}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
                       </div>
 
                       <div className="grid gap-4 sm:grid-cols-2">

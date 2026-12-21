@@ -8,6 +8,7 @@ export async function purchaseCourse(
   planId: string,
   idempotencyKey: string,
   couponCode?: string,
+  confirmGradeMismatch?: boolean,
 ): Promise<PurchaseReceipt> {
   const body = await apiFetch<{ data: PurchaseReceipt }>('/wallet/purchases', {
     method: 'POST',
@@ -16,6 +17,7 @@ export async function purchaseCourse(
       planId,
       idempotencyKey,
       ...(couponCode ? { couponCode } : {}),
+      ...(confirmGradeMismatch ? { confirmGradeMismatch: true } : {}),
     },
   });
   return body.data;

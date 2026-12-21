@@ -20,6 +20,7 @@ export interface SafeUser {
   phone: string;
   displayName: string;
   role: 'STUDENT' | 'ADMIN';
+  schoolYear?: string | null;
   createdAt: string;
   mustChangePassword?: boolean;
   legalConsentAt?: string | null;
