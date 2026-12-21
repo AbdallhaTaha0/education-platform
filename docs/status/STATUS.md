@@ -8,14 +8,14 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 2.3
+version: 2.4
 date: 2026-12-21
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production (`D-008`, `D-010`, `D-011`, `D-012` live) — `T-023` UX Sweep Ready for Tier 3 Deploy
-- **Health:** On Track (`T-023` verified & `role-judge` **`ACCEPTED`** — `judge-ux-sweep-001.md`; `origin/main` updated; awaiting explicit **Tier 3** approval to deploy to `https://fayqedu.com` — no D1 migration needed)
+- **Stage:** Production — Auto-Linked Packages, Hard-Delete, UX Refactors, Google Register Fix & UX Sweep Live (`D-008`, `D-010`, `D-011`, `D-012`, `D-013`)
+- **Health:** On Track (All live smoke checks HTTP `200`; Worker Version ID `8db5c00f-ce0a-408f-9edf-79d02707e604`)
 - **Last Updated:** 2026-12-21
 
 ## Done
@@ -69,15 +69,16 @@ date: 2026-12-21
   - **Purchase, Packages & Wallet:** `PurchasePage` coupon box always shown when `price > 0`, `OfferPage` admin student-only guard, `PackagePage` calm owned state + partial-ownership badges + Enter-submit coupon form + checkout return cleanup, `PackageCards` owned state (0 anon requests), `RechargePage` auth guard + `useUnsavedChanges` + return-to-checkout link, package-aware `WalletPage` return label.
   - **Learning, Dashboard, Notifications & Admin:** `AssessmentPage` `CODING`/`PROGRAM` answered-state submit fix + `useUnsavedChanges` + `PENDING_REVIEW` preview snapshot + non-`replace` post-pass navigation, `CourseLearningPage` mobile assessments tab switch + `SUBSCRIPTION_REQUIRED` guard/copy, `DashboardPage` learnable hero filter + upcoming slot package links, `NotificationEntry` `ASSESSMENT_APPROVED` copy, `NotificationsPage` admin labels + read-on-click, `AccountProfile` admin copy, `AdminPackagesPage` scroll-to-form + success feedback, `AdminDetailPage`/`DeletionPanel` recovery links.
   - Verified: server `66/66` (`907/907`), `typecheck`/`build` exit `0`; client `typecheck` exit `0`, `62/62` (`502/502` Vitest + `10/10` patch), `build:cloudflare` exit `0`; `wrangler deploy --dry-run` exit `0` (`13075.50 KiB` / gzip `2789.85 KiB`); `gitleaks` (`.gitleaks.toml`) `0` leaks.
+  - Deployed live (`D-013`): Worker Version ID `8db5c00f-ce0a-408f-9edf-79d02707e604` (`102 ms` startup, `38` updated static assets, `46` already uploaded, no D1 migration); smoke checks passed (`GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200` D1 `20 ms` / KV `45 ms`, `GET /api/catalog/packages` `200`).
 
 ## In Progress
-- None (`T-023` pushed to `origin/main`).
+- None.
 
 ## Blocked
-- Deploying `T-023` to `https://fayqedu.com` awaits explicit **Tier 3** Owner approval (no D1 migration needed).
+- None.
 
 ## Decisions Needed
-- **Tier 3 Deploy Approval:** Approve deploying `T-023` (23-item UX, redirect & best-practices sweep) to `https://fayqedu.com`.
+- None.
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).
