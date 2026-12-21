@@ -4,7 +4,7 @@ status: approved
 inputs:
   - PROJECT.md
   - docs/04-risk/risk-register.md
-version: 1.7
+version: 1.8
 date: 2026-12-21
 ---
 
@@ -25,3 +25,4 @@ date: 2026-12-21
 | D-011 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-021` (`main @ 70e1d36`, 2-step Google registration + consistent owned-course `Open course` UX; zero backend/DB changes) to `https://fayqedu.com` via local `wrangler deploy` | All client checks (`62/62` / `500/500`), Cloudflare build, Wrangler dry-run, `gitleaks`, and `role-judge` (`judge-ux-refactors-001.md` v1.1) **`ACCEPTED`** | Owner (explicit session approval: "Deploy") | `docs/handoffs/judge-ux-refactors-001.md` |
 | D-012 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-022` (`main @ d4d2509`, block already-registered Google accounts during register & return to Verify with Google Step 1; no D1 migration) to `https://fayqedu.com` via local `wrangler deploy` | Server targeted Vitest (`12/12`), `typecheck`/`build`, client (`62/62` / `501/501`), Cloudflare build, Wrangler dry-run, `gitleaks`, and `role-judge` (`judge-google-register-exists-001.md`) **`ACCEPTED`** | Owner (explicit session approval: "Deploy") | `docs/handoffs/judge-google-register-exists-001.md` |
 | D-013 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-023` (`main @ b55ed73`, 23-item UX, redirect & best-practices sweep; no D1 migration) to `https://fayqedu.com` via local `wrangler deploy` | Server (`66/66` / `907/907`, `typecheck`/`build`), client (`62/62` / `502/502` + `10/10` patch, `build:cloudflare`), Wrangler dry-run, `gitleaks` (`0` leaks), and `role-judge` (`judge-ux-sweep-001.md`) **`ACCEPTED`** | Owner (explicit session approval: "Deploy") | `docs/handoffs/judge-ux-sweep-001.md` |
+| D-014 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `main @ 9521cdf` (`T-024` smart routing + `2dc516c` landing page redesign; no D1 migration), followed by `81fdb32` (`isSsrPath` Worker forwarding fix caught by live `/wallet` & `/packages` checks) to `https://fayqedu.com` via local `wrangler deploy` | Server (`66/66` / `918/918` + `worker-runtime`/`seo-public` `59/59`), client (`63/63` / `510/510` + `10/10` patch), builds, dry-run, `gitleaks` (`0` leaks), `role-judge` (`judge-smart-routing-001.md` v1.1 **`ACCEPTED`**), and all 6 live smoke & redirect checks pass | Owner (explicit session approval: "Deploy") | `docs/handoffs/judge-smart-routing-001.md` |
