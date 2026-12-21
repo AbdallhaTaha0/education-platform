@@ -14,11 +14,12 @@ date: 2026-12-21
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Paymob Unified Checkout Live, Zero Manual-Verification Copy (`D-015`–`D-018`, `PAYMOB_ENABLED = "false"`)
-- **Health:** On Track (All live copy, redirect, package SSR & API checks pass; Worker Version ID `03f260e6-6d80-4030-ac23-8bf6ea131100`)
+- **Stage:** Production — Paymob Unified Checkout Hardened & Live (`D-015`–`D-019`, `PAYMOB_ENABLED = "false"`)
+- **Health:** On Track (All live checks pass; Worker Version ID `f03cd98a-e9ac-4bdf-b3e0-7706fe84f615`)
 - **Last Updated:** 2026-12-21
 
 ## Done
+- Deployed `main @ bfdc853` (`D-019` — fixed `HIGH-1` crash-safe `fulfillPaidPackage`, `HIGH-2` cross-grade `GradeMismatchConfirmDialog` in `CheckoutPage`, `MEDIUM-1` post-paid refund/void webhook audit logging, `MEDIUM-2` `?coupon=` auto-apply, `cloudflare-d1-platform.test.ts` `60s` timeout; `paymob-d1` `8/8`, `cloudflare-d1-platform` `7/7`, `auto-linked-packages` `9/9`, `coupon-d1` `5/5`, client `64/64` / `530/530`): Worker Version ID `f03cd98a-e9ac-4bdf-b3e0-7706fe84f615` (`50 ms` startup, `38` assets uploaded, `7023.79 KiB` / gzip `1730.89 KiB`).
 - Deployed `main @ 4fc6886` (`D-018` — removed all manual-verification/InstaPay/Vodafone Cash copy, unified 0 EGP/100% coupon/voucher-credit checkout, Paymob `ALREADY_SUBSCRIBED` distinct-course guard & referral reward parity, full server `71/71` + `5/5` D1 integration & client `64/64` green; no D1 migration): Worker Version ID `03f260e6-6d80-4030-ac23-8bf6ea131100` (`204 ms` startup, `39` assets uploaded, `7021.89 KiB` / gzip `1730.54 KiB`).
 - Deployed `main @ 1b1f5d0` (`D-017` — disabled student `#/wallet/recharge` routing redirecting to `/courses`, removed manual recharge UI & old wallet-checkout CTAs, made `#/checkout` Paymob-only; no D1 migration): Worker Version ID `d7244129-cd89-4273-ac86-7327d1069e6a` (`133 ms` startup, `39` assets uploaded, `7022.22 KiB` / gzip `1730.55 KiB`).
 - Completed & Deployed `T-025`–`T-029` — Paymob compliance pages, Footer payment logos, Unified Checkout, Accept Intention API & HMAC-SHA512 webhook (`D-015`, `D-016`, `docs/handoffs/judge-paymob-checkout-001.md` **`ACCEPTED`**):
