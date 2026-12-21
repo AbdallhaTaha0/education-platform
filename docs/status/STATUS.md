@@ -92,10 +92,10 @@ date: 2026-12-21
   - Live checks passed: `GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200` (D1 `19 ms` / KV `47 ms`), `GET /api/catalog/packages` `200`, `GET /wallet` `302` → `/ar#/wallet` (`X-Robots-Tag: noindex, follow`), `GET /packages` `308` → `/ar/courses`.
 
 ## In Progress
-- None.
+- `T-030` (`role-judge` payment gate security audit, Iteration 1): **`REJECTED`** in `docs/handoffs/judge-paymob-security-002.md` (`0` Blocker, `3` Major, `3` Minor; live `PAYMOB_ENABLED = "false"` remains safely gated). Assigned rework stub `T-031` (`SEC-01` `CheckoutPage` `courseGrade`/`packageGrade` field bug, `SEC-02` `startPaymobCheckout` `rejectUnknownFields` + `checkGradeMismatch` + presale coverage parity, `SEC-03` gate dormant manual-recharge API routes & `8mb` body parser).
 
 ## Blocked
-- None.
+- Flipping `PAYMOB_ENABLED = "true"` is gated on completing `T-031` + `role-judge` Iteration 2 **`ACCEPTED`** verdict (in addition to Paymob website review approval & keys).
 
 ## Decisions Needed
 - None (awaiting Paymob website review approval; once keys arrive, follow `docs/07-operations/paymob-onboarding-and-integration.md` to set secrets via `wrangler secret put` and flip `PAYMOB_ENABLED = "true"`).
