@@ -4,8 +4,8 @@ status: approved
 inputs:
   - PROJECT.md
   - docs/04-risk/risk-register.md
-version: 1.3
-date: 2026-12-20
+version: 1.4
+date: 2026-12-21
 ---
 
 # Project Decision Log: education-platform (FAYQ)
@@ -21,3 +21,4 @@ date: 2026-12-20
 | D-007 | 2026-12-20 | Tier 2 | Owner approved Option A for Auto-Linked Pre-Creation Course Packages: `ADR-0002` v1.1 slot-based architecture (`PackageMember` & `PackagePurchaseItem` PK rebuild to `(parentId, position)` with nullable `courseId`, `Subscription.courseId NOT NULL` preserved, `PackagePurchase` never rebuilt), forward-only D1 migration `0012_auto_linked_packages.sql`, auto-rebind on archive/delete, snapshot-protected post-sale edits, and additive `PackagePurchase.completedAt` marker; implementation on branch `feat/auto-linked-packages` only (production D1 migration & deploy remain Tier 3 after staging backup/restore rehearsal `APK-13`) | Meets all 30 PRD acceptance criteria, avoids blast radius across 12+ `Subscription` consumers, and closes all 8 design-stage High risks to Low once implemented | Owner (explicit session approval: "Approve Option A") | `docs/03-architecture/adr/adr-0002-auto-linked-package-slots.md`, `docs/03-architecture/auto-linked-packages-migration.md`, `docs/handoffs/judge-design-001.md` |
 | D-008 | 2026-12-20 | Tier 3 | Owner explicitly authorized applying `server/migrations/0012_auto_linked_packages.sql` to remote production D1 (`fayq-platform-db`) and deploying the verified `main @ 7cad002` Worker bundle to `https://fayqedu.com` via local `wrangler deploy` following `APK-13` rehearsal & live AR/EN browser E2E `PASS` | Production has `0` legacy package rows, `PF-01`–`PF-06` clean, `< 6 s` restore rollback verified, and all code/security/QA/judge gates **`ACCEPTED`** | Owner (explicit session approval: "Approve Option A Go production") | `docs/05-test/apk-13-rehearsal-report.md`, `docs/handoffs/judge-packages-001.md` |
 | D-009 | 2026-12-20 | Tier 3 | Owner explicitly approved rewriting `Codex <codex@users.noreply.github.com>` author/committer metadata on `main` to `AbdallhaTaha0 <AT010Abdallha@gmail.com>` and force-pushing `origin/main` via `--force-with-lease` (`deployment`, `dev`, and `testing` untouched) | Removes `codex` from GitHub's Contributors list with identical tree SHA (`04c1bc8abb3f8447570cb7cb3ade90284589a225`) and zero production redeploy | Owner (explicit session approval: "Approve Option A") | `git shortlog -sne main` |
+| D-010 | 2026-12-21 | Tier 3 | Owner explicitly authorized deploying `T-020` (`main @ c8cd46b`, guarded hard-delete of 0-purchase packages; no D1 migration needed) to `https://fayqedu.com` via local `wrangler deploy` | All tests, builds, `gitleaks`, and `role-judge` (`judge-package-delete-001.md`) **`ACCEPTED`** | Owner (explicit session approval: "deploy") | `docs/handoffs/judge-package-delete-001.md` |
