@@ -118,6 +118,39 @@ export function CheckoutResultPage({
                 </a>
               </div>
             </>
+          ) : payment?.status === 'PAID' && payment.failureReason === 'DUPLICATE_PAYMENT_NEEDS_REFUND' ? (
+            <>
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pending-bg text-pending-fg">
+                  <IconInfo size={22} />
+                </span>
+                <div className="space-y-1">
+                  <h1 className="text-2xl font-extrabold text-ink">
+                    {ar ? 'لديك اشتراك نشط بالفعل — تم تسجيل دفعة مكررة للاسترجاع' : 'Already subscribed — duplicate payment flagged for refund'}
+                  </h1>
+                  <p className="text-sm text-muted">
+                    {ar
+                      ? `رقم الطلب: ${payment.merchantOrderId}. اشتراكك الأول نشط بالفعل، وقد تم تعليم هذه العملية المكررة للمراجعة والاسترجاع الكامل من الإدارة.`
+                      : `Order: ${payment.merchantOrderId}. Your original subscription is already active, and this duplicate payment has been flagged for full refund by our team.`}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href="#/dashboard"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline hover:bg-primary-hover"
+                >
+                  <span>{ar ? 'افتح لوحة الطالب' : 'Open dashboard'}</span>
+                  <IconArrowEnd size={16} />
+                </a>
+                <a
+                  href="#/purchases"
+                  className="inline-flex min-h-[44px] items-center rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline hover:border-primary-strong"
+                >
+                  {ar ? 'سجل المشتريات' : 'Purchase history'}
+                </a>
+              </div>
+            </>
           ) : payment?.status === 'PAID' ? (
             <>
               <div className="flex items-start gap-3">

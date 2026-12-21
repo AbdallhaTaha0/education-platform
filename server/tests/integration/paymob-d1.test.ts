@@ -764,5 +764,45 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
       where: { action: 'PAYMOB_DUPLICATE_PAYMENT_CAPTURED', entityId: order2.paymentId },
     });
     expect(audit).not.toBeNull();
+
+    // INT-3: refunding the duplicate payment clears failureReason and leaves order1's subscription active.
+    const adminForDupId = randomUUID();
+    const adminDupHash = await hashPassword('DupAdmin#2026', {
+      memoryKb: 1024,
+      timeCost: 1,
+      parallelism: 1,
+      pepper: 'pepper-dup',
+    });
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${adminForDupId}','admin-dup@fayq.local','+201000000133','Dup Admin','${adminDupHash}','ADMIN','${nowIso}','${nowIso}')`,
+    );
+    const refundDup = await adminRefundPaymobPayment(
+      prisma,
+      cfg,
+      {
+        paymentId: order2.paymentId,
+        adminUserId: adminForDupId,
+        body: { adminPassword: 'DupAdmin#2026', reason: 'Duplicate cross-tab payment refund' },
+        passwordPepper: 'pepper-dup',
+      },
+      async () =>
+        new Response(JSON.stringify({ id: 90099, success: true, is_refunded: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    expect(refundDup).toMatchObject({
+      alreadyRefunded: false,
+      status: 'REFUNDED',
+      revokedSubscriptionsCount: 0,
+      cancelledUpcomingSlotsCount: 0,
+    });
+    const clearedDup = await prisma.paymobPayment.findUniqueOrThrow({ where: { id: order2.paymentId } });
+    expect(clearedDup.status).toBe('REFUNDED');
+    expect(clearedDup.failureReason).toBeNull();
+    // Legitimate subscription from order1 remains active.
+    expect(
+      await prisma.subscription.count({ where: { studentId: dblStudentId, courseId, revokedAt: null } }),
+    ).toBe(1);
   });
 });

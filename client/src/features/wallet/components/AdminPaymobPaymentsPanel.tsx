@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -15,7 +15,7 @@ import {
   type AdminPaymobPaymentRow,
 } from '../../purchase/api/paymob';
 
-const STATUS_OPTIONS = ['', 'PAID', 'REFUNDED', 'VOIDED', 'PENDING', 'FAILED'] as const;
+const STATUS_OPTIONS = ['', 'PAID', 'REFUNDED', 'VOIDED', 'PENDING', 'EXPIRED', 'FAILED'] as const;
 
 export function canRefundPaymobPayment(
   row: Pick<AdminPaymobPaymentRow, 'status' | 'paymobTransactionId'>,
@@ -54,6 +54,7 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
   const [adminPassword, setAdminPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState('');
+  const refundBusyRef = useRef(false);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -101,7 +102,7 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
   }
 
   async function submitRefund(): Promise<void> {
-    if (!target || busy) return;
+    if (!target || busy || refundBusyRef.current) return;
     const cleanReason = reason.trim();
     if (!cleanReason) {
       setDialogError(ar ? 'يرجى كتابة سبب الاسترجاع.' : 'Please enter a refund reason.');
@@ -112,6 +113,7 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
       return;
     }
 
+    refundBusyRef.current = true;
     setBusy(true);
     setDialogError('');
     setFeedback('');
@@ -124,9 +126,13 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
       setTarget(null);
       setAdminPassword('');
       setFeedback(
-        ar
-          ? `تم تنفيذ ${mode === 'VOID' ? 'الإلغاء (Void)' : 'الاسترجاع'} للطلب ${res.merchantOrderId}. الاشتراكات الملغاة: ${res.revokedSubscriptionsCount} · الحصص القادمة الملغاة: ${res.cancelledUpcomingSlotsCount}.`
-          : `${mode === 'VOID' ? 'Void' : 'Refund'} completed for ${res.merchantOrderId}. Revoked subscriptions: ${res.revokedSubscriptionsCount} · Cancelled upcoming slots: ${res.cancelledUpcomingSlotsCount}.`,
+        res.alreadyRefunded
+          ? ar
+            ? `الطلب ${res.merchantOrderId} تم استرجاعه أو إلغاؤه مسبقًا (${paymobStatusLabel(res.status, true)}).`
+            : `Order ${res.merchantOrderId} was already refunded or voided (${paymobStatusLabel(res.status, false)}).`
+          : ar
+            ? `تم تنفيذ ${mode === 'VOID' ? 'الإلغاء (Void)' : 'الاسترجاع'} للطلب ${res.merchantOrderId}. الاشتراكات الملغاة: ${res.revokedSubscriptionsCount} · الحصص القادمة الملغاة: ${res.cancelledUpcomingSlotsCount}.`
+            : `${mode === 'VOID' ? 'Void' : 'Refund'} completed for ${res.merchantOrderId}. Revoked subscriptions: ${res.revokedSubscriptionsCount} · Cancelled upcoming slots: ${res.cancelledUpcomingSlotsCount}.`,
       );
       await reload();
     } catch (err) {
@@ -153,6 +159,7 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
                   : 'Unable to process the refund right now.',
       );
     } finally {
+      refundBusyRef.current = false;
       setBusy(false);
     }
   }
@@ -204,7 +211,7 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
                     <span className="rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-bold text-ink">
                       {paymobStatusLabel(row.status, ar)}
                     </span>
-                    {row.failureReason === 'DUPLICATE_PAYMENT_NEEDS_REFUND' ? (
+                    {row.status === 'PAID' && row.failureReason === 'DUPLICATE_PAYMENT_NEEDS_REFUND' ? (
                       <span className="rounded-full border border-error-fg/50 bg-error-bg px-2.5 py-0.5 text-xs font-bold text-error-fg">
                         {ar ? 'دفع مكرر — يحتاج استرجاع' : 'Duplicate payment — needs refund'}
                       </span>

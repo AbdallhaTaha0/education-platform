@@ -736,6 +736,7 @@ export async function handlePaymobWebhook(
             refundedAmountPiastres,
             refundTransactionId: paymobTxId,
             refundReason: isRefunded ? 'PAYMOB_WEBHOOK_REFUND' : 'PAYMOB_WEBHOOK_VOID',
+            failureReason: null,
           },
         });
         await auditBestEffort(prisma, {
@@ -1170,6 +1171,7 @@ export async function adminRefundPaymobPayment(
         refundTransactionId: gatewayResult.transactionId,
         refundReason: reason,
         refundedByUserId: input.adminUserId,
+        failureReason: null,
       },
     });
 
