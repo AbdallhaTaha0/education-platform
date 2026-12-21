@@ -82,7 +82,7 @@ export function HomeCourseCarousel({
     setCanPrev(rawLeft > 8);
     setCanNext(rawLeft < maxScroll - 8);
     const firstCard = track.querySelector<HTMLElement>('[data-carousel-card]');
-    const step = (firstCard?.offsetWidth ?? 340) + 18;
+    const step = (firstCard?.offsetWidth ?? 340) + 20;
     if (step > 0) {
       const idx = Math.max(0, Math.min(visibleCourses.length - 1, Math.round(rawLeft / step)));
       setActiveIndex(idx);
@@ -116,7 +116,7 @@ export function HomeCourseCarousel({
     const track = trackRef.current;
     if (!track || visibleCourses.length === 0) return;
     const firstCard = track.querySelector<HTMLElement>('[data-carousel-card]');
-    const step = (firstCard?.offsetWidth ?? 340) + 18;
+    const step = (firstCard?.offsetWidth ?? 340) + 20;
     const delta = (ar ? -1 : 1) * direction * step;
     track.scrollBy({ left: delta, behavior: getScrollBehavior() });
     setActiveIndex((prev) =>
@@ -135,16 +135,20 @@ export function HomeCourseCarousel({
   return (
     <section
       id="catalog-section"
-      className="hl-section"
       aria-labelledby="catalog-title"
+      className="bg-[#f4f8fa] pt-11 pb-14 text-[#070a0d] min-[641px]:pt-[60px] min-[641px]:pb-[84px]"
     >
-      <div className="hl-wrap">
-        <div className="hl-section__head">
+      <div className="mx-auto w-full max-w-content px-4 min-[481px]:px-5">
+        <div className="mb-[22px] flex flex-wrap items-end justify-between gap-3 min-[641px]:mb-[30px] min-[641px]:gap-4">
           <div>
-            <h2 id="catalog-title" tabIndex={-1} className="hl-section__title">
+            <h2
+              id="catalog-title"
+              tabIndex={-1}
+              className="m-0 scroll-mt-[100px] text-[clamp(26px,3.1vw,38px)] font-black leading-[1.22]"
+            >
               {c('الكورسات المتاحة للاشتراك', 'Available courses')}
             </h2>
-            <p className="hl-section__sub">
+            <p className="mt-1.5 mb-0 text-base font-semibold text-[#384c5a]">
               {c(
                 'تصفّح كورسات الشرح الشهري والمراجعات حسب صفّك الدراسي بسعر ومدة اشتراك واضحين.',
                 'Browse monthly classes and exam revisions by grade with clear EGP pricing and access terms.',
@@ -152,54 +156,93 @@ export function HomeCourseCarousel({
             </p>
           </div>
 
-          <div className="hl-carousel-controls">
-            <div className="hl-grade-pills" role="group" aria-label={c('تصفية حسب الصف', 'Filter by grade')}>
-              {[
-                { value: '', label: c('الكل', 'All') },
-                { value: 'FIRST_SECONDARY', label: gradeLabel('FIRST_SECONDARY', lang) },
-                { value: 'SECOND_SECONDARY', label: gradeLabel('SECOND_SECONDARY', lang) },
-              ].map((opt) => (
-                <button
-                  key={opt.value || 'all'}
-                  type="button"
-                  aria-pressed={grade === opt.value}
-                  onClick={() => {
-                    onGradeChange(opt.value);
-                    setActiveIndex(0);
-                  }}
-                  className={`hl-grade-pill${grade === opt.value ? ' hl-grade-pill--active' : ''}`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
+          <div className="flex flex-wrap items-center gap-2.5">
             {visibleCourses.length > 1 ? (
-              <div className="hl-carousel-arrows" aria-label={c('التحكم في الكاروسيل', 'Carousel controls')}>
-                <span className="text-xs font-bold tabular-nums text-muted md:hidden" aria-live="polite">
+              <div className="inline-flex items-center gap-2" aria-label={c('التحكم في الكاروسيل', 'Carousel controls')}>
+                <span className="text-xs font-bold tabular-nums text-[#384c5a] md:hidden" aria-live="polite">
                   {activeIndex + 1} / {visibleCourses.length}
                 </span>
                 <button
                   type="button"
-                  className="hl-arrow-btn disabled:cursor-not-allowed disabled:opacity-40"
                   disabled={!canPrev}
                   onClick={() => scrollByCard(-1)}
                   aria-label={c('الكورس السابق', 'Previous course')}
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#071824]/15 bg-white text-[#070a0d] shadow-[var(--elev-light-card)] transition-colors duration-150 hover:border-[#006b7a] hover:bg-[#eef8fa] hover:text-[#006b7a] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <IconArrowStart size={18} />
                 </button>
                 <button
                   type="button"
-                  className="hl-arrow-btn disabled:cursor-not-allowed disabled:opacity-40"
                   disabled={!canNext}
                   onClick={() => scrollByCard(1)}
                   aria-label={c('الكورس التالي', 'Next course')}
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#071824]/15 bg-white text-[#070a0d] shadow-[var(--elev-light-card)] transition-colors duration-150 hover:border-[#006b7a] hover:bg-[#eef8fa] hover:text-[#006b7a] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <IconArrowEnd size={18} />
                 </button>
               </div>
             ) : null}
           </div>
+        </div>
+
+        <div
+          role="group"
+          aria-label={c('اختر الصف الدراسي', 'Choose your grade')}
+          className="mb-8 grid grid-cols-1 gap-3.5 min-[641px]:grid-cols-3 min-[641px]:gap-3 min-[961px]:gap-[18px]"
+        >
+          {[
+            {
+              value: '',
+              title: c('كل الصفوف', 'All grades'),
+              sub: c('استعرض كل الكورسات المتاحة', 'Browse all published courses'),
+              badge: '★',
+            },
+            {
+              value: 'FIRST_SECONDARY',
+              title: gradeLabel('FIRST_SECONDARY', lang),
+              sub: c('منهج البرمجة والذكاء الاصطناعي', 'Programming & AI curriculum'),
+              badge: ar ? '١' : '1',
+            },
+            {
+              value: 'SECOND_SECONDARY',
+              title: gradeLabel('SECOND_SECONDARY', lang),
+              sub: c('علوم البيانات والبرمجة التطبيقية', 'Data science & applied coding'),
+              badge: ar ? '٢' : '2',
+            },
+          ].map((opt) => {
+            const active = grade === opt.value;
+            return (
+              <button
+                key={opt.value || 'all'}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  onGradeChange(opt.value);
+                  setActiveIndex(0);
+                }}
+                className={`flex cursor-pointer items-center justify-between gap-3.5 rounded-[18px] border p-3.5 text-start transition-[transform,border-color,box-shadow,background-color] duration-200 hover:-translate-y-[3px] min-[961px]:px-[22px] min-[961px]:py-5 ${
+                  active
+                    ? 'border-[#070a0d] bg-[#070a0d] text-white shadow-[var(--elev-light-active)]'
+                    : 'border-[#071824]/[0.08] bg-white text-[#070a0d] shadow-[var(--elev-light-card)] hover:border-[#006b7a]/35 hover:shadow-[var(--elev-light-card-hover)]'
+                }`}
+              >
+                <div>
+                  <strong className="block text-base font-black min-[961px]:text-[19px]">{opt.title}</strong>
+                  <span className={`text-[13px] font-bold ${active ? 'text-[#00e5f5]' : 'text-[#435766]'}`}>
+                    {opt.sub}
+                  </span>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className={`grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[14px] text-lg font-black min-[961px]:h-[46px] min-[961px]:w-[46px] min-[961px]:text-xl ${
+                    active ? 'bg-[#00e5f5] text-[#070a0d]' : 'bg-[#e7f0f5] text-[#006b7a]'
+                  }`}
+                >
+                  {opt.badge}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {loading ? <Loading text={t.loading} /> : null}
@@ -227,10 +270,10 @@ export function HomeCourseCarousel({
             <div
               ref={trackRef}
               onScroll={syncCarouselScroll}
-              className="hl-carousel-track"
               role="region"
               aria-roledescription="carousel"
               aria-label={c('كاروسيل الكورسات', 'Courses carousel')}
+              className="hl-carousel-track flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-0.5 pt-1.5 pb-4"
             >
               {visibleCourses.map((course, idx) => {
                 const owned = ownedCourseIds.has(course.id);
@@ -249,8 +292,12 @@ export function HomeCourseCarousel({
                   ? `#/learn/${encodeURIComponent(course.slug)}`
                   : publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang);
                 return (
-                  <article key={course.id} className="hl-course-slide" data-carousel-card="">
-                    <div className="hl-course-slide__media">
+                  <article
+                    key={course.id}
+                    data-carousel-card=""
+                    className="group flex w-full flex-none snap-start flex-col overflow-hidden rounded-[20px] border border-[#071824]/[0.08] bg-white text-[#070a0d] shadow-[var(--elev-light-card)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-[#006b7a]/35 hover:shadow-[var(--elev-light-card-hover)] min-[720px]:w-[calc(50%-10px)] min-[960px]:w-[calc(33.333%-14px)]"
+                  >
+                    <div className="relative aspect-video overflow-hidden bg-[#0d141b]">
                       <img
                         src={coverSrc}
                         alt={ar ? course.titleAr : course.titleEn}
@@ -263,13 +310,14 @@ export function HomeCourseCarousel({
                             e.currentTarget.src = fallbackCover;
                           }
                         }}
+                        className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
-                      <div className="hl-course-slide__overlay">
-                        <span className="hl-media-pill">
+                      <div className="absolute start-3 top-3 flex flex-wrap gap-1.5">
+                        <span className="rounded-[10px] bg-[#070a0d]/[0.88] px-[11px] py-[5px] text-xs font-extrabold text-[#00e5f5] shadow-[0_4px_12px_rgba(0,0,0,0.25)] backdrop-blur-[8px]">
                           {gradeLabel(course.academic?.grade, lang)}
                         </span>
                         {course.subject ? (
-                          <span className="hl-media-pill">
+                          <span className="rounded-[10px] bg-[#070a0d]/[0.88] px-[11px] py-[5px] text-xs font-extrabold text-[#00e5f5] shadow-[0_4px_12px_rgba(0,0,0,0.25)] backdrop-blur-[8px]">
                             {ar ? course.subject.nameAr : course.subject.nameEn}
                           </span>
                         ) : null}
@@ -282,18 +330,18 @@ export function HomeCourseCarousel({
                       </div>
                     </div>
 
-                    <div className="hl-course-slide__body">
+                    <div className="flex flex-1 flex-col justify-between p-5">
                       <div>
-                        <h3 className="hl-course-slide__title">
+                        <h3 className="m-0 text-lg font-black leading-[1.38] text-[#070a0d]">
                           {ar ? course.titleAr : course.titleEn}
                         </h3>
-                        <p className="hl-course-slide__desc">
+                        <p className="mt-2 mb-0 line-clamp-3 text-sm leading-[1.65] text-[#3a4f5e]">
                           {ar ? course.descriptionAr : course.descriptionEn}
                         </p>
                       </div>
 
                       <div>
-                        <div className="hl-course-slide__meta">
+                        <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-[#e6eff4] pt-3.5">
                           {owned ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-success-fg">
                               <IconCheck size={14} />
@@ -302,14 +350,18 @@ export function HomeCourseCarousel({
                           ) : (
                             <>
                               <div>
-                                <span className="hl-price-main">{formatCoursePrice(course, lang)}</span>
+                                <span className="text-lg font-black tabular-nums text-[#006b7a]">
+                                  {formatCoursePrice(course, lang)}
+                                </span>
                                 {prevPrice ? (
-                                  <span className="hl-price-old">
+                                  <span className="ms-2 text-[13px] font-semibold tabular-nums text-[#6b7f8e] line-through">
                                     {ar ? `${Math.round(prevPrice / 100)} ج.م` : `${Math.round(prevPrice / 100)} EGP`}
                                   </span>
                                 ) : null}
                               </div>
-                              <span className="hl-access-text">{formatCourseAccess(course, lang)}</span>
+                              <span className="text-[12.5px] font-bold text-[#3a4f5e]">
+                                {formatCourseAccess(course, lang)}
+                              </span>
                             </>
                           )}
                         </div>
@@ -319,13 +371,13 @@ export function HomeCourseCarousel({
                             (owned ? c('افتح الكورس: ', 'Open course: ') : c('عرض تفاصيل الكورس: ', 'View course offer: ')) +
                             (ar ? course.titleAr : course.titleEn)
                           }
-                          className="hl-btn-primary hl-course-slide__cta"
                           onClick={(e) => {
                             if (!owned && href.startsWith('#')) {
                               e.preventDefault();
                               onSelectCourse(course.slug);
                             }
                           }}
+                          className="mt-3.5 inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border border-transparent bg-[#070a0d] px-5 text-sm font-extrabold text-white no-underline shadow-[0_1px_2px_rgba(7,24,36,0.18),0_8px_18px_-6px_rgba(7,24,36,0.24)] transition-[background-color,transform,box-shadow] duration-150 hover:-translate-y-px hover:bg-[#141f2a] hover:shadow-[0_2px_4px_rgba(7,24,36,0.22),0_12px_22px_-8px_rgba(7,24,36,0.32)]"
                         >
                           {owned ? (
                             <>
@@ -347,7 +399,7 @@ export function HomeCourseCarousel({
             </div>
 
             {visibleCourses.length > 1 ? (
-              <div className="hl-carousel-dots" role="group" aria-label={c('شرائح الكورسات', 'Course slides')}>
+              <div className="mt-2.5 flex items-center justify-center" role="group" aria-label={c('شرائح الكورسات', 'Course slides')}>
                 {visibleCourses.map((course, idx) => (
                   <button
                     key={course.id}
@@ -355,7 +407,9 @@ export function HomeCourseCarousel({
                     aria-current={activeIndex === idx ? 'true' : undefined}
                     aria-label={ar ? `الانتقال إلى الكورس ${idx + 1}` : `Go to course ${idx + 1}`}
                     onClick={() => scrollToIndex(idx)}
-                    className={`hl-dot${activeIndex === idx ? ' hl-dot--active' : ''}`}
+                    className={`hl-dot relative inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center border-0 bg-transparent p-0${
+                      activeIndex === idx ? ' hl-dot--active' : ''
+                    }`}
                   />
                 ))}
               </div>
@@ -363,8 +417,11 @@ export function HomeCourseCarousel({
           </>
         ) : null}
 
-        <div className="hl-carousel-foot">
-          <a href={publicHref('#/courses', lang)} className="hl-btn-secondary">
+        <div className="mt-[22px] flex justify-center">
+          <a
+            href={publicHref('#/courses', lang)}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border border-[#071824]/15 bg-white px-[18px] text-sm font-extrabold text-[#070a0d] no-underline shadow-[var(--elev-light-card)] transition-[border-color,color,transform] duration-150 hover:-translate-y-px hover:border-[#006b7a] hover:text-[#006b7a]"
+          >
             <span>{c('عرض كل الكورسات والباقات', 'Browse all courses & packages')}</span>
             <IconArrowEnd size={16} />
           </a>
