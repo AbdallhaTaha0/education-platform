@@ -485,20 +485,40 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
     expect(hasCookieWithValue(eCookies, ACCESS_COOKIE)).toBe(false);
     expect(hasCookieWithValue(eCookies, REFRESH_COOKIE)).toBe(false);
 
-    // Register intent regression -> 302 /#/register?google=verified, does NOT lookup or log in user
-    const { prisma: regPrisma } = makeAuthPrisma(student);
-    const regApp = createTestApp(makeIdentityCtx(regPrisma));
-    const rStart = buildGoogleAuthStart(oauth, tokenCfg, cookieFlags, 'https://fayq.example', 'register');
-    const rState = new URL(rStart.redirectUrl).searchParams.get('state')!;
+    // Register intent with already-registered email -> 302 /#/register?google=exists, clears verified cookie, zero session cookies
+    const { prisma: regExistingPrisma } = makeAuthPrisma(student);
+    const regExistingApp = createTestApp(makeIdentityCtx(regExistingPrisma));
+    const reStart = buildGoogleAuthStart(oauth, tokenCfg, cookieFlags, 'https://fayq.example', 'register');
+    const reState = new URL(reStart.redirectUrl).searchParams.get('state')!;
     mockGoogleFetch(student.email, true);
-    const rCb = await request(regApp)
-      .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(rState)}`)
-      .set('Cookie', rStart.cookie.split(';')[0]!);
-    expect(rCb.status).toBe(302);
-    expect(rCb.headers['location']).toBe('/#/register?google=verified');
-    const rCookies = collectCookieStrings(rCb.headers['set-cookie']);
-    expect(hasCookieWithValue(rCookies, GOOGLE_VERIFIED_COOKIE)).toBe(true);
-    expect(hasCookieWithValue(rCookies, ACCESS_COOKIE)).toBe(false);
-    expect(regPrisma.user.findUnique).not.toHaveBeenCalled();
+    const reCb = await request(regExistingApp)
+      .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(reState)}`)
+      .set('Cookie', reStart.cookie.split(';')[0]!);
+    expect(reCb.status).toBe(302);
+    expect(reCb.headers['location']).toBe('/#/register?google=exists');
+    const reCookies = collectCookieStrings(reCb.headers['set-cookie']);
+    expect(hasCookieWithValue(reCookies, GOOGLE_VERIFIED_COOKIE)).toBe(false);
+    expect(hasCookieWithValue(reCookies, ACCESS_COOKIE)).toBe(false);
+    expect(hasCookieWithValue(reCookies, REFRESH_COOKIE)).toBe(false);
+    expect(hasCookieWithValue(reCookies, CSRF_COOKIE)).toBe(false);
+    expect(regExistingPrisma.user.findUnique).toHaveBeenCalledWith({
+      where: { email: student.email },
+      select: { id: true },
+    });
+
+    // Register intent with new email -> 302 /#/register?google=verified, keeps verified cookie, zero session cookies
+    const { prisma: regNewPrisma } = makeAuthPrisma(null);
+    const regNewApp = createTestApp(makeIdentityCtx(regNewPrisma));
+    const rnStart = buildGoogleAuthStart(oauth, tokenCfg, cookieFlags, 'https://fayq.example', 'register');
+    const rnState = new URL(rnStart.redirectUrl).searchParams.get('state')!;
+    mockGoogleFetch('fresh@gmail.com', true);
+    const rnCb = await request(regNewApp)
+      .get(`/api/auth/google/callback?code=ok&state=${encodeURIComponent(rnState)}`)
+      .set('Cookie', rnStart.cookie.split(';')[0]!);
+    expect(rnCb.status).toBe(302);
+    expect(rnCb.headers['location']).toBe('/#/register?google=verified');
+    const rnCookies = collectCookieStrings(rnCb.headers['set-cookie']);
+    expect(hasCookieWithValue(rnCookies, GOOGLE_VERIFIED_COOKIE)).toBe(true);
+    expect(hasCookieWithValue(rnCookies, ACCESS_COOKIE)).toBe(false);
   });
 });

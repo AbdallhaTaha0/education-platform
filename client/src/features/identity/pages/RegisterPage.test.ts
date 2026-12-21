@@ -75,4 +75,38 @@ describe('RegisterScreen 2-step Google verification UX', () => {
     expect(html).toContain('id="reg-email"');
     expect(html).not.toContain('data-testid="register-google-verify"');
   });
+
+  it('Already-registered Google account: shows EN/AR warning banner with Sign in link and stays on Step 1', () => {
+    const enHtml = renderToStaticMarkup(
+      createElement(LanguageProvider, {
+        initialLang: 'en',
+        children: createElement(RegisterScreen, {
+          onDone: vi.fn(),
+          initialGoogleState: { enabled: true, verifiedEmail: null },
+          initialErrorCode: 'GOOGLE_ACCOUNT_EXISTS',
+        }),
+      }),
+    );
+    expect(enHtml).toContain('This Google account is already registered.');
+    expect(enHtml).toContain('href="#/login"');
+    expect(enHtml).toContain('Sign in');
+    expect(enHtml).toContain('data-testid="register-google-verify"');
+    expect(enHtml).not.toContain('id="reg-first-name"');
+
+    const arHtml = renderToStaticMarkup(
+      createElement(LanguageProvider, {
+        initialLang: 'ar',
+        children: createElement(RegisterScreen, {
+          onDone: vi.fn(),
+          initialGoogleState: { enabled: true, verifiedEmail: null },
+          initialErrorCode: 'GOOGLE_ACCOUNT_EXISTS',
+        }),
+      }),
+    );
+    expect(arHtml).toContain('هذا الحساب مسجّل بالفعل في المنصة.');
+    expect(arHtml).toContain('href="#/login"');
+    expect(arHtml).toContain('تسجيل الدخول');
+    expect(arHtml).toContain('data-testid="register-google-verify"');
+    expect(arHtml).not.toContain('id="reg-first-name"');
+  });
 });

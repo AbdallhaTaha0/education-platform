@@ -8,14 +8,14 @@ inputs:
   - docs/04-risk/risk-register.md
   - docs/06-release/release-2026-12-20-security-hardening.md
   - docs/handoffs/judge-release-001.md
-version: 2.0
+version: 2.1
 date: 2026-12-21
 ---
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — Auto-Linked Packages, Hard-Delete & UX Refactors Live (`D-008`, `D-010`, `D-011`)
-- **Health:** On Track (All live smoke checks HTTP `200`; Worker Version ID `75c47932-9a18-43e0-9463-5dcaa17a91ec`)
+- **Stage:** Production (`D-008`, `D-010`, `D-011` live) — `T-022` Ready for Tier 3 Deploy
+- **Health:** On Track (`T-022` verified & `role-judge` **`ACCEPTED`** — `judge-google-register-exists-001.md`; `origin/main` updated; awaiting explicit **Tier 3** approval to deploy to `https://fayqedu.com` — no D1 migration needed)
 - **Last Updated:** 2026-12-21
 
 ## Done
@@ -58,14 +58,19 @@ date: 2026-12-21
   - Verified: client `typecheck` exit `0`, `npm test` `62/62` (`500/500` Vitest + `10/10` patch), `build:cloudflare` exit `0`, `wrangler deploy --dry-run` exit `0`, `gitleaks` `0` leaks.
   - Deployed live (`D-011`): Worker Version ID `75c47932-9a18-43e0-9463-5dcaa17a91ec` (`81 ms` startup, `38` updated static assets, `46` already uploaded, zero backend/DB changes); smoke checks passed (`GET /ar` `200`, `GET /en` `200`, `GET /api/health/ready` `200` D1 `20 ms` / KV `54 ms`, `GET /api/catalog/packages` `200`).
 
+- Completed `T-022` — Block already-registered Google accounts during registration (`docs/handoffs/judge-google-register-exists-001.md` **`ACCEPTED`**):
+  - `server/src/modules/identity/routes.ts`: `GET /google/callback` (`intent === 'register'`) now checks `prisma.user.findUnique({ where: { email: result.email }, select: { id: true } })`; if found, clears both Google state and verified-email cookies (covering Step 2 `"Change"`), sets zero session cookies, and redirects to `/#/register?google=exists` without revealing role or disabled status.
+  - `client/src/features/identity/pages/RegisterPage.tsx`: reads `?google=exists` (`readInitialGoogleError()` + optional `initialErrorCode` prop), renders bilingual EN/AR warning banner (`Notice kind="pending"`) with a `#/login` link, and keeps Step 1 **Verify with Google** visible (hiding the registration form).
+  - Verified: server targeted Vitest (`2/2` files, `12/12` tests), server `typecheck` & `build` exit `0`, client `typecheck` exit `0`, client `npm test` `62/62` (`501/501` Vitest + `10/10` patch), `build:cloudflare` exit `0`, `wrangler deploy --dry-run` exit `0`, `gitleaks` (`.gitleaks.toml`) `0` leaks.
+
 ## In Progress
-- None.
+- None (`T-022` pushed to `origin/main`).
 
 ## Blocked
-- None.
+- Deploying `T-022` to `https://fayqedu.com` awaits explicit **Tier 3** Owner approval (no D1 migration needed).
 
 ## Decisions Needed
-- None.
+- **Tier 3 Deploy Approval:** Approve deploying `T-022` (block already-registered Google accounts on register) to `https://fayqedu.com`.
 
 ## Post-Deploy Owner Activations (One-Time, Zero Outage)
 - **`RISK-03`:** Run `npx --prefix server wrangler secret put PASSWORD_PEPPER --config wrangler.toml` (`>= 32` chars).

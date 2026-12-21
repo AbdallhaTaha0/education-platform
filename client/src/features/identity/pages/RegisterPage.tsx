@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/Button';
 import { FormActions } from '../../../components/ui/FormActions';
 import { Card, Container } from '../../../components/ui/Card';
 import { Field, textInputClassName } from '../../../components/ui/Field';
-import { IconCheck, IconLock, IconUser } from '../../../components/ui/Icons';
+import { IconCheck, IconInfo, IconLock, IconUser } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { normalizeArabicDigits } from '../../../utils/digits';
@@ -20,12 +20,22 @@ import {
   studentDataError,
 } from '../components/StudentDetailsFields';
 
+function readInitialGoogleError(): string | null {
+  if (typeof window === 'undefined') return null;
+  const googleParam = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('google');
+  if (googleParam === 'exists') return 'GOOGLE_ACCOUNT_EXISTS';
+  if (googleParam === 'error') return 'GOOGLE_AUTH_FAILED';
+  return null;
+}
+
 export function RegisterScreen({
   onDone,
   initialGoogleState,
+  initialErrorCode,
 }: {
   onDone: () => void;
   initialGoogleState?: { enabled: boolean; verifiedEmail: string | null };
+  initialErrorCode?: string | null;
 }): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
@@ -40,7 +50,9 @@ export function RegisterScreen({
   const [confirm, setConfirm] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(
+    () => initialErrorCode ?? readInitialGoogleError(),
+  );
   const [errorField, setErrorField] = useState<string | undefined>(undefined);
   const [googleEnabled, setGoogleEnabled] = useState(initialGoogleState?.enabled ?? false);
   const [googleVerifiedEmail, setGoogleVerifiedEmail] = useState<string | null>(
@@ -53,9 +65,9 @@ export function RegisterScreen({
 
   useEffect(() => {
     let active = true;
-    const hashQuery = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
-    if (hashQuery.get('google') === 'error') {
-      setErrorCode('GOOGLE_AUTH_FAILED');
+    const googleError = readInitialGoogleError();
+    if (googleError) {
+      setErrorCode(googleError);
     }
     void apiFetch<{ data: { enabled: boolean; verifiedEmail: string | null } }>('/auth/google/status')
       .then((res) => {
@@ -212,32 +224,43 @@ export function RegisterScreen({
           </p>
         </div>
 
-        <Notice kind="error">
-          {errorCode === 'MISMATCH'
-            ? t.passwordsMismatch
-            : errorCode === 'GOOGLE_EMAIL_REQUIRED'
-              ? ar
-                ? 'أكّد حساب جوجل الأول قبل إنشاء الحساب.'
-                : 'Verify your Google account before registering.'
-              : errorCode === 'GOOGLE_EMAIL_MISMATCH'
+        {errorCode === 'GOOGLE_ACCOUNT_EXISTS' ? (
+          <Notice kind="pending" inline icon={<IconInfo size={14} />}>
+            {ar
+              ? 'هذا الحساب مسجّل بالفعل في المنصة. سجّل الدخول بحسابك أو اختر حساب جوجل آخر.'
+              : 'This Google account is already registered. Sign in to your account or choose a different Google account.'}
+            <a href="#/login" className="ms-1.5 font-extrabold underline underline-offset-4">
+              {ar ? 'تسجيل الدخول' : 'Sign in'}
+            </a>
+          </Notice>
+        ) : (
+          <Notice kind="error">
+            {errorCode === 'MISMATCH'
+              ? t.passwordsMismatch
+              : errorCode === 'GOOGLE_EMAIL_REQUIRED'
                 ? ar
-                  ? 'البريد الإلكتروني لازم يطابق حساب جوجل اللي أكدته.'
-                  : 'Email must match your verified Google account.'
-                : errorCode === 'GOOGLE_AUTH_FAILED'
+                  ? 'أكّد حساب جوجل الأول قبل إنشاء الحساب.'
+                  : 'Verify your Google account before registering.'
+                : errorCode === 'GOOGLE_EMAIL_MISMATCH'
                   ? ar
-                    ? 'تعذّر تأكيد حساب جوجل. يرجى المحاولة مرة أخرى.'
-                    : 'Could not verify your Google account. Please try again.'
-                  : errorCode
-                    ? [
-                        'PARENT_PHONE_SAME_AS_STUDENT',
-                        'NATIONAL_ID_TAKEN',
-                        'STUDENT_DATA_UNCONFIGURED',
-                        'STUDENT_PROFILE_UNAVAILABLE',
-                      ].includes(errorCode)
-                      ? studentDataError(errorCode, ar)
-                      : localize(t, errorCode)
-                    : null}
-        </Notice>
+                    ? 'البريد الإلكتروني لازم يطابق حساب جوجل اللي أكدته.'
+                    : 'Email must match your verified Google account.'
+                  : errorCode === 'GOOGLE_AUTH_FAILED'
+                    ? ar
+                      ? 'تعذّر تأكيد حساب جوجل. يرجى المحاولة مرة أخرى.'
+                      : 'Could not verify your Google account. Please try again.'
+                    : errorCode
+                      ? [
+                          'PARENT_PHONE_SAME_AS_STUDENT',
+                          'NATIONAL_ID_TAKEN',
+                          'STUDENT_DATA_UNCONFIGURED',
+                          'STUDENT_PROFILE_UNAVAILABLE',
+                        ].includes(errorCode)
+                        ? studentDataError(errorCode, ar)
+                        : localize(t, errorCode)
+                      : null}
+          </Notice>
+        )}
 
         {!googleStatusLoaded ? (
           <div className="space-y-4 py-4" aria-busy="true" role="status">

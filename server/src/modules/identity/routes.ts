@@ -280,6 +280,18 @@ export function createAuthRouter(ctx: IdentityContext): Router {
         res.redirect(302, '/#/account');
         return;
       }
+      const existingUser = await ctx.prisma.user.findUnique({
+        where: { email: result.email },
+        select: { id: true },
+      });
+      if (existingUser) {
+        setCookies(res, [
+          clearGoogleStateCookie(flagsOf(ctx)),
+          clearGoogleVerifiedCookie(flagsOf(ctx)),
+        ]);
+        res.redirect(302, '/#/register?google=exists');
+        return;
+      }
       setCookies(res, result.cookies);
       res.redirect(302, '/#/register?google=verified');
     } catch (err) {
