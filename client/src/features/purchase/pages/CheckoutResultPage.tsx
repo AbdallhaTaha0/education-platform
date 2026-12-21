@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '../../../auth';
+import { ApiError, useAuth } from '../../../auth';
+import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
 import { IconArrowEnd, IconCheck, IconClock, IconInfo } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
@@ -24,6 +25,14 @@ export function CheckoutResultPage({
   const [payment, setPayment] = useState<PaymobPaymentStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retryTick, setRetryTick] = useState(0);
+
+  // CHAOS-3: automatically re-check payment status when internet reconnects.
+  useEffect(() => {
+    const onOnline = () => setRetryTick((n) => n + 1);
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
 
   useEffect(() => {
     if (authStatus === 'loading') return;
@@ -41,21 +50,40 @@ export function CheckoutResultPage({
     let active = true;
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    setError('');
+    setLoading(true);
 
     const poll = async () => {
       try {
         const res = await fetchPaymobPaymentStatus(merchantOrderId);
         if (!active) return;
         setPayment(res);
+        setError('');
         setLoading(false);
-        if (res.status === 'PENDING' && attempts < 6) {
+        if (res.status === 'PENDING' && attempts < 10) {
+          const delay = attempts < 5 ? 2500 : 4000;
           attempts += 1;
-          timer = setTimeout(() => void poll(), 2500);
+          timer = setTimeout(() => void poll(), delay);
         }
-      } catch {
+      } catch (err) {
         if (!active) return;
+        const transient = !(err instanceof ApiError) || err.status >= 500;
+        if (transient && attempts < 10) {
+          const delay = attempts < 5 ? 2500 : 4000;
+          attempts += 1;
+          timer = setTimeout(() => void poll(), delay);
+          return;
+        }
         setLoading(false);
-        setError(ar ? 'تعذّر التحقّق من حالة الدفع حاليًا.' : 'Unable to verify payment status right now.');
+        setError(
+          transient
+            ? ar
+              ? 'تعذّر الاتصال بالخادم للتحقّق من حالة الدفع. تأكّد من الإنترنت واضغط إعادة التحقّق.'
+              : 'Could not reach the server to verify payment status. Check your internet and try again.'
+            : ar
+              ? 'تعذّر التحقّق من حالة الدفع حاليًا.'
+              : 'Unable to verify payment status right now.',
+        );
       }
     };
 
@@ -64,7 +92,7 @@ export function CheckoutResultPage({
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [authStatus, merchantOrderId, ar]);
+  }, [authStatus, merchantOrderId, ar, retryTick]);
 
   return (
     <Container>
@@ -75,13 +103,20 @@ export function CheckoutResultPage({
           ) : error ? (
             <>
               <Notice kind="error">{error}</Notice>
-              <a
-                href="#/dashboard"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 py-2 text-sm font-bold text-primary-ink no-underline"
-              >
-                <span>{ar ? 'العودة إلى حسابي' : 'Back to dashboard'}</span>
-                <IconArrowEnd size={16} />
-              </a>
+              <div className="flex flex-wrap gap-3">
+                {merchantOrderId && authStatus === 'authenticated' ? (
+                  <Button variant="primary" onClick={() => setRetryTick((n) => n + 1)}>
+                    {ar ? 'تحقّق من الحالة مجددًا' : 'Check status again'}
+                  </Button>
+                ) : null}
+                <a
+                  href="#/dashboard"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline hover:border-primary-strong"
+                >
+                  <span>{ar ? 'العودة إلى حسابي' : 'Back to dashboard'}</span>
+                  <IconArrowEnd size={16} />
+                </a>
+              </div>
             </>
           ) : payment?.status === 'PAID' ? (
             <>
@@ -197,12 +232,17 @@ export function CheckoutResultPage({
                   </p>
                 </div>
               </div>
-              <a
-                href="#/dashboard"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline hover:border-primary-strong"
-              >
-                <span>{ar ? 'العودة إلى لوحة الطالب' : 'Back to dashboard'}</span>
-              </a>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="primary" onClick={() => setRetryTick((n) => n + 1)}>
+                  {ar ? 'تحقّق من الحالة مجددًا' : 'Check status again'}
+                </Button>
+                <a
+                  href="#/dashboard"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border px-4 py-2 text-sm font-bold text-ink no-underline hover:border-primary-strong"
+                >
+                  <span>{ar ? 'العودة إلى لوحة الطالب' : 'Back to dashboard'}</span>
+                </a>
+              </div>
             </>
           )}
         </Card>

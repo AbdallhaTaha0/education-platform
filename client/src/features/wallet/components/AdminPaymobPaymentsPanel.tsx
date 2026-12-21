@@ -204,6 +204,11 @@ export function AdminPaymobPaymentsPanel(): JSX.Element {
                     <span className="rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-bold text-ink">
                       {paymobStatusLabel(row.status, ar)}
                     </span>
+                    {row.failureReason === 'DUPLICATE_PAYMENT_NEEDS_REFUND' ? (
+                      <span className="rounded-full border border-error-fg/50 bg-error-bg px-2.5 py-0.5 text-xs font-bold text-error-fg">
+                        {ar ? 'دفع مكرر — يحتاج استرجاع' : 'Duplicate payment — needs refund'}
+                      </span>
+                    ) : null}
                     <span className="text-xs font-semibold text-muted">
                       {row.targetType === 'PACKAGE' ? (ar ? 'باقة 3 دورات' : '3-Course Package') : ar ? 'دورة' : 'Course'}
                     </span>

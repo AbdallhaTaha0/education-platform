@@ -669,4 +669,100 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
       startPaymobCheckout(prisma, cfg, otherStudentId, { targetType: 'PACKAGE', targetId: packageId }, mockFetch),
     ).rejects.toMatchObject({ status: 409, code: 'ALREADY_SUBSCRIBED' });
   });
+
+  it('CHAOS-1: blocks rapid button-spam / multi-tab duplicate intentions and expires stale abandoned PENDING orders', async () => {
+    const nowIso = new Date().toISOString();
+    const spamStudentId = randomUUID();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${spamStudentId}','spam@fayq.local','+201000000155','Spam Student','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+
+    const first = await startPaymobCheckout(
+      prisma,
+      cfg,
+      spamStudentId,
+      { targetType: 'COURSE_PLAN', targetId: planId },
+      mockFetch,
+    );
+    await expect(
+      startPaymobCheckout(
+        prisma,
+        cfg,
+        spamStudentId,
+        { targetType: 'COURSE_PLAN', targetId: planId },
+        mockFetch,
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'CHECKOUT_ALREADY_IN_PROGRESS' });
+
+    // Simulate student closing the Paymob tab / going offline for > 20s and trying again.
+    const oldTime = new Date(Date.now() - 30_000);
+    await prisma.paymobPayment.update({
+      where: { id: first.paymentId },
+      data: { createdAt: oldTime },
+    });
+    const second = await startPaymobCheckout(
+      prisma,
+      cfg,
+      spamStudentId,
+      { targetType: 'COURSE_PLAN', targetId: planId },
+      mockFetch,
+    );
+    expect(second.merchantOrderId).not.toBe(first.merchantOrderId);
+
+    const expiredFirst = await prisma.paymobPayment.findUniqueOrThrow({ where: { id: first.paymentId } });
+    expect(expiredFirst.status).toBe('EXPIRED');
+    expect(expiredFirst.failureReason).toBe('SUPERSEDED_BY_NEW_CHECKOUT');
+  });
+
+  it('CHAOS-2: flags second captured cross-order payment for refund without creating duplicate subscriptions', async () => {
+    const nowIso = new Date().toISOString();
+    const dblStudentId = randomUUID();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${dblStudentId}','dbl@fayq.local','+201000000144','Double Pay Student','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+
+    const order1 = await startPaymobCheckout(
+      prisma,
+      cfg,
+      dblStudentId,
+      { targetType: 'COURSE_PLAN', targetId: planId },
+      mockFetch,
+    );
+    // Backdate order1 so student can open a second tab/order (simulating cross-tab checkout race).
+    await prisma.paymobPayment.update({
+      where: { id: order1.paymentId },
+      data: { createdAt: new Date(Date.now() - 30_000) },
+    });
+    const order2 = await startPaymobCheckout(
+      prisma,
+      cfg,
+      dblStudentId,
+      { targetType: 'COURSE_PLAN', targetId: planId },
+      mockFetch,
+    );
+    // Restore order1 to PENDING as if both Paymob tabs were already open before capture.
+    await prisma.paymobPayment.update({
+      where: { id: order1.paymentId },
+      data: { status: 'PENDING', failureReason: null },
+    });
+
+    const p1 = buildSignedPayload(order1.merchantOrderId, 20000, 20001, true);
+    const p2 = buildSignedPayload(order2.merchantOrderId, 20000, 20002, true);
+    const r1 = await handlePaymobWebhook(prisma, cfg, p1.hmac, p1.body);
+    expect(r1).toMatchObject({ ok: true, status: 'PAID' });
+
+    const r2 = await handlePaymobWebhook(prisma, cfg, p2.hmac, p2.body);
+    expect(r2).toMatchObject({ ok: true, status: 'PAID', duplicatePayment: true });
+
+    expect(await prisma.subscription.count({ where: { studentId: dblStudentId, courseId } })).toBe(1);
+    const dupRow = await prisma.paymobPayment.findUniqueOrThrow({ where: { id: order2.paymentId } });
+    expect(dupRow.status).toBe('PAID');
+    expect(dupRow.purchaseId).toBeNull();
+    expect(dupRow.failureReason).toBe('DUPLICATE_PAYMENT_NEEDS_REFUND');
+
+    const audit = await prisma.auditEvent.findFirst({
+      where: { action: 'PAYMOB_DUPLICATE_PAYMENT_CAPTURED', entityId: order2.paymentId },
+    });
+    expect(audit).not.toBeNull();
+  });
 });

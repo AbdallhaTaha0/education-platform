@@ -117,7 +117,18 @@ export function CheckoutPage({
     targetGrade: CanonicalGrade;
   } | null>(null);
   const autoAppliedCouponRef = useRef(false);
+  const inFlightRef = useRef(false);
   const idempotencyKey = useMemo(() => newIdempotencyKey(), [targetType, targetId, appliedCoupon?.code]);
+
+  // Reset submit guard if the student returns via browser Back button (bfcache).
+  useEffect(() => {
+    const onPageShow = () => {
+      inFlightRef.current = false;
+      setSubmitting(false);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   const currentHash = `#/checkout?type=${targetType}&id=${encodeURIComponent(targetId)}${appliedCoupon ? `&coupon=${encodeURIComponent(appliedCoupon.code)}` : ''}`;
 
@@ -307,7 +318,7 @@ export function CheckoutPage({
   }, [initialCoupon, item, status, user?.role, applyCoupon]);
 
   async function handlePay(confirmGradeMismatch = false): Promise<void> {
-    if (!item || submitting) return;
+    if (!item || submitting || inFlightRef.current) return;
     setSubmitError('');
     if (!acceptedPolicies) {
       setSubmitError(
@@ -328,7 +339,9 @@ export function CheckoutPage({
       return;
     }
 
+    inFlightRef.current = true;
     setSubmitting(true);
+    let redirecting = false;
     try {
       // Free offer / 100% coupon OR student explicitly paying with sufficient voucher/referral wallet credit.
       if (isFree || (method === 'wallet' && canUseWalletCredit)) {
@@ -361,6 +374,7 @@ export function CheckoutPage({
         ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         ...(confirmGradeMismatch ? { confirmGradeMismatch: true } : {}),
       });
+      redirecting = true;
       window.location.assign(result.checkoutUrl);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'GRADE_MISMATCH_CONFIRMATION_REQUIRED') {
@@ -370,30 +384,46 @@ export function CheckoutPage({
           return;
         }
       }
+      const isOffline =
+        !(err instanceof ApiError) &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine === false;
+      const isNetworkError = !(err instanceof ApiError);
       const code = err instanceof ApiError ? err.code : 'SERVICE_ERROR';
       setSubmitError(
-        code === 'PAYMOB_NOT_CONFIGURED'
+        isOffline || isNetworkError
           ? ar
-            ? 'الدفع الإلكتروني عبر Paymob قيد التفعيل بعد مراجعة الموقع. يرجى المحاولة لاحقًا.'
-            : 'Online payment via Paymob is awaiting activation after website review. Please check back shortly.'
-          : code === 'COURSE_ALREADY_SUBSCRIBED' || code === 'ALREADY_SUBSCRIBED'
+            ? 'انقطع الاتصال بالإنترنت. تأكّد من الشبكة وحاول مرة أخرى — لم يتم خصم أي مبلغ.'
+            : 'Connection lost. Check your internet and try again — no duplicate charge was created.'
+          : code === 'CHECKOUT_ALREADY_IN_PROGRESS'
             ? ar
-              ? 'لديك اشتراك نشط بالفعل في هذا المحتوى.'
-              : 'You already have an active subscription to this offer.'
-            : code === 'INSUFFICIENT_FUNDS'
+              ? 'تم فتح جلسة دفع لهذا الطلب بالفعل قبل لحظات. انتظر بضع ثوانٍ أو أكمل في التبويب المفتوح.'
+              : 'A checkout session for this item was just started. Please wait a few seconds or continue in your open payment tab.'
+            : code === 'PAYMOB_NOT_CONFIGURED'
               ? ar
-                ? 'رصيد محفظتك غير كافٍ لإتمام هذا الطلب. استخدم الدفع الإلكتروني عبر Paymob.'
-                : 'Your wallet credit is insufficient for this order. Please pay with Paymob.'
-              : code === 'PAYMOB_ZERO_AMOUNT'
+                ? 'الدفع الإلكتروني عبر Paymob قيد التفعيل بعد مراجعة الموقع. يرجى المحاولة لاحقًا.'
+                : 'Online payment via Paymob is awaiting activation after website review. Please check back shortly.'
+              : code === 'COURSE_ALREADY_SUBSCRIBED' || code === 'ALREADY_SUBSCRIBED'
                 ? ar
-                  ? 'هذا العرض مجاني — اضغط تأكيد الاشتراك المجاني.'
-                  : 'This offer is free — confirm free enrollment instead.'
-                : ar
-                  ? 'تعذّر إتمام الطلب. يرجى المحاولة مرة أخرى.'
-                  : 'Unable to complete checkout. Please try again.',
+                  ? 'لديك اشتراك نشط بالفعل في هذا المحتوى.'
+                  : 'You already have an active subscription to this offer.'
+                : code === 'INSUFFICIENT_FUNDS'
+                  ? ar
+                    ? 'رصيد محفظتك غير كافٍ لإتمام هذا الطلب. استخدم الدفع الإلكتروني عبر Paymob.'
+                    : 'Your wallet credit is insufficient for this order. Please pay with Paymob.'
+                  : code === 'PAYMOB_ZERO_AMOUNT'
+                    ? ar
+                      ? 'هذا العرض مجاني — اضغط تأكيد الاشتراك المجاني.'
+                      : 'This offer is free — confirm free enrollment instead.'
+                    : ar
+                      ? 'تعذّر إتمام الطلب. يرجى المحاولة مرة أخرى.'
+                      : 'Unable to complete checkout. Please try again.',
       );
     } finally {
-      setSubmitting(false);
+      if (!redirecting) {
+        inFlightRef.current = false;
+        setSubmitting(false);
+      }
     }
   }
 

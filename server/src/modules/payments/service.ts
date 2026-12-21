@@ -131,184 +131,215 @@ export async function startPaymobCheckout(
 
   const now = new Date();
   const studentSchoolYear = await loadStudentSchoolYear(prisma, studentId);
-  let amountPiastres = 0;
-  let itemName = '';
-  let itemDescription = '';
+  const checkoutLockKey = `paymob-checkout:${studentId}:${input.targetType}:${targetId}`;
+  const PENDING_COOLDOWN_MS = 20_000;
 
-  if (input.targetType === 'COURSE_PLAN') {
-    const plan = await prisma.subscriptionPlan.findUnique({
-      where: { id: targetId },
-      include: {
-        course: {
-          select: {
-            id: true,
-            titleEn: true,
-            titleAr: true,
-            grade: true,
-            status: true,
-            deletionRequestedAt: true,
+  return withEntityLocks([checkoutLockKey], async () => {
+    let amountPiastres = 0;
+    let itemName = '';
+    let itemDescription = '';
+
+    if (input.targetType === 'COURSE_PLAN') {
+      const plan = await prisma.subscriptionPlan.findUnique({
+        where: { id: targetId },
+        include: {
+          course: {
+            select: {
+              id: true,
+              titleEn: true,
+              titleAr: true,
+              grade: true,
+              status: true,
+              deletionRequestedAt: true,
+            },
           },
         },
-      },
-    });
-    if (!plan || plan.course.status !== 'PUBLISHED' || plan.course.deletionRequestedAt !== null) {
-      throw new ApiError(404, 'NOT_FOUND', 'This plan is not available for purchase.');
-    }
-    if (['TERM_END', 'YEAR_END'].includes(plan.accessMode) && (!plan.accessEndsAt || plan.accessEndsAt <= now)) {
-      throw new ApiError(409, 'OFFER_EXPIRED', 'The access deadline has passed.');
-    }
-    const existingSub = await prisma.subscription.findFirst({
-      where: {
-        studentId,
-        courseId: plan.course.id,
-        revokedAt: null,
-        startsAt: { lte: now },
-        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-      },
-      select: { id: true },
-    });
-    if (existingSub) {
-      throw new ApiError(409, 'COURSE_ALREADY_SUBSCRIBED', 'You already have access to this course.');
-    }
-    const gradeCheck = checkGradeMismatch(studentSchoolYear, plan.course.grade);
-    if (gradeCheck.mismatch && !confirmGradeMismatch) {
-      throw new ApiError(
-        409,
-        'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
-        'This course belongs to a different grade than your registered grade. Explicit confirmation is required.',
-        { studentGrade: gradeCheck.studentGrade, courseGrade: gradeCheck.targetGrade },
-      );
-    }
-    const discount = await resolveDiscount(
-      prisma,
-      studentId,
-      plan.currentPricePiastres,
-      plan.course.id,
-      couponCode,
-      now,
-    );
-    amountPiastres = discount ? discount.effectivePrice : plan.currentPricePiastres;
-    itemName = plan.course.titleEn || plan.course.titleAr;
-    itemDescription = `FAYQ Course Access (${plan.accessMode})`;
-  } else {
-    const pkg = await loadPackageWithMembers(prisma, targetId);
-    if (!pkg || pkg.status !== 'PUBLISHED' || pkg.endsAt <= now) {
-      throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'This package is not available.');
-    }
-    // Check both active subscriptions and prior covering presale PackagePurchase rows.
-    const coverage = await evaluateCoverage(prisma, studentId, pkg, now);
-    if (!coverage.purchasable) {
-      throw new ApiError(
-        409,
-        'ALREADY_SUBSCRIBED',
-        'You already have active access to all courses in this package.',
-      );
-    }
-    const gradesToCheck: Array<string | null | undefined> = [pkg.grade];
-    for (const m of pkg.members) {
-      if (isSlotBindingValid(pkg, m, m.course)) {
-        gradesToCheck.push(m.course?.grade);
+      });
+      if (!plan || plan.course.status !== 'PUBLISHED' || plan.course.deletionRequestedAt !== null) {
+        throw new ApiError(404, 'NOT_FOUND', 'This plan is not available for purchase.');
       }
-    }
-    const mismatchedGrades: CanonicalGrade[] = [];
-    let mismatchStudentGrade: CanonicalGrade | null = null;
-    for (const grade of gradesToCheck) {
-      const check = checkGradeMismatch(studentSchoolYear, grade);
-      if (check.mismatch) {
-        mismatchStudentGrade = check.studentGrade;
-        if (!mismatchedGrades.includes(check.targetGrade)) {
-          mismatchedGrades.push(check.targetGrade);
+      if (['TERM_END', 'YEAR_END'].includes(plan.accessMode) && (!plan.accessEndsAt || plan.accessEndsAt <= now)) {
+        throw new ApiError(409, 'OFFER_EXPIRED', 'The access deadline has passed.');
+      }
+      const existingSub = await prisma.subscription.findFirst({
+        where: {
+          studentId,
+          courseId: plan.course.id,
+          revokedAt: null,
+          startsAt: { lte: now },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        select: { id: true },
+      });
+      if (existingSub) {
+        throw new ApiError(409, 'COURSE_ALREADY_SUBSCRIBED', 'You already have access to this course.');
+      }
+      const gradeCheck = checkGradeMismatch(studentSchoolYear, plan.course.grade);
+      if (gradeCheck.mismatch && !confirmGradeMismatch) {
+        throw new ApiError(
+          409,
+          'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+          'This course belongs to a different grade than your registered grade. Explicit confirmation is required.',
+          { studentGrade: gradeCheck.studentGrade, courseGrade: gradeCheck.targetGrade },
+        );
+      }
+      const discount = await resolveDiscount(
+        prisma,
+        studentId,
+        plan.currentPricePiastres,
+        plan.course.id,
+        couponCode,
+        now,
+      );
+      amountPiastres = discount ? discount.effectivePrice : plan.currentPricePiastres;
+      itemName = plan.course.titleEn || plan.course.titleAr;
+      itemDescription = `FAYQ Course Access (${plan.accessMode})`;
+    } else {
+      const pkg = await loadPackageWithMembers(prisma, targetId);
+      if (!pkg || pkg.status !== 'PUBLISHED' || pkg.endsAt <= now) {
+        throw new ApiError(409, 'PACKAGE_UNAVAILABLE', 'This package is not available.');
+      }
+      // Check both active subscriptions and prior covering presale PackagePurchase rows.
+      const coverage = await evaluateCoverage(prisma, studentId, pkg, now);
+      if (!coverage.purchasable) {
+        throw new ApiError(
+          409,
+          'ALREADY_SUBSCRIBED',
+          'You already have active access to all courses in this package.',
+        );
+      }
+      const gradesToCheck: Array<string | null | undefined> = [pkg.grade];
+      for (const m of pkg.members) {
+        if (isSlotBindingValid(pkg, m, m.course)) {
+          gradesToCheck.push(m.course?.grade);
         }
       }
+      const mismatchedGrades: CanonicalGrade[] = [];
+      let mismatchStudentGrade: CanonicalGrade | null = null;
+      for (const grade of gradesToCheck) {
+        const check = checkGradeMismatch(studentSchoolYear, grade);
+        if (check.mismatch) {
+          mismatchStudentGrade = check.studentGrade;
+          if (!mismatchedGrades.includes(check.targetGrade)) {
+            mismatchedGrades.push(check.targetGrade);
+          }
+        }
+      }
+      if (mismatchStudentGrade && mismatchedGrades.length > 0 && !confirmGradeMismatch) {
+        throw new ApiError(
+          409,
+          'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
+          'This package belongs to a different grade than your registered grade. Explicit confirmation is required.',
+          {
+            studentGrade: mismatchStudentGrade,
+            packageGrade: mismatchedGrades[0]!,
+            ...(mismatchedGrades.length > 1 ? { mismatchedGrades } : {}),
+          },
+        );
+      }
+      const discount = await resolveDiscount(
+        prisma,
+        studentId,
+        pkg.pricePiastres,
+        null,
+        couponCode,
+        now,
+      );
+      amountPiastres = discount ? discount.effectivePrice : pkg.pricePiastres;
+      itemName = pkg.titleEn || pkg.titleAr;
+      itemDescription = 'FAYQ 3-Course Study Package';
     }
-    if (mismatchStudentGrade && mismatchedGrades.length > 0 && !confirmGradeMismatch) {
+
+    if (!Number.isSafeInteger(amountPiastres) || amountPiastres <= 0) {
       throw new ApiError(
-        409,
-        'GRADE_MISMATCH_CONFIRMATION_REQUIRED',
-        'This package belongs to a different grade than your registered grade. Explicit confirmation is required.',
-        {
-          studentGrade: mismatchStudentGrade,
-          packageGrade: mismatchedGrades[0]!,
-          ...(mismatchedGrades.length > 1 ? { mismatchedGrades } : {}),
-        },
+        400,
+        'PAYMOB_ZERO_AMOUNT',
+        'Use wallet checkout for free or 100%-discounted items.',
       );
     }
-    const discount = await resolveDiscount(
-      prisma,
-      studentId,
-      pkg.pricePiastres,
-      null,
-      couponCode,
-      now,
-    );
-    amountPiastres = discount ? discount.effectivePrice : pkg.pricePiastres;
-    itemName = pkg.titleEn || pkg.titleAr;
-    itemDescription = 'FAYQ 3-Course Study Package';
-  }
 
-  if (!Number.isSafeInteger(amountPiastres) || amountPiastres <= 0) {
-    throw new ApiError(
-      400,
-      'PAYMOB_ZERO_AMOUNT',
-      'Use wallet checkout for free or 100%-discounted items.',
-    );
-  }
-
-  const merchantOrderId = `fayq-${randomUUID()}`;
-  const payment = await prisma.paymobPayment.create({
-    data: {
-      merchantOrderId,
-      studentId,
-      targetType: input.targetType,
-      targetId,
-      couponCode,
-      amountPiastres,
-      currency: 'EGP',
-      status: 'PENDING',
-    },
-  });
-
-  const { firstName, lastName } = splitName(student.displayName);
-  const intention = await createPaymobIntention(
-    cfg,
-    {
-      amountPiastres,
-      currency: 'EGP',
-      merchantOrderId,
-      itemName,
-      itemDescription,
-      customer: {
-        firstName,
-        lastName,
-        email: student.email,
-        phone: student.phone,
+    // CHAOS-1: block rapid button-spam / multi-tab duplicate intentions; expire abandoned older ones.
+    const pendingRows = await prisma.paymobPayment.findMany({
+      where: {
+        studentId,
+        targetType: input.targetType,
+        targetId,
+        status: 'PENDING',
       },
-      redirectionUrl: `${cfg.appPublicUrl}/#/checkout/result?merchant_order_id=${encodeURIComponent(merchantOrderId)}`,
-      notificationUrl: `${cfg.appPublicUrl}/api/payments/paymob/webhook`,
-    },
-    fetchFn,
-  ).catch(async (err) => {
-    await prisma.paymobPayment
-      .update({
-        where: { id: payment.id },
-        data: { status: 'FAILED', failureReason: 'INTENTION_ERROR' },
-      })
-      .catch(() => undefined);
-    throw err;
-  });
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, createdAt: true },
+    });
+    const newestPending = pendingRows[0];
+    if (newestPending && now.getTime() - newestPending.createdAt.getTime() < PENDING_COOLDOWN_MS) {
+      throw new ApiError(
+        409,
+        'CHECKOUT_ALREADY_IN_PROGRESS',
+        'A checkout session for this item was just started. Please wait a few seconds or continue in your open payment tab.',
+      );
+    }
+    if (pendingRows.length > 0) {
+      await prisma.paymobPayment.updateMany({
+        where: { id: { in: pendingRows.map((p) => p.id) }, status: 'PENDING' },
+        data: { status: 'EXPIRED', failureReason: 'SUPERSEDED_BY_NEW_CHECKOUT' },
+      });
+    }
 
-  await prisma.paymobPayment.update({
-    where: { id: payment.id },
-    data: { intentionId: intention.intentionId },
-  });
+    const merchantOrderId = `fayq-${randomUUID()}`;
+    const payment = await prisma.paymobPayment.create({
+      data: {
+        merchantOrderId,
+        studentId,
+        targetType: input.targetType,
+        targetId,
+        couponCode,
+        amountPiastres,
+        currency: 'EGP',
+        status: 'PENDING',
+      },
+    });
 
-  return {
-    paymentId: payment.id,
-    merchantOrderId,
-    amountPiastres,
-    currency: 'EGP' as const,
-    checkoutUrl: intention.checkoutUrl,
-  };
+    const { firstName, lastName } = splitName(student.displayName);
+    const intention = await createPaymobIntention(
+      cfg,
+      {
+        amountPiastres,
+        currency: 'EGP',
+        merchantOrderId,
+        itemName,
+        itemDescription,
+        customer: {
+          firstName,
+          lastName,
+          email: student.email,
+          phone: student.phone,
+        },
+        redirectionUrl: `${cfg.appPublicUrl}/#/checkout/result?merchant_order_id=${encodeURIComponent(merchantOrderId)}`,
+        notificationUrl: `${cfg.appPublicUrl}/api/payments/paymob/webhook`,
+      },
+      fetchFn,
+    ).catch(async (err) => {
+      await prisma.paymobPayment
+        .update({
+          where: { id: payment.id },
+          data: { status: 'FAILED', failureReason: 'INTENTION_ERROR' },
+        })
+        .catch(() => undefined);
+      throw err;
+    });
+
+    await prisma.paymobPayment.update({
+      where: { id: payment.id },
+      data: { intentionId: intention.intentionId },
+    });
+
+    return {
+      paymentId: payment.id,
+      merchantOrderId,
+      amountPiastres,
+      currency: 'EGP' as const,
+      checkoutUrl: intention.checkoutUrl,
+    };
+  });
 }
 
 function extractMerchantOrderId(obj: Record<string, unknown>): string | null {
@@ -632,7 +663,17 @@ export async function handlePaymobWebhook(
     txObj['is_voided'] !== true &&
     txObj['is_refunded'] !== true;
 
-  return withEntityLocks([`paymob:${merchantOrderId}`], async () => {
+  const initial = await prisma.paymobPayment.findUnique({
+    where: { merchantOrderId },
+    select: { id: true, studentId: true },
+  });
+  if (!initial) {
+    getLogger().warn({ merchantOrderId }, 'paymob_webhook_unknown_order');
+    return { ok: true, ignored: true, reason: 'UNKNOWN_ORDER' };
+  }
+
+  // CHAOS-2: lock both the order and student fulfillment to serialize cross-order captures.
+  return withEntityLocks([`paymob:${merchantOrderId}`, `student-fulfill:${initial.studentId}`], async () => {
     const payment = await prisma.paymobPayment.findUnique({ where: { merchantOrderId } });
     if (!payment) {
       getLogger().warn({ merchantOrderId }, 'paymob_webhook_unknown_order');
@@ -751,6 +792,83 @@ export async function handlePaymobWebhook(
     }
 
     const now = new Date();
+    // CHAOS-2: prevent duplicate subscriptions if two separate orders captured for the same item.
+    const ownPurchaseId = deterministicPurchaseId(
+      payment.targetType === 'COURSE_PLAN' ? 'purchase' : 'package-purchase',
+      payment.studentId,
+      `paymob:${payment.merchantOrderId}`,
+    );
+    let duplicateCapture = false;
+    if (payment.targetType === 'COURSE_PLAN') {
+      const plan = await prisma.subscriptionPlan.findUnique({
+        where: { id: payment.targetId },
+        select: { courseId: true },
+      });
+      if (plan) {
+        const otherActiveSub = await prisma.subscription.findFirst({
+          where: {
+            studentId: payment.studentId,
+            courseId: plan.courseId,
+            revokedAt: null,
+            startsAt: { lte: now },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            NOT: { purchaseId: ownPurchaseId },
+          },
+          select: { id: true },
+        });
+        if (otherActiveSub) duplicateCapture = true;
+      }
+    } else {
+      const existingOwnPkg = await prisma.packagePurchase.findUnique({
+        where: { id: ownPurchaseId },
+        select: { id: true },
+      });
+      if (!existingOwnPkg) {
+        const pkg = await loadPackageWithMembers(prisma, payment.targetId);
+        if (pkg) {
+          const coverage = await evaluateCoverage(prisma, payment.studentId, pkg, now);
+          if (!coverage.purchasable) duplicateCapture = true;
+        }
+      }
+    }
+
+    if (duplicateCapture) {
+      getLogger().error(
+        {
+          merchantOrderId: payment.merchantOrderId,
+          paymobTransactionId: paymobTxId,
+          studentId: payment.studentId,
+          targetType: payment.targetType,
+          targetId: payment.targetId,
+        },
+        'paymob_duplicate_payment_captured',
+      );
+      await prisma.paymobPayment.update({
+        where: { id: payment.id },
+        data: {
+          status: 'PAID',
+          paymobTransactionId: paymobTxId,
+          purchaseId: null,
+          paidAt: now,
+          failureReason: 'DUPLICATE_PAYMENT_NEEDS_REFUND',
+        },
+      });
+      await auditBestEffort(prisma, {
+        actorUserId: payment.studentId,
+        action: 'PAYMOB_DUPLICATE_PAYMENT_CAPTURED',
+        entityType: 'PaymobPayment',
+        entityId: payment.id,
+        metadata: {
+          merchantOrderId: payment.merchantOrderId,
+          paymobTransactionId: paymobTxId,
+          targetType: payment.targetType,
+          targetId: payment.targetId,
+          amountPiastres: payment.amountPiastres,
+        },
+      });
+      return { ok: true, status: 'PAID', duplicatePayment: true };
+    }
+
     const purchaseId =
       payment.targetType === 'COURSE_PLAN'
         ? await fulfillPaidCoursePlan(prisma, payment, now)
