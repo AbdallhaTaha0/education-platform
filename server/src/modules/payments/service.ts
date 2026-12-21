@@ -405,11 +405,12 @@ async function fulfillPaidPackage(
   });
 
   let boundItems: Array<{ position: number; courseId: string }> = [];
-  if (!existing) {
+  let purchaseRow = existing;
+  if (!purchaseRow) {
     const pkg = await loadPackageWithMembers(prisma, payment.targetId);
     if (!pkg) throw new ApiError(404, 'NOT_FOUND', 'Target package no longer exists.');
 
-    await prisma.packagePurchase.create({
+    purchaseRow = await prisma.packagePurchase.create({
       data: {
         id: purchaseId,
         studentId: payment.studentId,
@@ -420,12 +421,23 @@ async function fulfillPaidPackage(
         pricePiastres: payment.amountPiastres,
         endsAt: pkg.endsAt,
         idempotencyKey: `paymob:${payment.merchantOrderId}`,
-        completedAt: now,
+        completedAt: null,
         createdAt: now,
       },
+      include: { items: true },
     });
+  }
 
+  // Crash-safe D1 recovery: always ensure all 3 PackagePurchaseItem rows exist
+  // before stamping completedAt, so a crash mid-insert resumes cleanly on retry.
+  const existingPositions = new Set(purchaseRow.items.map((it) => it.position));
+  let pkgForCoupon: Awaited<ReturnType<typeof loadPackageWithMembers>> | null = null;
+  if (existingPositions.size < 3) {
+    const pkg = await loadPackageWithMembers(prisma, payment.targetId);
+    if (!pkg) throw new ApiError(404, 'NOT_FOUND', 'Target package no longer exists.');
+    pkgForCoupon = pkg;
     for (const m of pkg.members) {
+      if (existingPositions.has(m.position)) continue;
       const valid = isSlotBindingValid(pkg, m, m.course);
       const effTuple = effectiveSlotTuple(pkg, m);
       await prisma.packagePurchaseItem.create({
@@ -447,16 +459,21 @@ async function fulfillPaidPackage(
           teachingMonth: m.teachingMonth,
         },
       });
-      if (valid && m.courseId) {
-        boundItems.push({ position: m.position, courseId: m.courseId });
-      }
     }
+  }
 
-    if (payment.couponCode) {
+  if (payment.couponCode) {
+    const existingRedemption = await prisma.couponRedemption.findFirst({
+      where: { purchaseId },
+      select: { id: true },
+    });
+    if (!existingRedemption) {
       const coupon = await prisma.coupon.findUnique({ where: { code: payment.couponCode } });
       if (coupon) {
+        const pkg = pkgForCoupon ?? (await loadPackageWithMembers(prisma, payment.targetId));
+        const basePrice = pkg ? pkg.pricePiastres : payment.amountPiastres;
         const discountPiastres = computeCouponDiscount(
-          pkg.pricePiastres,
+          basePrice,
           coupon.discountType,
           coupon.discountValue,
         );
@@ -475,16 +492,25 @@ async function fulfillPaidPackage(
           .catch(() => undefined);
       }
     }
-  } else {
-    boundItems = existing.items
-      .filter((it) => it.courseId !== null && it.fulfilledAt === null && it.skipReason === null)
-      .map((it) => ({ position: it.position, courseId: it.courseId! }));
   }
+
+  await prisma.packagePurchase.updateMany({
+    where: { id: purchaseId, completedAt: null },
+    data: { completedAt: now },
+  });
+
+  const completed = await prisma.packagePurchase.findUniqueOrThrow({
+    where: { id: purchaseId },
+    include: { items: true },
+  });
+  boundItems = completed.items
+    .filter((it) => it.courseId !== null && it.fulfilledAt === null && it.skipReason === null)
+    .map((it) => ({ position: it.position, courseId: it.courseId! }));
 
   for (const bound of boundItems) {
     await fulfillItem(prisma, purchaseId, bound.position, bound.courseId, {
       trigger: 'save',
-      startsAt: existing?.createdAt ?? now,
+      startsAt: completed.createdAt,
       now,
     });
   }
@@ -546,6 +572,34 @@ export async function handlePaymobWebhook(
       return { ok: true, ignored: true, reason: 'UNKNOWN_ORDER' };
     }
     if (payment.status === 'PAID') {
+      const isRefunded = txObj['is_refunded'] === true;
+      const isVoided = txObj['is_voided'] === true;
+      if (isRefunded || isVoided) {
+        const postPaidEvent = isRefunded ? 'REFUNDED' : 'VOIDED';
+        getLogger().warn(
+          {
+            merchantOrderId: payment.merchantOrderId,
+            paymobTransactionId: paymobTxId,
+            purchaseId: payment.purchaseId,
+            postPaidEvent,
+          },
+          'paymob_post_paid_refund_or_void',
+        );
+        await auditBestEffort(prisma, {
+          actorUserId: payment.studentId,
+          action: 'PAYMOB_PAYMENT_REFUNDED_OR_VOIDED',
+          entityType: 'PaymobPayment',
+          entityId: payment.id,
+          metadata: {
+            merchantOrderId: payment.merchantOrderId,
+            paymobTransactionId: paymobTxId,
+            purchaseId: payment.purchaseId,
+            isRefunded,
+            isVoided,
+          },
+        });
+        return { ok: true, idempotent: true, status: 'PAID', postPaidEvent };
+      }
       return { ok: true, idempotent: true, status: 'PAID' };
     }
 

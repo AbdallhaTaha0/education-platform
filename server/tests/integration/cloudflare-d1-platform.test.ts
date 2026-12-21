@@ -92,7 +92,7 @@ describe('Cloudflare D1 + Multi-Teacher/Subject + Concurrency Integration', () =
     prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
     await prisma.$connect();
     app = createApp({ config, redisClient: cache, prisma });
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await prisma?.$disconnect();

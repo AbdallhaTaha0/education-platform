@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { Button } from '../../../components/ui/Button';
 import { Card, Container } from '../../../components/ui/Card';
@@ -16,12 +16,18 @@ import { Loading, Notice } from '../../../components/ui/Notice';
 import { PaymentBadges } from '../../../components/ui/PaymentBadges';
 import { useLang } from '../../../i18n';
 import { publicHref } from '../../../seo/paths';
-import { displayDeadline, type AccessMode } from '../../academic/model';
+import {
+  displayDeadline,
+  normalizeGrade,
+  type AccessMode,
+  type CanonicalGrade,
+} from '../../academic/model';
 import { buySchoolPackage, packageReview, type SchoolPackage } from '../../academic/api';
 import { fetchPublicPlan } from '../../catalog/api/client';
 import { formatEgp } from '../../catalog/types/models';
 import { loginHashWithReturn } from '../../identity/loginReturn';
 import { fetchWallet } from '../../wallet/api/client';
+import { GradeMismatchConfirmDialog } from '../components/GradeMismatchConfirmDialog';
 import { newIdempotencyKey, purchaseCourse } from '../api/client';
 import { createPaymobCheckout, fetchPaymobConfig } from '../api/paymob';
 
@@ -94,6 +100,11 @@ export function CheckoutPage({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [successReceiptId, setSuccessReceiptId] = useState<string | null>(null);
+  const [gradeMismatch, setGradeMismatch] = useState<{
+    studentGrade: CanonicalGrade;
+    targetGrade: CanonicalGrade;
+  } | null>(null);
+  const autoAppliedCouponRef = useRef(false);
   const idempotencyKey = useMemo(() => newIdempotencyKey(), [targetType, targetId, appliedCoupon?.code]);
 
   const currentHash = `#/checkout?type=${targetType}&id=${encodeURIComponent(targetId)}${appliedCoupon ? `&coupon=${encodeURIComponent(appliedCoupon.code)}` : ''}`;
@@ -206,65 +217,84 @@ export function CheckoutPage({
     }
   }, [method, canUseWalletCredit]);
 
-  async function applyCoupon(): Promise<void> {
-    const code = couponInput.trim().toUpperCase();
-    if (!code || !item || couponBusy) return;
-    if (status !== 'authenticated') {
-      go(loginHashWithReturn(`${currentHash}${currentHash.includes('?') ? '&' : '?'}coupon=${encodeURIComponent(code)}`));
+  const applyCoupon = useCallback(
+    async (explicitCode?: string): Promise<void> => {
+      const code = (explicitCode ?? couponInput).trim().toUpperCase();
+      if (!code || !item || couponBusy) return;
+      if (status !== 'authenticated') {
+        go(loginHashWithReturn(`${currentHash}${currentHash.includes('?') ? '&' : '?'}coupon=${encodeURIComponent(code)}`));
+        return;
+      }
+      setCouponBusy(true);
+      setCouponError('');
+      try {
+        if (item.type === 'package') {
+          const res = await packageReview(item.id, code);
+          setAppliedCoupon({
+            code,
+            discountPiastres: res.discountPiastres ?? 0,
+            finalPricePiastres: res.effectivePricePiastres ?? res.pricePiastres,
+          });
+        } else {
+          const res = await apiFetch<{
+            data: { code: string; discountPiastres: number; finalPricePiastres: number };
+          }>(`/coupons/preview?code=${encodeURIComponent(code)}&planId=${encodeURIComponent(item.id)}`, {
+            retryOnAuth: false,
+          });
+          setAppliedCoupon({
+            code: res.data.code,
+            discountPiastres: res.data.discountPiastres,
+            finalPricePiastres: res.data.finalPricePiastres,
+          });
+        }
+      } catch (err) {
+        setAppliedCoupon(null);
+        const errCode = err instanceof ApiError ? err.code : '';
+        setCouponError(
+          errCode === 'COUPON_WALLET_ONLY'
+            ? ar
+              ? 'هذا الكود قسيمة رصيد للمحفظة — استخدمه من صفحة المحفظة أولًا.'
+              : 'This code is a wallet voucher. Redeem it on your Wallet page first.'
+            : errCode === 'COUPON_ALREADY_USED'
+              ? ar
+                ? 'استخدمت هذا الكوبون من قبل.'
+                : 'You have already used this coupon.'
+              : errCode === 'COUPON_EXHAUSTED'
+                ? ar
+                  ? 'انتهى الحد الأقصى لاستخدام هذا الكوبون.'
+                  : 'This coupon has reached its usage limit.'
+                : err instanceof ApiError
+                  ? ar
+                    ? 'كود الخصم غير صالح أو منتهي الصلاحية.'
+                    : 'Coupon code is invalid or expired.'
+                  : ar
+                    ? 'تعذّر التحقق من الكوبون.'
+                    : 'Could not validate coupon.',
+        );
+      } finally {
+        setCouponBusy(false);
+      }
+    },
+    [couponInput, item, couponBusy, status, go, currentHash, ar],
+  );
+
+  // Auto-apply ?coupon= forwarded from PackagePage once authenticated and item loaded.
+  useEffect(() => {
+    if (
+      autoAppliedCouponRef.current ||
+      !initialCoupon ||
+      !item ||
+      item.pricePiastres <= 0 ||
+      status !== 'authenticated' ||
+      user?.role !== 'STUDENT'
+    ) {
       return;
     }
-    setCouponBusy(true);
-    setCouponError('');
-    try {
-      if (item.type === 'package') {
-        const res = await packageReview(item.id, code);
-        setAppliedCoupon({
-          code,
-          discountPiastres: res.discountPiastres ?? 0,
-          finalPricePiastres: res.effectivePricePiastres ?? res.pricePiastres,
-        });
-      } else {
-        const res = await apiFetch<{
-          data: { code: string; discountPiastres: number; finalPricePiastres: number };
-        }>(`/coupons/preview?code=${encodeURIComponent(code)}&planId=${encodeURIComponent(item.id)}`, {
-          retryOnAuth: false,
-        });
-        setAppliedCoupon({
-          code: res.data.code,
-          discountPiastres: res.data.discountPiastres,
-          finalPricePiastres: res.data.finalPricePiastres,
-        });
-      }
-    } catch (err) {
-      setAppliedCoupon(null);
-      const errCode = err instanceof ApiError ? err.code : '';
-      setCouponError(
-        errCode === 'COUPON_WALLET_ONLY'
-          ? ar
-            ? 'هذا الكود قسيمة رصيد للمحفظة — استخدمه من صفحة المحفظة أولًا.'
-            : 'This code is a wallet voucher. Redeem it on your Wallet page first.'
-          : errCode === 'COUPON_ALREADY_USED'
-            ? ar
-              ? 'استخدمت هذا الكوبون من قبل.'
-              : 'You have already used this coupon.'
-            : errCode === 'COUPON_EXHAUSTED'
-              ? ar
-                ? 'انتهى الحد الأقصى لاستخدام هذا الكوبون.'
-                : 'This coupon has reached its usage limit.'
-              : err instanceof ApiError
-                ? ar
-                  ? 'كود الخصم غير صالح أو منتهي الصلاحية.'
-                  : 'Coupon code is invalid or expired.'
-                : ar
-                  ? 'تعذّر التحقق من الكوبون.'
-                  : 'Could not validate coupon.',
-      );
-    } finally {
-      setCouponBusy(false);
-    }
-  }
+    autoAppliedCouponRef.current = true;
+    void applyCoupon(initialCoupon);
+  }, [initialCoupon, item, status, user?.role, applyCoupon]);
 
-  async function handlePay(): Promise<void> {
+  async function handlePay(confirmGradeMismatch = false): Promise<void> {
     if (!item || submitting) return;
     setSubmitError('');
     if (!acceptedPolicies) {
@@ -296,10 +326,18 @@ export function CheckoutPage({
             item.packageVersion ?? 1,
             idempotencyKey,
             appliedCoupon?.code,
+            confirmGradeMismatch,
           );
+          setGradeMismatch(null);
           setSuccessReceiptId(receipt.id);
         } else {
-          const receipt = await purchaseCourse(item.id, idempotencyKey, appliedCoupon?.code);
+          const receipt = await purchaseCourse(
+            item.id,
+            idempotencyKey,
+            appliedCoupon?.code,
+            confirmGradeMismatch,
+          );
+          setGradeMismatch(null);
           setSuccessReceiptId(receipt.id);
         }
         return;
@@ -312,6 +350,14 @@ export function CheckoutPage({
       });
       window.location.assign(result.checkoutUrl);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'GRADE_MISMATCH_CONFIRMATION_REQUIRED') {
+        const sg = normalizeGrade(String(err.details?.['studentGrade'] ?? ''));
+        const tg = normalizeGrade(String(err.details?.['targetGrade'] ?? ''));
+        if (sg && tg) {
+          setGradeMismatch({ studentGrade: sg, targetGrade: tg });
+          return;
+        }
+      }
       const code = err instanceof ApiError ? err.code : 'SERVICE_ERROR';
       setSubmitError(
         code === 'PAYMOB_NOT_CONFIGURED'
@@ -693,6 +739,24 @@ export function CheckoutPage({
           </div>
         )}
       </main>
+      {item && gradeMismatch ? (
+        <GradeMismatchConfirmDialog
+          open={true}
+          itemType={item.type}
+          itemTitle={ar ? item.titleAr : item.titleEn}
+          studentGrade={gradeMismatch.studentGrade}
+          targetGrade={gradeMismatch.targetGrade}
+          pricePiastres={effectivePrice}
+          lang={lang}
+          busy={submitting}
+          onCancel={() => setGradeMismatch(null)}
+          onConfirm={() => void handlePay(true)}
+          onBrowseOwnGrade={() => {
+            setGradeMismatch(null);
+            go('#/courses');
+          }}
+        />
+      ) : null}
     </Container>
   );
 }

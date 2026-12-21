@@ -311,4 +311,98 @@ describe('Paymob Unified Checkout & HMAC Webhook (D1 SQLite)', () => {
     expect(referrerWallet?.balancePiastres).toBe(2500);
     expect(referredWallet?.balancePiastres).toBe(2500);
   });
+
+  it('HIGH-1: recovers cleanly from a mid-fulfillment crash leaving partial PackagePurchaseItems', async () => {
+    const { deterministicPurchaseId } = await import('../../src/modules/wallet/purchase/service.js');
+    const crashStudentId = randomUUID();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "User" ("id","email","phone","displayName","passwordHash","role","createdAt","updatedAt") VALUES ('${crashStudentId}','crash@fayq.local','+201000000106','Crash Test','h','STUDENT','${nowIso}','${nowIso}')`,
+    );
+
+    const started = await startPaymobCheckout(
+      prisma,
+      cfg,
+      crashStudentId,
+      { targetType: 'PACKAGE', targetId: packageId },
+      mockFetch,
+    );
+    const purchaseId = deterministicPurchaseId(
+      'package-purchase',
+      crashStudentId,
+      `paymob:${started.merchantOrderId}`,
+    );
+
+    // Simulate crash after PackagePurchase + only 1 of 3 items inserted (completedAt still null).
+    await prisma.packagePurchase.create({
+      data: {
+        id: purchaseId,
+        studentId: crashStudentId,
+        packageId,
+        version: 1,
+        titleAr: 'باقة الترم الثاني',
+        titleEn: 'Term 2 Package',
+        pricePiastres: 45000,
+        endsAt: new Date(Date.now() + 90 * 86_400_000),
+        idempotencyKey: `paymob:${started.merchantOrderId}`,
+        completedAt: null,
+        createdAt: now,
+      },
+    });
+    await prisma.packagePurchaseItem.create({
+      data: {
+        purchaseId,
+        position: 2,
+        courseId: null,
+        teachingMonth: '2027-01',
+      },
+    });
+
+    const signed = buildSignedPayload(started.merchantOrderId, 45000, 10005, true);
+    const res = await handlePaymobWebhook(prisma, cfg, signed.hmac, signed.body);
+    expect(res).toMatchObject({ ok: true, status: 'PAID', purchaseId });
+
+    const recovered = await prisma.packagePurchase.findUniqueOrThrow({
+      where: { id: purchaseId },
+      include: { items: true, subscriptions: true },
+    });
+    expect(recovered.completedAt).not.toBeNull();
+    expect(recovered.items).toHaveLength(3);
+    expect(recovered.subscriptions).toHaveLength(1);
+    expect(recovered.subscriptions[0]?.courseId).toBe(courseId);
+  });
+
+  it('MEDIUM-1: logs and audits post-paid refund/void webhooks without losing them', async () => {
+    const started = await startPaymobCheckout(
+      prisma,
+      cfg,
+      studentId,
+      { targetType: 'PACKAGE', targetId: packageId },
+      mockFetch,
+    );
+    const paidPayload = buildSignedPayload(started.merchantOrderId, 45000, 10006, true);
+    expect(await handlePaymobWebhook(prisma, cfg, paidPayload.hmac, paidPayload.body)).toMatchObject({
+      ok: true,
+      status: 'PAID',
+    });
+
+    const refundObj = { ...paidPayload.body.obj, is_refunded: true };
+    const refundHmac = computePaymobTransactionHmac(refundObj, cfg.hmacSecret);
+    const refundRes = await handlePaymobWebhook(prisma, cfg, refundHmac, {
+      type: 'TRANSACTION',
+      obj: refundObj,
+    });
+    expect(refundRes).toMatchObject({
+      ok: true,
+      idempotent: true,
+      status: 'PAID',
+      postPaidEvent: 'REFUNDED',
+    });
+
+    const auditRow = await prisma.auditEvent.findFirst({
+      where: { action: 'PAYMOB_PAYMENT_REFUNDED_OR_VOIDED', entityId: started.paymentId },
+    });
+    expect(auditRow).not.toBeNull();
+  });
 });
