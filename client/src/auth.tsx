@@ -13,6 +13,39 @@ import { clearLegalConsentCookie } from './features/identity/consent';
 const API_BASE: string = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
 const CSRF_COOKIE = 'edu_csrf';
 const CSRF_HEADER = 'x-csrf-token';
+const ADMIN_API_PATH_RE = /^\/admin(?:\/|\?|$)/;
+const ADMIN_RETURN_HASH_RE = /^#\/admin(?:\/[a-zA-Z0-9_-]+)*$/;
+const DEFAULT_ADMIN_RETURN_HASH = '#/admin/summary';
+
+let adminAccessRequired = false;
+const adminAccessListeners = new Set<() => void>();
+
+function isAdminApiPath(path: string): boolean {
+  return ADMIN_API_PATH_RE.test(path);
+}
+
+function setAdminAccessRequired(required: boolean): void {
+  if (adminAccessRequired === required) return;
+  adminAccessRequired = required;
+  for (const listener of adminAccessListeners) listener();
+}
+
+export function isAdminAccessRequired(): boolean {
+  return adminAccessRequired;
+}
+
+export function subscribeAdminAccessRequired(listener: () => void): () => void {
+  adminAccessListeners.add(listener);
+  return () => {
+    adminAccessListeners.delete(listener);
+  };
+}
+
+export function buildAdminAccessEntryUrl(lang: Lang, currentHash?: string): string {
+  const raw = (currentHash ?? (typeof window !== 'undefined' ? window.location.hash : '')).split('?')[0]?.trim() ?? '';
+  const safeHash = raw.length <= 160 && ADMIN_RETURN_HASH_RE.test(raw) ? raw : DEFAULT_ADMIN_RETURN_HASH;
+  return `${API_BASE}/admin/access-entry?lang=${lang}&returnTo=${encodeURIComponent(safeHash)}`;
+}
 
 export interface SafeUser {
   id: string;
@@ -234,24 +267,41 @@ export async function apiResponse(
 ): Promise<Response> {
   const { retryOnAuth, timeoutMs, ...init } = options;
   const method = (init.method ?? 'GET').toUpperCase();
+  const adminPath = isAdminApiPath(path);
+  const checkAdminAccess = (response: Response): Response => {
+    if (!adminPath) return response;
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+      setAdminAccessRequired(true);
+      throw new ApiError(401, 'CLOUDFLARE_ACCESS_REQUIRED', 'Cloudflare Access verification required.');
+    }
+    if (response.status > 0) setAdminAccessRequired(false);
+    return response;
+  };
   const attempt = async (): Promise<Response> => {
     const headers = new Headers(init.headers);
     if (!headers.has('Accept')) headers.set('Accept', 'application/json');
     // Refresh may rebind the CSRF cookie. Read it again for the retry.
     if (STATE_CHANGING.has(method)) headers.set(CSRF_HEADER, await ensureCsrf());
+    const redirect = init.redirect ?? (adminPath ? 'manual' : undefined);
     return fetchWithTimeout(
       `${API_BASE}${path}`,
-      { ...init, method, credentials: 'include', headers },
+      {
+        ...init,
+        method,
+        credentials: 'include',
+        headers,
+        ...(redirect !== undefined ? { redirect } : {}),
+      },
       timeoutMs,
     );
   };
 
-  let res = await attempt();
+  let res = checkAdminAccess(await attempt());
   const retry = retryOnAuth ?? method === 'GET';
   if (res.status === 401 && retry) {
     const failure = await parseFailure(res.clone());
     if (canAttemptRefresh(failure.code) && (await refreshOnce())) {
-      res = await attempt();
+      res = checkAdminAccess(await attempt());
     } else {
       onAuthExhausted?.(failure.code);
       throw new ApiError(res.status, failure.code, failure.message, failure.details);

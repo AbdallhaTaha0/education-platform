@@ -34,4 +34,5 @@ Because the admin SPA uses hash routes (`/#/admin/*`) while all admin APIs live 
 4. **Verification Checklist:**
    - Unauthenticated `curl -i https://fayqedu.com/api/admin/users` returns `302` redirect to Cloudflare Access login (never reaches the Worker).
    - Authenticated admin passing Cloudflare Access MFA + FAYQ password login accesses `/#/admin` cleanly.
+   - If the browser lacks a valid `CF_Authorization` cookie when opening `/#/admin/...`, `AdminWorkspace` detects the opaque redirect on `/api/admin/*` fetches (without weakening CSP `connect-src`) and displays a bilingual verification banner linking to `GET /api/admin/access-entry?lang=ar|en&returnTo=#/admin/...`, which completes Access MFA and returns to the allowlisted `#/admin/...` route.
    - Attempting Google OAuth login with an `ADMIN` email returns `403 ADMIN_GOOGLE_LOGIN_DISABLED` (never creates a session).
