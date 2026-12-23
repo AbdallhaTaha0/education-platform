@@ -1,5 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { useAuth } from '../../../auth';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  buildAdminAccessEntryUrl,
+  isAdminAccessRequired,
+  subscribeAdminAccessRequired,
+  useAuth,
+} from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import type { Route } from '../../../routes';
@@ -128,8 +133,14 @@ export function AdminWorkspace({
   const ar = lang === 'ar';
   const { logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [accessRequired, setAccessRequired] = useState<boolean>(() => isAdminAccessRequired());
   const codingEnabled = useCodingIde();
   const confirmLeave = useConfirmNavigation();
+
+  useEffect(() => {
+    setAccessRequired(isAdminAccessRequired());
+    return subscribeAdminAccessRequired(() => setAccessRequired(isAdminAccessRequired()));
+  }, []);
 
   async function signOut(): Promise<void> {
     if (signingOut || !(await confirmLeave())) return;
@@ -225,6 +236,34 @@ export function AdminWorkspace({
           ))}
         </nav>
       </header>
+      {accessRequired ? (
+        <div
+          role="alert"
+          data-testid="admin-cloudflare-access-banner"
+          className="mt-4 flex flex-col gap-3 rounded-2xl border border-pending-fg/70 bg-pending-bg p-4 text-start text-pending-fg sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold sm:text-base">
+              {ar
+                ? 'يلزم تأكيد دخول الإدارة عبر Cloudflare Access'
+                : 'Cloudflare Access verification required'}
+            </p>
+            <p className="mt-1 text-xs font-medium leading-relaxed sm:text-sm">
+              {ar
+                ? 'انتهت جلسة الحماية على الخادم أو لم يتم تأكيدها في هذا المتصفح. اضغط للتحقق ثم العودة تلقائيًا إلى نفس الصفحة.'
+                : 'Your Cloudflare Access admin session is missing or expired in this browser. Verify now to return directly to this page.'}
+            </p>
+          </div>
+          <a
+            href={buildAdminAccessEntryUrl(lang)}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-admin px-4 py-2 text-center text-xs font-extrabold text-admin-ink no-underline transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
+          >
+            {ar
+              ? 'تأكيد دخول الإدارة (Cloudflare Access)'
+              : 'Verify Admin Access (Cloudflare)'}
+          </a>
+        </div>
+      ) : null}
       <div className="min-w-0">{children}</div>
     </div>
   );

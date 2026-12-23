@@ -501,9 +501,30 @@ export function createAuthRouter(ctx: IdentityContext): Router {
   return router;
 }
 
+const ADMIN_RETURN_HASH_RE = /^#\/admin(?:\/[a-zA-Z0-9_-]+)*$/;
+const DEFAULT_ADMIN_RETURN_HASH = '#/admin/summary';
+
+/** Restrict Cloudflare Access return targets to same-origin admin hash routes only. */
+export function sanitizeAdminReturnHash(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_ADMIN_RETURN_HASH;
+  let value = raw.trim();
+  if (value.startsWith('/admin')) value = `#${value}`;
+  if (value.length > 160 || !ADMIN_RETURN_HASH_RE.test(value)) return DEFAULT_ADMIN_RETURN_HASH;
+  return value;
+}
+
 /** Authenticated ADMIN-only identity administration. */
 export function createAdminRouter(ctx: IdentityContext): Router {
   const router = Router();
+  // Intentionally unauthenticated inside the app: Cloudflare Access gates /api/admin/* at the edge.
+  // Returns no data or state change; completes MFA cookie issuance and lands back in the SPA.
+  router.get('/access-entry', (req, res) => {
+    const lang = req.query['lang'] === 'en' ? 'en' : 'ar';
+    const safeHash = sanitizeAdminReturnHash(req.query['returnTo']);
+    res.setHeader('Cache-Control', 'no-store');
+    res.set('X-Robots-Tag', 'noindex');
+    res.redirect(302, `/${lang}${safeHash}`);
+  });
   router.get('/students',requireAuth,requireAdmin,asyncRoute(async(req,res)=>{res.json(ok(await studentDirectory(ctx,req.query)));}));
   router.get('/students/:studentId/profile',limit('admin-student-profile-read', { windowSec: 60, max: 60 }),requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');res.json(ok(await readStudentProfile(ctx,String(req.params.studentId),req.auth!.userId)));
