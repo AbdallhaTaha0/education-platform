@@ -9,6 +9,7 @@ import { Container } from '../../../components/ui/Card';
 import { Notice } from '../../../components/ui/Notice';
 import { CourseDetailSkeleton } from '../../../components/ui/Skeletons';
 import { formatEgp, type PublicCourse, type PublicPlan } from '../types/models';
+import { pluralAr } from '../../../utils/format';
 import { CourseHeroCard } from './offer/CourseHeroCard';
 import { CoursePreviewCard, type PreviewLessonItem } from './offer/CoursePreviewCard';
 import { EnrollmentSidebar } from './offer/EnrollmentSidebar';
@@ -141,7 +142,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
 
   return (
     <main id="main">
-      <section className="py-7 md:py-10">
+      <section className="max-lg:pb-24 py-7 md:py-10">
         <Container>
           <nav aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'} className="mb-4 text-sm text-muted">
             <ol className="flex flex-wrap items-center gap-1.5">
@@ -232,6 +233,12 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                   studentSchoolYear={user?.schoolYear}
                   lang={lang}
                   t={t}
+                  hasPreview={!owned && previews.length > 0}
+                  onJumpToPreview={() => {
+                    setPreviewPlaying(true);
+                    const el = document.querySelector<HTMLElement>('[data-testid="course-free-preview"]');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
                 />
               </div>
             </div>
@@ -241,7 +248,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
       {course !== null && !sidebarVisible && !ownershipChecking && (owned || activePlan !== null) ? (
         <div
           data-testid="mobile-sticky-enroll"
-          className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[440px] items-center justify-between gap-3 rounded-2xl border border-border-strong bg-elevated/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:bottom-4 lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-border-strong bg-surface px-4 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(7_10_13_/_0.18)] lg:hidden"
         >
           <div className="min-w-0 tabular-nums">
             {owned ? (
@@ -249,16 +256,84 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                 {ar ? 'اشتراكك نشط' : 'Active access'}
               </p>
             ) : activePlan ? (
-              <div className="flex flex-wrap items-baseline gap-1.5">
-                <span className="text-base font-black text-ink">
-                  {formatEgp(activePlan.currentPricePiastres, lang)}
-                </span>
-                {activePlan.previousPricePiastres !== null &&
-                activePlan.previousPricePiastres > activePlan.currentPricePiastres ? (
-                  <span className="text-xs font-semibold text-muted line-through">
-                    {formatEgp(activePlan.previousPricePiastres, lang)}
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-baseline gap-1.5">
+                  <span
+                    className={`text-base font-black ${
+                      activePlan.currentPricePiastres === 0
+                        ? 'text-success-fg'
+                        : 'text-primary-strong'
+                    }`}
+                  >
+                    {activePlan.currentPricePiastres === 0
+                      ? ar
+                        ? 'مجاني'
+                        : 'Free'
+                      : formatEgp(activePlan.currentPricePiastres, lang)}
                   </span>
-                ) : null}
+                  {activePlan.previousPricePiastres !== null &&
+                  activePlan.previousPricePiastres > activePlan.currentPricePiastres ? (
+                    <span className="text-xs font-semibold text-muted line-through">
+                      {formatEgp(activePlan.previousPricePiastres, lang)}
+                    </span>
+                  ) : null}
+                </div>
+                {course.plans.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      sidebarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }
+                    className="m-0 inline-flex items-center gap-1 border-0 bg-transparent p-0 text-start text-xs font-bold text-ink/85 hover:text-primary-strong"
+                  >
+                    <span>
+                      {[
+                        activePlan.durationDays !== null
+                          ? `${activePlan.durationDays} ${t.daysUnit}`
+                          : activePlan.accessMode === 'UNTIL_REMOVAL'
+                            ? ar
+                              ? 'وصول مفتوح'
+                              : 'Open access'
+                            : null,
+                        ar
+                          ? pluralAr(
+                              course.plans.length,
+                              'خطة واحدة',
+                              'خطتان متاحتان',
+                              'خطط متاحة',
+                              'خطة متاحة',
+                            )
+                          : `${course.plans.length} plans`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      className="shrink-0 text-primary-strong"
+                    >
+                      <polyline points="18 15 12 9 6 15" />
+                    </svg>
+                  </button>
+                ) : (
+                  <p className="m-0 text-[11px] font-semibold text-muted">
+                    {activePlan.durationDays !== null
+                      ? `${activePlan.durationDays} ${t.daysUnit}`
+                      : activePlan.accessMode === 'UNTIL_REMOVAL'
+                        ? ar
+                          ? 'وصول مفتوح'
+                          : 'Open access'
+                        : ''}
+                  </p>
+                )}
               </div>
             ) : null}
           </div>
@@ -278,7 +353,13 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
               }
               className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-control bg-primary px-4 text-sm font-extrabold text-primary-ink transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
-              {ar ? 'اشترك الآن' : 'Subscribe'}
+              {activePlan.currentPricePiastres === 0
+                ? ar
+                  ? 'اشترك مجانًا'
+                  : 'Enroll free'
+                : ar
+                  ? 'اشترك الآن'
+                  : 'Subscribe now'}
             </a>
           ) : null}
         </div>

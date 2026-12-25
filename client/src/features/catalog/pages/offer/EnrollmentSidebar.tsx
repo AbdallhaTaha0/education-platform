@@ -20,21 +20,43 @@ interface EnrollmentSidebarProps {
   studentSchoolYear: string | null | undefined;
   lang: Lang;
   t: Strings;
+  hasPreview?: boolean;
+  onJumpToPreview?: () => void;
 }
 
 function getPlanTitle(p: PublicPlan, ar: boolean): string {
+  if (p.currentPricePiastres === 0) {
+    if (p.durationDays !== null) {
+      return ar ? `خطة مجانية · ${p.durationDays} يوم` : `Free plan · ${p.durationDays} days`;
+    }
+    if (p.accessMode === 'UNTIL_REMOVAL') {
+      return ar ? 'خطة مجانية · وصول مفتوح' : 'Free plan · Open access';
+    }
+    return ar ? 'خطة مجانية' : 'Free plan';
+  }
   if (p.accessMode === 'UNTIL_REMOVAL') {
     return ar ? 'وصول مفتوح دون تاريخ انتهاء' : 'Open access (no expiry)';
   }
   if (p.durationDays !== null) {
     return ar
-      ? `اشتراك لمدة ${p.durationDays} يومًا من وقت الشراء`
-      : `${p.durationDays} days from enrollment`;
+      ? `اشتراك كامل · ${p.durationDays} يوم`
+      : `Full access · ${p.durationDays} days`;
   }
   if (p.accessEndsAt) {
     return ar ? 'وصول حتى موعد الانتهاء المحدد' : 'Access until fixed end date';
   }
   return ar ? 'خطة اشتراك' : 'Enrollment plan';
+}
+
+function getPlanSubtitle(p: PublicPlan, ar: boolean): string {
+  if (p.currentPricePiastres === 0) {
+    return ar
+      ? 'دخول مجاني للمحتوى المتاح داخل الكورس'
+      : 'Free enrollment to all included course lessons';
+  }
+  return ar
+    ? 'وصول كامل لكل الدروس والملفات والكويزات'
+    : 'Full access to all lessons, notes & quizzes';
 }
 
 export function EnrollmentSidebar({
@@ -47,6 +69,8 @@ export function EnrollmentSidebar({
   studentSchoolYear,
   lang,
   t,
+  hasPreview,
+  onJumpToPreview,
 }: EnrollmentSidebarProps): JSX.Element {
   const ar = lang === 'ar';
   const planRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -193,20 +217,29 @@ export function EnrollmentSidebar({
                         {selected ? <span className="h-2 w-2 rounded-full bg-primary-ink" /> : null}
                       </span>
                       <span className="min-w-0 flex-1 space-y-1">
-                        <span className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                           <span className="text-sm font-extrabold text-ink">
                             {getPlanTitle(p, ar)}
                           </span>
-                          <span className="inline-flex items-baseline gap-2 tabular-nums">
+                          <span className="inline-flex shrink-0 items-baseline gap-2 tabular-nums">
                             {p.previousPricePiastres !== null ? (
                               <s className="text-sm font-medium text-muted">
                                 {formatEgp(p.previousPricePiastres, lang)}
                               </s>
                             ) : null}
-                            <span className="text-base font-extrabold text-primary-strong">
+                            <span
+                              className={
+                                p.currentPricePiastres === 0
+                                  ? 'rounded-md bg-success-bg px-2 py-0.5 text-sm font-extrabold text-success-fg'
+                                  : 'text-base font-extrabold text-primary-strong'
+                              }
+                            >
                               {priceLabel}
                             </span>
                           </span>
+                        </span>
+                        <span className="block text-xs font-medium text-ink/75">
+                          {getPlanSubtitle(p, ar)}
                         </span>
                         {p.accessEndsAt ? (
                           <span className="block text-xs font-semibold text-muted">
@@ -230,19 +263,40 @@ export function EnrollmentSidebar({
                   : 'Course enrollment is available to student accounts.'}
               </Notice>
             ) : activePlan ? (
-              <a
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
-                href={`#/purchase/${encodeURIComponent(activePlan.id)}`}
-              >
-                <span>{t.subscribeAction}</span>
-                <IconArrowEnd size={18} />
-              </a>
+              <div className="space-y-2.5">
+                <a
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-base font-extrabold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                  href={`#/purchase/${encodeURIComponent(activePlan.id)}`}
+                >
+                  <span>
+                    {activePlan.currentPricePiastres === 0
+                      ? ar
+                        ? 'اشترك مجانًا'
+                        : 'Enroll free'
+                      : ar
+                        ? 'اشترك الآن'
+                        : 'Subscribe now'}
+                  </span>
+                  <IconArrowEnd size={18} />
+                </a>
+                {hasPreview && onJumpToPreview && !owned ? (
+                  <button
+                    type="button"
+                    onClick={onJumpToPreview}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-field px-5 py-2 text-sm font-bold text-ink transition-colors hover:border-primary-strong hover:text-primary-strong"
+                  >
+                    <span>{ar ? 'معاينة الدرس الأول مجانًا' : 'Watch free preview'}</span>
+                  </button>
+                ) : null}
+              </div>
             ) : null}
-            <p className="border-t border-border pt-3 text-sm leading-relaxed text-ink/80">
-              {ar
-                ? 'دروس مسجّلة بالكامل · يُفتح المنهج والملفات فور تأكيد الاشتراك · الدفع عبر المحفظة (فودافون كاش / إنستاباي).'
-                : 'Recorded lessons · Full curriculum unlocks on enrollment · Pay via wallet (Vodafone Cash / InstaPay).'}
-            </p>
+            <ul className="m-0 list-none space-y-1.5 border-t border-border p-0 pt-3 text-[13px] leading-relaxed text-ink/85">
+              <li>{ar ? '• دروس مسجّلة بالكامل تذاكرها في وقتك' : '• Recorded lessons you can watch anytime'}</li>
+              <li>{ar ? '• يُفتح المنهج والملفات فور تأكيد الاشتراك' : '• Full curriculum and files unlock on enrollment'}</li>
+              {activePlan?.currentPricePiastres !== 0 ? (
+                <li>{ar ? '• الدفع عبر المحفظة (فودافون كاش / إنستاباي)' : '• Pay via wallet (Vodafone Cash / InstaPay)'}</li>
+              ) : null}
+            </ul>
           </div>
         )}
       </Card>

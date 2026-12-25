@@ -38,31 +38,41 @@ export function CourseHeroCard({
     kindOrMonth ||
     course.academic?.academicYear;
 
+  const academicYear = course.academic?.academicYear ?? null;
+  const firstYear = academicYear?.match(/\b(\d{4})\b/)?.[1] ?? null;
+  const cleanedKindOrMonth =
+    kindOrMonth && firstYear ? kindOrMonth.replace(new RegExp(`\\s*${firstYear}\\b`), '').trim() : kindOrMonth;
+
+  const secondaryMeta = [
+    course.teacher ? (ar ? course.teacher.nameAr : course.teacher.nameEn) : null,
+    cleanedKindOrMonth,
+    academicYear ? (ar ? `العام ${academicYear}` : `AY ${academicYear}`) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
-    <Card className="rounded-2xl border-border bg-surface !p-5 text-start sm:!p-6">
+    <Card className="rounded-2xl border-border bg-surface !p-4 text-start sm:!p-6">
       {course.coverUrl ? (
-        <div className="relative mb-5 overflow-hidden rounded-xl">
-          <CourseCover path={course.coverUrl} title={title} priority />
-          {course.academic?.grade ? (
-            <div className="pointer-events-none absolute start-3 top-3">
-              <GradeBadge
-                grade={course.academic.grade}
-                term={course.academic.term}
-                lang={lang}
-                overlay
-                size="md"
-              />
-            </div>
-          ) : null}
+        <div className="mb-3.5 overflow-hidden rounded-xl sm:mb-4">
+          <CourseCover
+            path={course.coverUrl}
+            title={title}
+            priority
+            className="h-[185px] sm:h-[250px] lg:h-[290px]"
+          />
         </div>
       ) : null}
-      <div className="space-y-3.5">
+      <div className="space-y-2.5 sm:space-y-3">
+        <h1 className="text-balance text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
+          {title}
+        </h1>
         {hasMeta ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {course.academic?.grade ? (
               <GradeBadge
                 grade={course.academic.grade}
-                term={!course.coverUrl ? course.academic.term : null}
+                term={course.academic.term}
                 lang={lang}
                 studentSchoolYear={studentSchoolYear}
                 fullLabel
@@ -76,34 +86,21 @@ export function CourseHeroCard({
                 <span>{ar ? course.subject.nameAr : course.subject.nameEn}</span>
               </span>
             ) : null}
-            {course.teacher ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-ink">
-                <IconUser size={13} className="text-muted" />
-                <span>{ar ? course.teacher.nameAr : course.teacher.nameEn}</span>
-              </span>
-            ) : null}
-            {kindOrMonth ? (
-              <span className="inline-flex items-center rounded-full border border-border bg-field px-3 py-1 text-xs font-semibold text-muted">
-                {kindOrMonth}
-              </span>
-            ) : null}
-            {course.academic?.academicYear ? (
-              <span className="inline-flex items-center rounded-full border border-border bg-field px-3 py-1 text-xs font-semibold tabular-nums text-muted">
-                {course.academic.academicYear}
+            {secondaryMeta ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted">
+                {course.teacher ? <IconUser size={13} className="shrink-0 text-muted" /> : null}
+                <span>{secondaryMeta}</span>
               </span>
             ) : null}
           </div>
         ) : null}
-        <h1 className="text-balance text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
-          {title}
-        </h1>
         <p className="max-w-[65ch] text-pretty text-base leading-relaxed text-muted">
           {ar ? course.descriptionAr : course.descriptionEn}
         </p>
         {course.teacher && (ar ? course.teacher.bioAr : course.teacher.bioEn) ? (
           <details
             open
-            className="group mt-5 border-t border-border pt-4 text-sm leading-relaxed text-muted max-lg:[&:not([open])_p]:hidden"
+            className="group mt-3 border-t border-border pt-3 text-sm leading-relaxed text-muted max-lg:[&:not([open])_p]:hidden"
           >
             <summary className="mb-1 flex min-h-[36px] cursor-pointer list-none items-center gap-1.5 font-bold text-ink">
               <IconUser size={15} className="text-primary-strong" />

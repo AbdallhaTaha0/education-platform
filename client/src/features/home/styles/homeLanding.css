@@ -417,9 +417,9 @@ html[data-theme='light'] .hc-progress { background: rgba(7, 24, 36, 0.1); }
 .hc-p0-6 { right: 1.0%; top: 58%;     font-size: 24px; --dur: 72s; --delay: -15s; --enter-delay: 300ms; }
 .hc-p0-7 { left: 1.2%;  top: 44%;     font-size: 28px; --dur: 80s; --delay: -6s;  --enter-delay: 360ms; }
 
-.hc-p1-1 { right: 2%;   top: 1.8%;   --accent: var(--syn-kw);  --dur: 24s; --delay: -3s;  --enter-delay: 420ms; }
-.hc-p1-2 { left: 29%;   top: 2.2%;   --accent: var(--syn-fn);  --dur: 28s; --delay: -9s;  --enter-delay: 480ms; }
-.hc-p1-3 { left: 6%;    top: 2.5%;   --accent: var(--syn-str); --dur: 22s; --delay: -5s;  --enter-delay: 540ms; }
+.hc-p1-1 { display: none; }
+.hc-p1-2 { left: 29%;   top: 28px;   --accent: var(--syn-fn);  --dur: 28s; --delay: -9s;  --enter-delay: 480ms; }
+.hc-p1-3 { left: 6%;    top: 28px;   --accent: var(--syn-str); --dur: 22s; --delay: -5s;  --enter-delay: 540ms; }
 .hc-p1-4 { left: 3.5%;  bottom: 8.5%;--accent: var(--syn-kw);  --dur: 30s; --delay: -11s; --enter-delay: 600ms; }
 .hc-p1-5 { left: 21%;   bottom: 8%;  --accent: var(--syn-str); --dur: 25s; --delay: -7s;  --enter-delay: 660ms; }
 .hc-p1-6 { right: 28%;  bottom: 66px;--accent: var(--syn-fn);  --dur: 32s; --delay: -14s; --enter-delay: 720ms; }
