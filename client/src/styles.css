@@ -1040,36 +1040,34 @@ code {
     z-index: 45;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    inset-inline: 0;
-    bottom: 0;
-    max-width: none;
-    margin-inline: 0;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    inset-inline: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: 440px;
+    margin-inline: auto;
+    padding: 10px 8px 8px;
     background: var(--color-surface);
-    border-top: 1px solid var(--color-border-strong);
-    border-inline: 0;
-    border-bottom: 0;
-    border-radius: 0;
-    box-shadow: 0 -4px 16px rgb(7 10 13 / 0.14);
+    border: 1px solid var(--color-border-strong);
+    border-radius: 28px;
+    box-shadow: var(--shadow-lift);
   }
   .mobile-dock a {
-    min-height: 48px;
+    min-height: 58px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    font-size: 11.5px;
+    gap: 3px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--color-muted);
     text-decoration: none;
-    border-radius: 14px;
+    border-radius: 20px;
   }
   .mobile-dock__icon {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     transition: transform var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
   }
@@ -1083,7 +1081,8 @@ code {
   .mobile-dock a[aria-current='page'] .mobile-dock__icon {
     background: var(--color-primary);
     color: var(--color-primary-ink);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+    transform: translateY(-3px);
   }
   .mobile-dock--admin {
     display: none;
@@ -1104,7 +1103,7 @@ code {
 
 @media (max-width: 640px) {
   .site-header__tools {
-    gap: 8px;
+    gap: 2px;
   }
   .site-header__tools [data-testid='notification-entry'] {
     min-width: 44px;
@@ -1123,7 +1122,6 @@ code {
 /* Dialogs already use z-50. Dock is outside the fullscreen subtree; hide it
  * explicitly as well, including browser/native-video fullscreen and focused overlays. */
 html:has(:fullscreen) .mobile-dock,
-html:has([data-testid='mobile-sticky-enroll']) .mobile-dock,
 html[data-virtual-keyboard='open'] .mobile-dock,
 .learning-theatre-active .mobile-dock {
   display: none;

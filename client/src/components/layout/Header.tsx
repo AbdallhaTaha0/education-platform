@@ -16,6 +16,7 @@ import {
   IconCourses,
   IconHome,
   IconMoon,
+  IconSearch,
   IconShield,
   IconSun,
   IconUser,
@@ -30,7 +31,7 @@ function NavIcon({ kind }: { kind: Icon }): JSX.Element {
     case 'home':
       return <IconHome size={21} />;
     case 'discover':
-      return <IconCourses size={21} />;
+      return <IconSearch size={21} />;
     case 'learning':
       return <IconBook size={21} />;
     case 'account':

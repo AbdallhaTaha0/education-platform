@@ -139,12 +139,5 @@ export function isSupportedVideoMime(mime: string): mime is SupportedVideoMime {
 }
 
 export function formatEgp(piastres: number, lang: string): string {
-  const ar = lang === 'ar';
-  if (piastres % 100 === 0) {
-    const whole = new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
-      maximumFractionDigits: 0,
-    }).format(piastres / 100);
-    return ar ? `${whole} ج.م` : `${whole} EGP`;
-  }
-  return formatMoney(piastres, ar);
+  return formatMoney(piastres, lang === 'ar');
 }

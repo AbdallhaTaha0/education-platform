@@ -13,13 +13,11 @@ export function CourseCover({
   title,
   subtitle,
   priority = false,
-  className = '',
 }: {
   path?: string | null;
   title: string;
   subtitle?: string | null;
   priority?: boolean;
-  className?: string;
 }) {
   const [failedPath, setFailedPath] = useState<string | null>(null);
   const base = (import.meta.env['VITE_API_BASE'] as string | undefined) || '/api';
@@ -30,7 +28,7 @@ export function CourseCover({
   return (
     <div
       data-testid="course-cover"
-      className={`${hasImage ? (className ? 'w-full' : 'aspect-video w-full') : 'h-24 sm:h-28 w-full'} overflow-hidden rounded-xl border border-border/60 bg-elevated ${className}`}
+      className={`${hasImage ? 'aspect-video' : 'h-24 sm:h-28'} overflow-hidden rounded-xl border border-border/60 bg-elevated`}
     >
       {hasImage && path ? (
         <img
