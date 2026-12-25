@@ -1,0 +1,193 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ApiError } from '../../../auth';
+import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
+import { useLang } from '../../../i18n';
+import { newIdempotencyKey } from '../../../utils';
+import { compressPhotoIfNeeded } from '../../../utils/compressImage';
+import { normalizeSenderPhone, parseEgpToPiastres } from '../../../utils/digits';
+import { submitRecharge } from '../api/client';
+import { usePaymentInstructions } from './useWallet';
+import type { RechargeChannel } from '../types/models';
+import {
+  fileToBase64,
+  initialAmountFromHash,
+  todayLocalIsoDate,
+  validateRechargeForm,
+  type RechargeFieldKey,
+  type UploadStage,
+} from '../components/rechargeHelpers';
+
+export function useRechargeForm() {
+  const { t, lang } = useLang();
+  const ar = lang === 'ar';
+  const { instructions, instructionsError, reload } = usePaymentInstructions();
+  const [amount, setAmount] = useState(() => initialAmountFromHash());
+  const [channel, setChannel] = useState<RechargeChannel | ''>('');
+  const [reference, setReference] = useState('');
+  const [senderName, setSenderName] = useState('');
+  const [senderPhone, setSenderPhone] = useState('');
+  const [transferDate, setTransferDate] = useState(() => todayLocalIsoDate());
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<RechargeFieldKey, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [compressing, setCompressing] = useState(false);
+  const [uploadStage, setUploadStage] = useState<UploadStage>('idle');
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [doneId, setDoneId] = useState<string | null>(null);
+  const keyRef = useRef<string | null>(null);
+  const pickGenRef = useRef(0);
+  const submittingRef = useRef(false);
+
+  useUnsavedChanges(
+    doneId === null && Boolean(reference || senderName || senderPhone || file),
+    ar
+      ? 'لديك بيانات طلب شحن غير مُرسَلة. هل تريد المغادرة وفقدان البيانات؟'
+      : 'You have unsent recharge details. Leave and discard them?',
+  );
+
+  useEffect(() => {
+    keyRef.current = null;
+  }, [amount, channel, reference, senderName, senderPhone, transferDate, file]);
+
+  useEffect(() => {
+    if (channel === '' && instructions && instructions.length > 0) {
+      setChannel(instructions[0].channel);
+    }
+  }, [channel, instructions]);
+
+  useEffect(() => {
+    if (!file || !file.type.startsWith('image/')) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const piastres = useMemo(() => parseEgpToPiastres(amount), [amount]);
+  const channelOptions = useMemo(() => (instructions ?? []).map((c) => c.channel), [instructions]);
+  const receiving =
+    instructions?.find((c) => c.channel === channel) ??
+    (instructions?.length === 1 ? instructions[0] : undefined);
+
+  const channelLabel = (c: RechargeChannel): string =>
+    c === 'INSTAPAY' ? t.channelInstapay : c === 'BANK_TRANSFER' ? t.channelBank : t.channelMobile;
+
+  function clearFieldError(key: RechargeFieldKey): void {
+    setErrorCode(null);
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function handlePickFile(picked: File | null): void {
+    const gen = ++pickGenRef.current;
+    setFileError(null);
+    if (!picked) {
+      setCompressing(false);
+      setUploadStage('idle');
+      setFile(null);
+      return;
+    }
+    setCompressing(true);
+    setUploadStage('compressing');
+    void compressPhotoIfNeeded(picked)
+      .then((ready) => {
+        if (pickGenRef.current !== gen) return;
+        setFile(ready);
+      })
+      .finally(() => {
+        if (pickGenRef.current === gen) {
+          setCompressing(false);
+          setUploadStage('idle');
+        }
+      });
+  }
+
+  function handleRemoveFile(): void {
+    pickGenRef.current += 1;
+    setCompressing(false);
+    setUploadStage('idle');
+    setFile(null);
+    setFileError(null);
+  }
+
+  async function onSubmit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (submittingRef.current || busy || compressing || !channelOptions.length) return;
+    setErrorCode(null);
+    const validation = validateRechargeForm({
+      piastres,
+      transferDate,
+      senderName,
+      senderPhone,
+      file,
+      ar,
+      proofRequiredText: t.proofRequired,
+      proofTooLargeText: t.proofTooLarge,
+    });
+    if (Object.keys(validation.fieldErrors).length > 0 || validation.fileError !== null || channel === '') {
+      setFieldErrors(validation.fieldErrors);
+      setFileError(validation.fileError);
+      if (validation.firstErrorId) document.getElementById(validation.firstErrorId)?.focus();
+      if (channel === '') setErrorCode('VALIDATION_ERROR');
+      return;
+    }
+    if (piastres === null || file === null) return;
+    submittingRef.current = true;
+    setBusy(true);
+    setUploadStage('encoding');
+    try {
+      const proofBase64 = await fileToBase64(file).catch(() => {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Unreadable proof file.');
+      });
+      if (keyRef.current === null) keyRef.current = newIdempotencyKey();
+      setUploadStage('uploading');
+      const created = await submitRecharge({
+        amountPiastres: piastres,
+        channel,
+        reference,
+        senderName,
+        senderPhone: normalizeSenderPhone(senderPhone),
+        transferDate,
+        proofFilename: file.name,
+        proofMime: file.type || 'application/octet-stream',
+        proofBase64,
+        idempotencyKey: keyRef.current,
+      });
+      setDoneId(created.id);
+    } catch (err) {
+      setErrorCode(err instanceof ApiError ? err.code : 'SERVICE_ERROR');
+    } finally {
+      submittingRef.current = false;
+      setBusy(false);
+      setUploadStage('idle');
+    }
+  }
+
+  const formReady =
+    !busy &&
+    !compressing &&
+    channelOptions.length > 0 &&
+    piastres !== null &&
+    piastres > 0 &&
+    Boolean(transferDate.trim()) &&
+    Boolean(senderName.trim()) &&
+    Boolean(senderPhone.trim()) &&
+    file !== null;
+
+  return {
+    instructions, instructionsError, reload,
+    amount, setAmount, channel, setChannel, reference, setReference,
+    senderName, setSenderName, senderPhone, setSenderPhone, transferDate, setTransferDate,
+    file, previewUrl, fileError, fieldErrors, busy, compressing, uploadStage,
+    errorCode, doneId, piastres, channelOptions, receiving, formReady,
+    channelLabel, clearFieldError, handlePickFile, handleRemoveFile, onSubmit,
+  };
+}

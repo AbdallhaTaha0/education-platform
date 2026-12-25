@@ -35,15 +35,9 @@ export interface AdminRechargeRow extends RechargeRequestView {
   proofSize: number;
 }
 
-/** Integer piastres → localized EGP string. Never floats. */
+import { formatMoney } from '../../../utils/format';
+
+/** Integer piastres → localized EGP string via canonical formatMoney. */
 export function formatEgp(piastres: number, lang: 'ar' | 'en'): string {
-  const negative = piastres < 0;
-  const abs = Math.abs(Math.trunc(piastres));
-  const pounds = Math.floor(abs / 100);
-  const rest = abs % 100;
-  const grouped = pounds.toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'ar' ? '٬' : ',');
-  const amount = rest === 0 ? grouped : `${grouped}.${rest.toString().padStart(2, '0')}`;
-  return lang === 'ar'
-    ? `${negative ? '-' : ''}${amount} ج.م`
-    : `${negative ? '-' : ''}EGP ${amount}`;
+  return formatMoney(piastres, lang === 'ar');
 }

@@ -55,10 +55,18 @@ export function handleModalKeydown(
   }
 }
 
+const modalStack: symbol[] = [];
+let savedBodyOverflow: string | null = null;
+
+/** Test/internal helpers for deterministic stack inspection. */
+export function getActiveModalStackDepth(): number {
+  return modalStack.length;
+}
+
 /**
- * Shared accessible modal keyboard behavior:
- * locks body scroll, moves initial focus inside the container, traps Tab focus,
- * optionally closes on Escape, and restores focus to the triggering element on close.
+ * Shared accessible modal keyboard behavior (stack-aware):
+ * locks body scroll via refcount, moves initial focus inside the container,
+ * ensures only the topmost modal handles Tab/Escape, and restores focus on close.
  */
 export function useModalKeyboard(
   open: boolean,
@@ -74,14 +82,19 @@ export function useModalKeyboard(
 
   useEffect(() => {
     if (!open) return;
+    const token = Symbol('modal');
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (modalStack.length === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    modalStack.push(token);
     const root = container.current;
     (root?.querySelector<HTMLElement>('[data-dialog-initial]') ?? root)?.focus();
 
     const onKey = (event: KeyboardEvent): void => {
+      if (modalStack[modalStack.length - 1] !== token) return;
       handleModalKeydown(event, container.current, {
         onClose: () => close.current(),
         closeOnEscape: escapeEnabled.current,
@@ -91,7 +104,12 @@ export function useModalKeyboard(
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
+      const idx = modalStack.indexOf(token);
+      if (idx !== -1) modalStack.splice(idx, 1);
+      if (modalStack.length === 0) {
+        document.body.style.overflow = savedBodyOverflow ?? '';
+        savedBodyOverflow = null;
+      }
       if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [open, container]);

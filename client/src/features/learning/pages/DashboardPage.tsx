@@ -3,24 +3,23 @@ import { useMemo, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { FormActions } from '../../../components/ui/FormActions';
-import { IconAlert, IconBook, IconCheck, IconClock, IconCourses, IconLock, IconPackage, IconPlay } from '../../../components/ui/Icons';
+import { IconBook, IconCourses } from '../../../components/ui/Icons';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
-import { displayDeadline, localizeTeachingMonth } from '../../academic/model';
-import { formatDuration } from '../materials/duration';
-import { useDashboard } from '../hooks/useLearning';
+import { useLang, useTranslate } from '../../../i18n';
+import { ContinueWatchingCard } from '../components/dashboard/ContinueWatchingCard';
+import { ExpiryWarningBanner } from '../components/dashboard/ExpiryWarningBanner';
+import { StudySummaryGrid } from '../components/dashboard/StudySummaryGrid';
+import { UpcomingPackageSlotsSection } from '../components/dashboard/UpcomingPackageSlotsSection';
 import { GradebookCard } from '../components/GradebookCard';
 import {
   ErrorBlock,
-  formatDailyPace,
-  formatResumeClock,
   LoadingBlock,
   SectionHeading,
   SignInRequired,
   SubscriptionCard,
+  type LearningLabels,
 } from '../components/Learning';
-import { useLang, useTranslate } from '../../../i18n';
-import { formatArabicDays } from '../../../utils/arabicPlural';
-import type { LearningLabels } from '../components/Learning';
+import { useDashboard } from '../hooks/useLearning';
 
 export interface DashboardPageProps {
   onContinue: (courseSlug: string, lessonId?: string) => void;
@@ -111,235 +110,22 @@ export function DashboardPage({
         {!loading && errorCode === null && data !== null ? (
           <div className="fayq-fade-in space-y-8">
             <GradebookCard onContinue={onContinue} onOpenAssessment={onOpenAssessment} />
-            {(() => {
-              const expiringSoon = data.active
-                .map((item) => {
-                  if (!item.expiresAt) return null;
-                  const diffMs = new Date(item.expiresAt).getTime() - Date.now();
-                  const daysLeft = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
-                  return daysLeft > 0 && daysLeft <= 5 ? { item, daysLeft } : null;
-                })
-                .filter((x): x is { item: (typeof data.active)[number]; daysLeft: number } => x !== null)
-                .sort((a, b) => a.daysLeft - b.daysLeft);
-              if (expiringSoon.length === 0) return null;
-              return (
-                <div
-                  role="status"
-                  data-testid="dashboard-expiry-warning"
-                  className="space-y-3 rounded-2xl border border-pending-fg/55 bg-pending-bg/70 px-4 py-3.5 text-start"
-                >
-                  <div className="flex items-start gap-3">
-                    <IconAlert size={20} className="mt-0.5 shrink-0 text-pending-fg" />
-                    <p className="text-xs text-muted sm:text-sm">
-                      {t('learningExpiryWarningHint')}
-                    </p>
-                  </div>
-                  <ul className="space-y-2.5">
-                    {expiringSoon.map(({ item, daysLeft }) => (
-                      <li
-                        key={item.courseId}
-                        className="flex flex-wrap items-center justify-between gap-3 border-t border-pending-fg/20 pt-2.5 first:border-t-0 first:pt-0"
-                      >
-                        <p className="min-w-0 flex-1 text-sm font-extrabold text-ink sm:text-base">
-                          {t('learningExpiryWarningCourse').replace(
-                            /\{(course|days)\}/g,
-                            (_match, token: string) =>
-                              token === 'course'
-                                ? lang === 'ar'
-                                  ? item.titleAr
-                                  : item.titleEn
-                                : lang === 'ar'
-                                  ? formatArabicDays(daysLeft, 'genitive')
-                                  : `${daysLeft} day${daysLeft === 1 ? '' : 's'}`,
-                          )}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => onRenew(item.slug)}
-                          >
-                            <IconClock size={15} />
-                            <span>{labels.renew}</span>
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={onBrowse}
-                          >
-                            <IconPackage size={15} />
-                            <span>{lang === 'ar' ? 'الباقات' : 'Packages'}</span>
-                          </Button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })()}
-
-            {(() => {
-              const learnable = data.active.filter((c) => c.availableForLearning !== false);
-              if (learnable.length === 0) return null;
-              const featured =
-                learnable.find(
-                  (c) =>
-                    c.nextAction !== null &&
-                    c.nextAction !== undefined &&
-                    c.nextAction.kind !== 'COMPLETED',
-                ) ??
-                learnable.find(
-                  (c) =>
-                    c.totalLessons > 0 &&
-                    c.completedLessons < c.totalLessons &&
-                    (c.completedLessons > 0 || c.lastLessonId !== null),
-                ) ??
-                learnable[0];
-              const pct = featured.percentComplete;
-              const next = featured.nextAction ?? null;
-              const paceHint = formatDailyPace(featured.remainingDurationSeconds, featured.expiresAt, lang);
-              const nextSubtitle =
-                next?.kind === 'RESUME_LESSON'
-                  ? lang === 'ar'
-                    ? `الدرس التالي: ${next.lessonTitleAr} (${formatResumeClock(next.positionSeconds)})`
-                    : `Next up: ${next.lessonTitleEn} (${formatResumeClock(next.positionSeconds)})`
-                  : next?.kind === 'COMPLETE_ASSESSMENT'
-                    ? lang === 'ar'
-                      ? `مطلوب اختبار بعد «${next.lessonTitleAr}» لفتح الدرس التالي`
-                      : `Required assessment after "${next.lessonTitleEn}" to unlock the next lesson`
-                    : next?.kind === 'START_LESSON'
-                      ? lang === 'ar'
-                        ? `الدرس التالي: ${next.lessonTitleAr}`
-                        : `Next up: ${next.lessonTitleEn}`
-                      : null;
-              return (
-                <section
-                  data-testid="dashboard-continue-watching"
-                  aria-label={t('learningContinueWatching')}
-                  className="rounded-2xl border border-primary/45 bg-elevated p-5 shadow-rest sm:p-6"
-                >
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-extrabold uppercase tracking-wide text-primary-strong">
-                        {t('learningContinueWatching')}
-                      </p>
-                      <h2 className="mt-1 break-words text-lg font-extrabold text-ink sm:truncate sm:text-xl">
-                        {lang === 'ar' ? featured.titleAr : featured.titleEn}
-                      </h2>
-                      {nextSubtitle ? (
-                        <p className="mt-1 text-xs font-semibold text-muted sm:text-sm">
-                          {nextSubtitle}
-                        </p>
-                      ) : null}
-                      <div className="mt-3 max-w-md">
-                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums text-muted">
-                          <span>
-                            {lang === 'ar'
-                              ? `أكملت ${featured.completedLessons} من ${featured.totalLessons} دروس`
-                              : `${featured.completedLessons} of ${featured.totalLessons} lessons completed`}
-                            {(featured.requiredAssessmentsTotal ?? 0) > 0
-                              ? lang === 'ar'
-                                ? ` · الاختبارات ${featured.requiredAssessmentsPassed ?? 0}/${featured.requiredAssessmentsTotal}`
-                                : ` · ${featured.requiredAssessmentsPassed ?? 0}/${featured.requiredAssessmentsTotal} assessments`
-                              : ''}
-                          </span>
-                          <span className="shrink-0 font-extrabold text-primary-strong">{pct}%</span>
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-field">
-                          <div
-                            className="h-full rounded-full bg-primary transition-[width] duration-300"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        {paceHint ? (
-                          <p className="mt-1.5 text-xs font-semibold text-primary-strong">
-                            {paceHint}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    {next?.kind === 'COMPLETE_ASSESSMENT' && onOpenAssessment ? (
-                      <Button
-                        variant="primary"
-                        className="w-full sm:w-auto"
-                        data-testid="dashboard-continue-cta"
-                        onClick={() => onOpenAssessment(next.assessmentId)}
-                      >
-                        <IconLock size={15} />
-                        <span>
-                          {t('learningCompleteRequiredAssessment')}
-                        </span>
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="primary"
-                        className="w-full sm:w-auto"
-                        data-testid="dashboard-continue-cta"
-                        onClick={() =>
-                          onContinue(
-                            featured.slug,
-                            next && (next.kind === 'RESUME_LESSON' || next.kind === 'START_LESSON')
-                              ? next.lessonId
-                              : undefined,
-                          )
-                        }
-                      >
-                        {next?.kind === 'COMPLETED' ? <IconCheck size={16} /> : <IconPlay size={16} />}
-                        <span>
-                          {next?.kind === 'COMPLETED'
-                            ? t('learningReviewCourse')
-                            : labels.continueLearning}
-                        </span>
-                      </Button>
-                    )}
-                  </div>
-                </section>
-              );
-            })()}
-
+            <ExpiryWarningBanner
+              active={data.active}
+              lang={lang}
+              renewLabel={labels.renew}
+              onRenew={onRenew}
+              onBrowse={onBrowse}
+            />
+            <ContinueWatchingCard
+              active={data.active}
+              lang={lang}
+              continueLabel={labels.continueLearning}
+              onContinue={onContinue}
+              onOpenAssessment={onOpenAssessment}
+            />
             {data.studySummary && (data.active.length > 0 || data.expired.length > 0) ? (
-              <section
-                data-testid="dashboard-study-summary"
-                aria-label={t('learningStudySummaryLabel')}
-                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-              >
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {t('learningStreakLabel')}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {lang === 'ar'
-                      ? formatArabicDays(data.studySummary.streakDays)
-                      : `${data.studySummary.streakDays} day${data.studySummary.streakDays === 1 ? '' : 's'}`}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {t('learningWatchTime7d')}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {data.studySummary.watchSecondsLast7Days > 0
-                      ? (formatDuration(data.studySummary.watchSecondsLast7Days) ?? t('learningZeroMinutes'))
-                      : t('learningZeroMinutes')}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {t('learningLessonsDone7d')}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {data.studySummary.lessonsCompletedLast7Days}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3 tabular-nums">
-                  <p className="text-[11px] font-bold text-muted">
-                    {t('learningAssessmentsPassed7d')}
-                  </p>
-                  <p className="mt-1 text-lg font-extrabold text-ink">
-                    {data.studySummary.assessmentsPassedLast7Days}
-                  </p>
-                </div>
-              </section>
+              <StudySummaryGrid summary={data.studySummary} lang={lang} />
             ) : null}
 
             {data.expired.length > 0 ? (
@@ -363,14 +149,18 @@ export function DashboardPage({
                     role="tab"
                     id={`dashboard-tab-${id}`}
                     aria-selected={dashTab === id}
-                    aria-controls={id === 'active' ? 'dashboard-panel-active' : 'dashboard-panel-expired'}
+                    aria-controls={
+                      id === 'active' ? 'dashboard-panel-active' : 'dashboard-panel-expired'
+                    }
                     tabIndex={dashTab === id ? 0 : -1}
                     onClick={() => setDashTab(id)}
                     onKeyDown={(e) => {
                       const rtl = lang === 'ar';
                       let nextIdx: number | null = null;
-                      if (e.key === 'ArrowRight') nextIdx = (idx + (rtl ? -1 : 1) + list.length) % list.length;
-                      else if (e.key === 'ArrowLeft') nextIdx = (idx + (rtl ? 1 : -1) + list.length) % list.length;
+                      if (e.key === 'ArrowRight')
+                        nextIdx = (idx + (rtl ? -1 : 1) + list.length) % list.length;
+                      else if (e.key === 'ArrowLeft')
+                        nextIdx = (idx + (rtl ? 1 : -1) + list.length) % list.length;
                       else if (e.key === 'Home') nextIdx = 0;
                       else if (e.key === 'End') nextIdx = list.length - 1;
                       if (nextIdx === null) return;
@@ -390,40 +180,45 @@ export function DashboardPage({
             ) : null}
 
             {data.active.length > 0 || data.expired.length > 0 ? (
-            <section
-              aria-labelledby="active-heading"
-              id="dashboard-panel-active"
-              role="tabpanel"
-              className={data.expired.length > 0 && dashTab !== 'active' ? 'max-md:hidden' : undefined}
-            >
-              <SectionHeading count={data.active.length}>
-                <span id="active-heading">{t('learningActiveHeading')}</span>
-              </SectionHeading>
-              {data.active.length === 0 ? (
-                <div className="rounded-card border border-dashed border-border-strong bg-surface/60 px-5 py-6 text-start">
-                  <p data-testid="learning-empty-active" className="text-sm font-medium text-muted">
-                    {labels.emptyActive}
-                  </p>
-                </div>
-              ) : (
-                <PaginatedCollection
-                  as="ul"
-                  id="active-courses"
-                  className="grid grid-cols-1 gap-4 md:grid-cols-2"
-                >
-                  {data.active.map((item) => (
-                    <SubscriptionCard
-                      key={item.courseId}
-                      item={item}
-                      labels={labels}
-                      lang={lang}
-                      onContinue={onContinue}
-                      onOpenAssessment={onOpenAssessment}
-                    />
-                  ))}
-                </PaginatedCollection>
-              )}
-            </section>
+              <section
+                aria-labelledby="active-heading"
+                id="dashboard-panel-active"
+                role="tabpanel"
+                className={
+                  data.expired.length > 0 && dashTab !== 'active' ? 'max-md:hidden' : undefined
+                }
+              >
+                <SectionHeading count={data.active.length}>
+                  <span id="active-heading">{t('learningActiveHeading')}</span>
+                </SectionHeading>
+                {data.active.length === 0 ? (
+                  <div className="rounded-card border border-dashed border-border-strong bg-surface/60 px-5 py-6 text-start">
+                    <p
+                      data-testid="learning-empty-active"
+                      className="text-sm font-medium text-muted"
+                    >
+                      {labels.emptyActive}
+                    </p>
+                  </div>
+                ) : (
+                  <PaginatedCollection
+                    as="ul"
+                    id="active-courses"
+                    className="grid grid-cols-1 gap-4 md:grid-cols-2"
+                  >
+                    {data.active.map((item) => (
+                      <SubscriptionCard
+                        key={item.courseId}
+                        item={item}
+                        labels={labels}
+                        lang={lang}
+                        onContinue={onContinue}
+                        onOpenAssessment={onOpenAssessment}
+                      />
+                    ))}
+                  </PaginatedCollection>
+                )}
+              </section>
             ) : null}
 
             {data.expired.length > 0 ? (
@@ -454,77 +249,7 @@ export function DashboardPage({
               </section>
             ) : null}
 
-            {(() => {
-              const upcomingSlots = data.upcomingPackageSlots ?? [];
-              if (upcomingSlots.length === 0) return null;
-              return (
-                <section
-                  aria-labelledby="upcoming-package-slots-heading"
-                  data-testid="dashboard-upcoming-package-slots"
-                >
-                  <SectionHeading count={upcomingSlots.length}>
-                    <span id="upcoming-package-slots-heading">
-                      {t('upcomingPackageSlotsHeading')}
-                    </span>
-                  </SectionHeading>
-                  <p className="mb-3 text-xs text-muted sm:text-sm">
-                    {t('upcomingPackageSlotsHint')}
-                  </p>
-                  <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {upcomingSlots.map((slot) => {
-                      const monthLabel =
-                        localizeTeachingMonth(slot.teachingMonth, lang) ??
-                        slot.teachingMonth ??
-                        (lang === 'ar' ? `الشهر ${slot.position}` : `Month ${slot.position}`);
-                      const metaParts = [
-                        slot.subject ? (lang === 'ar' ? slot.subject.nameAr : slot.subject.nameEn) : null,
-                        slot.teacher ? (lang === 'ar' ? slot.teacher.nameAr : slot.teacher.nameEn) : null,
-                      ].filter(Boolean);
-                      return (
-                        <li
-                          key={`${slot.purchaseId}:${slot.position}`}
-                          className="flex flex-col gap-2.5 rounded-2xl border border-dashed border-pending-fg/45 bg-surface p-4 text-start"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-field px-2.5 py-0.5 text-xs font-bold text-ink">
-                              <IconPackage size={13} className="text-primary-strong" />
-                              <span>{monthLabel}</span>
-                            </span>
-                            <span className="inline-flex items-center rounded-full border border-pending-fg/40 bg-pending-bg px-2.5 py-0.5 text-xs font-bold text-pending-fg">
-                              {t('packageSlotComingSoon')}
-                            </span>
-                          </div>
-                          <div>
-                            <h3 className="text-base font-extrabold text-ink">
-                              <a
-                                href={`#/package/${encodeURIComponent(slot.packageId)}`}
-                                className="text-ink no-underline transition-colors hover:text-primary-strong hover:underline underline-offset-4"
-                              >
-                                {lang === 'ar' ? slot.packageTitleAr : slot.packageTitleEn}
-                              </a>
-                            </h3>
-                            {metaParts.length > 0 ? (
-                              <p className="mt-0.5 text-xs font-semibold text-muted">
-                                {metaParts.join(' · ')}
-                              </p>
-                            ) : null}
-                          </div>
-                          <p className="mt-auto inline-flex items-center gap-1.5 border-t border-border/60 pt-2.5 text-xs font-semibold tabular-nums text-muted">
-                            <IconClock size={13} className="shrink-0" />
-                            <span>
-                              {t('validUntil')}:{' '}
-                              <span dir={lang === 'ar' ? 'rtl' : 'ltr'} className="inline-block">
-                                {displayDeadline(slot.endsAt, lang)} ({lang === 'ar' ? 'بتوقيت القاهرة' : 'Cairo'})
-                              </span>
-                            </span>
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              );
-            })()}
+            <UpcomingPackageSlotsSection slots={data.upcomingPackageSlots ?? []} lang={lang} />
 
             {data.active.length === 0 &&
             data.expired.length === 0 &&
