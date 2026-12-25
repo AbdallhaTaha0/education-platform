@@ -59,6 +59,9 @@ export function AdminRechargeReviewDialog({
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[aria-label="بحث سريع في الإدارة"], [aria-label="Admin quick search"]')) {
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const inField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -68,7 +71,7 @@ export function AdminRechargeReviewDialog({
         }
         return;
       }
-      if (inField || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (inField || busy || event.ctrlKey || event.metaKey || event.altKey) return;
       const k = event.key.toLowerCase();
       if (k === 'v' && selected.status === 'PENDING' && dialogDone === null && decision === 'APPROVE') {
         event.preventDefault();

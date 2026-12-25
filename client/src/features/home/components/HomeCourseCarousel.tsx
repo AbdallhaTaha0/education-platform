@@ -228,14 +228,14 @@ export function HomeCourseCarousel({
               >
                 <div>
                   <strong className="block text-base font-black min-[961px]:text-[19px]">{opt.title}</strong>
-                  <span className={`text-[13px] font-bold ${active ? 'text-[#00e5f5]' : 'text-[#435766]'}`}>
+                  <span className={`text-[13px] font-bold ${active ? 'text-primary-strong/80' : 'text-muted'}`}>
                     {opt.sub}
                   </span>
                 </div>
                 <span
                   aria-hidden="true"
                   className={`grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[14px] text-lg font-black min-[961px]:h-[46px] min-[961px]:w-[46px] min-[961px]:text-xl ${
-                    active ? 'bg-[#00e5f5] text-[#070a0d]' : 'bg-[#e7f0f5] text-[#006b7a]'
+                    active ? 'bg-primary text-primary-ink' : 'border border-border bg-elevated text-primary-strong'
                   }`}
                 >
                   {opt.badge}

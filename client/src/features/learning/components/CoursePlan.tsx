@@ -70,35 +70,30 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
     return () => window.removeEventListener('fayq-lesson-bookmark', onSync);
   }, []);
   const toggleBookmark = (lessonId: string) => {
-    let added = false;
-    setBookmarkedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(lessonId)) {
-        next.delete(lessonId);
-        added = false;
-      } else {
-        next.add(lessonId);
-        added = true;
-      }
+    const added = !bookmarkedIds.has(lessonId);
+    const next = new Set(bookmarkedIds);
+    if (added) next.add(lessonId);
+    else next.delete(lessonId);
+    setBookmarkedIds(next);
+    const syncLocal = (set: Set<string>, bookmarked: boolean) => {
       try {
-        window.localStorage.setItem('fayq_lesson_bookmarks_v1', JSON.stringify([...next]));
-        window.dispatchEvent(new CustomEvent('fayq-lesson-bookmark', { detail: { lessonId, bookmarked: added } }));
+        window.localStorage.setItem('fayq_lesson_bookmarks_v1', JSON.stringify([...set]));
+        window.dispatchEvent(new CustomEvent('fayq-lesson-bookmark', { detail: { lessonId, bookmarked } }));
       } catch {
         /* ignore */
       }
-      return next;
-    });
+    };
+    syncLocal(next, added);
     if (courseSlug) {
       void apiFetch(
         `/learning/courses/${encodeURIComponent(courseSlug)}/lessons/${encodeURIComponent(lessonId)}/bookmark`,
         { method: 'PUT', body: { bookmarked: added } },
       ).catch(() => {
-        setBookmarkedIds((prev) => {
-          const rollback = new Set(prev);
-          if (added) rollback.delete(lessonId);
-          else rollback.add(lessonId);
-          return rollback;
-        });
+        const rollback = new Set(next);
+        if (added) rollback.delete(lessonId);
+        else rollback.add(lessonId);
+        setBookmarkedIds(rollback);
+        syncLocal(rollback, !added);
       });
     }
   };

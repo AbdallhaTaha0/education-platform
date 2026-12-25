@@ -94,11 +94,11 @@ export function HomeHowAndFoundersSection({
                 className="block aspect-video w-full object-cover object-[center_20%]"
               />
               <div className="p-[22px]">
-                <div className="font-display text-[12.5px] font-extrabold tracking-[0.08em] text-[#006b7a]">
+                <div className="font-display text-[12.5px] font-extrabold tracking-[0.08em] text-primary-strong">
                   <bdi dir="ltr">{story.tag}</bdi>
                 </div>
-                <h3 className="mt-1 mb-2 text-[19px] font-black">{story.title}</h3>
-                <p className="m-0 text-[14.5px] font-semibold text-[#384c5a]">{story.description}</p>
+                <h3 className="mt-1 mb-2 text-[19px] font-black text-ink">{story.title}</h3>
+                <p className="m-0 text-[14.5px] font-semibold text-muted">{story.description}</p>
               </div>
             </article>
           ))}

@@ -264,12 +264,12 @@ export function CourseLearningPage({
           </div>
 
           <div id="course-plan" className="course-plan-sidebar min-w-0 scroll-mt-24 max-lg:hidden">
-            <CoursePlan sections={sections ?? data.sections} selectedLessonId={selectedLessonId} onSelect={selectLesson} disabled={playback.requesting} />
+            <CoursePlan courseSlug={courseSlug} sections={sections ?? data.sections} selectedLessonId={selectedLessonId} onSelect={selectLesson} disabled={playback.requesting} />
           </div>
         </div>
 
         <CoursePlanSheet open={planSheetOpen} sheetRef={planSheetRef} onClose={() => setPlanSheetOpen(false)} lang={lang}>
-          <CoursePlan sections={sections ?? data.sections} selectedLessonId={selectedLessonId} onSelect={selectLesson} disabled={playback.requesting} />
+          <CoursePlan courseSlug={courseSlug} sections={sections ?? data.sections} selectedLessonId={selectedLessonId} onSelect={selectLesson} disabled={playback.requesting} />
         </CoursePlanSheet>
       </main>
     </Container>

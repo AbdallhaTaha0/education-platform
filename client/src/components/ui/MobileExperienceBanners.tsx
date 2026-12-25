@@ -100,7 +100,11 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
     }
   }
 
-  const showInstall = !dismissed && (installPrompt !== null || showIosHint);
+  const onOfferPage =
+    typeof window !== 'undefined' &&
+    (/^\/(ar|en)\/courses\/[^/]+/.test(window.location.pathname) ||
+      /^#\/courses\/[^/]+/.test(window.location.hash));
+  const showInstall = !dismissed && !onOfferPage && (installPrompt !== null || showIosHint);
   if (!offline && !reconnected && !showInstall) return null;
 
   return (

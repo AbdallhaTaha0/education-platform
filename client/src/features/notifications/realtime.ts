@@ -39,7 +39,7 @@ export function connectInbox(
     }, 100);
   };
 
-  async function reauthenticate() {
+  async function reauthenticate(fromHandshakeFailure = false) {
     if (disposed || refreshing) return;
     refreshing = true;
     try {
@@ -53,13 +53,18 @@ export function connectInbox(
           return;
         }
         store.synchronize();
+        consecutiveHandshakeFailures = 0;
         if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
           const old = ws;
           ws = null;
           old.onclose = null;
           old.close();
         }
-        openSocket();
+        if (fromHandshakeFailure || attempt > 0) {
+          scheduleReconnect();
+        } else {
+          openSocket();
+        }
       }
     } catch (error) {
       if (
@@ -164,7 +169,7 @@ export function connectInbox(
         } else if (ev.code === 1006 && !openedCurrentSocket) {
           consecutiveHandshakeFailures += 1;
           if (consecutiveHandshakeFailures >= 2) {
-            void reauthenticate();
+            void reauthenticate(true);
           } else {
             scheduleReconnect();
           }

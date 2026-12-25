@@ -175,10 +175,13 @@ describe('notification realtime lifecycle', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(mock.sockets).toHaveLength(2);
 
-    // Recovery interval must not bypass pending reconnectTimer
+    // Recovery interval must not bypass pending reconnectTimer; 2nd consecutive 1006
+    // triggers reauthenticate(true) and still respects exponential backoff (0.75 * 2000 = 1500ms).
     mock.sockets[1]!.onclose?.({ code: 1006 });
-    expect(mock.fetch).toHaveBeenCalledTimes(1); // 2nd consecutive 1006 triggers reauthenticate()
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(0);
+    expect(mock.sockets).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1500);
     expect(mock.sockets).toHaveLength(3);
 
     // Pause reconnects while tab is hidden

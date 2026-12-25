@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../auth';
 import { useLang } from '../../i18n';
 import { IconSearch } from './Icons';
+import { useModalKeyboard } from './useModalKeyboard';
 
 interface CommandItem {
   id: string;
@@ -22,7 +23,10 @@ export function AdminCommandPalette(): JSX.Element | null {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<StudentHit[]>([]);
+  const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalKeyboard(open, () => setOpen(false), dialogRef);
 
   const routes = useMemo<CommandItem[]>(
     () => [
@@ -30,7 +34,7 @@ export function AdminCommandPalette(): JSX.Element | null {
       { id: 'stu', label: ar ? 'دليل الطلاب' : 'Students directory', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/students' },
       { id: 'rch', label: ar ? 'طلبات الشحن والتحويلات' : 'Recharge requests', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/recharge' },
       { id: 'rev', label: ar ? 'واجبات بانتظار المراجعة' : 'Pending homework reviews', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/reviews' },
-      { id: 'crs', label: ar ? 'إدارة الكورسات' : 'Manage courses', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/courses' },
+      { id: 'crs', label: ar ? 'إدارة الكورسات' : 'Manage courses', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/catalog' },
       { id: 'pkg', label: ar ? 'باقات الشهور' : 'Monthly packages', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/packages' },
       { id: 'cpn', label: ar ? 'كوبونات الخصم' : 'Discount coupons', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/coupons' },
       { id: 'ann', label: ar ? 'إرسال إعلان جماعي' : 'Broadcast announcement', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/announcements' },
@@ -57,6 +61,7 @@ export function AdminCommandPalette(): JSX.Element | null {
     if (open) {
       setQuery('');
       setStudents([]);
+      setActiveIdx(0);
       window.requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
@@ -72,6 +77,7 @@ export function AdminCommandPalette(): JSX.Element | null {
     const timer = window.setTimeout(() => {
       void apiFetch<{ data?: { students?: StudentHit[] } }>(
         `/admin/students?limit=5&q=${encodeURIComponent(q)}`,
+        { retryOnAuth: true },
       )
         .then((res) => {
           if (live) setStudents(res.data?.students ?? []);
@@ -112,20 +118,32 @@ export function AdminCommandPalette(): JSX.Element | null {
       onClick={() => setOpen(false)}
     >
       <div
-        className="w-full max-w-[540px] overflow-hidden rounded-2xl border border-border-strong bg-elevated shadow-lift"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-[540px] overflow-hidden rounded-2xl border border-border-strong bg-elevated shadow-lift focus-visible:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-border px-4">
           <IconSearch size={17} className="shrink-0 text-muted" />
           <input
             ref={inputRef}
+            data-dialog-initial
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIdx(0);
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && all[0]) {
+              if (e.key === 'ArrowDown' && all.length > 0) {
                 e.preventDefault();
-                jump(all[0].href);
+                setActiveIdx((i) => (i + 1) % all.length);
+              } else if (e.key === 'ArrowUp' && all.length > 0) {
+                e.preventDefault();
+                setActiveIdx((i) => (i - 1 + all.length) % all.length);
+              } else if (e.key === 'Enter' && all[activeIdx]) {
+                e.preventDefault();
+                jump(all[activeIdx].href);
               }
             }}
             placeholder={ar ? 'ابحث عن صفحة أو طالب… (Esc للإغلاق)' : 'Jump to admin page or student… (Esc to close)'}
@@ -141,12 +159,15 @@ export function AdminCommandPalette(): JSX.Element | null {
               {ar ? 'لا توجد نتائج مطابقة.' : 'No matching results.'}
             </li>
           ) : (
-            all.map((item) => (
+            all.map((item, idx) => (
               <li key={item.id}>
                 <button
                   type="button"
+                  onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => jump(item.href)}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-3 px-4 py-2 text-start text-sm font-semibold text-ink transition-colors hover:bg-admin-selected focus-visible:bg-admin-selected focus-visible:outline-none"
+                  className={`flex min-h-[44px] w-full items-center justify-between gap-3 px-4 py-2 text-start text-sm font-semibold text-ink transition-colors hover:bg-admin-selected focus-visible:bg-admin-selected focus-visible:outline-none ${
+                    idx === activeIdx ? 'bg-admin-selected' : ''
+                  }`}
                 >
                   <span className="min-w-0 truncate">{item.label}</span>
                   <span className="shrink-0 rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-bold text-muted">
