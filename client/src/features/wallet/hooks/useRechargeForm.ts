@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ApiError } from '../../../auth';
+import { ApiError, useAuth } from '../../../auth';
 import { useUnsavedChanges } from '../../../components/ui/UnsavedChanges';
 import { useLang } from '../../../i18n';
 import { newIdempotencyKey } from '../../../utils';
@@ -19,6 +19,7 @@ import {
 
 export function useRechargeForm() {
   const { t, lang } = useLang();
+  const { user } = useAuth();
   const ar = lang === 'ar';
   const { instructions, instructionsError, reload } = usePaymentInstructions();
   const [amount, setAmount] = useState(() => initialAmountFromHash());
@@ -26,6 +27,7 @@ export function useRechargeForm() {
   const [reference, setReference] = useState('');
   const [senderName, setSenderName] = useState('');
   const [senderPhone, setSenderPhone] = useState('');
+  const prefilledRef = useRef({ name: '', phone: '', done: false });
   const [transferDate, setTransferDate] = useState(() => todayLocalIsoDate());
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -40,8 +42,25 @@ export function useRechargeForm() {
   const pickGenRef = useRef(0);
   const submittingRef = useRef(false);
 
+  useEffect(() => {
+    if (prefilledRef.current.done || !user) return;
+    prefilledRef.current.done = true;
+    const initName = user.displayName ?? '';
+    const initPhone = user.phone ?? '';
+    prefilledRef.current.name = initName;
+    prefilledRef.current.phone = initPhone;
+    if (initName) setSenderName((prev) => prev || initName);
+    if (initPhone) setSenderPhone((prev) => prev || initPhone);
+  }, [user]);
+
   useUnsavedChanges(
-    doneId === null && Boolean(reference || senderName || senderPhone || file),
+    doneId === null &&
+      Boolean(
+        reference ||
+          file ||
+          (senderName && senderName !== prefilledRef.current.name) ||
+          (senderPhone && senderPhone !== prefilledRef.current.phone),
+      ),
     ar
       ? 'لديك بيانات طلب شحن غير مُرسَلة. هل تريد المغادرة وفقدان البيانات؟'
       : 'You have unsent recharge details. Leave and discard them?',

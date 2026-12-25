@@ -87,7 +87,7 @@ export function CourseCard({
             </div>
           ) : null}
           <h3 className="m-0 text-balance text-base font-extrabold leading-snug text-ink sm:text-lg">{title}</h3>
-          <p className="text-pretty text-sm leading-relaxed text-muted">{description}</p>
+          <p className="line-clamp-3 text-pretty text-sm leading-relaxed text-muted">{description}</p>
           <div className="mt-auto flex flex-col items-stretch gap-3 border-t border-border pt-3 tabular-nums">
             {owned ? (
               <p className="inline-flex items-center gap-1.5 text-xs font-bold text-success-fg">

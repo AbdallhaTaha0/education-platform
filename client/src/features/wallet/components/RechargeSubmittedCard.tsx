@@ -65,21 +65,18 @@ export function RechargeSubmittedCard({
               </div>
             </dl>
             <FormActions>
+              <Button variant="primary" onClick={() => go('#/wallet')}>
+                {ar ? 'متابعة حالة الطلب في المحفظة' : 'Track request in Wallet'}
+              </Button>
               {returnHash ? (
                 <a
                   href={returnHash}
                   data-testid="recharge-return-to-checkout"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-primary px-5 py-2.5 text-sm font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover active:bg-primary-pressed"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control border border-border-strong bg-surface px-5 py-2.5 text-sm font-bold text-ink no-underline transition-colors hover:border-primary-strong hover:text-primary-strong"
                 >
                   {ar ? 'العودة لإتمام الاشتراك' : 'Return to checkout'}
                 </a>
               ) : null}
-              <Button
-                variant={returnHash ? 'secondary' : 'primary'}
-                onClick={() => go('#/wallet')}
-              >
-                {t.backToWallet}
-              </Button>
               <Button variant="secondary" onClick={() => go('#/support')}>
                 {ar ? 'تواصل مع الدعم' : 'Contact support'}
               </Button>

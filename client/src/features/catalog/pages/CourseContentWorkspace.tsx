@@ -21,6 +21,7 @@ export function CourseContentWorkspace({
   initialLessonId,
   initialAssessmentId,
   initialSubmissionId,
+  onSectionChange,
 }: {
   course: AdminCourseDetail;
   mode: 'video' | 'assessments' | 'materials';
@@ -31,6 +32,7 @@ export function CourseContentWorkspace({
   initialLessonId?: string;
   initialAssessmentId?: string;
   initialSubmissionId?: string;
+  onSectionChange?: (sectionId: string) => void;
 }): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
@@ -55,6 +57,9 @@ export function CourseContentWorkspace({
   );
   const section = course.sections.find((s) => s.id === selected) ?? course.sections[0];
   const selectedId = section?.id ?? '';
+  useEffect(() => {
+    if (selectedId && onSectionChange) onSectionChange(selectedId);
+  }, [selectedId, onSectionChange]);
   const selectionOutsideResults = Boolean(
     search.trim() && section && !sections.some((s) => s.id === selectedId),
   );

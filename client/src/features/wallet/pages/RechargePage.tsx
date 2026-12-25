@@ -149,30 +149,17 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                       onRemoveFile={form.handleRemoveFile}
                     />
                   </fieldset>
-                  {!form.formReady && !form.busy && !form.compressing && form.channelOptions.length > 0 ? (
-                    <p className="mt-5 text-sm font-medium text-ink/80">
-                      {ar
-                        ? 'أكمل بيانات التحويل المطلوبة (*) وأرفق صورة الإيصال لتفعيل زر الإرسال.'
-                        : 'Complete the required transfer details (*) and attach your receipt proof to enable submission.'}
-                    </p>
-                  ) : null}
                   <FormActions>
                     <Button
                       type="submit"
-                      disabled={!form.formReady}
-                      className="disabled:!border-primary/45 disabled:!bg-primary/20 disabled:!text-ink/80"
+                      disabled={form.busy || form.compressing || !form.channelOptions.length}
                       disabledReason={
-                        form.busy || form.compressing
+                        form.busy || form.compressing || form.channelOptions.length > 0
                           ? undefined
-                          : !form.channelOptions.length
-                            ? {
-                                ar: 'لا توجد طريقة تحويل متاحة حاليًا. يرجى التواصل مع فريق الدعم قبل إرسال طلب شحن.',
-                                en: 'No transfer method is available. Contact support before sending a recharge request.',
-                              }
-                            : {
-                                ar: 'أكمل بيانات التحويل وأرفق صورة الإيصال أولًا.',
-                                en: 'Complete transfer details and attach receipt proof first.',
-                              }
+                          : {
+                              ar: 'لا توجد طريقة تحويل متاحة حاليًا. يرجى التواصل مع فريق الدعم قبل إرسال طلب شحن.',
+                              en: 'No transfer method is available. Contact support before sending a recharge request.',
+                            }
                       }
                     >
                       <span key={form.busy ? 'busy' : 'idle'} className="fayq-label-swap inline-flex items-center">

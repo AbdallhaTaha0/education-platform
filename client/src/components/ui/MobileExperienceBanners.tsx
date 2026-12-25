@@ -104,8 +104,10 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
   if (!offline && !reconnected && !showInstall) return null;
 
   return (
-    <div className="mx-auto w-full max-w-content space-y-2 px-4 pt-3 sm:px-6">
-      {offline ? (
+    <>
+      {offline || reconnected ? (
+      <div className="mx-auto w-full max-w-content space-y-2 px-4 pt-3 sm:px-6">
+        {offline ? (
         <div
           role="alert"
           data-testid="network-offline-banner"
@@ -149,13 +151,15 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
           <span>{ar ? 'رجع الاتصال بالإنترنت.' : 'Back online.'}</span>
         </div>
       ) : null}
+      </div>
+      ) : null}
 
       {showInstall ? (
         <div
           role="region"
           aria-label={ar ? 'تثبيت تطبيق FAYQ' : 'Install FAYQ app'}
           data-testid="mobile-install-banner"
-          className="flex flex-wrap items-center justify-between gap-2.5 rounded-card border border-primary/40 bg-elevated px-4 py-2.5 text-xs text-ink sm:text-sm md:hidden"
+          className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[440px] flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-primary/40 bg-elevated/95 px-4 py-2.5 text-xs text-ink shadow-lift backdrop-blur-md sm:text-sm md:hidden"
         >
           <p className="min-w-0 flex-1 font-semibold">
             {installPrompt
@@ -187,6 +191,6 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
           </div>
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

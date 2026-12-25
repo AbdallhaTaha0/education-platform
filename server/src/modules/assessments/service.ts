@@ -533,20 +533,42 @@ export async function reviewEssaySubmission(
           'This submission was already updated by another administrator. Reload before saving.',
         );
       }
-      if (decision === 'CORRECT') {
-        await tx.assessmentPass.upsert({
-          where: { studentId_assessmentId: { studentId: sub.studentId, assessmentId } },
-          create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
-          update: {},
-        });
-      } else {
-        const remainingCorrect = await tx.assessmentSubmission.count({
-          where: { id: { not: submissionId }, studentId: sub.studentId, assessmentId, state: 'CORRECT' },
-        });
-        if (remainingCorrect === 0) {
-          await tx.assessmentPass.deleteMany({
-            where: { studentId: sub.studentId, assessmentId },
+      const syncAssessmentPass = async (): Promise<void> => {
+        if (decision === 'CORRECT') {
+          await tx.assessmentPass.upsert({
+            where: { studentId_assessmentId: { studentId: sub.studentId, assessmentId } },
+            create: { studentId: sub.studentId, assessmentId, passedVersion: sub.version.version },
+            update: {},
           });
+        } else {
+          const remainingCorrect = await tx.assessmentSubmission.count({
+            where: { id: { not: submissionId }, studentId: sub.studentId, assessmentId, state: 'CORRECT' },
+          });
+          if (remainingCorrect === 0) {
+            await tx.assessmentPass.deleteMany({
+              where: { studentId: sub.studentId, assessmentId },
+            });
+          }
+        }
+      };
+      try {
+        await syncAssessmentPass();
+      } catch (firstErr) {
+        try {
+          await syncAssessmentPass();
+        } catch (retryErr) {
+          console.error(
+            JSON.stringify({
+              level: 'error',
+              msg: 'AssessmentPass sync failed after submission review CAS',
+              submissionId,
+              assessmentId,
+              decision,
+              firstErr: firstErr instanceof Error ? firstErr.message : String(firstErr),
+              retryErr: retryErr instanceof Error ? retryErr.message : String(retryErr),
+            }),
+          );
+          throw retryErr;
         }
       }
       await auditBestEffort(tx, {

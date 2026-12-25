@@ -11,7 +11,6 @@ export function HomeHowAndFoundersSection({
   lang,
   c,
 }: HomeHowAndFoundersSectionProps): JSX.Element {
-  const ar = lang === 'ar';
   const steps = getEnrollmentSteps(c);
   const founderStories = getFounderStories(c);
 
@@ -19,7 +18,7 @@ export function HomeHowAndFoundersSection({
     <section
       id="how"
       aria-labelledby="how-title"
-      className="bg-white py-14 text-[#070a0d] min-[641px]:py-[84px]"
+      className="bg-surface py-14 text-ink min-[641px]:py-[84px]"
     >
       <div className="mx-auto w-full max-w-content px-4 min-[481px]:px-5">
         <div className="mb-[22px] flex flex-wrap items-end justify-between gap-3 min-[641px]:mb-[30px] min-[641px]:gap-4">
@@ -31,7 +30,7 @@ export function HomeHowAndFoundersSection({
             >
               {c('إزاي تشترك في 3 خطوات؟', 'Enroll in 3 simple steps')}
             </h2>
-            <p className="mt-1.5 mb-0 text-base font-semibold text-[#384c5a]">
+            <p className="mt-1.5 mb-0 text-base font-semibold text-muted">
               {c(
                 'بسيطة وواضحة للطالب ولولي الأمر عشان تبدأ مذاكرة في دقائق.',
                 'Simple and transparent for students and parents — get started in minutes.',
@@ -44,16 +43,16 @@ export function HomeHowAndFoundersSection({
           {steps.map(([title, body], index) => (
             <li
               key={title}
-              className="rounded-[18px] border border-[#071824]/[0.08] bg-[#f4f8fa] px-4 py-5 shadow-[var(--elev-light-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:shadow-[var(--elev-light-card-hover)] min-[961px]:px-6 min-[961px]:py-[26px]"
+              className="rounded-[18px] border border-border bg-elevated px-4 py-5 shadow-rest transition-[transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:shadow-lift min-[961px]:px-6 min-[961px]:py-[26px]"
             >
               <span
                 aria-hidden="true"
-                className="mb-3.5 inline-grid h-[42px] w-[42px] place-items-center rounded-[12px] bg-[#070a0d] text-[19px] font-black text-[#00e5f5] shadow-[0_6px_16px_-4px_rgba(7,24,36,0.35)]"
+                className="mb-3.5 inline-grid h-[42px] w-[42px] place-items-center rounded-[12px] bg-selected text-[19px] font-black tabular-nums text-primary-strong border border-primary/30"
               >
-                {ar ? ['١', '٢', '٣'][index] : index + 1}
+                {index + 1}
               </span>
-              <h3 className="m-0 mb-2 text-[18.5px] font-black">{title}</h3>
-              <p className="m-0 text-[14.5px] font-semibold text-[#384c5a]">{body}</p>
+              <h3 className="m-0 mb-2 text-[18.5px] font-black text-ink">{title}</h3>
+              <p className="m-0 text-[14.5px] font-semibold text-muted">{body}</p>
             </li>
           ))}
         </ol>
@@ -67,7 +66,7 @@ export function HomeHowAndFoundersSection({
             )}
           </div>
           <a
-            className={`${BTN_CYAN} min-h-[40px] w-full whitespace-nowrap px-[18px] text-[13.5px] min-[481px]:w-auto`}
+            className={`${BTN_CYAN} min-h-[44px] w-full whitespace-nowrap px-[18px] text-[13.5px] min-[481px]:w-auto`}
             href={publicHref('#/courses', lang)}
           >
             {c('تصفّح الكورسات', 'Browse courses')}
@@ -81,7 +80,7 @@ export function HomeHowAndFoundersSection({
           {founderStories.map((story) => (
             <article
               key={story.key}
-              className="overflow-hidden rounded-[20px] border border-[#071824]/[0.08] bg-[#f4f8fa] shadow-[var(--elev-light-card)] transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[var(--elev-light-card-hover)]"
+              className="overflow-hidden rounded-[20px] border border-border bg-elevated shadow-rest transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-lift"
             >
               <img
                 src={story.image}

@@ -1,6 +1,7 @@
 import { apiFetch, ApiError } from '../../auth';
 export async function assessmentApi<T>(path: string, method = 'GET', body?: Record<string, unknown>): Promise<T> {
-  const result = await apiFetch<{ data: T }>(path, { method, ...(body ? { body } : {}) }); return result.data;
+  const result = await apiFetch<{ data: T }>(path, { method, retryOnAuth: true, ...(body ? { body } : {}) });
+  return result.data;
 }
 export function errorLabel(error: unknown, ar: boolean): string {
   const code = error instanceof ApiError ? error.code : '';
@@ -23,6 +24,9 @@ export function errorLabel(error: unknown, ar: boolean): string {
     VALIDATION_ERROR: ['تحقق من البيانات والتعليمات في جميع الحقول.', 'Check the values and instructions in every field.'],
     TOKEN_MISSING: ['سجل الدخول للمتابعة.', 'Sign in to continue.'],
     STORAGE_UNCONFIGURED: ['خدمة حفظ صور الحلول غير مفعلة حاليًا. تواصل مع الإدارة.', 'Solution image storage is not configured right now. Contact ADMIN.'],
+    PAYLOAD_TOO_LARGE: ['حجم الملف أكبر من الحد المسموح (5 ميجابايت).', 'File exceeds the 5 MB limit.'],
+    IMAGE_EXPIRED: ['انتهت صلاحية صورة الحل. ارفع الصورة مرة أخرى.', 'The solution image expired. Upload it again.'],
+    RATE_LIMITED: ['تم إرسال طلبات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.', 'Too many requests. Wait a moment and try again.'],
     FORBIDDEN: ['لا يمكنك استخدام هذه الصفحة.', 'This page is not available to your account.'],
   };
   return messages[code]?.[ar ? 0 : 1] ?? (ar ? 'تعذر إكمال الطلب. احتفظ بعملك وحاول مرة أخرى.' : 'Request failed. Keep your work and retry.');

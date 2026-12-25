@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Field } from '../../../components/ui/Field';
 import { IconCheck, IconUpload } from '../../../components/ui/Icons';
@@ -25,6 +25,27 @@ export function RechargeProofStep({
   onRemoveFile,
 }: RechargeProofStepProps): JSX.Element {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const pasted = item.getAsFile();
+          if (pasted) {
+            onPickFile(pasted);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [onPickFile]);
 
   return (
     <section className="space-y-3 border-t border-border pt-6">
@@ -42,10 +63,23 @@ export function RechargeProofStep({
         className="!mb-0"
       >
         <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            const dropped = e.dataTransfer.files?.[0] ?? null;
+            if (dropped) onPickFile(dropped);
+          }}
           className={`rounded-xl border border-dashed p-4 transition-colors focus-within:ring-2 ${
             fileError
               ? 'fayq-shake border-error-fg bg-error-bg/20 focus-within:ring-error-fg/25'
-              : 'border-border-strong bg-field hover:border-primary/70 focus-within:border-primary-strong focus-within:ring-primary/25'
+              : dragging
+                ? 'border-primary bg-selected focus-within:ring-primary/25'
+                : 'border-border-strong bg-field hover:border-primary/70 focus-within:border-primary-strong focus-within:ring-primary/25'
           }`}
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -56,8 +90,8 @@ export function RechargeProofStep({
               <div className="min-w-0">
                 <p className="text-ink/90">
                   {ar
-                    ? 'أرفق صورة واضحة أو مستندًا يظهر فيه المبلغ ورقم العملية.'
-                    : 'Attach a clear image or PDF showing the amount and reference.'}
+                    ? 'أرفق صورة واضحة أو اسحبها هنا أو الصقها (Ctrl+V).'
+                    : 'Attach a clear image/PDF, drag & drop here, or paste (Ctrl+V).'}
                 </p>
                 <p className="mt-0.5 text-xs text-ink/70">
                   <span dir="ltr" className="inline-block font-mono">

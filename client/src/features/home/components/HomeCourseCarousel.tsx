@@ -136,7 +136,7 @@ export function HomeCourseCarousel({
     <section
       id="catalog-section"
       aria-labelledby="catalog-title"
-      className="bg-[#f4f8fa] pt-11 pb-14 text-[#070a0d] min-[641px]:pt-[60px] min-[641px]:pb-[84px]"
+      className="bg-canvas pt-11 pb-14 text-ink min-[641px]:pt-[60px] min-[641px]:pb-[84px]"
     >
       <div className="mx-auto w-full max-w-content px-4 min-[481px]:px-5">
         <div className="mb-[22px] flex flex-wrap items-end justify-between gap-3 min-[641px]:mb-[30px] min-[641px]:gap-4">
@@ -148,7 +148,7 @@ export function HomeCourseCarousel({
             >
               {c('الكورسات المتاحة للاشتراك', 'Available courses')}
             </h2>
-            <p className="mt-1.5 mb-0 text-base font-semibold text-[#384c5a]">
+            <p className="mt-1.5 mb-0 text-base font-semibold text-muted">
               {c(
                 'تصفّح كورسات الشرح الشهري والمراجعات حسب صفّك الدراسي بسعر ومدة اشتراك واضحين.',
                 'Browse monthly classes and exam revisions by grade with clear EGP pricing and access terms.',
@@ -159,7 +159,7 @@ export function HomeCourseCarousel({
           <div className="flex flex-wrap items-center gap-2.5">
             {visibleCourses.length > 1 ? (
               <div className="inline-flex items-center gap-2" aria-label={c('التحكم في الكاروسيل', 'Carousel controls')}>
-                <span className="text-xs font-bold tabular-nums text-[#384c5a] md:hidden" aria-live="polite">
+                <span className="text-xs font-bold tabular-nums text-muted md:hidden" aria-live="polite">
                   {activeIndex + 1} / {visibleCourses.length}
                 </span>
                 <button
@@ -167,7 +167,7 @@ export function HomeCourseCarousel({
                   disabled={!canPrev}
                   onClick={() => scrollByCard(-1)}
                   aria-label={c('الكورس السابق', 'Previous course')}
-                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#071824]/15 bg-white text-[#070a0d] shadow-[var(--elev-light-card)] transition-colors duration-150 hover:border-[#006b7a] hover:bg-[#eef8fa] hover:text-[#006b7a] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border-strong bg-surface text-ink shadow-rest transition-colors duration-150 hover:border-primary-strong hover:bg-selected hover:text-primary-strong disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <IconArrowStart size={18} />
                 </button>
@@ -176,7 +176,7 @@ export function HomeCourseCarousel({
                   disabled={!canNext}
                   onClick={() => scrollByCard(1)}
                   aria-label={c('الكورس التالي', 'Next course')}
-                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#071824]/15 bg-white text-[#070a0d] shadow-[var(--elev-light-card)] transition-colors duration-150 hover:border-[#006b7a] hover:bg-[#eef8fa] hover:text-[#006b7a] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border-strong bg-surface text-ink shadow-rest transition-colors duration-150 hover:border-primary-strong hover:bg-selected hover:text-primary-strong disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <IconArrowEnd size={18} />
                 </button>
@@ -201,13 +201,13 @@ export function HomeCourseCarousel({
               value: 'FIRST_SECONDARY',
               title: gradeLabel('FIRST_SECONDARY', lang),
               sub: c('منهج البرمجة والذكاء الاصطناعي', 'Programming & AI curriculum'),
-              badge: ar ? '١' : '1',
+              badge: '1',
             },
             {
               value: 'SECOND_SECONDARY',
               title: gradeLabel('SECOND_SECONDARY', lang),
               sub: c('علوم البيانات والبرمجة التطبيقية', 'Data science & applied coding'),
-              badge: ar ? '٢' : '2',
+              badge: '2',
             },
           ].map((opt) => {
             const active = grade === opt.value;
@@ -222,8 +222,8 @@ export function HomeCourseCarousel({
                 }}
                 className={`flex cursor-pointer items-center justify-between gap-3.5 rounded-[18px] border p-3.5 text-start transition-[transform,border-color,box-shadow,background-color] duration-200 hover:-translate-y-[3px] min-[961px]:px-[22px] min-[961px]:py-5 ${
                   active
-                    ? 'border-[#070a0d] bg-[#070a0d] text-white shadow-[var(--elev-light-active)]'
-                    : 'border-[#071824]/[0.08] bg-white text-[#070a0d] shadow-[var(--elev-light-card)] hover:border-[#006b7a]/35 hover:shadow-[var(--elev-light-card-hover)]'
+                    ? 'border-primary-strong bg-selected text-primary-strong shadow-lift'
+                    : 'border-border bg-surface text-ink shadow-rest hover:border-primary-strong/50 hover:shadow-lift'
                 }`}
               >
                 <div>
@@ -295,7 +295,7 @@ export function HomeCourseCarousel({
                   <article
                     key={course.id}
                     data-carousel-card=""
-                    className="group flex w-full flex-none snap-start flex-col overflow-hidden rounded-[20px] border border-[#071824]/[0.08] bg-white text-[#070a0d] shadow-[var(--elev-light-card)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-[#006b7a]/35 hover:shadow-[var(--elev-light-card-hover)] min-[720px]:w-[calc(50%-10px)] min-[960px]:w-[calc(33.333%-14px)]"
+                    className="group flex w-full flex-none snap-start flex-col overflow-hidden rounded-[20px] border border-border bg-surface text-ink shadow-rest transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-primary-strong/50 hover:shadow-lift min-[720px]:w-[calc(50%-10px)] min-[960px]:w-[calc(33.333%-14px)]"
                   >
                     <div className="relative aspect-video overflow-hidden bg-[#0d141b]">
                       <img
@@ -303,7 +303,7 @@ export function HomeCourseCarousel({
                         alt={ar ? course.titleAr : course.titleEn}
                         width={1280}
                         height={720}
-                        loading={idx < 3 ? 'eager' : 'lazy'}
+                        loading="lazy"
                         decoding="async"
                         onError={(e) => {
                           if (e.currentTarget.getAttribute('src') !== fallbackCover) {
@@ -332,16 +332,16 @@ export function HomeCourseCarousel({
 
                     <div className="flex flex-1 flex-col justify-between p-5">
                       <div>
-                        <h3 className="m-0 text-lg font-black leading-[1.38] text-[#070a0d]">
+                        <h3 className="m-0 text-lg font-black leading-[1.38] text-ink">
                           {ar ? course.titleAr : course.titleEn}
                         </h3>
-                        <p className="mt-2 mb-0 line-clamp-3 text-sm leading-[1.65] text-[#3a4f5e]">
+                        <p className="mt-2 mb-0 line-clamp-3 text-sm leading-[1.65] text-muted">
                           {ar ? course.descriptionAr : course.descriptionEn}
                         </p>
                       </div>
 
                       <div>
-                        <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-[#e6eff4] pt-3.5">
+                        <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-border pt-3.5">
                           {owned ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-success-fg">
                               <IconCheck size={14} />
@@ -350,16 +350,16 @@ export function HomeCourseCarousel({
                           ) : (
                             <>
                               <div>
-                                <span className="text-lg font-black tabular-nums text-[#006b7a]">
+                                <span className="text-lg font-black tabular-nums text-primary-strong">
                                   {formatCoursePrice(course, lang)}
                                 </span>
                                 {prevPrice ? (
-                                  <span className="ms-2 text-[13px] font-semibold tabular-nums text-[#6b7f8e] line-through">
+                                  <span className="ms-2 text-[13px] font-semibold tabular-nums text-muted line-through">
                                     {ar ? `${Math.round(prevPrice / 100)} ج.م` : `${Math.round(prevPrice / 100)} EGP`}
                                   </span>
                                 ) : null}
                               </div>
-                              <span className="text-[12.5px] font-bold text-[#3a4f5e]">
+                              <span className="text-[12.5px] font-bold text-muted">
                                 {formatCourseAccess(course, lang)}
                               </span>
                             </>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useLang } from '../../../../i18n';
 import { Button } from '../../../../components/ui/Button';
 import { Field } from '../../../../components/ui/Field';
@@ -44,6 +45,8 @@ export function MediaControlsBar({
 }: MediaControlsBarProps): JSX.Element {
   const { t, lang } = useLang();
   const ar = lang === 'ar';
+  const [dragging, setDragging] = useState(false);
+  const dropDisabled = busy || !!blockedReason || registrationBlocked;
 
   return (
     <>
@@ -62,7 +65,24 @@ export function MediaControlsBar({
           onChange={(e) => onFileSelected(e.target.files?.[0] ?? null)}
           className="sr-only"
         />
-        <div className="flex min-h-[44px] w-full flex-col gap-1.5 rounded-xl border border-dashed border-border-strong bg-field px-3 py-2 sm:flex-row sm:items-center sm:gap-3">
+        <div
+          onDragOver={(e) => {
+            if (dropDisabled) return;
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            if (dropDisabled) return;
+            e.preventDefault();
+            setDragging(false);
+            const dropped = e.dataTransfer.files?.[0] ?? null;
+            if (dropped) onFileSelected(dropped);
+          }}
+          className={`flex min-h-[44px] w-full flex-col gap-1.5 rounded-xl border border-dashed px-3 py-2 transition-colors sm:flex-row sm:items-center sm:gap-3 ${
+            dragging ? 'border-admin bg-admin-selected' : 'border-border-strong bg-field'
+          }`}
+        >
           <label
             htmlFor={`file-${lessonId}`}
             className={`inline-flex shrink-0 items-center justify-center rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs font-bold text-ink transition-colors ${

@@ -43,11 +43,16 @@ export function connectInbox(
     if (disposed || refreshing) return;
     refreshing = true;
     try {
-      await apiFetch('/auth/me');
+      const me = await apiFetch<{
+        data?: { user?: { role?: string; mustChangePassword?: boolean; legalConsentAt?: string | null } };
+      }>('/auth/me');
       if (!disposed) {
+        const user = me?.data?.user;
+        if (user?.mustChangePassword || (user?.role === 'STUDENT' && !user.legalConsentAt)) {
+          connection('disconnected');
+          return;
+        }
         store.synchronize();
-        attempt = 0;
-        consecutiveHandshakeFailures = 0;
         if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
           const old = ws;
           ws = null;
@@ -57,7 +62,11 @@ export function connectInbox(
         openSocket();
       }
     } catch (error) {
-      if (!disposed && error instanceof ApiError && error.status === 401) {
+      if (
+        !disposed &&
+        error instanceof ApiError &&
+        (error.status === 401 || (error.status === 403 && error.code === 'ACCOUNT_DISABLED'))
+      ) {
         authFailed(error.code);
       } else if (!disposed) {
         scheduleReconnect();

@@ -80,7 +80,7 @@ export function CouponsSection({ ar }: { ar: boolean }): JSX.Element {
         body: {
           active: editActive,
           maxRedemptions: editMaxUses.trim() ? Number(editMaxUses) : null,
-          expiresAt: editExpiresAt ? `T23:59:59Z` : null,
+          expiresAt: editExpiresAt ? `${editExpiresAt}T23:59:59Z` : null,
         },
       });
       setEditingCoupon(null);
@@ -155,7 +155,7 @@ export function CouponsSection({ ar }: { ar: boolean }): JSX.Element {
           discountType,
           discountValue,
           maxRedemptions: maxUses.trim() ? Number(maxUses) : null,
-          expiresAt: expiresAt ? `T23:59:59Z` : null,
+          expiresAt: expiresAt ? `${expiresAt}T23:59:59Z` : null,
         },
       });
       setCode('');

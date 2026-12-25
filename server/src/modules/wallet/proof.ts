@@ -38,8 +38,7 @@ function checkExtensionPair(filename: string, mime: string): string {
 function checkSignature(kind: string, bytes: Buffer): void {
   if (kind === 'jpg') {
     if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) fail('not a JPEG file');
-    if (bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9)
-      fail('truncated JPEG file');
+    if (!bytes.includes(Buffer.from([0xff, 0xd9]))) fail('truncated JPEG file');
   } else if (kind === 'png') {
     const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
     if (bytes.length < 33 || !sig.every((b, i) => bytes[i] === b)) fail('not a PNG file');

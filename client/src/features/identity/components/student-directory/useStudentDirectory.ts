@@ -35,6 +35,7 @@ export function useStudentDirectory(ar: boolean, isAdmin: boolean) {
     setData(null);
     setError(false);
     setOpenMenuId(null);
+    const delay = search.trim() ? 250 : 0;
     const timer = setTimeout(() => {
       void apiFetch<{ data: StudentPageData }>(
         `/admin/students?limit=10&q=${encodeURIComponent(search)}&status=${statusFilter}${
@@ -47,7 +48,7 @@ export function useStudentDirectory(ar: boolean, isAdmin: boolean) {
         .catch(() => {
           if (active) setError(true);
         });
-    }, 250);
+    }, delay);
     return () => {
       active = false;
       clearTimeout(timer);

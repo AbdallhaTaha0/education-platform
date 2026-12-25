@@ -129,28 +129,49 @@ export async function handleWorkerScheduled(
           ${packageReconcileProbeSql(nowDate, incompletePkgCutoff)}
       `);
 
+      const runIntervalJob = async (name: string, fn: () => Promise<void>): Promise<void> => {
+        try {
+          await fn();
+        } catch (err) {
+          console.error(
+            JSON.stringify({
+              level: 'error',
+              msg: 'interval_cron_job_failed',
+              job: name,
+              err: err instanceof Error ? err.message : String(err),
+            }),
+          );
+        }
+      };
+
       if (Number(flags?.hasDeletion ?? 0) > 0) {
-        await withEntityLocks(['cron:deletion'], async () => {
-          await reconcilePendingOperations(prisma, config, createDrmClient, cache);
+        await runIntervalJob('deletion', async () => {
+          await withEntityLocks(['cron:deletion'], async () => {
+            await reconcilePendingOperations(prisma, config, createDrmClient, cache);
+          });
         });
       }
 
       if (storage && Number(flags?.hasRetiredMedia ?? 0) > 0) {
-        await withEntityLocks(['cron:retired-media'], async () => {
-          await reconcileRetiredMedia(prisma, storage, cache, nowDate);
+        await runIntervalJob('retired-media', async () => {
+          await withEntityLocks(['cron:retired-media'], async () => {
+            await reconcileRetiredMedia(prisma, storage, cache, nowDate);
+          });
         });
       }
 
       const hasPlayback = Number(flags?.hasPlayback ?? 0) > 0;
       const hasMaterial = Boolean(storage) && Number(flags?.hasMaterial ?? 0) > 0;
       if (hasPlayback || hasMaterial) {
-        await withEntityLocks(['cron:learning-expiry'], async (signal) => {
-          if (hasPlayback) {
-            await reconcileExpiredSessions(prisma, cache, createDrmClient(config), Date.now());
-          }
-          if (hasMaterial && storage && !signal.aborted) {
-            await reconcileMaterialObjects({ prisma, storage, now: Date.now });
-          }
+        await runIntervalJob('learning-expiry', async () => {
+          await withEntityLocks(['cron:learning-expiry'], async (signal) => {
+            if (hasPlayback) {
+              await reconcileExpiredSessions(prisma, cache, createDrmClient(config), Date.now());
+            }
+            if (hasMaterial && storage && !signal.aborted) {
+              await reconcileMaterialObjects({ prisma, storage, now: Date.now });
+            }
+          });
         });
       }
 
@@ -159,11 +180,13 @@ export async function handleWorkerScheduled(
       const hasExpiredSub = Number(flags?.hasExpiredSub ?? 0) > 0;
       const hasExpiringSoonSub = Number(flags?.hasExpiringSoonSub ?? 0) > 0;
       if (hasEvent || hasSignal || hasExpiredSub || hasExpiringSoonSub) {
-        await runNotificationDeliveryPass(prisma, publisher, Date.now, {
-          hasEvent,
-          hasSignal,
-          hasExpiredSub,
-          hasExpiringSoonSub,
+        await runIntervalJob('notifications', async () => {
+          await runNotificationDeliveryPass(prisma, publisher, Date.now, {
+            hasEvent,
+            hasSignal,
+            hasExpiredSub,
+            hasExpiringSoonSub,
+          });
         });
       }
 
@@ -172,7 +195,9 @@ export async function handleWorkerScheduled(
         Number(flags?.hasPendingPkgFulfillment ?? 0) > 0 ||
         Number(flags?.hasIncompletePkgPurchase ?? 0) > 0;
       if (hasPackageWork) {
-        await reconcilePackages(prisma, 20_000, nowDate);
+        await runIntervalJob('packages', async () => {
+          await reconcilePackages(prisma, 20_000, nowDate);
+        });
       }
     };
 

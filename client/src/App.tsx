@@ -61,6 +61,9 @@ const PurchaseHistoryPage = lazy(() => import('./features/purchase/pages/Purchas
 const DashboardPage = lazy(() => import('./features/learning/pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const PublicParentReportPage = lazy(() => import('./features/parent-reports/PublicParentReportPage').then(module => ({ default: module.PublicParentReportPage })));
 import { Loading } from './components/ui/Notice';
+const AdminCommandPalette = lazy(() =>
+  import('./components/ui/AdminCommandPalette').then((m) => ({ default: m.AdminCommandPalette })),
+);
 const CourseLearningPage = lazy(() =>
   import('./features/learning/pages/CourseLearningPage').then((module) => ({
     default: module.CourseLearningPage,
@@ -201,6 +204,11 @@ function Shell(): JSX.Element {
         <Header onSwitch={setLang} route={route} locked={Boolean(user?.mustChangePassword)} />
       </PageErrorBoundary>
       <MobileExperienceBanners lang={lang} />
+      {user?.role === 'ADMIN' ? (
+        <Suspense fallback={null}>
+          <AdminCommandPalette />
+        </Suspense>
+      ) : null}
       <PageErrorBoundary key={`${route}:${lang}`} lang={lang} onReload={() => {
         void confirmNavigation().then((ok) => {
           if (ok) window.location.reload();

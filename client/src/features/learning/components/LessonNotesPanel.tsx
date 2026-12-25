@@ -48,6 +48,17 @@ export function LessonNotesPanel({
       if (seq !== loadSeqRef.current) return;
       setNotes(res.data.notes);
       setBookmarked(res.data.bookmarked);
+      try {
+        const raw = window.localStorage.getItem('fayq_lesson_bookmarks_v1');
+        const list = raw ? (JSON.parse(raw) as unknown) : [];
+        const next = new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []);
+        if (res.data.bookmarked) next.add(lessonId);
+        else next.delete(lessonId);
+        window.localStorage.setItem('fayq_lesson_bookmarks_v1', JSON.stringify([...next]));
+        window.dispatchEvent(new CustomEvent('fayq-lesson-bookmark', { detail: { lessonId, bookmarked: res.data.bookmarked } }));
+      } catch {
+        // Ignore storage errors.
+      }
     } catch {
       // Ignore transient load error so player stays smooth.
     }
@@ -57,9 +68,34 @@ export function LessonNotesPanel({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const onSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ lessonId?: string; bookmarked?: boolean }>).detail;
+      if (detail?.lessonId === lessonId && typeof detail.bookmarked === 'boolean') {
+        setBookmarked(detail.bookmarked);
+      }
+    };
+    window.addEventListener('fayq-lesson-bookmark', onSync);
+    return () => window.removeEventListener('fayq-lesson-bookmark', onSync);
+  }, [lessonId]);
+
   async function toggleBookmark(): Promise<void> {
     const next = !bookmarked;
     setBookmarked(next);
+    const syncLocal = (val: boolean) => {
+      try {
+        const raw = window.localStorage.getItem('fayq_lesson_bookmarks_v1');
+        const list = raw ? (JSON.parse(raw) as unknown) : [];
+        const set = new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []);
+        if (val) set.add(lessonId);
+        else set.delete(lessonId);
+        window.localStorage.setItem('fayq_lesson_bookmarks_v1', JSON.stringify([...set]));
+        window.dispatchEvent(new CustomEvent('fayq-lesson-bookmark', { detail: { lessonId, bookmarked: val } }));
+      } catch {
+        // Ignore storage errors.
+      }
+    };
+    syncLocal(next);
     try {
       await apiFetch(
         `/learning/courses/${encodeURIComponent(courseSlug)}/lessons/${encodeURIComponent(lessonId)}/bookmark`,
@@ -70,6 +106,7 @@ export function LessonNotesPanel({
       );
     } catch {
       setBookmarked(!next);
+      syncLocal(!next);
     }
   }
 
@@ -124,8 +161,9 @@ export function LessonNotesPanel({
         </h3>
         <button
           type="button"
+          aria-pressed={bookmarked}
           onClick={toggleBookmark}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
             bookmarked
               ? 'border-primary bg-primary/10 text-primary-strong'
               : 'border-border bg-canvas text-muted hover:text-ink'
@@ -144,13 +182,14 @@ export function LessonNotesPanel({
         <input
           type="text"
           value={body}
+          aria-label={ar ? 'اكتب ملاحظة عند التوقيت الحالي للفيديو' : 'Write a note at the current video timestamp'}
           onChange={(e) => setBody(e.target.value)}
           placeholder={
             ar
               ? 'اكتب ملاحظة عند التوقيت الحالي للفيديو...'
               : 'Write a note at the current video timestamp...'
           }
-          className={textInputClassName(false, 'flex-1 !py-2 text-sm')}
+          className={textInputClassName(false, 'min-h-[44px] flex-1 !py-2 text-sm')}
           maxLength={2000}
         />
         <Button type="submit" size="sm" disabled={busy || !body.trim()}>
@@ -168,20 +207,21 @@ export function LessonNotesPanel({
             >
               <button
                 type="button"
+                dir="ltr"
                 onClick={() => onSeek?.(n.timestampSeconds)}
-                className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md bg-interactive px-2 py-0.5 font-mono text-xs font-bold text-primary-strong hover:underline"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-md bg-interactive px-2.5 py-1 font-mono text-xs font-bold tabular-nums text-primary-strong hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
-                <IconClock size={11} />
+                <IconClock size={12} />
                 <span>{formatTs(n.timestampSeconds)}</span>
               </button>
-              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-ink">{n.body}</p>
+              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words py-2 text-ink">{n.body}</p>
               <button
                 type="button"
                 onClick={() => removeNote(n.id)}
                 aria-label={ar ? 'حذف الملاحظة' : 'Delete note'}
-                className="shrink-0 text-muted hover:text-rejected-fg"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-error-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
-                <IconTrash size={14} />
+                <IconTrash size={15} />
               </button>
             </li>
           ))}

@@ -114,11 +114,12 @@ export function AdminRechargeRowCard({
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {row.proofFilename ? (
-              <Button variant="secondary" size="sm" onClick={() => onOpen(row)}>
-                <span>{ar ? 'عرض الإيصال' : 'View receipt'}</span>
-              </Button>
-            ) : null}
+            <a
+              href="#/admin/students"
+              className="inline-flex min-h-[36px] items-center rounded-control border border-border bg-field px-2.5 text-xs font-bold text-ink no-underline transition-colors hover:border-admin-border hover:text-admin"
+            >
+              {ar ? 'حساب الطالب ↗' : 'Student ↗'}
+            </a>
             <Button
               variant={row.status === 'PENDING' ? 'admin' : 'secondary'}
               size="sm"

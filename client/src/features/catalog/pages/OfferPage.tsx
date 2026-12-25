@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePublicData } from '../../../seo/publicData';
 import { publicHref } from '../../../seo/paths';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
@@ -8,7 +8,7 @@ import { localizeCode, useLang } from '../../../i18n';
 import { Container } from '../../../components/ui/Card';
 import { Notice } from '../../../components/ui/Notice';
 import { CourseDetailSkeleton } from '../../../components/ui/Skeletons';
-import type { PublicCourse, PublicPlan } from '../types/models';
+import { formatEgp, type PublicCourse, type PublicPlan } from '../types/models';
 import { CourseHeroCard } from './offer/CourseHeroCard';
 import { CoursePreviewCard, type PreviewLessonItem } from './offer/CoursePreviewCard';
 import { EnrollmentSidebar } from './offer/EnrollmentSidebar';
@@ -29,6 +29,22 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewIdx, setPreviewIdx] = useState(0);
   const [previews, setPreviews] = useState<PreviewLessonItem[]>([]);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const [sidebarVisible, setSidebarVisible] = useState(true);
+
+  useEffect(() => {
+    const el = sidebarRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setSidebarVisible(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setSidebarVisible(Boolean(entry?.isIntersecting)),
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [course?.id]);
 
   const needsOwnershipCheck = user?.role === 'STUDENT' && course !== null;
   const ownershipChecking =
@@ -187,26 +203,86 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                 {owned ? (
                   <OwnedCurriculum key={course.id} slug={course.slug} />
                 ) : (
-                  <PublicCurriculumOutline key={course.slug} slug={course.slug} />
+                  <PublicCurriculumOutline
+                    key={course.slug}
+                    slug={course.slug}
+                    activePreviewLessonId={previews[activeIdx]?.lessonId ?? null}
+                    onSelectPreview={(lessonId) => {
+                      const idx = previews.findIndex((p) => p.lessonId === lessonId);
+                      if (idx >= 0) {
+                        setPreviewIdx(idx);
+                        setPreviewPlaying(true);
+                      }
+                      const el = document.querySelector<HTMLElement>('[data-testid="course-free-preview"]');
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }}
+                  />
                 )}
               </div>
 
-              <EnrollmentSidebar
-                course={course}
-                activePlan={activePlan}
-                selectedPlanId={selectedPlanId}
-                onSelectPlan={setSelectedPlanId}
-                owned={owned}
-                ownershipChecking={ownershipChecking}
-                userRole={user?.role}
-                studentSchoolYear={user?.schoolYear}
-                lang={lang}
-                t={t}
-              />
+              <div ref={sidebarRef}>
+                <EnrollmentSidebar
+                  course={course}
+                  activePlan={activePlan}
+                  selectedPlanId={selectedPlanId}
+                  onSelectPlan={setSelectedPlanId}
+                  owned={owned}
+                  ownershipChecking={ownershipChecking}
+                  userRole={user?.role}
+                  studentSchoolYear={user?.schoolYear}
+                  lang={lang}
+                  t={t}
+                />
+              </div>
             </div>
           ) : null}
         </Container>
       </section>
+      {course !== null && !sidebarVisible && !ownershipChecking ? (
+        <div
+          data-testid="mobile-sticky-enroll"
+          className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[440px] items-center justify-between gap-3 rounded-2xl border border-border-strong bg-elevated/95 px-4 py-2.5 shadow-lift backdrop-blur-md md:bottom-4 lg:hidden"
+        >
+          <div className="min-w-0 tabular-nums">
+            {owned ? (
+              <p className="text-xs font-extrabold text-success-fg">
+                {ar ? 'اشتراكك نشط' : 'Active access'}
+              </p>
+            ) : activePlan ? (
+              <div className="flex flex-wrap items-baseline gap-1.5">
+                <span className="text-base font-black text-ink">
+                  {formatEgp(activePlan.currentPricePiastres, lang)}
+                </span>
+                {activePlan.previousPricePiastres !== null &&
+                activePlan.previousPricePiastres > activePlan.currentPricePiastres ? (
+                  <span className="text-xs font-semibold text-muted line-through">
+                    {formatEgp(activePlan.previousPricePiastres, lang)}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          {owned ? (
+            <a
+              href={`#/learn/${encodeURIComponent(course.slug)}`}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-control bg-primary px-4 text-sm font-extrabold text-primary-ink transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              {ar ? 'كمّل المذاكرة' : 'Continue learning'}
+            </a>
+          ) : activePlan ? (
+            <a
+              href={
+                user?.role === 'STUDENT'
+                  ? `#/purchase/${encodeURIComponent(activePlan.id)}`
+                  : `#/login?next=${encodeURIComponent(`#/purchase/${activePlan.id}`)}`
+              }
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-control bg-primary px-4 text-sm font-extrabold text-primary-ink transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              {ar ? 'اشترك الآن' : 'Subscribe'}
+            </a>
+          ) : null}
+        </div>
+      ) : null}
     </main>
   );
 }

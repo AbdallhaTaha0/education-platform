@@ -48,7 +48,7 @@ function checkExtensionPair(filename: string, mime: string): 'jpg' | 'png' | 'we
 function checkSignature(kind: 'jpg' | 'png' | 'webp', bytes: Buffer): void {
   if (kind === 'jpg') {
     if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) fail('not a JPEG image');
-    if (bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
+    if (!bytes.includes(Buffer.from([0xff, 0xd9]))) {
       fail('truncated JPEG image');
     }
   } else if (kind === 'png') {

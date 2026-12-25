@@ -32,11 +32,13 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
     return requested && courseTabs.some((tab) => tab.id === requested) ? requested : 'outline';
   });
   const confirmLeave = useConfirmNavigation();
+  const [lastSectionId, setLastSectionId] = useState<string | undefined>(deepLink.sectionId ?? undefined);
 
   useEffect(() => {
     const onHash = () => {
       const next = adminCourseDeepLinkFromHash();
       setDeepLink(next);
+      if (next.sectionId) setLastSectionId(next.sectionId);
       if (next.tab && courseTabs.some((tab) => tab.id === next.tab)) {
         setWorkspace(next.tab);
       }
@@ -207,36 +209,41 @@ export function AdminDetailPage({ courseId }: { courseId: string }): JSX.Element
                     <>
                       {structuralReason ? <Notice kind="info">{structuralReason}</Notice> : null}
                       <CourseContentWorkspace
-                        key={courseId}
+                        key={`${courseId}:video`}
                         course={course}
                         mode="video"
                         onChanged={reload}
                         blockedReason={structuralReason}
                         additionBlockedReason={additionReason}
+                        initialSectionId={lastSectionId}
+                        onSectionChange={setLastSectionId}
                       />
                     </>
                   ) : null}
                   {workspace === 'assessments' ? (
                     <CourseContentWorkspace
-                      key={courseId}
+                      key={`${courseId}:assessments`}
                       course={course}
                       mode="assessments"
                       onChanged={reload}
                       blockedReason={structuralReason}
                       additionBlockedReason={additionReason}
-                      initialSectionId={deepLink.sectionId ?? undefined}
+                      initialSectionId={deepLink.sectionId ?? lastSectionId}
                       initialLessonId={deepLink.lessonId ?? undefined}
                       initialAssessmentId={deepLink.assessmentId ?? undefined}
                       initialSubmissionId={deepLink.submissionId ?? undefined}
+                      onSectionChange={setLastSectionId}
                     />
                   ) : null}
                   {workspace === 'materials' ? (
                     <CourseContentWorkspace
-                      key={courseId}
+                      key={`${courseId}:materials`}
                       course={course}
                       mode="materials"
                       onChanged={reload}
                       blockedReason={materialsBlockedReason(course, ar)}
+                      initialSectionId={lastSectionId}
+                      onSectionChange={setLastSectionId}
                     />
                   ) : null}
                   {workspace === 'students' ? (

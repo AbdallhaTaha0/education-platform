@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatMoney, formatNumber } from './format';
+import { formatDate, formatMoney, formatNumber, pluralAr } from './format';
 
 describe('shared format helpers', () => {
   it('formats money in EGP for Arabic and English', () => {
@@ -17,5 +17,12 @@ describe('shared format helpers', () => {
   it('returns original string for invalid dates', () => {
     expect(formatDate('not-a-date', true)).toBe('not-a-date');
     expect(formatDate('2026-12-25T10:00:00.000Z', false)).toContain('2026');
+  });
+
+  it('pluralizes Arabic counts grammatically', () => {
+    expect(pluralAr(1, 'درس واحد', 'درسان', 'دروس', 'درسًا')).toBe('درس واحد');
+    expect(pluralAr(2, 'درس واحد', 'درسان', 'دروس', 'درسًا')).toBe('درسان');
+    expect(pluralAr(5, 'درس واحد', 'درسان', 'دروس', 'درسًا')).toBe('5 دروس');
+    expect(pluralAr(12, 'درس واحد', 'درسان', 'دروس', 'درسًا')).toBe('12 درسًا');
   });
 });

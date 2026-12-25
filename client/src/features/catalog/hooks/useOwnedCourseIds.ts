@@ -19,6 +19,22 @@ export function activeCourseIdsFromSubscriptions(
   return active;
 }
 
+let inflightSubs: { key: string; promise: Promise<SubscriptionView[]>; at: number } | null = null;
+
+function fetchSubscriptionsShared(key: string): Promise<SubscriptionView[]> {
+  const now = Date.now();
+  if (inflightSubs && inflightSubs.key === key && now - inflightSubs.at < 5_000) {
+    return inflightSubs.promise;
+  }
+  const promise = fetchMySubscriptions().finally(() => {
+    if (inflightSubs?.promise === promise) {
+      inflightSubs = null;
+    }
+  });
+  inflightSubs = { key, promise, at: now };
+  return promise;
+}
+
 export function useOwnedCourseIds(): ReadonlySet<string> {
   const { status, user } = useAuth();
   const realtimeTick = useRealtimeTick();
@@ -31,7 +47,8 @@ export function useOwnedCourseIds(): ReadonlySet<string> {
       return;
     }
     let live = true;
-    void fetchMySubscriptions()
+    const key = `${user?.id ?? ''}:${realtimeTick}`;
+    void fetchSubscriptionsShared(key)
       .then((rows) => {
         if (!live) return;
         setOwnedIds(activeCourseIdsFromSubscriptions(rows));

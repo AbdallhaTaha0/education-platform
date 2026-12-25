@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { useEffect, type RefObject } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Dialog } from '../../../components/ui/Dialog';
 import { Field, textInputClassName } from '../../../components/ui/Field';
@@ -55,6 +55,38 @@ export function AdminRechargeReviewDialog({
   const isPreviewableImage = selected
     ? /\.(png|jpe?g|webp)$/i.test(selected.proofFilename)
     : false;
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const inField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        if (selected.status === 'PENDING' && dialogDone === null && !busy && (decision !== 'APPROVE' || verified)) {
+          event.preventDefault();
+          onSubmit();
+        }
+        return;
+      }
+      if (inField || event.ctrlKey || event.metaKey || event.altKey) return;
+      const k = event.key.toLowerCase();
+      if (k === 'v' && selected.status === 'PENDING' && dialogDone === null && decision === 'APPROVE') {
+        event.preventDefault();
+        onVerifiedChange(!verified);
+      } else if (k === 'a' && selected.status === 'PENDING' && dialogDone === null) {
+        event.preventDefault();
+        onDecisionChange('APPROVE');
+      } else if (k === 'r' && selected.status === 'PENDING' && dialogDone === null) {
+        event.preventDefault();
+        onDecisionChange('REJECT');
+      } else if (k === 'n' && dialogDone !== null && nextPending) {
+        event.preventDefault();
+        onOpenNext(nextPending);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selected, decision, verified, busy, dialogDone, nextPending, onDecisionChange, onVerifiedChange, onSubmit, onOpenNext]);
 
   return (
     <Dialog open={selected !== null} title={t.reviewTitle} size="xl" onClose={onClose}>
@@ -248,6 +280,19 @@ export function AdminRechargeReviewDialog({
               {t.close}
             </Button>
           </FormActions>
+          <p className="mt-2 hidden items-center gap-2 text-[11px] font-semibold text-muted sm:flex">
+            <span>{ar ? 'اختصارات:' : 'Shortcuts:'}</span>
+            <kbd className="rounded border border-border-strong bg-surface px-1 font-mono">V</kbd>
+            <span>{ar ? 'تأكيد' : 'Verify'}</span>
+            <kbd className="rounded border border-border-strong bg-surface px-1 font-mono">A</kbd>
+            <span>{ar ? 'موافقة' : 'Approve'}</span>
+            <kbd className="rounded border border-border-strong bg-surface px-1 font-mono">R</kbd>
+            <span>{ar ? 'رفض' : 'Reject'}</span>
+            <kbd className="rounded border border-border-strong bg-surface px-1 font-mono">Ctrl+Enter</kbd>
+            <span>{ar ? 'حفظ' : 'Submit'}</span>
+            <kbd className="rounded border border-border-strong bg-surface px-1 font-mono">N</kbd>
+            <span>{ar ? 'التالي' : 'Next'}</span>
+          </p>
         </div>
       ) : null}
     </Dialog>

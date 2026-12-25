@@ -27,3 +27,19 @@ export function formatDateTime(iso: string, ar: boolean): string {
     minute: '2-digit',
   }).format(date);
 }
+
+/** Arabic grammatical pluralization helper (0/1/2/3-10/11+). */
+export function pluralAr(
+  count: number,
+  singular: string,
+  dual: string,
+  plural3to10: string,
+  singularAccusative: string,
+): string {
+  if (count === 1) return singular;
+  if (count === 2) return dual;
+  const mod = count % 100;
+  if (mod >= 3 && mod <= 10) return `${count} ${plural3to10}`;
+  if (mod >= 11) return `${count} ${singularAccusative}`;
+  return `${count} ${plural3to10}`;
+}

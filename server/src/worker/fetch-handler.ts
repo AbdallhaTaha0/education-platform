@@ -36,7 +36,8 @@ export async function handleWorkerFetch(
     url.pathname === '/api/notifications/ws';
   const bookmark = usePrimaryD1 ? 'first-primary' : readD1BookmarkCookie(cookieHeader);
   return requestStorage.run({ env, ctx, bookmark }, async () => {
-    const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
+    try {
+      const clientIp = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
 
     // 1. Native WebSocket upgrade for per-user realtime notifications
     if (url.pathname === '/api/notifications/ws') {
@@ -93,12 +94,15 @@ export async function handleWorkerFetch(
         coverVersion.length >= 8;
       const isPublicCatalogGet =
         request.method === 'GET' &&
-        (url.pathname === '/api/catalog/courses' ||
+        (url.pathname === '/api/features' ||
+          url.pathname === '/api/catalog/courses' ||
           url.pathname === '/api/catalog/packages' ||
           /^\/api\/catalog\/packages\/[^/]+$/.test(url.pathname) ||
           url.pathname === '/api/catalog/subjects' ||
           url.pathname === '/api/catalog/teachers' ||
           url.pathname === '/api/support/contact' ||
+          /^\/api\/catalog\/courses\/[^/]+$/.test(url.pathname) ||
+          /^\/api\/catalog\/courses\/[^/]+\/preview$/.test(url.pathname) ||
           /^\/api\/catalog\/courses\/[^/]+\/outline$/.test(url.pathname) ||
           /^\/api\/catalog\/plans\/[^/]+$/.test(url.pathname));
       const cacheablePublicApi = isCoverImage || isPublicCatalogGet;
@@ -166,8 +170,7 @@ export async function handleWorkerFetch(
         request.method === 'GET' &&
         !url.search &&
         !isMetaEndpoint &&
-        url.pathname !== '/' &&
-        !(request.headers.get('cookie') ?? '').includes('edu_access=');
+        url.pathname !== '/';
       const cacheUrl = canEdgeCache ? new URL(url.toString()) : null;
       if (cacheUrl) cacheUrl.searchParams.set('__v', ssrAssetVersion);
       const cacheKey = cacheUrl ? new Request(cacheUrl.toString(), { method: 'GET' }) : null;
@@ -229,5 +232,36 @@ export async function handleWorkerFetch(
     }
 
     return new Response('Not found', { status: 404 });
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          msg: 'worker_unhandled_error',
+          path: url.pathname,
+          err: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      if (url.pathname.startsWith('/api/')) {
+        return new Response(
+          JSON.stringify({ error: { code: 'SERVICE_ERROR', message: 'Internal server error.' } }),
+          {
+            status: 500,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'cache-control': 'no-store',
+              'x-content-type-options': 'nosniff',
+            },
+          },
+        );
+      }
+      return new Response('Service temporarily unavailable.', {
+        status: 500,
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    }
   });
 }

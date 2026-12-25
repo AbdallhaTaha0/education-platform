@@ -212,7 +212,7 @@ html[data-theme='light'] .hl-root {
   left: 0;
   right: 0;
   height: 52px;
-  background: #f4f8fa;
+  background: var(--color-bg);
   clip-path: polygon(0 100%, 100% 0, 100% 100%);
   pointer-events: none;
   z-index: 3;

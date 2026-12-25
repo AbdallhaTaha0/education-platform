@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from '../../../auth';
 import { useTranslate, useLang } from '../../../i18n';
 import { CourseOutline, type LearningLabels } from './Learning';
 import { filterOutlineByTitle } from '../search/normalize';
@@ -20,11 +21,12 @@ export function useLearningLabels(): LearningLabels {
   };
 }
 
-export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = false }: {
+export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = false, courseSlug }: {
   sections: OutlineSection[];
   selectedLessonId: string | null;
   onSelect: (id: string) => void;
   disabled?: boolean;
+  courseSlug?: string;
 }): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
@@ -53,18 +55,52 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
       return new Set();
     }
   });
+  useEffect(() => {
+    const onSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ lessonId?: string; bookmarked?: boolean }>).detail;
+      if (!detail?.lessonId || typeof detail.bookmarked !== 'boolean') return;
+      setBookmarkedIds((prev) => {
+        const next = new Set(prev);
+        if (detail.bookmarked) next.add(detail.lessonId as string);
+        else next.delete(detail.lessonId as string);
+        return next;
+      });
+    };
+    window.addEventListener('fayq-lesson-bookmark', onSync);
+    return () => window.removeEventListener('fayq-lesson-bookmark', onSync);
+  }, []);
   const toggleBookmark = (lessonId: string) => {
+    let added = false;
     setBookmarkedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(lessonId)) next.delete(lessonId);
-      else next.add(lessonId);
+      if (next.has(lessonId)) {
+        next.delete(lessonId);
+        added = false;
+      } else {
+        next.add(lessonId);
+        added = true;
+      }
       try {
         window.localStorage.setItem('fayq_lesson_bookmarks_v1', JSON.stringify([...next]));
+        window.dispatchEvent(new CustomEvent('fayq-lesson-bookmark', { detail: { lessonId, bookmarked: added } }));
       } catch {
         /* ignore */
       }
       return next;
     });
+    if (courseSlug) {
+      void apiFetch(
+        `/learning/courses/${encodeURIComponent(courseSlug)}/lessons/${encodeURIComponent(lessonId)}/bookmark`,
+        { method: 'PUT', body: { bookmarked: added } },
+      ).catch(() => {
+        setBookmarkedIds((prev) => {
+          const rollback = new Set(prev);
+          if (added) rollback.delete(lessonId);
+          else rollback.add(lessonId);
+          return rollback;
+        });
+      });
+    }
   };
   const courseBookmarkCount = lessons.filter((l) => bookmarkedIds.has(l.lessonId)).length;
   const [userExpanded, setUserExpanded] = useState<Record<string, boolean> | null>(null);
