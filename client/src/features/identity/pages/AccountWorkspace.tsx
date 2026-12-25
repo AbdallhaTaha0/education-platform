@@ -85,9 +85,9 @@ function StudentLinks(route: Route): WorkspaceLink[] {
       href: '#/wallet',
       ar: 'المحفظة',
       en: 'Wallet',
-      hintAr: 'الرصيد والأكواد',
-      hintEn: 'Balance & vouchers',
-      active: r === 'wallet',
+      hintAr: 'الرصيد والشحن',
+      hintEn: 'Balance & recharge',
+      active: r === 'wallet' || r === 'wallet-recharge',
       icon: 'wallet',
     },
     {

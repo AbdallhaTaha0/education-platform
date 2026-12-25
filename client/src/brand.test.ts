@@ -92,6 +92,7 @@ describe('document titles', () => {
       'admin-course',
       'admin-recharge',
       'wallet',
+      'wallet-recharge',
       'purchases',
       'purchase',
       'dashboard',

@@ -1,6 +1,5 @@
 import { useLang } from '../../i18n';
 import { Container } from '../ui/Card';
-import { PaymentBadges } from '../ui/PaymentBadges';
 import { publicHref } from '../../seo/paths';
 import { Wordmark } from '../ui/Wordmark';
 
@@ -40,9 +39,6 @@ export function Footer({ compact = false }: { compact?: boolean } = {}): JSX.Ele
               <Wordmark markSize={32} />
             </a>
             <p>{label('دورات برمجة مسجّلة لطلاب المرحلة الثانوية.', 'Recorded programming lessons for secondary students.')}</p>
-            <div className="mt-4">
-              <PaymentBadges compact />
-            </div>
           </div>
           <nav aria-label={label('تصفّح FAYQ', 'Explore FAYQ')}>
             <h2 className="mb-1.5 text-sm font-bold text-ink">{label('روابط سريعة', 'Quick links')}</h2>

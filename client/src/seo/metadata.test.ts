@@ -29,7 +29,7 @@ describe('public SEO boundaries', () => {
     expect(meta.image).toContain('/assets/fayq-founders-1280');
     expect(meta.preloadImage).toMatchObject({ href: expect.stringContaining('/assets/fayq-founders-1280') });
   });
-  it.each(['account', 'admin', 'learn', 'assessment', 'wallet', 'login', 'register', 'checkout', 'checkout-result', 'not-found'] as const)('excludes %s and removes stale public identity', route => {
+  it.each(['account', 'admin', 'learn', 'assessment', 'wallet', 'login', 'register', 'not-found'] as const)('excludes %s and removes stale public identity', route => {
     const meta = pageMetadata('en', route, base);
     expect(meta.robots).toBe('noindex, follow'); expect(meta.canonical).toBeUndefined(); expect(meta.schema).toEqual([]);
   });

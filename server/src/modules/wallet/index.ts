@@ -6,16 +6,12 @@ import { createWalletStudentRouter } from './routes/student.js';
 export interface WalletModuleOptions {
   prisma: PrismaClient;
   config: ServerConfig;
-  env?: NodeJS.ProcessEnv;
 }
 
 export function createWalletModule(options: WalletModuleOptions) {
   const context = { prisma: options.prisma, config: options.config };
   return {
-    studentRouter: createWalletStudentRouter({
-      ...context,
-      ...(options.env ? { env: options.env } : {}),
-    }),
+    studentRouter: createWalletStudentRouter(context),
     adminRouter: createWalletAdminRouter(context),
     context,
   };

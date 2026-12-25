@@ -528,8 +528,7 @@ describe('WP-P2-2: Google OAuth login intent (OD-8 = A)', () => {
     expect(sanitizeGoogleNext('#/package/abc')).toBe('#/package/abc');
     expect(sanitizeGoogleNext('#/wallet/')).toBe('#/wallet');
     expect(sanitizeGoogleNext('#/Wallet//')).toBe('#/wallet');
-    expect(sanitizeGoogleNext('#//wallet//recharge//')).toBeNull();
-    expect(sanitizeGoogleNext('#//checkout//?type=package&id=pkg-1')).toBe('#/checkout?type=package&id=pkg-1');
+    expect(sanitizeGoogleNext('#//wallet//recharge//')).toBe('#/wallet/recharge');
     expect(sanitizeGoogleNext('#/learn/Python-101/?lesson=l1')).toBe('#/learn/Python-101?lesson=l1');
     expect(sanitizeGoogleNext('//evil.com')).toBeNull();
     expect(sanitizeGoogleNext('#/admin/summary')).toBeNull();

@@ -28,9 +28,6 @@ import { createSupportRouter } from './modules/support/routes.js';
 import { createParentReportsRouter } from './modules/parent-reports/index.js';
 import { createPublicParentReportRouter } from './modules/parent-reports/share.js';
 import { createPlatformOpsRouter } from './modules/platform-ops/routes.js';
-import { createPaymentsAdminRouter, createPaymentsRouter } from './modules/payments/routes.js';
-import { isPaymobEnabled } from './modules/payments/config.js';
-import { isManualRechargeEnabled } from './modules/wallet/routes/student.js';
 
 export interface AppDependencies {
   config: ServerConfig;
@@ -96,18 +93,16 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   setCodingIdeEnv(deps.env);
   app.use('/seo', createSeoRouter(deps.prisma, readSeoSettings(env)));
   app.use(cors({ origin: false }));
-  app.get('/features', (_req, res) => { res.json({ data: { codingIdeEnabled: codingIdeEnabled(env), paymobEnabled: isPaymobEnabled(env) } }); });
+  app.get('/features', (_req, res) => { res.json({ data: { codingIdeEnabled: codingIdeEnabled(env) } }); });
   // Proof submission is the only JSON route allowed above the global 256 KiB
   // ceiling. Select the parser before any body has been consumed; mounting a
   // second parser inside the wallet router would be too late.
   const standardJson = express.json({ limit: '256kb' });
   const proofJson = express.json({ limit: '8mb' });
   const essayImagePath = /^\/assessments\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/essay-image$/i;
-  const manualRechargeEnabled = isManualRechargeEnabled(env);
   app.use((req, res, next) => {
     const parser =
-      req.method === 'POST' &&
-      ((manualRechargeEnabled && req.path === '/wallet/recharge-requests') || essayImagePath.test(req.path))
+      req.method === 'POST' && (req.path === '/wallet/recharge-requests' || essayImagePath.test(req.path))
         ? proofJson
         : standardJson;
     parser(req, res, next);
@@ -173,23 +168,12 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   app.use('/admin', catalog.adminRouter);
 
   // Wallet, manual recharge, and purchase (M4) — same app, own module.
-  const wallet = createWalletModule({ prisma: deps.prisma, config: deps.config, env });
+  const wallet = createWalletModule({ prisma: deps.prisma, config: deps.config });
   app.set('wallet', { prisma: deps.prisma, config: deps.config });
   // Authenticated student endpoints (guards inside the router).
   app.use('/wallet', wallet.studentRouter);
   // Admin review endpoints (guards inside the router).
   app.use('/admin', wallet.adminRouter);
-
-  // Paymob Unified Checkout (hosted redirect) & HMAC-SHA512 webhook (ADR-0002 / D-015 / D-021).
-  app.use('/payments', createPaymentsRouter({ prisma: deps.prisma, env }));
-  app.use(
-    '/admin',
-    createPaymentsAdminRouter({
-      prisma: deps.prisma,
-      env,
-      ...(deps.config.argon2.pepper ? { passwordPepper: deps.config.argon2.pepper } : {}),
-    }),
-  );
 
   // Protected learning, playback, progress and expiry (M5) — same app.
   const learningDeps = {

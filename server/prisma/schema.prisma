@@ -85,7 +85,6 @@ model User {
   referralCode ReferralCode?
   referralsSent ReferralReward[] @relation("ReferralReferrer")
   referralReceived ReferralReward? @relation("ReferralReferred")
-  paymobPayments PaymobPayment[]
 
   @@index([role])
 }
@@ -1330,35 +1329,4 @@ model ReferralReward {
 
   @@index([referrerId, status])
   @@index([referredStudentId])
-}
-
-/// Paymob Unified Checkout (hosted redirect) payment record (ADR-0002 / D-015).
-/// Zero card data is stored here; fulfillment occurs strictly after HMAC-SHA512 webhook verification.
-model PaymobPayment {
-  id                  String    @id @default(uuid())
-  merchantOrderId     String    @unique
-  studentId           String
-  student             User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  targetType          String
-  targetId            String
-  couponCode          String?
-  amountPiastres      Int
-  currency            String    @default("EGP")
-  status              String    @default("PENDING")
-  intentionId         String?
-  paymobTransactionId String?   @unique
-  purchaseId          String?
-  failureReason       String?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
-  paidAt                 DateTime?
-  refundedAt             DateTime?
-  refundedAmountPiastres Int?
-  refundTransactionId    String?
-  refundReason           String?
-  refundedByUserId       String?
-
-  @@index([studentId, createdAt])
-  @@index([status, createdAt])
-  @@map("PaymobPayment")
 }

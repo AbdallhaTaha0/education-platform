@@ -8,7 +8,9 @@ import { Card, Container } from '../../../components/ui/Card';
 import {
   IconArrowEnd,
   IconBook,
+  IconChevronDown,
   IconClock,
+  IconPlus,
   IconReceipt,
   IconShield,
   IconWallet,
@@ -21,6 +23,7 @@ import { useWallet } from '../hooks/useWallet';
 import { Money } from '../components/Money';
 import { ReferralCard } from '../components/ReferralCard';
 import { RequestStatus } from '../components/RequestStatus';
+import { PaymentDetails } from '../components/PaymentDetails';
 import { Pagination } from '../../../components/ui/Pagination';
 import { displayDeadline } from '../../academic/model';
 
@@ -40,6 +43,8 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
     loading,
     wallet,
     requests,
+    instructions,
+    instructionsError,
     error,
     reload,
     pagination,
@@ -154,6 +159,30 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
     );
   }
 
+  const rechargeSteps = [
+    [
+      '1',
+      ar ? 'حوّل المبلغ' : 'Transfer funds',
+      ar
+        ? 'اختر إحدى طرق التحويل المتاحة أدناه وحوّل المبلغ المطلوب.'
+        : 'Pick a configured transfer method below and send the amount.',
+    ],
+    [
+      '2',
+      ar ? 'أرفق صورة الإيصال' : 'Upload receipt proof',
+      ar
+        ? 'قدّم طلب الشحن وأدخل رقم العملية وأرفق صورة واضحة للإيصال.'
+        : 'Submit the recharge form with the reference and receipt screenshot.',
+    ],
+    [
+      '3',
+      ar ? 'مراجعة وإضافة الرصيد' : 'Admin verifies & credits',
+      ar
+        ? 'تراجع الإدارة الإيصال وتضيف الرصيد إلى محفظتك، ثم يمكنك الاشتراك في الدورة التي تختارها.'
+        : 'An admin verifies your receipt and credits your wallet so you can enroll.',
+    ],
+  ] as const;
+
   return (
     <main id="main">
       <section className="py-6 text-start md:py-8">
@@ -209,8 +238,8 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                   <IconShield size={14} className="text-primary-strong" />
                   <span>
                     {ar
-                      ? 'الدفع الفوري عبر بوابة Paymob'
-                      : 'Instant online checkout via Paymob'}
+                      ? 'تُراجع الطلبات يدويًا قبل إضافة الرصيد'
+                      : 'Requests verified manually before credit'}
                   </span>
                 </span>
               </div>
@@ -231,9 +260,25 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                 </div>
               </dl>
               <div className="mt-6 flex flex-wrap items-center gap-4">
-                <Button onClick={() => go('#/courses')}>
-                  <IconBook size={17} />
-                  <span>{ar ? 'تصفّح الكورسات والدفع عبر Paymob' : 'Browse courses & pay via Paymob'}</span>
+                <Button
+                  disabled={!instructions?.length}
+                  disabledReason={
+                    instructionsError
+                      ? {
+                          ar: 'تعذّر تحميل طرق التحويل. يرجى المحاولة مرة أخرى.',
+                          en: 'Transfer methods could not load. Please retry.',
+                        }
+                      : instructions === null
+                        ? { ar: 'جاري التحميل…', en: 'Loading…' }
+                        : {
+                            ar: 'الشحن متوقف مؤقتًا حاليًا.',
+                            en: 'Recharge is temporarily unavailable.',
+                          }
+                  }
+                  onClick={() => go('#/wallet/recharge')}
+                >
+                  <IconPlus size={17} />
+                  <span>{t.rechargeNew}</span>
                 </Button>
                 {returnPurchaseHash ? (
                   <Button
@@ -245,11 +290,11 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                     <span>
                       {returnPurchaseHash.startsWith('#/package/')
                         ? ar
-                          ? 'العودة إلى صفحة الباقة'
-                          : 'Return to package'
+                          ? 'العودة لشراء الباقة الآن'
+                          : 'Return to buy package now'
                         : ar
-                          ? 'العودة إلى صفحة الكورس'
-                          : 'Return to course'}
+                          ? 'العودة لشراء الكورس الآن'
+                          : 'Return to buy course now'}
                     </span>
                   </Button>
                 ) : null}
@@ -320,13 +365,97 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             </Card>
           ) : null}
 
-          <div className="mt-6">
-            <Notice kind="info">
-              {ar
-                ? 'يعرض هذا الرصيد قسائم الشحن ومكافآت الدعوة والأرصدة المتاحة للاستخدام عند إتمام الشراء. تتم مدفوعات الدورات والباقات عبر صفحة الدفع الإلكتروني الآمنة (Paymob).'
-                : 'This balance holds redeemed voucher codes, referral rewards, and credits usable at checkout. Course and package payments go through Paymob online checkout.'}
-            </Notice>
-          </div>
+          {/* Visual 3-step explanation strip with step connectors */}
+          <ol
+            className="mt-6 grid gap-4 md:grid-cols-3"
+            aria-label={ar ? 'خطوات شحن المحفظة' : 'How manual recharge works'}
+          >
+            {rechargeSteps.map(([num, title, desc], idx) => (
+              <li
+                key={num}
+                className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4 sm:p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-primary text-sm font-extrabold tabular-nums text-primary-ink"
+                  >
+                    {num}
+                  </span>
+                  {idx < rechargeSteps.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      className="hidden items-center gap-1.5 text-muted md:inline-flex"
+                    >
+                      <span className="h-px w-8 bg-border-strong" />
+                      <IconArrowEnd size={15} />
+                    </span>
+                  ) : null}
+                </div>
+                <div>
+                  <p className="text-sm font-extrabold text-ink sm:text-base">{title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">{desc}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          {/* Desktop: always visible configured transfer methods directly below the 3-step guide */}
+          <section className="mt-8 hidden md:block" data-testid="wallet-payment-methods-desktop">
+            <h2 className="section-title text-ink">{t.instructionsTitle}</h2>
+            {instructions?.length === 0 ? (
+              <div className="mt-3">
+                <Notice kind="info">
+                  {ar
+                    ? 'الشحن متوقف مؤقتًا حاليًا. يرجى التواصل مع فريق الدعم.'
+                    : 'Recharge is temporarily unavailable. Contact support.'}
+                </Notice>
+              </div>
+            ) : null}
+            {instructionsError !== null ? (
+              <div className="mt-3">
+                <Notice kind="error" inline>{localizeCode(t, instructionsError)}</Notice>
+              </div>
+            ) : null}
+            {instructions !== null && instructions.length > 0 ? (
+              <div className="mt-3 grid gap-4 lg:grid-cols-2" data-testid="payment-methods">
+                {instructions.map((channel) => (
+                  <PaymentDetails key={channel.channel} receiving={channel} stacked />
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          {/* Mobile: collapsible transfer methods to keep request list reachable */}
+          <details className="wallet-collapsible group mt-8 rounded-2xl border border-border bg-surface px-4 py-2 md:hidden" data-testid="wallet-payment-methods">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 text-base font-extrabold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+              <span>{ar ? 'طرق التحويل المتاحة' : 'Available transfer methods'}</span>
+              <IconChevronDown size={18} className="shrink-0 text-muted transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-180" />
+            </summary>
+            <div className="wallet-collapsible__body pb-3">
+              {instructions?.length === 0 ? (
+                <div className="mt-3">
+                  <Notice kind="info">
+                    {ar
+                      ? 'الشحن متوقف مؤقتًا حاليًا. يرجى التواصل مع فريق الدعم.'
+                      : 'Recharge is temporarily unavailable. Contact support.'}
+                  </Notice>
+                </div>
+              ) : null}
+              {instructionsError !== null ? (
+                <div className="mt-3">
+                  <Notice kind="error" inline>{localizeCode(t, instructionsError)}</Notice>
+                </div>
+              ) : null}
+              {instructions !== null && instructions.length > 0 ? (
+                <div className="mt-3 grid gap-4">
+                  {instructions.map((channel) => (
+                    <PaymentDetails key={channel.channel} receiving={channel} stacked />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </details>
 
           <div
             role="tablist"
@@ -365,7 +494,20 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
           <h2 className="mt-8 section-title text-ink max-md:hidden">{t.rechargeHistory}</h2>
           {requests.length === 0 && !loading ? (
             <div className="mt-3">
-              <EmptyState text={t.rechargeEmpty} />
+              <EmptyState
+                text={t.rechargeEmpty}
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={instructions !== null && instructions.length === 0}
+                    onClick={() => go('#/wallet/recharge')}
+                  >
+                    <IconPlus size={15} />
+                    <span>{ar ? 'اشحن محفظتك' : 'Recharge wallet'}</span>
+                  </Button>
+                }
+              />
             </div>
           ) : null}
           <ul className="mt-3 space-y-3">
@@ -393,6 +535,17 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
                           </p>
                         ) : null}
                         <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              go(
+                                `#/wallet/recharge?amount=${Math.ceil(request.amountPiastres / 100)}`,
+                              )
+                            }
+                          >
+                            {ar ? 'إرسال طلب جديد' : 'Submit new request'}
+                          </Button>
                           <Button
                             size="sm"
                             variant="secondary"

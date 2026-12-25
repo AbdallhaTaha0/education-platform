@@ -17,8 +17,6 @@ const routes = [
   ['get', '/coupons/preview'],
   ['post', '/admin/ops/students/11111111-1111-1111-1111-111111111111/grant-access'],
   ['patch', '/admin/students/11111111-1111-1111-1111-111111111111/status'],
-  ['get', '/admin/payments/paymob'],
-  ['post', '/admin/payments/paymob/11111111-1111-1111-1111-111111111111/refund'],
   ['post', '/admin/ops/announcements'],
   ['patch', '/admin/ops/lessons/11111111-1111-1111-1111-111111111111/preview'],
   ['post', '/admin/ops/courses/11111111-1111-1111-1111-111111111111/reorder'],
@@ -321,14 +319,6 @@ const routes = [
   [
     "put",
     "/admin/payment-settings/vodafone-cash"
-  ],
-  [
-    "get",
-    "/admin/payments/paymob"
-  ],
-  [
-    "post",
-    "/admin/payments/paymob/11111111-1111-1111-1111-111111111111/refund"
   ],
   [
     "get",
@@ -889,14 +879,6 @@ const adminRoutes = [
   [
     "put",
     "/admin/payment-settings/vodafone-cash"
-  ],
-  [
-    "get",
-    "/admin/payments/paymob"
-  ],
-  [
-    "post",
-    "/admin/payments/paymob/11111111-1111-1111-1111-111111111111/refund"
   ],
   [
     "get",

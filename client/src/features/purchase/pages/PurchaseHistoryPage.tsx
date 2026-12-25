@@ -15,8 +15,6 @@ import {
 import { EmptyState, Loading, Notice } from '../../../components/ui/Notice';
 import { Money } from '../../wallet/components/Money';
 import { fetchMyPurchases, fetchPurchasePage } from '../api/client';
-import { fetchMyPaymobPayments, type StudentPaymobPaymentRow } from '../api/paymob';
-import { formatEgp } from '../../catalog/types/models';
 import { packageHistoryPage, type PackageReceipt } from '../../academic/api';
 import { Pagination, type PageInfo } from '../../../components/ui/Pagination';
 import { displayDeadline } from '../../academic/model';
@@ -54,7 +52,6 @@ export function PurchaseHistoryPage(): JSX.Element {
   const ar = lang === 'ar';
   const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchMyPurchases>>>([]);
   const [packages, setPackages] = useState<PackageReceipt[]>([]);
-  const [onlinePayments, setOnlinePayments] = useState<StudentPaymobPaymentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -78,13 +75,6 @@ export function PurchaseHistoryPage(): JSX.Element {
         }
       })
       .catch(() => undefined);
-    if (user.role === 'STUDENT') {
-      void fetchMyPaymobPayments()
-        .then((list) => {
-          if (live) setOnlinePayments(list);
-        })
-        .catch(() => undefined);
-    }
     Promise.all([fetchPurchasePage(coursePage, pageSize), packageHistoryPage(packagePage, pageSize)])
       .then(([c, p]) => {
         if (live) {
@@ -376,94 +366,6 @@ export function PurchaseHistoryPage(): JSX.Element {
               ) : null}
             </>
           )}
-          {status === 'authenticated' && onlinePayments.length > 0 ? (
-            <section className="mt-8 space-y-3" aria-label={ar ? 'مدفوعات Paymob الإلكترونية' : 'Online payments (Paymob)'}>
-              <h2 className="text-lg font-extrabold text-ink">
-                {ar ? 'مدفوعات Paymob الإلكترونية' : 'Online payments (Paymob)'}
-              </h2>
-              <ul className="space-y-2.5">
-                {onlinePayments.map((op) => {
-                  const isDup =
-                    op.status === 'PAID' && op.failureReason === 'DUPLICATE_PAYMENT_NEEDS_REFUND';
-                  const statusText = isDup
-                    ? ar
-                      ? 'دفعة مكررة — قيد الاسترجاع'
-                      : 'Duplicate — flagged for refund'
-                    : op.status === 'PAID'
-                      ? ar
-                        ? 'مدفوع'
-                        : 'Paid'
-                      : op.status === 'REFUNDED'
-                        ? ar
-                          ? 'تم الاسترجاع'
-                          : 'Refunded'
-                        : op.status === 'VOIDED'
-                          ? ar
-                            ? 'ملغي (Void)'
-                            : 'Voided'
-                          : op.status === 'PENDING'
-                            ? ar
-                              ? 'قيد الانتظار'
-                              : 'Pending'
-                            : op.status === 'EXPIRED'
-                              ? ar
-                                ? 'منتهي'
-                                : 'Expired'
-                              : ar
-                                ? 'فشل'
-                                : 'Failed';
-                  return (
-                    <li key={op.merchantOrderId}>
-                      <Card className="flex flex-wrap items-center justify-between gap-3 rounded-xl !p-4">
-                        <div className="min-w-0 space-y-1 text-sm">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
-                                isDup
-                                  ? 'border-pending-fg/50 bg-pending-bg text-pending-fg'
-                                  : op.status === 'PAID'
-                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600'
-                                    : op.status === 'REFUNDED' || op.status === 'VOIDED'
-                                      ? 'border-pending-fg/40 bg-pending-bg text-pending-fg'
-                                      : 'border-border bg-field text-muted'
-                              }`}
-                            >
-                              {statusText}
-                            </span>
-                            <span className="text-xs font-semibold text-muted">
-                              {op.targetType === 'PACKAGE'
-                                ? ar
-                                  ? 'باقة 3 دورات'
-                                  : '3-Course Package'
-                                : ar
-                                  ? 'دورة'
-                                  : 'Course'}
-                            </span>
-                          </div>
-                          <p dir="ltr" className="break-all font-mono text-xs text-muted">
-                            {op.merchantOrderId}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-3">
-                          <span className="font-extrabold tabular-nums text-ink">
-                            {formatEgp(op.amountPiastres, lang)}
-                          </span>
-                          {op.status === 'PENDING' ? (
-                            <a
-                              href={`#/checkout/result?merchant_order_id=${encodeURIComponent(op.merchantOrderId)}`}
-                              className="inline-flex min-h-[36px] items-center rounded-control border border-border px-3 py-1 text-xs font-bold text-ink no-underline hover:border-primary-strong"
-                            >
-                              {ar ? 'متابعة الحالة' : 'Check status'}
-                            </a>
-                          ) : null}
-                        </div>
-                      </Card>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
         </Container>
       </section>
     </main>

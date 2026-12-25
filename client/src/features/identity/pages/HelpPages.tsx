@@ -68,8 +68,8 @@ export function SupportPage(): JSX.Element {
       {
         title: ar ? 'الدفع والاشتراك' : 'Payment and access',
         text: ar
-          ? 'اختر الدورة أو الباقة وأتمّ الدفع الإلكتروني بأمان عبر صفحة إتمام الشراء (Paymob) بالبطاقات البنكية أو المحافظ الإلكترونية لتفعيل الوصول فورًا.'
-          : 'Choose a course or package and complete secure online payment on the Paymob checkout page using bank cards or mobile wallets for instant access.',
+          ? 'اشحن محفظتك بالجنيه المصري عبر إنستاباي (InstaPay) أو فودافون كاش (Vodafone Cash) ثم ارفع إيصال التحويل؛ بعد تأكيد الإدارة يُضاف الرصيد لتشترك في الدورة أو الباقة.'
+          : 'Top up your EGP wallet via InstaPay or Vodafone Cash and submit your transfer receipt; once approved by administration, use your balance to enroll.',
         href: '#/courses',
         kind: 'wallet' as const,
       },
@@ -303,9 +303,9 @@ const policyDrafts = [
     ar: 'الاسترداد',
     en: 'Refunds',
     bodyAr:
-      'تتم المدفوعات بالجنيه المصري عبر بوابة الدفع الإلكتروني المرخّصة (Paymob) أو أكواد الخصم وقسائم الرصيد. يحتفظ إيصال الشراء بالسعر وشروط الاشتراك المدفوعة وقت الشراء.',
+      'تتم المدفوعات بالجنيه المصري عبر رصيد المحفظة (شحن يدوي عبر إنستاباي أو فودافون كاش) أو أكواد الخصم وقسائم الرصيد. يحتفظ إيصال الشراء بالسعر وشروط الاشتراك المدفوعة وقت الشراء.',
     bodyEn:
-      'Payments are processed in EGP via the licensed Paymob online payment gateway, discount coupons, or wallet vouchers. Purchase receipts retain paid price and access terms.',
+      'Payments are processed in EGP via wallet balance (manual top-up via InstaPay or Vodafone Cash), discount coupons, or wallet vouchers. Purchase receipts retain paid price and access terms.',
   },
   {
     key: 'delivery',
@@ -357,7 +357,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. الأسعار والدفع ومدة الاشتراك',
               items: [
                 'تُعرض جميع الأسعار بوضوح بالجنيه المصري (EGP) قبل تأكيد الشراء.',
-                'يتم السداد بالجنيه المصري عبر بوابات الدفع الإلكتروني المرخّصة داخل مصر (بما في ذلك Paymob للبطاقات البنكية والمحافظ الإلكترونية) أو باستخدام كوبونات الخصم وأكواد رصيد FAYQ.',
+                'يتم السداد بالجنيه المصري عبر رصيد محفظة FAYQ (شحن يدوي عبر إنستاباي / InstaPay أو فودافون كاش / Vodafone Cash بعد التحقق من إيصال التحويل) أو باستخدام كوبونات الخصم وأكواد الرصيد.',
                 'يُحدَّد نوع ومدة الوصول بوضوح في صفحة كل عرض (مدة محددة بالأيام أو حتى نهاية الترم أو العام الدراسي)، ويتوقف الوصول تلقائيًا بانتهاء المدة دون تجديد تلقائي.',
               ],
             },
@@ -408,7 +408,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '3. Pricing, Payments & Access Duration',
               items: [
                 'All prices are clearly displayed in Egyptian Pounds (EGP) before purchase confirmation.',
-                'Payments are accepted in EGP via licensed Egyptian online payment gateways (including Paymob for bank cards and mobile wallets), discount coupons, or FAYQ wallet credit.',
+                'Payments are accepted in EGP via FAYQ wallet balance (manual top-up via InstaPay or Vodafone Cash after receipt verification), discount coupons, or FAYQ wallet credit.',
                 'Each offer clearly states its access terms (fixed number of days, term/year deadline, or offer-specific access). Access stops automatically upon expiry with no automatic recurring billing.',
               ],
             },
@@ -529,7 +529,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '1. البيانات التي نجمعها',
               items: [
                 'بيانات الحساب: الاسم، البريد الإلكتروني، رقم الهاتف المحمول، والبيانات الدراسية التي يختار الطالب إضافتها في ملفه.',
-                'بيانات الدفع والاشتراكات: سجلات الشراء والاشتراكات والفواتير الإلكترونية. لا نقوم بتخزين أرقام البطاقات البنكية أو رموز CVV على خوادمنا؛ وتتم معالجة المدفوعات الإلكترونية مباشرة عبر بوابة دفع مرخّصة ومعتمدة (Paymob).',
+                'بيانات الدفع والاشتراكات: سجلات طلبات شحن المحفظة (إنستاباي / فودافون كاش)، وإيصالات التحويل المرفوعة للتحقق، وسجلات الشراء والاشتراكات.',
                 'بيانات التعلّم: الدورات المشترك بها، تقدّم مشاهدة الدروس، إجابات التقييمات والاختبارات، والإشعارات داخل المنصة.',
                 'بيانات تقنية وأمنية: بيانات الجلسات لحماية الحساب، ومعرّفات تقنية لازمة لتشغيل الفيديوهات المحمية بروابط مؤقتة وعلامة مائية شخصية.',
               ],
@@ -553,7 +553,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '4. مشاركة البيانات ومزوّدو الخدمة',
               items: [
                 'لا نبيع أو نؤجّر بيانات الطلاب لأي طرف ثالث.',
-                'تُعالج البيانات فقط عبر مزوّدي البنية التحتية الأساسيين اللازمين لتشغيل المنصة (الاستضافة السحابية وتخزين الملفات، خدمة إرسال البريد الإلكتروني لاستعادة كلمة المرور، وبوابات الدفع المرخّصة مثل Paymob عند الدفع الإلكتروني).',
+                'تُعالج البيانات فقط عبر مزوّدي البنية التحتية الأساسيين اللازمين لتشغيل المنصة (الاستضافة السحابية وتخزين الملفات، وخدمة إرسال البريد الإلكتروني لاستعادة كلمة المرور).',
               ],
             },
             {
@@ -581,7 +581,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '1. Data We Collect',
               items: [
                 'Account details: display name, email address, mobile phone number, and any academic profile information you choose to provide.',
-                'Payment & subscription records: order receipts, payment confirmation records, and subscription logs. We never store bank card numbers or CVV codes on our servers; online payments are processed directly by licensed payment gateways (including Paymob).',
+                'Payment & subscription records: manual wallet recharge requests (InstaPay / Vodafone Cash), transfer receipts submitted for verification, order receipts, and subscription logs.',
                 'Learning activity: enrolled courses, lesson viewing progress, quiz/assessment submissions, and in-app notifications.',
                 'Technical & security data: session records to keep accounts secure and technical playback identifiers required to serve signed video links and personal watermarking.',
               ],
@@ -605,7 +605,7 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
               heading: '4. Data Sharing & Service Providers',
               items: [
                 'We never sell or rent student personal data to third parties.',
-                'Data is processed only by essential infrastructure providers needed to operate the platform (cloud hosting and storage, email delivery for password recovery, and licensed Egyptian payment gateways such as Paymob when you pay online).',
+                'Data is processed only by essential infrastructure providers needed to operate the platform (cloud hosting and storage, and email delivery for password recovery).',
               ],
             },
             {
@@ -649,7 +649,8 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
             {
               heading: '3. مدة التفعيل ونطاق التغطية',
               items: [
-                'الدفع الإلكتروني (البطاقات البنكية / المحافظ الإلكترونية عبر Paymob): تفعيل فوري خلال ثوانٍ من استلام تأكيد الدفع من بوابة الدفع.',
+                'الشراء برصيد المحفظة: تفعيل فوري داخل حساب الطالب فور تأكيد الاشتراك.',
+                'شحن المحفظة اليدوي (إنستاباي / InstaPay أو فودافون كاش / Vodafone Cash): يُضاف الرصيد إلى محفظة الطالب بعد مراجعة إيصال التحويل وتأكيد وصول المبلغ من الإدارة.',
                 'قسائم الرصيد والكوبونات (بنسبة 100% أو رصيد محفظة متاح): تفعيل فوري داخل الحساب فور تأكيد الاشتراك.',
                 'التغطية الجغرافية: الخدمة متاحة عبر الإنترنت على مدار الساعة (24/7) في جميع محافظات جمهورية مصر العربية.',
               ],
@@ -686,7 +687,8 @@ export function publishedPolicy(kind: string, ar: boolean): PublishedPolicy | nu
             {
               heading: '3. Activation Timeline & Coverage',
               items: [
-                'Online payments (bank cards & mobile wallets via Paymob): instant activation within seconds of payment gateway confirmation.',
+                'Wallet purchases: instant activation inside the student account upon enrollment confirmation.',
+                'Manual wallet recharge (InstaPay or Vodafone Cash): balance is credited to the student wallet after administration verifies the submitted transfer receipt.',
                 'Vouchers & 100% discount coupons (or available wallet credit): instant activation upon enrollment confirmation.',
                 'Coverage: accessible online 24/7 across all governorates of Egypt.',
               ],
@@ -753,8 +755,8 @@ export function AboutPage(): JSX.Element {
               </li>
               <li>
                 {ar
-                  ? 'وسائل دفع آمنة ومرنة تشمل بوابات الدفع الإلكتروني المرخّصة (Visa / Mastercard / Meeza / المحافظ الإلكترونية) وشحن المحفظة.'
-                  : 'Secure payment options including licensed online payment gateways (Visa, Mastercard, Meeza, and Mobile Wallets) alongside wallet top-up.'}
+                  ? 'شحن مرن وسهل للمحفظة بالجنيه المصري عبر إنستاباي (InstaPay) أو فودافون كاش (Vodafone Cash) مع مراجعة سريعة لإيصال التحويل.'
+                  : 'Flexible EGP wallet top-up via InstaPay or Vodafone Cash with fast manual verification of your transfer receipt.'}
               </li>
             </ul>
           </section>

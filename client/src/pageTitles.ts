@@ -27,8 +27,6 @@ const KEYS: Record<Route, string | null> = {
   'wallet-recharge': 'navRecharge',
   purchases: 'purchaseHistory',
   purchase: 'purchaseTitle',
-  checkout: 'purchaseTitle',
-  'checkout-result': 'purchaseTitle',
   package: 'purchaseTitle',
   'admin-packages': 'navCatalog',
   'admin-summary': 'navAdmin',

@@ -47,7 +47,7 @@ const copy = {
     ],
     support: [
       'الدعم الفني والمساعدة — الاشتراك والشحن | فايق (FAYQ)',
-      'مركز مساعدة منصة فايق (FAYQ): إجابات سريعة حول إنشاء الحساب، الدفع الإلكتروني عبر Paymob، استخدام أكواد الخصم والرصيد، الاشتراك في الكورسات، والتواصل مع الدعم الفني.',
+      'مركز مساعدة منصة فايق (FAYQ): إجابات سريعة حول إنشاء الحساب، شحن المحفظة عبر إنستاباي وفودافون كاش، استخدام أكواد الخصم والرصيد، الاشتراك في الكورسات، والتواصل مع الدعم الفني.',
     ],
     'not-found': ['الصفحة غير موجودة | FAYQ', 'اتأكد من الرابط أو ارجع تصفّح كورسات البرمجة على FAYQ.'],
     about: [
@@ -60,7 +60,7 @@ const copy = {
     ],
     terms: [
       'الشروط والأحكام | فايق (FAYQ)',
-      'الشروط والأحكام المنظمة لاستخدام منصة فايق (FAYQ)، الأسعار بالجنيه المصري، طرق الدفع الإلكتروني عبر Paymob والمحفظة، وحماية المحتوى.',
+      'الشروط والأحكام المنظمة لاستخدام منصة فايق (FAYQ)، الأسعار بالجنيه المصري، طرق شحن المحفظة عبر إنستاباي وفودافون كاش، وحماية المحتوى.',
     ],
     privacy: [
       'سياسة الخصوصية | فايق (FAYQ)',
@@ -95,7 +95,7 @@ const copy = {
     ],
     terms: [
       'Terms & Conditions | FAYQ',
-      'Terms and Conditions governing FAYQ account usage, EGP pricing, online payments via Paymob and wallet recharge, and intellectual property.',
+      'Terms and Conditions governing FAYQ account usage, EGP pricing, wallet recharge via InstaPay and Vodafone Cash, and intellectual property.',
     ],
     privacy: [
       'Privacy Policy | FAYQ',

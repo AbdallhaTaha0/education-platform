@@ -24,18 +24,10 @@ import { Money } from '../components/Money';
 import { RequestStatus } from '../components/RequestStatus';
 import type { AdminRechargeRow, RechargeStatus } from '../types/models';
 import { InstaPaySettings } from '../components/InstaPaySettings';
-import { AdminPaymobPaymentsPanel } from '../components/AdminPaymobPaymentsPanel';
 import { SectionPanel, SectionTabs, type SectionTab } from '../../../components/ui/SectionTabs';
 import { useRealtimeTick } from '../../notifications/context';
 
 const paymentTabs: SectionTab[] = [
-  {
-    id: 'paymob',
-    ar: 'مدفوعات Paymob والاسترجاع',
-    en: 'Paymob payments & refunds',
-    descriptionAr: 'اعرض معاملات Paymob ونفّذ الاسترجاع الكامل وإلغاء الاشتراكات (أو الحصص القادمة) بتأكيد كلمة المرور.',
-    descriptionEn: 'Inspect Paymob transactions and issue step-up full refunds that revoke active subscriptions and upcoming package slots.',
-  },
   {
     id: 'review',
     ar: 'مراجعة طلبات الشحن',
@@ -66,7 +58,7 @@ export function AdminRechargePage(): JSX.Element {
   const [pageSize, setPageSize] = useState(10);
   const [pagination, setPagination] = useState<PageInfo>({ page: 1, pageSize: 10, total: 0 });
   const request = useRef(0);
-  const [paymentTab, setPaymentTab] = useState('paymob');
+  const [paymentTab, setPaymentTab] = useState('review');
   const { t, lang } = useLang();
   const ar = lang === 'ar';
   const [filter, setFilter] = useState<Filter>('PENDING');
@@ -327,16 +319,13 @@ export function AdminRechargePage(): JSX.Element {
             disabled={busy || selected !== null}
             onChange={setPaymentTab}
           />
-          <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={paymentTab === 'paymob'}>
-            {paymentTab === 'paymob' ? <AdminPaymobPaymentsPanel /> : null}
-          </SectionPanel>
-          <SectionPanel tab={paymentTabs[2]} prefix="admin-payments" active={paymentTab === 'instapay'}>
+          <SectionPanel tab={paymentTabs[1]} prefix="admin-payments" active={paymentTab === 'instapay'}>
             {paymentTab === 'instapay' ? <InstaPaySettings expanded /> : null}
           </SectionPanel>
-          <SectionPanel tab={paymentTabs[3]} prefix="admin-payments" active={paymentTab === 'vodafone'}>
+          <SectionPanel tab={paymentTabs[2]} prefix="admin-payments" active={paymentTab === 'vodafone'}>
             {paymentTab === 'vodafone' ? <InstaPaySettings method="vodafone-cash" expanded /> : null}
           </SectionPanel>
-          <SectionPanel tab={paymentTabs[1]} prefix="admin-payments" active={paymentTab === 'review'}>
+          <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={paymentTab === 'review'}>
             <div className="my-4 rounded-2xl border border-border bg-field/40 p-4">
               <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
                 <Field

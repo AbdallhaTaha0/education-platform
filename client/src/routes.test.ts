@@ -12,7 +12,7 @@ describe('student and admin journey route mapping', () => {
     ['#/register', 'register'], ['#/login', 'login'], ['#/forgot-password', 'forgot-password'],
     ['#/reset-password?token=abc123', 'reset-password'], ['#/account', 'account'],
     ['#/account/profile', 'account-profile'], ['#/dashboard', 'dashboard'],
-    ['#/wallet', 'wallet'], ['#/wallet/recharge', 'courses'],
+    ['#/wallet', 'wallet'], ['#/wallet/recharge', 'wallet-recharge'],
     ['#/purchases', 'purchases'], ['#/purchase/plan', 'purchase'],
     ['#/notifications', 'notifications'], ['#/courses', 'courses'],
     ['#/courses/aim', 'course-detail'], ['#/package/pkg', 'package'],
@@ -27,8 +27,6 @@ describe('student and admin journey route mapping', () => {
     ['#/delivery', 'delivery'], ['#/shipping', 'delivery'],
     ['#/contact', 'support'], ['#/contact-us', 'support'],
     ['#/terms', 'terms'], ['#/privacy', 'privacy'], ['#/refunds', 'refunds'],
-    ['#/checkout?type=package&id=pkg-1', 'checkout'],
-    ['#/checkout/result?merchant_order_id=fayq-1', 'checkout-result'],
   ];
   it.each(destinations)('maps %s to %s', (hash, expected) => {
     location(hash);
@@ -127,7 +125,7 @@ describe('student and admin journey route mapping', () => {
 
   it('normalizes trailing slashes, duplicate slashes, casing, slash-less routes, and aliases', () => {
     expect(normalizeHash('#/wallet/')).toBe('#/wallet');
-    expect(normalizeHash('#//wallet//recharge//')).toBe('#/courses');
+    expect(normalizeHash('#//wallet//recharge//')).toBe('#/wallet/recharge');
     expect(normalizeHash('#/Wallet')).toBe('#/wallet');
     expect(normalizeHash('#/ADMIN/Catalog/')).toBe('#/admin/catalog');
     expect(normalizeHash('#wallet')).toBe('#/wallet');

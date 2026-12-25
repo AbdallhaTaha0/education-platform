@@ -45,22 +45,6 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
   'support-contact-read': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
 
   // Intentional Durable Object scopes (non-60s windows, per-account keys, or non-matching limits)
-  'paymob-intention': {
-    backing: 'durable_object',
-    reason: 'Distinct 15/60s authenticated Paymob checkout session limit; isolated from public RL_PUBLIC traffic.',
-  },
-  'paymob-webhook': {
-    backing: 'durable_object',
-    reason: 'Distinct 120/60s server-to-server Paymob HMAC webhook limit; kept isolated from RL_HEARTBEAT.',
-  },
-  'admin-paymob-read': {
-    backing: 'durable_object',
-    reason: 'Admin Paymob payment ledger read quota isolated from public RL_PUBLIC traffic.',
-  },
-  'admin-paymob-refund': {
-    backing: 'durable_object',
-    reason: 'Privileged step-up admin Paymob refund/void mutation quota (10/60s).',
-  },
   'admin-ops-write': {
     backing: 'durable_object',
     reason: 'Admin operational write quota isolated from public RL_PUBLIC traffic.',

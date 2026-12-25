@@ -484,8 +484,6 @@ const SSR_PATHS = new Set([
   '/terms',
   '/privacy',
   '/refunds',
-  '/checkout',
-  '/checkout/result',
   '/sitemap.xml',
   '/robots.txt',
   '/login',

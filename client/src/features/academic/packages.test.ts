@@ -118,7 +118,7 @@ describe('auto-linked package UI', () => {
         }),
       );
       // Presale checkout stays enabled even with 0 bound courses.
-      expect(html).toContain('Proceed to checkout');
+      expect(html).toContain('Sign in to subscribe');
       expect(html).not.toContain('href="/en/courses/undefined"');
       expect(html).not.toContain('href="/en/courses/null"');
       if (boundCount < 3) {

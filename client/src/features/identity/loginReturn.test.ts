@@ -3,18 +3,14 @@ import { afterLoginHash, isExpiredLoginReason, loginHashWithReturn } from './log
 
 describe('loginReturn', () => {
   it('builds and restores safe student return hashes', () => {
-    const login = loginHashWithReturn('#/checkout?type=package&id=pkg-1', true);
+    const login = loginHashWithReturn('#/wallet/recharge?amount=200', true);
     expect(login).toContain('#/login?');
     expect(isExpiredLoginReason(login)).toBe(true);
-    expect(afterLoginHash(login)).toBe('#/checkout?type=package&id=pkg-1');
+    expect(afterLoginHash(login)).toBe('#/wallet/recharge?amount=200');
 
     const learn = loginHashWithReturn('#/learn/python-101');
     expect(isExpiredLoginReason(learn)).toBe(false);
     expect(afterLoginHash(learn)).toBe('#/learn/python-101');
-  });
-
-  it('does not return to disabled wallet/recharge route after login', () => {
-    expect(afterLoginHash(loginHashWithReturn('#/wallet/recharge?amount=200'))).toBe('#/account');
   });
 
   it('preserves purchase redirect behavior', () => {

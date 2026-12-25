@@ -174,7 +174,7 @@ interface CoverageResult {
   purchasable: boolean;
 }
 
-export async function evaluateCoverage(
+async function evaluateCoverage(
   prisma: PrismaClient,
   studentId: string,
   pkg: Awaited<ReturnType<typeof loadPackageWithMembers>>,

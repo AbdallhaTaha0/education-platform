@@ -22,7 +22,7 @@ const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 const SAFE_STUDENT_RETURN =
-  /^#\/(?:dashboard|wallet|notifications|purchases|account(?:\/profile)?|practice|checkout(?:\/result)?|learn\/[^?#]+|package\/[^/?#]+|purchase\/[^/?#]+|assessment\/[^/?#]+)(?:\?[^#]*)?$/;
+  /^#\/(?:dashboard|wallet(?:\/recharge)?|notifications|purchases|account(?:\/profile)?|practice|learn\/[^?#]+|package\/[^/?#]+|purchase\/[^/?#]+|assessment\/[^/?#]+)(?:\?[^#]*)?$/;
 const MAX_NEXT_LENGTH = 256;
 
 export function sanitizeGoogleNext(raw: unknown): string | null {

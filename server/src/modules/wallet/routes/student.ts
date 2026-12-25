@@ -25,22 +25,6 @@ import { createStorageClient } from '../../../infra/storage.js';
 export interface WalletStudentDeps {
   prisma: PrismaClient;
   config: ServerConfig;
-  env?: NodeJS.ProcessEnv;
-}
-
-/** Fail-closed gate for dormant manual wallet recharge student endpoints (SEC-03). */
-export function isManualRechargeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env['MANUAL_RECHARGE_ENABLED'] ?? 'false').trim().toLowerCase() === 'true';
-}
-
-function assertManualRechargeEnabled(env?: NodeJS.ProcessEnv): void {
-  if (!isManualRechargeEnabled(env)) {
-    throw new ApiError(
-      410,
-      'MANUAL_RECHARGE_DISABLED',
-      'Manual wallet recharge is disabled. Please use online checkout.',
-    );
-  }
 }
 
 const authed = [requireAuth, requireStudent];
@@ -50,11 +34,7 @@ const authedWrite = [requireOrigin, requireAuth, requireStudent, requireSessionC
 export function createWalletStudentRouter(deps: WalletStudentDeps) {
   const router = Router();
   router.get('/payment-settings/instapay/qr', ...authed, async (_req, res, next) => {
-    try {
-      assertManualRechargeEnabled(deps.env);
-      const image = await readQr(deps.prisma, false, createStorageClient(deps.config));
-      res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes);
-    } catch (error) { next(error); }
+    try { const image = await readQr(deps.prisma, false, createStorageClient(deps.config)); res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes); } catch (error) { next(error); }
   });
   router.get('/packages/:id/review', ...authed, async (req, res, next) => {
     try {
@@ -142,7 +122,6 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
 
   router.get('/instructions', ...authed, async (req, res, next) => {
     try {
-      assertManualRechargeEnabled(deps.env);
       const channels = await paymentChannels(deps.prisma, deps.config.paymentChannels);
       if (channels.length === 0) {
         throw new ApiError(503, 'PAYMENT_UNCONFIGURED', 'Manual funding is not configured.');
@@ -161,7 +140,6 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
     rateLimit('wallet-recharge-submit', { windowSec: 60, max: 10 }),
     async (req, res, next) => {
       try {
-        assertManualRechargeEnabled(deps.env);
         const { userId } = authOf(req);
         const view = await submitRecharge(
           deps.prisma,
