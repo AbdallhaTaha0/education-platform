@@ -136,10 +136,10 @@ export function HomeCourseCarousel({
     <section
       id="catalog-section"
       aria-labelledby="catalog-title"
-      className="bg-canvas pt-11 pb-14 text-ink min-[641px]:pt-[60px] min-[641px]:pb-[84px]"
+      className="bg-canvas pt-8 pb-12 text-ink min-[641px]:pt-10 min-[641px]:pb-16"
     >
       <div className="mx-auto w-full max-w-content px-4 min-[481px]:px-5">
-        <div className="mb-[22px] flex flex-wrap items-end justify-between gap-3 min-[641px]:mb-[30px] min-[641px]:gap-4">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3 min-[641px]:mb-5 min-[641px]:gap-4">
           <div>
             <h2
               id="catalog-title"
@@ -188,7 +188,7 @@ export function HomeCourseCarousel({
         <div
           role="group"
           aria-label={c('اختر الصف الدراسي', 'Choose your grade')}
-          className="mb-8 grid grid-cols-1 gap-3.5 min-[641px]:grid-cols-3 min-[641px]:gap-3 min-[961px]:gap-[18px]"
+          className="mb-5 grid grid-cols-1 gap-3 min-[641px]:grid-cols-3 min-[961px]:gap-4"
         >
           {[
             {
@@ -201,13 +201,13 @@ export function HomeCourseCarousel({
               value: 'FIRST_SECONDARY',
               title: gradeLabel('FIRST_SECONDARY', lang),
               sub: c('منهج البرمجة والذكاء الاصطناعي', 'Programming & AI curriculum'),
-              badge: '1',
+              badge: ar ? '1ث' : 'G10',
             },
             {
               value: 'SECOND_SECONDARY',
               title: gradeLabel('SECOND_SECONDARY', lang),
               sub: c('علوم البيانات والبرمجة التطبيقية', 'Data science & applied coding'),
-              badge: '2',
+              badge: ar ? '2ث' : 'G11',
             },
           ].map((opt) => {
             const active = grade === opt.value;
@@ -220,26 +220,26 @@ export function HomeCourseCarousel({
                   onGradeChange(opt.value);
                   setActiveIndex(0);
                 }}
-                className={`flex cursor-pointer items-center justify-between gap-3.5 rounded-[18px] border p-3.5 text-start transition-[transform,border-color,box-shadow,background-color] duration-200 hover:-translate-y-[3px] min-[961px]:px-[22px] min-[961px]:py-5 ${
+                className={`flex cursor-pointer items-center justify-start gap-3 rounded-[16px] border-2 p-3 text-start transition-[transform,border-color,box-shadow,background-color] duration-200 hover:-translate-y-[2px] min-[961px]:px-4 min-[961px]:py-3 ${
                   active
                     ? 'border-primary-strong bg-selected text-primary-strong shadow-lift'
                     : 'border-border bg-surface text-ink shadow-rest hover:border-primary-strong/50 hover:shadow-lift'
                 }`}
               >
-                <div>
-                  <strong className="block text-base font-black min-[961px]:text-[19px]">{opt.title}</strong>
-                  <span className={`text-[13px] font-bold ${active ? 'text-primary-strong/80' : 'text-muted'}`}>
-                    {opt.sub}
-                  </span>
-                </div>
                 <span
                   aria-hidden="true"
-                  className={`grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[14px] text-lg font-black min-[961px]:h-[46px] min-[961px]:w-[46px] min-[961px]:text-xl ${
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-black ${
                     active ? 'bg-primary text-primary-ink' : 'border border-border bg-elevated text-primary-strong'
                   }`}
                 >
                   {opt.badge}
                 </span>
+                <div className="min-w-0">
+                  <strong className="block text-sm font-black min-[961px]:text-base">{opt.title}</strong>
+                  <span className={`block truncate text-xs font-bold ${active ? 'text-primary-strong' : 'text-muted'}`}>
+                    {opt.sub}
+                  </span>
+                </div>
               </button>
             );
           })}
@@ -295,9 +295,13 @@ export function HomeCourseCarousel({
                   <article
                     key={course.id}
                     data-carousel-card=""
-                    className="group flex w-full flex-none snap-start flex-col overflow-hidden rounded-[20px] border border-border bg-surface text-ink shadow-rest transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-primary-strong/50 hover:shadow-lift min-[720px]:w-[calc(50%-10px)] min-[960px]:w-[calc(33.333%-14px)]"
+                    className={`group flex w-full flex-none snap-start flex-col overflow-hidden rounded-[20px] border border-border-strong/70 bg-surface text-ink shadow-rest transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-primary-strong/60 hover:shadow-lift ${
+                      visibleCourses.length <= 2
+                        ? 'min-[720px]:w-[calc(50%-10px)] min-[961px]:min-w-[340px] max-w-[420px]'
+                        : 'min-[720px]:w-[calc(50%-10px)] min-[960px]:w-[calc(33.333%-14px)]'
+                    }`}
                   >
-                    <div className="relative aspect-video overflow-hidden bg-[#0d141b]">
+                    <div className="relative aspect-[16/9] max-h-[195px] overflow-hidden bg-[#0d141b]">
                       <img
                         src={coverSrc}
                         alt={ar ? course.titleAr : course.titleEn}
@@ -312,36 +316,38 @@ export function HomeCourseCarousel({
                         }}
                         className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
-                      <div className="absolute start-3 top-3 flex flex-wrap gap-1.5">
-                        <span className="rounded-[10px] bg-[#070a0d]/[0.88] px-[11px] py-[5px] text-xs font-extrabold text-[#00e5f5] shadow-[0_4px_12px_rgba(0,0,0,0.25)] backdrop-blur-[8px]">
-                          {gradeLabel(course.academic?.grade, lang)}
-                        </span>
-                        {course.subject ? (
-                          <span className="rounded-[10px] bg-[#070a0d]/[0.88] px-[11px] py-[5px] text-xs font-extrabold text-[#00e5f5] shadow-[0_4px_12px_rgba(0,0,0,0.25)] backdrop-blur-[8px]">
-                            {ar ? course.subject.nameAr : course.subject.nameEn}
-                          </span>
-                        ) : null}
-                        {owned ? (
+                      {owned ? (
+                        <div className="absolute start-3 top-3 flex flex-wrap gap-1.5">
                           <span className="inline-flex items-center gap-1 rounded-lg border border-success-fg/40 bg-success-bg/95 px-2.5 py-1 text-xs font-extrabold text-success-fg shadow-rest backdrop-blur-md">
                             <IconCheck size={12} />
                             <span>{c('مشترك', 'Owned')}</span>
                           </span>
-                        ) : null}
-                      </div>
+                        </div>
+                      ) : null}
                     </div>
 
-                    <div className="flex flex-1 flex-col justify-between p-5">
+                    <div className="flex flex-1 flex-col justify-between p-4">
                       <div>
+                        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md bg-selected px-2 py-0.5 text-[11px] font-bold text-primary-strong">
+                            {gradeLabel(course.academic?.grade, lang)}
+                          </span>
+                          {course.subject ? (
+                            <span className="rounded-md border border-border-strong bg-elevated px-2 py-0.5 text-[11px] font-bold text-ink/85">
+                              {ar ? course.subject.nameAr : course.subject.nameEn}
+                            </span>
+                          ) : null}
+                        </div>
                         <h3 className="m-0 text-lg font-black leading-[1.38] text-ink">
                           {ar ? course.titleAr : course.titleEn}
                         </h3>
-                        <p className="mt-2 mb-0 line-clamp-3 text-sm leading-[1.65] text-muted">
+                        <p className="mt-1.5 mb-0 line-clamp-2 text-sm leading-[1.6] text-muted">
                           {ar ? course.descriptionAr : course.descriptionEn}
                         </p>
                       </div>
 
                       <div>
-                        <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-border pt-3.5">
+                        <div className="mt-3 flex w-full items-baseline justify-between gap-2 border-t border-border pt-3">
                           {owned ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-success-fg">
                               <IconCheck size={14} />
@@ -377,7 +383,7 @@ export function HomeCourseCarousel({
                               onSelectCourse(course.slug);
                             }
                           }}
-                          className="mt-3.5 inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border border-transparent bg-[#070a0d] px-5 text-sm font-extrabold text-white no-underline shadow-[0_1px_2px_rgba(7,24,36,0.18),0_8px_18px_-6px_rgba(7,24,36,0.24)] transition-[background-color,transform,box-shadow] duration-150 hover:-translate-y-px hover:bg-[#141f2a] hover:shadow-[0_2px_4px_rgba(7,24,36,0.22),0_12px_22px_-8px_rgba(7,24,36,0.32)]"
+                          className="mt-3.5 inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border border-transparent bg-primary px-5 text-sm font-extrabold text-primary-ink no-underline shadow-rest transition-[background-color,transform,box-shadow] duration-150 hover:-translate-y-px hover:bg-primary-hover"
                         >
                           {owned ? (
                             <>
@@ -420,7 +426,7 @@ export function HomeCourseCarousel({
         <div className="mt-[22px] flex justify-center">
           <a
             href={publicHref('#/courses', lang)}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border border-[#071824]/15 bg-white px-[18px] text-sm font-extrabold text-[#070a0d] no-underline shadow-[var(--elev-light-card)] transition-[border-color,color,transform] duration-150 hover:-translate-y-px hover:border-[#006b7a] hover:text-[#006b7a]"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border border-border-strong bg-surface px-[18px] text-sm font-extrabold text-ink no-underline shadow-rest transition-[border-color,color,transform] duration-150 hover:-translate-y-px hover:border-primary-strong hover:text-primary-strong"
           >
             <span>{c('عرض كل الكورسات والباقات', 'Browse all courses & packages')}</span>
             <IconArrowEnd size={16} />

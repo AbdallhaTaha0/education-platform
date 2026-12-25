@@ -18,7 +18,7 @@ export function HomeHowAndFoundersSection({
     <section
       id="how"
       aria-labelledby="how-title"
-      className="bg-surface py-14 text-ink min-[641px]:py-[84px]"
+      className="bg-surface py-10 text-ink min-[641px]:py-14"
     >
       <div className="mx-auto w-full max-w-content px-4 min-[481px]:px-5">
         <div className="mb-[22px] flex flex-wrap items-end justify-between gap-3 min-[641px]:mb-[30px] min-[641px]:gap-4">
@@ -30,7 +30,7 @@ export function HomeHowAndFoundersSection({
             >
               {c('إزاي تشترك في 3 خطوات؟', 'Enroll in 3 simple steps')}
             </h2>
-            <p className="mt-1.5 mb-0 text-base font-semibold text-muted">
+            <p className="mt-1.5 mb-0 text-base font-semibold text-ink/80">
               {c(
                 'بسيطة وواضحة للطالب ولولي الأمر عشان تبدأ مذاكرة في دقائق.',
                 'Simple and transparent for students and parents — get started in minutes.',
@@ -43,7 +43,7 @@ export function HomeHowAndFoundersSection({
           {steps.map(([title, body], index) => (
             <li
               key={title}
-              className="rounded-[18px] border border-border bg-elevated px-4 py-5 shadow-rest transition-[transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:shadow-lift min-[961px]:px-6 min-[961px]:py-[26px]"
+              className="flex flex-col items-start rounded-[18px] border border-border-strong/70 bg-elevated px-4 py-5 text-start shadow-rest transition-[transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:shadow-lift min-[961px]:px-6 min-[961px]:py-[26px]"
             >
               <span
                 aria-hidden="true"
@@ -52,7 +52,7 @@ export function HomeHowAndFoundersSection({
                 {index + 1}
               </span>
               <h3 className="m-0 mb-2 text-[18.5px] font-black text-ink">{title}</h3>
-              <p className="m-0 text-[14.5px] font-semibold text-muted">{body}</p>
+              <p className="m-0 text-[14.5px] font-semibold text-ink/85">{body}</p>
             </li>
           ))}
         </ol>

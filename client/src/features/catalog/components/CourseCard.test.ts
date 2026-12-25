@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { LanguageProvider } from '../../../i18n';
-import type { PublicCourse } from '../types/models';
+import { formatEgp, type PublicCourse } from '../types/models';
 import { CourseCard } from './CourseCard';
 
 const sampleCourse: PublicCourse = {
@@ -111,5 +111,16 @@ describe('CourseCard ownership UX', () => {
     expect(secondHtml).toContain('text-info-fg');
     expect(secondHtml).not.toContain('course-card-grade-mismatch');
     expect(secondHtml).not.toContain('Not your grade');
+  });
+});
+
+describe('formatEgp', () => {
+  it('omits .00 for whole pounds and preserves two decimals for fractional piastres', () => {
+    expect(formatEgp(0, 'ar')).toBe('0 ج.م');
+    expect(formatEgp(0, 'en')).toBe('0 EGP');
+    expect(formatEgp(10000, 'ar')).toBe('100 ج.م');
+    expect(formatEgp(10000, 'en')).toBe('100 EGP');
+    expect(formatEgp(9950, 'ar')).toBe('99.50 ج.م');
+    expect(formatEgp(9950, 'en')).toBe('99.50 EGP');
   });
 });
