@@ -61,7 +61,11 @@ function readAnomalyStudentIdFromHash(): string | null {
   return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
 }
 
-export function SessionAnomalyRadarPanel(): JSX.Element {
+export function SessionAnomalyRadarPanel({
+  onSummaryChange,
+}: {
+  onSummaryChange?: (summary: { highCount: number; totalFlagged: number }) => void;
+} = {}): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
   const [windowDays, setWindowDays] = useState<1 | 7 | 14>(7);
@@ -79,6 +83,8 @@ export function SessionAnomalyRadarPanel(): JSX.Element {
   const [busyId, setBusyId] = useState<string | null>(null);
   const busyRef = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const onSummaryChangeRef = useRef(onSummaryChange);
+  onSummaryChangeRef.current = onSummaryChange;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,6 +96,10 @@ export function SessionAnomalyRadarPanel(): JSX.Element {
         { retryOnAuth: true },
       );
       setData(res.data);
+      onSummaryChangeRef.current?.({
+        highCount: res.data.summary.highCount,
+        totalFlagged: res.data.summary.totalFlagged,
+      });
     } catch {
       setHasError(true);
     } finally {
@@ -107,9 +117,6 @@ export function SessionAnomalyRadarPanel(): JSX.Element {
     const syncFromHash = () => {
       const studentId = readAnomalyStudentIdFromHash();
       if (studentId) setTimelineStudentId(studentId);
-      if (readHashQueryParam('focus') === 'security') {
-        sectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-      }
     };
     syncFromHash();
     window.addEventListener('hashchange', syncFromHash);
@@ -336,7 +343,7 @@ export function SessionAnomalyRadarPanel(): JSX.Element {
                   </Button>
                   <a
                     href="#/admin/students"
-                    className="inline-flex min-h-[36px] items-center rounded-lg border border-border px-3 text-xs font-bold text-ink hover:bg-interactive"
+                    className="inline-flex min-h-[44px] items-center rounded-lg border border-border px-3 text-xs font-bold text-ink hover:bg-interactive focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
                   >
                     {ar ? 'ملف الطالب' : 'Student profile'}
                   </a>

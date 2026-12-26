@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../auth';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -21,7 +21,11 @@ interface AtRiskItem {
   expiresAt: string | null;
 }
 
-export function AtRiskRadarPanel(): JSX.Element {
+export function AtRiskRadarPanel({
+  onTotalChange,
+}: {
+  onTotalChange?: (total: number) => void;
+} = {}): JSX.Element {
   const { lang } = useLang();
   const ar = lang === 'ar';
   const [inactiveDays, setInactiveDays] = useState(7);
@@ -30,6 +34,8 @@ export function AtRiskRadarPanel(): JSX.Element {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const onTotalChangeRef = useRef(onTotalChange);
+  onTotalChangeRef.current = onTotalChange;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,6 +46,7 @@ export function AtRiskRadarPanel(): JSX.Element {
       );
       setItems(res.data.items);
       setTotal(res.data.total);
+      onTotalChangeRef.current?.(res.data.total);
     } catch {
       setError(ar ? 'تعذّر تحميل قائمة الطلاب المعرّضين للانقطاع.' : 'Could not load at-risk students.');
     } finally {
@@ -65,11 +72,16 @@ export function AtRiskRadarPanel(): JSX.Element {
               : `Total students needing follow-up: ${total}`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div
+          className="flex items-center gap-2"
+          role="group"
+          aria-label={ar ? 'تصفية مدة عدم النشاط' : 'Inactivity window filter'}
+        >
           {[7, 14, 30].map((d) => (
             <Button
               key={d}
               size="sm"
+              aria-pressed={inactiveDays === d}
               variant={inactiveDays === d ? 'admin' : 'secondary'}
               onClick={() => setInactiveDays(d)}
             >
@@ -82,7 +94,7 @@ export function AtRiskRadarPanel(): JSX.Element {
       {loading ? <Loading text={ar ? 'جاري التحليل...' : 'Scanning...'} /> : null}
       {!loading && error ? <Notice kind="error" inline>{error}</Notice> : null}
       {!loading && !error && items.length === 0 ? (
-        <Card className="rounded-2xl !p-5 text-sm font-semibold text-approved-fg">
+        <Card className="rounded-2xl !p-5 text-sm font-semibold text-success-fg">
           {ar ? 'ممتاز! لا يوجد طلاب غير نشطين في هذه الفترة.' : 'Great! No at-risk students in this window.'}
         </Card>
       ) : null}
@@ -102,7 +114,7 @@ export function AtRiskRadarPanel(): JSX.Element {
                     </span>
                   ) : null}
                   {item.reasons.includes('FAILED_ASSESSMENT') ? (
-                    <span className="rounded-full bg-rejected-bg px-2 py-0.5 text-[11px] font-bold text-rejected-fg">
+                    <span className="rounded-full bg-error-bg px-2 py-0.5 text-[11px] font-bold text-error-fg">
                       {ar ? `اختبارات تحتاج مراجعة: ${item.failedCount}` : `Failed attempts: ${item.failedCount}`}
                     </span>
                   ) : null}
@@ -131,7 +143,7 @@ export function AtRiskRadarPanel(): JSX.Element {
                     href={item.whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-approved-bg px-3 text-xs font-bold text-approved-fg hover:opacity-90"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-success-bg px-3 text-xs font-bold text-success-fg hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
                   >
                     <IconShare size={14} />
                     <span>{ar ? 'واتساب ولي الأمر' : 'WhatsApp parent'}</span>

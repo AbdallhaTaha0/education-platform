@@ -92,10 +92,10 @@ export interface CourseOption {
 
 export const SECTION_META: Record<OpsSection, { titleAr: string; titleEn: string; descAr: string; descEn: string }> = {
   analytics: {
-    titleAr: 'تحليلات الإيرادات والنشاط',
-    titleEn: 'Revenue & learning analytics',
-    descAr: 'تابع الإيرادات المعتمدة شهريًا والطلاب النشطين وأكثر الكورسات اشتراكًا.',
-    descEn: 'Track monthly approved revenue, weekly active learners, and top courses.',
+    titleAr: 'التحليلات والرادارات',
+    titleEn: 'Analytics & radars',
+    descAr: 'الإيرادات والمالية، رادار الأمان ومشاركة الحسابات، ومتابعة الطلاب المعرّضين للانقطاع في مكان واحد.',
+    descEn: 'Revenue & finance, account-sharing security radar, and at-risk student follow-up in one place.',
   },
   coupons: {
     titleAr: 'كوبونات الخصم',

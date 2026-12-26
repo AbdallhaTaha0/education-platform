@@ -31,7 +31,8 @@ const groups = [
     descriptionEn: 'Platform totals, pending tasks, and revenue analytics.',
     links: [
       { href: '#/admin/summary', ar: 'ملخص المنصة', en: 'Platform summary', routes: ['admin-summary', 'account'] },
-      { href: '#/admin/analytics', ar: 'تحليلات الإيرادات', en: 'Revenue & analytics', routes: ['admin-analytics'] },
+      { href: '#/admin/analytics', ar: 'التحليلات والرادارات', en: 'Analytics & radars', routes: ['admin-analytics'] },
+      { href: '#/admin/analytics?tab=security', ar: 'الأمان ومشاركة الحسابات', en: 'Security radar', routes: ['admin-analytics'] },
     ],
   },
   {
@@ -134,6 +135,9 @@ export function AdminWorkspace({
   const { logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [accessRequired, setAccessRequired] = useState<boolean>(() => isAdminAccessRequired());
+  const [currentHash, setCurrentHash] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.hash || '' : '',
+  );
   const codingEnabled = useCodingIde();
   const confirmLeave = useConfirmNavigation();
 
@@ -141,6 +145,18 @@ export function AdminWorkspace({
     setAccessRequired(isAdminAccessRequired());
     return subscribeAdminAccessRequired(() => setAccessRequired(isAdminAccessRequired()));
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onHash = () => setCurrentHash(window.location.hash || '');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const isSecuritySubtab =
+    route === 'admin-analytics' &&
+    (/[?&](?:tab|focus)=security(?:&|$)/i.test(currentHash) ||
+      /[?&]anomalyStudent=[0-9a-f-]{36}(?:&|$)/i.test(currentHash));
 
   async function signOut(): Promise<void> {
     if (signingOut || !(await confirmLeave())) return;
@@ -224,16 +240,24 @@ export function AdminWorkspace({
           className="mt-2.5 flex flex-wrap items-center gap-2 sm:mt-3"
           data-testid="admin-section-links"
         >
-          {current.links.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              aria-current={link.routes.includes(route) ? 'page' : undefined}
-              className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-field/60 px-3.5 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink aria-[current=page]:border-admin/60 aria-[current=page]:bg-admin-selected aria-[current=page]:text-admin focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
-            >
-              {ar ? link.ar : link.en}
-            </a>
-          ))}
+          {current.links.map((link) => {
+            const isActive =
+              link.href === '#/admin/analytics?tab=security'
+                ? isSecuritySubtab
+                : link.href === '#/admin/analytics'
+                  ? route === 'admin-analytics' && !isSecuritySubtab
+                  : link.routes.includes(route);
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                aria-current={isActive ? 'page' : undefined}
+                className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-field/60 px-3.5 py-1.5 text-xs font-bold text-muted no-underline transition-colors hover:border-border-strong hover:text-ink aria-[current=page]:border-admin/60 aria-[current=page]:bg-admin-selected aria-[current=page]:text-admin focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:text-sm"
+              >
+                {ar ? link.ar : link.en}
+              </a>
+            );
+          })}
         </nav>
       </header>
       {accessRequired ? (

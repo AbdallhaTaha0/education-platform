@@ -4,6 +4,11 @@ import { Loading, Notice } from '../../../components/ui/Notice';
 import { AtRiskRadarPanel } from '../AtRiskRadarPanel';
 import { SessionAnomalyRadarPanel } from '../SessionAnomalyRadarPanel';
 import { AnalyticsChartsAndBreakdown } from './AnalyticsChartsAndBreakdown';
+import {
+  buildAnalyticsTabHash,
+  resolveAnalyticsTab,
+  type AnalyticsTabId,
+} from './analyticsTabs';
 import { AnalyticsToolbarAndKpis } from './AnalyticsToolbarAndKpis';
 import { type AnalyticsPayload } from './types';
 import { useOpsExport } from './useOpsExport';
@@ -44,8 +49,8 @@ function deriveAnalyticsMetrics(analytics: AnalyticsPayload, ar: boolean) {
   };
   const channelRows = [
     { key: 'instapay', label: ar ? 'إنستاباي (InstaPay)' : 'InstaPay', piastres: channels.instapayPiastres, count: channels.instapayCount, barClass: 'bg-primary' },
-    { key: 'wallet', label: ar ? 'فودافون كاش / محافظ إلكترونية' : 'Mobile Wallets', piastres: channels.mobileWalletPiastres, count: channels.mobileWalletCount, barClass: 'bg-emerald-500' },
-    { key: 'bank', label: ar ? 'تحويل بنكي' : 'Bank Transfer', piastres: channels.bankPiastres, count: channels.bankCount, barClass: 'bg-amber-500' },
+    { key: 'wallet', label: ar ? 'فودافون كاش / محافظ إلكترونية' : 'Mobile Wallets', piastres: channels.mobileWalletPiastres, count: channels.mobileWalletCount, barClass: 'bg-success-fg' },
+    { key: 'bank', label: ar ? 'تحويل بنكي' : 'Bank Transfer', piastres: channels.bankPiastres, count: channels.bankCount, barClass: 'bg-pending-fg' },
   ];
   const maxMonth = Math.max(1, ...analytics.monthlyRevenue.map((m) => m.totalPiastres));
   const maxCourseStudents = Math.max(1, ...analytics.topCourses.map((c) => c.activeStudents));
@@ -63,21 +68,95 @@ function deriveAnalyticsMetrics(analytics: AnalyticsPayload, ar: boolean) {
   };
 }
 
+interface TabDef {
+  id: AnalyticsTabId;
+  ar: string;
+  en: string;
+}
+
+const TABS: TabDef[] = [
+  { id: 'revenue', ar: 'الإيرادات والمالية', en: 'Revenue & Finance' },
+  { id: 'security', ar: 'الأمان ومشاركة الحسابات', en: 'Security Radar' },
+  { id: 'at-risk', ar: 'المعرّضون للانقطاع', en: 'At-Risk Students' },
+];
+
+function readInitialTab(): AnalyticsTabId {
+  if (typeof window === 'undefined') return 'revenue';
+  return resolveAnalyticsTab(window.location.hash || '');
+}
+
 export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
+  const [activeTab, setActiveTab] = useState<AnalyticsTabId>(readInitialTab);
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [analyticsFrom, setAnalyticsFrom] = useState('');
   const [analyticsTo, setAnalyticsTo] = useState('');
   const [loading, setLoading] = useState(false);
-  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [exportErr, setExportErr] = useState<string | null>(null);
+  const [securitySummary, setSecuritySummary] = useState<{ highCount: number; totalFlagged: number } | null>(null);
+  const [atRiskTotal, setAtRiskTotal] = useState<number | null>(null);
+
   const { exportBusy, downloadExport } = useOpsExport(
     ar,
-    (text) => setMsg({ kind: 'error', text }),
-    () => setMsg(null),
+    (text) => setExportErr(text),
+    () => setExportErr(null),
   );
+
+  // Keep active tab in sync with notifications, Command Palette, and sidebar links.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onHashChange = () => {
+      setActiveTab(resolveAnalyticsTab(window.location.hash || ''));
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Prefetch lightweight badge counts only for inactive tabs so direct deep links never double-fetch.
+  useEffect(() => {
+    let active = true;
+    const initialTab = readInitialTab();
+    const jobs: Array<Promise<void>> = [];
+    if (initialTab !== 'security') {
+      jobs.push(
+        apiFetch<{ data: { summary: { highCount: number; totalFlagged: number } } }>(
+          '/admin/ops/session-anomalies?windowDays=7&minScore=40&limit=1',
+          { retryOnAuth: true },
+        )
+          .then((secRes) => {
+            if (active) {
+              setSecuritySummary({
+                highCount: secRes.data.summary.highCount,
+                totalFlagged: secRes.data.summary.totalFlagged,
+              });
+            }
+          })
+          .catch(() => undefined),
+      );
+    }
+    if (initialTab !== 'at-risk') {
+      jobs.push(
+        apiFetch<{ data: { total: number } }>(
+          '/admin/ops/at-risk-students?inactiveDays=7&limit=1',
+          { retryOnAuth: true },
+        )
+          .then((riskRes) => {
+            if (active) {
+              setAtRiskTotal(riskRes.data.total);
+            }
+          })
+          .catch(() => undefined),
+      );
+    }
+    void Promise.allSettled(jobs);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
-    setMsg(null);
+    setHasError(false);
     try {
       const params = new URLSearchParams();
       if (analyticsFrom) params.set('from', analyticsFrom);
@@ -89,58 +168,163 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
       );
       setAnalytics(res.data);
     } catch {
-      setMsg({
-        kind: 'error',
-        text: ar ? 'تعذر تحميل البيانات حاليًا. حاول مرة أخرى.' : 'Could not load data right now. Please retry.',
-      });
+      setHasError(true);
     } finally {
       setLoading(false);
     }
-  }, [analyticsFrom, analyticsTo, ar]);
+  }, [analyticsFrom, analyticsTo]);
 
   useEffect(() => {
-    void loadAnalytics();
-  }, [loadAnalytics]);
+    if (activeTab === 'revenue') {
+      void loadAnalytics();
+    }
+  }, [activeTab, loadAnalytics]);
+
+  const selectTab = (next: AnalyticsTabId) => {
+    setActiveTab(next);
+    if (typeof window !== 'undefined') {
+      const nextHash = buildAnalyticsTabHash(next, window.location.hash || '');
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+        window.dispatchEvent(new Event('hashchange'));
+      }
+    }
+  };
 
   const metrics = analytics ? deriveAnalyticsMetrics(analytics, ar) : null;
 
   return (
-    <>
-      {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null}
-      {loading ? <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} /> : null}
-      {analytics && metrics ? (
-        <div className="space-y-4">
-          <AnalyticsToolbarAndKpis
-            ar={ar}
-            analytics={analytics}
-            analyticsFrom={analyticsFrom}
-            setAnalyticsFrom={setAnalyticsFrom}
-            analyticsTo={analyticsTo}
-            setAnalyticsTo={setAnalyticsTo}
-            exportBusy={exportBusy}
-            onExport={downloadExport}
-            totalApprovedCount={metrics.totalApprovedCount}
-            currentMonth={metrics.currentMonth}
-            previousMonth={metrics.previousMonth}
-            avgTicket={metrics.avgTicket}
-            pendingRecharges={metrics.pendingRecharges}
-            totalSubs={metrics.totalSubs}
-            momDeltaPct={metrics.momDeltaPct}
-          />
-          <AnalyticsChartsAndBreakdown
-            ar={ar}
-            analytics={analytics}
-            totalApprovedCount={metrics.totalApprovedCount}
-            channelRows={metrics.channelRows}
-            maxMonth={metrics.maxMonth}
-            maxCourseStudents={metrics.maxCourseStudents}
-          />
+    <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label={ar ? 'أقسام التحليلات والرادارات' : 'Analytics and radar sections'}
+        data-testid="analytics-hub-tabs"
+        className="flex flex-nowrap gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
+      >
+        {TABS.map((tab, index) => {
+          const selected = activeTab === tab.id;
+          const badge =
+            tab.id === 'security' && securitySummary
+              ? securitySummary.highCount > 0
+                ? { count: securitySummary.highCount, cls: 'bg-error-bg text-error-fg' }
+                : securitySummary.totalFlagged > 0
+                  ? { count: securitySummary.totalFlagged, cls: 'bg-elevated text-muted' }
+                  : null
+              : tab.id === 'at-risk' && atRiskTotal !== null && atRiskTotal > 0
+                ? { count: atRiskTotal, cls: 'bg-pending-bg text-pending-fg' }
+                : null;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`analytics-tab-${tab.id}`}
+              aria-controls={`analytics-panel-${tab.id}`}
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              data-testid={`analytics-tab-${tab.id}`}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(event) => {
+                const nextIdx =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? TABS.length - 1
+                      : event.key === 'ArrowRight'
+                        ? (index + (ar ? -1 : 1) + TABS.length) % TABS.length
+                        : event.key === 'ArrowLeft'
+                          ? (index + (ar ? 1 : -1) + TABS.length) % TABS.length
+                          : null;
+                if (nextIdx === null) return;
+                event.preventDefault();
+                const nextTab = TABS[nextIdx]!;
+                selectTab(nextTab.id);
+                document.getElementById(`analytics-tab-${nextTab.id}`)?.focus();
+              }}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 py-2 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${
+                selected
+                  ? 'border-admin/60 bg-admin-selected text-admin'
+                  : 'border-border-strong bg-surface text-muted hover:bg-interactive hover:text-ink'
+              }`}
+            >
+              <span>{ar ? tab.ar : tab.en}</span>
+              {badge ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${badge.cls}`}
+                >
+                  {badge.count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'revenue' ? (
+        <div
+          role="tabpanel"
+          id="analytics-panel-revenue"
+          aria-labelledby="analytics-tab-revenue"
+          className="space-y-4"
+        >
+          {exportErr ? <Notice kind="error">{exportErr}</Notice> : null}
+          {hasError ? (
+            <Notice kind="error">
+              {ar ? 'تعذر تحميل البيانات حاليًا. حاول مرة أخرى.' : 'Could not load data right now. Please retry.'}
+            </Notice>
+          ) : null}
+          {loading ? <Loading text={ar ? 'جاري التحميل…' : 'Loading…'} /> : null}
+          {analytics && metrics ? (
+            <>
+              <AnalyticsToolbarAndKpis
+                ar={ar}
+                analytics={analytics}
+                analyticsFrom={analyticsFrom}
+                setAnalyticsFrom={setAnalyticsFrom}
+                analyticsTo={analyticsTo}
+                setAnalyticsTo={setAnalyticsTo}
+                exportBusy={exportBusy}
+                onExport={downloadExport}
+                totalApprovedCount={metrics.totalApprovedCount}
+                currentMonth={metrics.currentMonth}
+                previousMonth={metrics.previousMonth}
+                avgTicket={metrics.avgTicket}
+                pendingRecharges={metrics.pendingRecharges}
+                totalSubs={metrics.totalSubs}
+                momDeltaPct={metrics.momDeltaPct}
+              />
+              <AnalyticsChartsAndBreakdown
+                ar={ar}
+                analytics={analytics}
+                totalApprovedCount={metrics.totalApprovedCount}
+                channelRows={metrics.channelRows}
+                maxMonth={metrics.maxMonth}
+                maxCourseStudents={metrics.maxCourseStudents}
+              />
+            </>
+          ) : null}
         </div>
       ) : null}
-      <div className="mt-8 space-y-8">
-        <SessionAnomalyRadarPanel />
-        <AtRiskRadarPanel />
-      </div>
-    </>
+
+      {activeTab === 'security' ? (
+        <div
+          role="tabpanel"
+          id="analytics-panel-security"
+          aria-labelledby="analytics-tab-security"
+        >
+          <SessionAnomalyRadarPanel onSummaryChange={setSecuritySummary} />
+        </div>
+      ) : null}
+
+      {activeTab === 'at-risk' ? (
+        <div
+          role="tabpanel"
+          id="analytics-panel-at-risk"
+          aria-labelledby="analytics-tab-at-risk"
+        >
+          <AtRiskRadarPanel onTotalChange={setAtRiskTotal} />
+        </div>
+      ) : null}
+    </div>
   );
 }
