@@ -212,6 +212,86 @@ export async function recordRechargeSubmitted(
   );
 }
 
+/** Notify active ADMIN accounts when high-risk sequential account sharing is detected. */
+export async function recordSessionAnomalyDetected(
+  prisma: PrismaClient,
+  input: {
+    studentId: string;
+    studentName: string;
+    score: number;
+    distinctDevices: number;
+    forcedKicks24h: number;
+    now?: Date;
+  },
+): Promise<void> {
+  const now = input.now ?? new Date();
+  const admins = await prisma.user.findMany({
+    where: { role: 'ADMIN', disabledAt: null },
+    select: { id: true },
+  });
+  if (admins.length === 0) return;
+  const dayBucket = now.toISOString().slice(0, 10);
+  const eventKey = `session-anomaly:${input.studentId}:${dayBucket}`;
+  const event = await prisma.notificationEvent.upsert({
+    where: { eventKey },
+    create: {
+      eventKey,
+      type: 'SESSION_ANOMALY_DETECTED',
+      customTitleAr: `تنبيه أمان: نشاط دخول غير معتاد للطالب ${input.studentName}`,
+      customTitleEn: `Security alert: unusual login activity for ${input.studentName}`,
+      customBodyAr: `تم رصد ${input.distinctDevices} أجهزة و${input.forcedKicks24h} عمليات إخراج جلسة خلال 24 ساعة (درجة الخطورة: ${input.score}/100). اضغط لمراجعة السجل.`,
+      customBodyEn: `${input.distinctDevices} devices and ${input.forcedKicks24h} session kicks in 24h (risk score: ${input.score}/100). Click to inspect timeline.`,
+      recordedAt: now,
+      occurredAt: now,
+      expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+      nextAttemptAt: now,
+    },
+    update: {},
+    select: { id: true },
+  });
+  await fanoutAdminEvent(
+    prisma,
+    event.id,
+    admins.map((a) => a.id),
+    now,
+  );
+}
+
+/** Notify a single student with a polite bilingual account-sharing warning using RISK-07 locking and live push. */
+export async function recordSessionAnomalyWarning(
+  prisma: PrismaClient,
+  studentId: string,
+  now: Date = new Date(),
+): Promise<{ eventId: string }> {
+  const eventKey = `session-anomaly-warn:${studentId}:${crypto.randomUUID()}`;
+  const event = await prisma.notificationEvent.create({
+    data: {
+      eventKey,
+      type: 'ADMIN_ANNOUNCEMENT',
+      customTitleAr: 'تنبيه مهم حول استخدام الحساب',
+      customTitleEn: 'Important notice about your account',
+      customBodyAr:
+        'لاحظنا نشاط دخول غير معتاد من عدة أجهزة متكررة على حسابك. يُرجى العلم أن الحساب شخصي ومخصص لطالب واحد فقط، ومشاركة بيانات الدخول قد تؤدي إلى تجميد الحساب.',
+      customBodyEn:
+        'We noticed unusual login activity from multiple devices on your account. Please remember that your account is personal to one student, and sharing credentials may result in account suspension.',
+      recordedAt: now,
+      occurredAt: now,
+      expiresAt: new Date(now.getTime() + NOTIFICATION_RETENTION_MS),
+      nextAttemptAt: now,
+      audience: { create: { recipientId: studentId } },
+    },
+    select: { id: true },
+  });
+  // materializeNotification already acquires withEntityLocks(['inbox:<studentId>']) internally.
+  await materializeNotification(prisma, event.id, studentId, () => now.getTime());
+  await prisma.notificationEvent.update({
+    where: { id: event.id },
+    data: { deliveryStatus: 'COMPLETED' },
+  });
+  await pushAndMarkDelivered(prisma, studentId);
+  return { eventId: event.id };
+}
+
 /** Notify a student immediately when an admin manually grants or extends course access. */
 export async function recordSubscriptionGranted(
   prisma: PrismaClient,

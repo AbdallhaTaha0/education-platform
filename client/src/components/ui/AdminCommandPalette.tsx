@@ -39,6 +39,7 @@ export function AdminCommandPalette(): JSX.Element | null {
       { id: 'cpn', label: ar ? 'كوبونات الخصم' : 'Discount coupons', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/coupons' },
       { id: 'ann', label: ar ? 'إرسال إعلان جماعي' : 'Broadcast announcement', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/announcements' },
       { id: 'anl', label: ar ? 'الإحصائيات والتصدير' : 'Analytics & exports', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics' },
+      { id: 'sec', label: ar ? 'رادار مشاركة الحسابات والأمان' : 'Account-sharing security radar', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics?focus=security' },
       { id: 'aud', label: ar ? 'سجل التدقيق' : 'Audit log', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/audit' },
     ],
     [ar],

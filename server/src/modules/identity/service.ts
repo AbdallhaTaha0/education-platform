@@ -3,6 +3,9 @@ import type { PrismaClient } from '@prisma/client';
 import type { PlatformCache as Redis } from '../../infra/cache.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { getLogger } from '../../logger.js';
+import { requestStorage } from '../../worker/runtime.js';
+import { evaluateAndAlertSessionAnomaly } from '../platform-ops/session-anomaly-alert.js';
+import type { SessionMeta } from './session-meta.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { pushSessionRevoked } from '../notifications/live-signal.js';
 import { ApiError, ok } from './errors.js';
@@ -152,6 +155,7 @@ async function establishSession(
   role: 'STUDENT' | 'ADMIN',
   csrfToken: string,
   expectedPasswordHash: string,
+  meta?: SessionMeta,
 ): Promise<SessionCookies> {
   const now = nowOf(ctx);
   const timing = newSessionTiming(now);
@@ -166,9 +170,24 @@ async function establishSession(
     refreshSecret: timing.refreshSecret,
     expectedPasswordHash,
     revokePrior: { reason: 'new-login', now: new Date(now) },
+    ...(meta ? { meta } : {}),
   });
   for (const id of revokedIds) {
     await tombstone(ctx, id, user.id);
+  }
+  if (role === 'STUDENT' && revokedIds.length > 0 && typeof ctx.prisma.sessionAnomalyReview?.findUnique === 'function') {
+    const task = evaluateAndAlertSessionAnomaly(
+      ctx.prisma,
+      user.id,
+      user.displayName,
+      new Date(now),
+    ).catch(() => undefined);
+    const workerCtx = requestStorage.getStore()?.ctx;
+    if (workerCtx && typeof workerCtx.waitUntil === 'function') {
+      workerCtx.waitUntil(task);
+    } else {
+      void task;
+    }
   }
   getLogger().info(
     { userId: user.id, sessionId: timing.sessionId, revokedPriorSessions: revokedIds.length },
@@ -234,6 +253,7 @@ export async function register(
   raw: unknown,
   csrfToken: string,
   verifiedGoogleEmail?: string | null,
+  sessionMeta?: SessionMeta,
 ): Promise<SessionCookies> {
   rejectPrivilegeFields(raw);
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as RegisterInput;
@@ -297,6 +317,11 @@ export async function register(
               userId,
               csrfHash: csrfDigest(sessionCsrfToken),
               absoluteExpiresAt: timing.absoluteExpiresAt,
+              deviceClass: sessionMeta?.deviceClass ?? null,
+              deviceSignature: sessionMeta?.deviceSignature ?? null,
+              cfAsn: sessionMeta?.cfAsn ?? null,
+              cfCountry: sessionMeta?.cfCountry ?? null,
+              cfCity: sessionMeta?.cfCity ?? null,
             },
           }),
           ctx.prisma.refreshToken.create({
@@ -342,6 +367,7 @@ export async function login(
   ctx: IdentityContext,
   raw: unknown,
   csrfToken: string,
+  sessionMeta?: SessionMeta,
 ): Promise<SessionCookies> {
   rejectPrivilegeFields(raw);
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as LoginInput;
@@ -420,13 +446,14 @@ export async function login(
     }
   }
   getLogger().info({ userId: user.id }, 'login succeeded');
-  return establishSession(ctx, toSafeUser(user), user.role, issueCsrfToken(), effectivePasswordHash);
+  return establishSession(ctx, toSafeUser(user), user.role, issueCsrfToken(), effectivePasswordHash, sessionMeta);
 }
 
 /** Sign in an existing account using a Google-verified email. Never auto-creates accounts. */
 export async function loginWithGoogle(
   ctx: IdentityContext,
   verifiedEmail: string,
+  sessionMeta?: SessionMeta,
 ): Promise<(SessionCookies & { mustChangePassword: boolean }) | null> {
   const email = normalizeEmail(verifiedEmail);
   const user = await ctx.prisma.user.findUnique({ where: { email } });
@@ -458,6 +485,7 @@ export async function loginWithGoogle(
     user.role,
     issueCsrfToken(),
     user.passwordHash,
+    sessionMeta,
   );
   return { ...session, mustChangePassword: safeUser.mustChangePassword };
 }

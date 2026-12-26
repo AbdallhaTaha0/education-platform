@@ -36,6 +36,7 @@ import {
   type GoogleAuthIntent,
 } from './google-oauth.js';
 import { bindSessionCsrf, getActiveSession, toSafeUser } from './store.js';
+import { extractSessionMeta } from './session-meta.js';
 import { sha256Hex, verifyAccessToken } from './tokens.js';
 import {
   anonymizeStudent,
@@ -278,7 +279,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
       intent = result.intent;
       next = result.next;
       if (intent === 'login') {
-        const session = await loginWithGoogle(ctx, result.email);
+        const session = await loginWithGoogle(ctx, result.email, extractSessionMeta(req));
         if (!session) {
           // Unknown account: never auto-create; keep verified-email cookie so Register pre-fills it.
           setCookies(res, result.cookies);
@@ -339,7 +340,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
       const verifiedEmail = ctx.auth.googleOAuth
         ? readVerifiedGoogleEmail(ctx.auth, req.headers.cookie)
         : null;
-      const result = await register(ctx, req.body, csrfToken, verifiedEmail);
+      const result = await register(ctx, req.body, csrfToken, verifiedEmail, extractSessionMeta(req));
       if (ctx.auth.googleOAuth) result.cookies.push(clearGoogleVerifiedCookie(flagsOf(ctx)));
       setCookies(res, result.cookies);
       res.status(201).json(ok({ user: result.user }));
@@ -354,7 +355,7 @@ export function createAuthRouter(ctx: IdentityContext): Router {
     asyncRoute(async (req, res) => {
       const cookies = parseCookies(req.headers.cookie);
       const csrfToken = cookies[CSRF_COOKIE] ?? '';
-      const result = await login(ctx, req.body, csrfToken);
+      const result = await login(ctx, req.body, csrfToken, extractSessionMeta(req));
       setCookies(res, result.cookies);
       res.status(200).json(ok({ user: result.user }));
     }),

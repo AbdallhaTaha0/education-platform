@@ -11,6 +11,7 @@ import { createPreviewRouter } from './preview.js';
 import { createExportsRouter } from './exports.js';
 import { createAtRiskRouter } from './at-risk.js';
 import { createReferralsRouter } from './referrals.js';
+import { createSessionAnomalyRouter } from './session-anomaly.js';
 
 export {
   mapAnnouncementSchoolYear,
@@ -36,6 +37,7 @@ export function createPlatformOpsRouter(deps: {
   router.use(createExportsRouter(prisma));
   router.use(createAtRiskRouter(prisma));
   router.use(createReferralsRouter(prisma));
+  router.use(createSessionAnomalyRouter(prisma));
 
   return router;
 }

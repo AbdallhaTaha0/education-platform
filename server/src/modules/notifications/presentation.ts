@@ -82,6 +82,12 @@ const COPY: Record<
     bodyAr: 'اتغيّرت كلمة المرور بتاعة حسابك. لو مش إنت اللي غيّرتها، كلّم الدعم فورًا.',
     bodyEn: 'Your account password was changed. If you did not make this change, contact support immediately.',
   },
+  SESSION_ANOMALY_DETECTED: {
+    titleAr: 'تنبيه أمان: نشاط دخول غير معتاد',
+    titleEn: 'Security alert: unusual login activity',
+    bodyAr: 'تم رصد عدة أجهزة أو جلسات متكررة لحساب طالب. اضغط لمراجعة السجل.',
+    bodyEn: 'Multiple devices or repeated session kicks detected for a student account. Click to inspect timeline.',
+  },
 };
 
 export interface PresentationRow {
@@ -107,6 +113,13 @@ export interface PresentationRow {
 
 const SUBMISSION_EVENT_KEY = /^assessment:submission:([0-9a-f-]{36}):(?:submitted|reviewed:\d+)$/i;
 const RECHARGE_EVENT_KEY = /^recharge:([0-9a-f-]{36}):submitted$/i;
+const ANOMALY_EVENT_KEY = /^session-anomaly:([0-9a-f-]{36}):\d{4}-\d{2}-\d{2}$/i;
+
+export function anomalyStudentIdFromEventKey(eventKey: string | undefined): string | null {
+  if (!eventKey) return null;
+  const match = ANOMALY_EVENT_KEY.exec(eventKey);
+  return match ? match[1]! : null;
+}
 
 export function submissionIdFromEventKey(eventKey: string | undefined): string | null {
   if (!eventKey) return null;
@@ -138,9 +151,15 @@ export function presentNotification(
   const slug = event.courseId === null ? undefined : publicCourses.get(event.courseId);
   const submissionId = submissionIdFromEventKey(event.eventKey);
   const rechargeRequestId = rechargeIdFromEventKey(event.eventKey);
+  const anomalyStudentId = anomalyStudentIdFromEventKey(event.eventKey);
   const reviewTarget = submissionId ? submissionTargets?.get(submissionId) : undefined;
   const target =
-    event.type === 'RECHARGE_SUBMITTED'
+    event.type === 'SESSION_ANOMALY_DETECTED'
+      ? {
+          kind: 'ADMIN_SESSION_ANOMALY' as const,
+          ...(anomalyStudentId ? { studentId: anomalyStudentId } : {}),
+        }
+      : event.type === 'RECHARGE_SUBMITTED'
       ? {
           kind: 'ADMIN_RECHARGE' as const,
           ...(rechargeRequestId ? { requestId: rechargeRequestId } : {}),
@@ -190,7 +209,8 @@ export function presentNotification(
   const copy =
     event.type === 'ADMIN_ANNOUNCEMENT' ||
     event.type === 'RECHARGE_SUBMITTED' ||
-    event.type === 'SUBSCRIPTION_GRANTED'
+    event.type === 'SUBSCRIPTION_GRANTED' ||
+    event.type === 'SESSION_ANOMALY_DETECTED'
       ? {
           titleAr: event.customTitleAr || baseCopy.titleAr,
           titleEn: event.customTitleEn || baseCopy.titleEn,

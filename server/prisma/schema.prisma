@@ -85,6 +85,7 @@ model User {
   referralCode ReferralCode?
   referralsSent ReferralReward[] @relation("ReferralReferrer")
   referralReceived ReferralReward? @relation("ReferralReferred")
+  sessionAnomalyReview SessionAnomalyReview?
 
   @@index([role])
 }
@@ -102,9 +103,15 @@ model AuthSession {
   createdAt         DateTime       @default(now())
   revokedAt         DateTime?
   revokeReason      String?
+  deviceClass       String?
+  deviceSignature   String?
+  cfAsn             Int?
+  cfCountry         String?
+  cfCity            String?
   refreshTokens     RefreshToken[]
 
   @@index([userId])
+  @@index([userId, createdAt])
   @@index([userId, revokedAt])
   @@index([revokedAt])
   @@index([absoluteExpiresAt])
@@ -1021,6 +1028,7 @@ enum NotificationType {
   ASSESSMENT_REJECTED
   ADMIN_ANNOUNCEMENT
   PASSWORD_CHANGED
+  SESSION_ANOMALY_DETECTED
 }
 
 enum NotificationDeliveryStatus {
@@ -1329,4 +1337,19 @@ model ReferralReward {
 
   @@index([referrerId, status])
   @@index([referredStudentId])
+}
+
+/// Admin review, dismissal/snooze, warning, and alert-cooldown state for
+/// sequential account-sharing anomaly detection.
+model SessionAnomalyReview {
+  studentId      String    @id
+  student        User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  dismissedUntil DateTime?
+  lastWarnedAt   DateTime?
+  lastAlertedAt  DateTime?
+  note           String?
+  updatedById    String
+  updatedAt      DateTime  @updatedAt
+
+  @@index([dismissedUntil])
 }

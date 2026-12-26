@@ -60,6 +60,11 @@ export function notificationHref(item: NotificationItem): string | null {
       ? `#/admin/recharge?request=${encodeURIComponent(item.target.requestId)}`
       : '#/admin/recharge';
   }
+  if (item.target?.kind === 'ADMIN_SESSION_ANOMALY') {
+    return item.target.studentId && UUID_RE.test(item.target.studentId)
+      ? `#/admin/analytics?anomalyStudent=${encodeURIComponent(item.target.studentId)}`
+      : '#/admin/analytics';
+  }
   if (
     item.target?.kind === 'STUDENT_ASSESSMENT' &&
     UUID_RE.test(item.target.assessmentId)

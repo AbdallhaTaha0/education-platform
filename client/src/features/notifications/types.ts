@@ -11,7 +11,8 @@ export type NotificationType =
   | 'ASSESSMENT_APPROVED'
   | 'ASSESSMENT_REJECTED'
   | 'ADMIN_ANNOUNCEMENT'
-  | 'PASSWORD_CHANGED';
+  | 'PASSWORD_CHANGED'
+  | 'SESSION_ANOMALY_DETECTED';
 export interface NotificationItem {
   id: string;
   type: NotificationType;
@@ -28,6 +29,7 @@ export interface NotificationItem {
   target:
     | { kind: 'WALLET' }
     | { kind: 'ADMIN_RECHARGE'; requestId?: string }
+    | { kind: 'ADMIN_SESSION_ANOMALY'; studentId?: string }
     | { kind: 'COURSE_OFFER'; slug: string }
     | { kind: 'COURSE_LEARN'; slug: string; lessonId?: string }
     | { kind: 'STUDENT_ASSESSMENT'; assessmentId: string }

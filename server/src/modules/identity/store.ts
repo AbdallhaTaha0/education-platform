@@ -3,6 +3,7 @@ import { withEntityLocks } from '../../infra/locks-do.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
 import { ApiError } from './errors.js';
 import { verifySessionCsrf } from './csrf.js';
+import type { SessionMeta } from './session-meta.js';
 import {
   REFRESH_ABSOLUTE_TTL_SEC,
   generateRefreshSecret,
@@ -58,8 +59,16 @@ export async function createSessionFamily(
     refreshSecret: string;
     expectedPasswordHash?: string;
     revokePrior?: { reason: string; now: Date };
+    meta?: Partial<SessionMeta>;
   },
 ): Promise<string[]> {
+  const sessionMetaData = {
+    deviceClass: input.meta?.deviceClass ?? null,
+    deviceSignature: input.meta?.deviceSignature ?? null,
+    cfAsn: input.meta?.cfAsn ?? null,
+    cfCountry: input.meta?.cfCountry ?? null,
+    cfCity: input.meta?.cfCity ?? null,
+  };
   if (input.expectedPasswordHash !== undefined) {
     return withEntityLocks([`user:${input.userId}`], async () => {
       return prisma.$transaction(async (tx) => {
@@ -76,6 +85,7 @@ export async function createSessionFamily(
             userId: input.userId,
             csrfHash: input.csrfHash,
             absoluteExpiresAt: input.absoluteExpiresAt,
+            ...sessionMetaData,
           },
         });
         await tx.refreshToken.create({
@@ -116,6 +126,7 @@ export async function createSessionFamily(
         userId: input.userId,
         csrfHash: input.csrfHash,
         absoluteExpiresAt: input.absoluteExpiresAt,
+        ...sessionMetaData,
       },
     }),
     prisma.refreshToken.create({

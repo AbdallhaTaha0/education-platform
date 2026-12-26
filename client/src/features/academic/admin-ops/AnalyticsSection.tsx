@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../../auth';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { AtRiskRadarPanel } from '../AtRiskRadarPanel';
+import { SessionAnomalyRadarPanel } from '../SessionAnomalyRadarPanel';
 import { AnalyticsChartsAndBreakdown } from './AnalyticsChartsAndBreakdown';
 import { AnalyticsToolbarAndKpis } from './AnalyticsToolbarAndKpis';
 import { type AnalyticsPayload } from './types';
@@ -134,11 +135,12 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
             maxMonth={metrics.maxMonth}
             maxCourseStudents={metrics.maxCourseStudents}
           />
-          <div className="mt-8">
-            <AtRiskRadarPanel />
-          </div>
         </div>
       ) : null}
+      <div className="mt-8 space-y-8">
+        <SessionAnomalyRadarPanel />
+        <AtRiskRadarPanel />
+      </div>
     </>
   );
 }

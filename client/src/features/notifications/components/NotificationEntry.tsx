@@ -45,6 +45,9 @@ function itemActionLabel(item: NotificationItem, lang: 'ar' | 'en'): string {
         ? 'مراجعة طلبات الشحن'
         : 'Review recharges';
   }
+  if (item.target?.kind === 'ADMIN_SESSION_ANOMALY') {
+    return lang === 'ar' ? 'مراجعة سجل الدخول' : 'Inspect session timeline';
+  }
   if (item.target?.kind === 'ADMIN_ASSESSMENTS') {
     return lang === 'ar' ? 'افتح الحل للمراجعة' : 'Review submission';
   }

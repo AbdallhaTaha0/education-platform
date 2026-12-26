@@ -144,6 +144,12 @@ export async function anonymizeStudent(
         });
       }
 
+      if (tx.sessionAnomalyReview?.deleteMany) {
+        await tx.sessionAnomalyReview.deleteMany({
+          where: { studentId },
+        });
+      }
+
       if (tx.playbackReference?.updateMany) {
         await tx.playbackReference.updateMany({
           where: { studentId, provider: 'NO_DRM', status: 'ACTIVE' },

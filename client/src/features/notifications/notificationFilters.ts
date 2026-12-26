@@ -93,6 +93,9 @@ export function getNotificationCtaLabel(
         ? 'مراجعة طلبات الشحن'
         : 'Review recharges';
   }
+  if (item.target?.kind === 'ADMIN_SESSION_ANOMALY') {
+    return lang === 'ar' ? 'مراجعة سجل الدخول' : 'Inspect session timeline';
+  }
   if (item.target?.kind === 'ADMIN_ASSESSMENTS') {
     return lang === 'ar' ? 'مراجعة الحلول' : 'Review submissions';
   }

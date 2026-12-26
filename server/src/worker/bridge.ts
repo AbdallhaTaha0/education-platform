@@ -93,8 +93,23 @@ export async function dispatchExpress(
     req.url = pathAndQuery;
     req.headers = {};
     request.headers.forEach((value, key) => {
-      req.headers[key.toLowerCase()] = value;
+      const lower = key.toLowerCase();
+      // Never trust client-supplied internal Cloudflare metadata headers.
+      if (lower.startsWith('x-fayq-cf-')) return;
+      req.headers[lower] = value;
     });
+    const cf = (request as Request & { cf?: { asn?: unknown; country?: unknown; city?: unknown } }).cf;
+    if (cf && typeof cf === 'object') {
+      if (typeof cf.asn === 'number' && Number.isInteger(cf.asn) && cf.asn > 0) {
+        req.headers['x-fayq-cf-asn'] = String(cf.asn);
+      }
+      if (typeof cf.country === 'string' && cf.country.trim().length > 0) {
+        req.headers['x-fayq-cf-country'] = cf.country.trim().slice(0, 8);
+      }
+      if (typeof cf.city === 'string' && cf.city.trim().length > 0) {
+        req.headers['x-fayq-cf-city'] = cf.city.trim().slice(0, 64);
+      }
+    }
     if (bodyBuf.length > 0 && !req.headers['content-length']) {
       req.headers['content-length'] = String(bodyBuf.length);
     }
