@@ -6,7 +6,7 @@
  * is fixed by the owner; the Arabic interface shows a natural Arabic rendering.
  */
 import { describe, expect, it } from 'vitest';
-import { PRODUCT_NAME, SLOGAN_AR, SLOGAN_EN, brandFor, documentTitleFor } from './brand';
+import { PRODUCT_NAME, SLOGAN_AR, SLOGAN_EN, SOCIAL_ACCOUNTS, SOCIAL_SAME_AS_URLS, brandFor, documentTitleFor } from './brand';
 import { routeDocumentTitle } from './pageTitles';
 import { ar } from './locales/ar';
 import { en } from './locales/en';
@@ -103,6 +103,29 @@ describe('document titles', () => {
       const titleAr = routeDocumentTitle('ar', route, ar as unknown as Record<string, string>);
       expect(titleEn, `en title for ${route}`).toContain('FAYQ');
       expect(titleAr, `ar title for ${route}`).toContain('FAYQ');
+    }
+  });
+});
+
+describe('official social media accounts', () => {
+  it('exposes all four official channels with clean HTTPS URLs and WCAG 2.5.3 labels', () => {
+    expect(SOCIAL_ACCOUNTS.map((a) => a.id)).toEqual(['youtube', 'instagram', 'facebook', 'tiktok']);
+    for (const account of SOCIAL_ACCOUNTS) {
+      const parsed = new URL(account.href);
+      expect(parsed.protocol).toBe('https:');
+      expect(parsed.search).toBe('');
+      expect(account.ariaAr.startsWith(account.nameAr)).toBe(true);
+      expect(account.ariaEn.startsWith(account.nameEn)).toBe(true);
+    }
+  });
+
+  it('publishes only permanent canonical profile URLs in SEO sameAs (no temporary /share/ or short links)', () => {
+    expect(SOCIAL_SAME_AS_URLS).toEqual([
+      'https://www.instagram.com/fayqedu',
+      'https://www.tiktok.com/@fayqedu',
+    ]);
+    for (const url of SOCIAL_SAME_AS_URLS) {
+      expect(url).not.toMatch(/\/share\/|youtu\.be|vm\.tiktok\.com|fb\.watch/i);
     }
   });
 });

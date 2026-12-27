@@ -73,3 +73,72 @@ export function documentTitleFor(lang: BrandLang, section?: string): string {
     ? `${base.name} — ${base.tagline}`
     : `${section} | ${base.name}`;
 }
+
+export type SocialPlatformId = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
+
+export interface SocialAccount {
+  id: SocialPlatformId;
+  nameAr: string;
+  nameEn: string;
+  handle: string;
+  href: string;
+  /** Accessible label for icon-only links (always starts with platform name for WCAG 2.5.3). */
+  ariaAr: string;
+  ariaEn: string;
+  /** True only for permanent canonical profile URLs safe to publish in Google JSON-LD `sameAs`. */
+  canonicalForSeo: boolean;
+}
+
+/**
+ * Official FAYQ social channels (query/tracking params stripped).
+ * All four render in Footer, About, and Support; only permanent canonical URLs
+ * (`canonicalForSeo: true`) are emitted in EducationalOrganization JSON-LD `sameAs`.
+ */
+export const SOCIAL_ACCOUNTS: readonly SocialAccount[] = [
+  {
+    id: 'youtube',
+    nameAr: 'يوتيوب',
+    nameEn: 'YouTube',
+    handle: 'FAYQ',
+    // Temporary handle URL (renaming in 14 days) — swap to permanent /channel/UC... URL and flip canonicalForSeo to true.
+    href: 'https://www.youtube.com/@seifwaled_789',
+    ariaAr: 'يوتيوب — FAYQ (يفتح في تبويب جديد)',
+    ariaEn: 'YouTube — FAYQ (opens in a new tab)',
+    canonicalForSeo: false,
+  },
+  {
+    id: 'instagram',
+    nameAr: 'إنستجرام',
+    nameEn: 'Instagram',
+    handle: '@fayqedu',
+    href: 'https://www.instagram.com/fayqedu',
+    ariaAr: 'إنستجرام — @fayqedu (يفتح في تبويب جديد)',
+    ariaEn: 'Instagram — @fayqedu (opens in a new tab)',
+    canonicalForSeo: true,
+  },
+  {
+    id: 'facebook',
+    nameAr: 'فيسبوك',
+    nameEn: 'Facebook',
+    handle: 'FAYQ',
+    // Temporary mobile /share/ wrapper — swap to permanent facebook.com/<username> URL and flip canonicalForSeo to true.
+    href: 'https://www.facebook.com/share/18sD6kWD94/',
+    ariaAr: 'فيسبوك — FAYQ (يفتح في تبويب جديد)',
+    ariaEn: 'Facebook — FAYQ (opens in a new tab)',
+    canonicalForSeo: false,
+  },
+  {
+    id: 'tiktok',
+    nameAr: 'تيك توك',
+    nameEn: 'TikTok',
+    handle: '@fayqedu',
+    href: 'https://www.tiktok.com/@fayqedu',
+    ariaAr: 'تيك توك — @fayqedu (يفتح في تبويب جديد)',
+    ariaEn: 'TikTok — @fayqedu (opens in a new tab)',
+    canonicalForSeo: true,
+  },
+] as const;
+
+export const SOCIAL_SAME_AS_URLS: readonly string[] = SOCIAL_ACCOUNTS.filter(
+  (account) => account.canonicalForSeo,
+).map((account) => account.href);

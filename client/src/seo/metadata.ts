@@ -5,6 +5,7 @@ import { getHomeFaqs } from '../features/home/faqData';
 import { routeDocumentTitle } from '../pageTitles';
 import { ar } from '../locales/ar';
 import { en } from '../locales/en';
+import { SOCIAL_SAME_AS_URLS } from '../brand';
 import hero640 from '../assets/fayq-founders-640.webp';
 import hero from '../assets/fayq-founders-1280.webp';
 import hero1920 from '../assets/fayq-founders-1920.webp';
@@ -175,6 +176,7 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
           logo: data!.origin + '/favicon.svg',
           description,
           areaServed: { '@type': 'Country', name: 'Egypt' },
+          sameAs: [...SOCIAL_SAME_AS_URLS],
           knowsAbout: ['Programming', 'AI', 'Computer Science', 'Coding Education', 'البرمجة', 'تعلم البرمجة', 'فايق'],
         },
         {

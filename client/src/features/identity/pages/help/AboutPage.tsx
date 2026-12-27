@@ -2,6 +2,7 @@ import { publicHref } from '../../../../seo/paths';
 import { useLang } from '../../../../i18n';
 import { Card, Container } from '../../../../components/ui/Card';
 import { IconArrowEnd } from '../../../../components/ui/Icons';
+import { SocialLinks } from '../../../../components/ui/SocialLinks';
 
 export function AboutPage(): JSX.Element {
   const { lang } = useLang();
@@ -66,6 +67,7 @@ export function AboutPage(): JSX.Element {
                 ? 'تعمل منصة FAYQ عبر الإنترنت في جمهورية مصر العربية (القاهرة، مصر — دون مقر لاستقبال الزوار). لأي استفسار، تواصل معنا عبر صفحة المساعدة والدعم.'
                 : 'FAYQ operates online across Egypt (Cairo, Egypt — online-only with no walk-in office). For inquiries, reach our team through the Help & Support page.'}
             </p>
+            <SocialLinks variant="icons" showLabel className="pt-2" />
           </section>
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
             <a

@@ -7,8 +7,9 @@ import type { PublicContact } from '../SupportSettings';
 import { useLang } from '../../../../i18n';
 import { useCodingIde } from '../../../../features';
 import { Card, Container } from '../../../../components/ui/Card';
-import { IconArrowEnd, IconLock, IconShield, IconSpark, IconWallet } from '../../../../components/ui/Icons';
+import { IconArrowEnd, IconLock, IconShare, IconShield, IconSpark, IconWallet } from '../../../../components/ui/Icons';
 import { Loading, Notice } from '../../../../components/ui/Notice';
+import { SocialLinks } from '../../../../components/ui/SocialLinks';
 
 type TopicKind = 'wallet' | 'locked' | 'ide';
 
@@ -266,6 +267,21 @@ export function SupportPage(): JSX.Element {
             </Card>
           ))}
         </div>
+
+        <Card className="mt-6 rounded-2xl !p-5 sm:!p-6">
+          <h2 className="flex items-center gap-2.5 text-lg font-extrabold text-ink">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-elevated text-primary-strong">
+              <IconShare size={17} />
+            </span>
+            <span>{ar ? 'تابع FAYQ على منصات التواصل' : 'Follow FAYQ on social media'}</span>
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted">
+            {ar
+              ? 'شروحات سريعة، أخبار الدورات، ومحتوى تعليمي مستمر على قنواتنا الرسمية.'
+              : 'Quick explanations, course announcements, and study tips across our official channels.'}
+          </p>
+          <SocialLinks variant="cards" className="mt-4" />
+        </Card>
       </main>
     </Container>
   );
