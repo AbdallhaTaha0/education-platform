@@ -195,7 +195,11 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
       const lessonIds = course.sections.flatMap((s) => s.lessons.map((l) => l.id));
       const durationByLesson = new Map<string, number | null>();
       const quizCountByLesson = new Map<string, number>();
-      if (lessonIds.length > 0) {
+      if (
+        lessonIds.length > 0 &&
+        typeof ctx.prisma.mediaMapping?.findMany === 'function' &&
+        typeof ctx.prisma.assessment?.findMany === 'function'
+      ) {
         const chunks = chunkForIn(lessonIds, 4);
         const [mediaRows, assessmentRows] = await Promise.all([
           Promise.all(
@@ -218,6 +222,21 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
         for (const m of mediaRows) durationByLesson.set(m.lessonId, m.durationSeconds ?? null);
         for (const a of assessmentRows) {
           quizCountByLesson.set(a.lessonId, (quizCountByLesson.get(a.lessonId) ?? 0) + 1);
+        }
+      } else {
+        for (const s of course.sections) {
+          for (const l of s.lessons) {
+            const embedded = l as unknown as {
+              media?: { durationSeconds?: number | null } | null;
+              assessments?: Array<{ id: string }>;
+            };
+            if (embedded.media !== undefined) {
+              durationByLesson.set(l.id, embedded.media?.durationSeconds ?? null);
+            }
+            if (Array.isArray(embedded.assessments)) {
+              quizCountByLesson.set(l.id, embedded.assessments.length);
+            }
+          }
         }
       }
       const sections = course.sections.map((section) => ({

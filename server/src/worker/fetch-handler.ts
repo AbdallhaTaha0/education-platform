@@ -135,27 +135,34 @@ export async function handleWorkerFetch(
       const headers = new Headers(response.headers);
       let responseBody: ConstructorParameters<typeof Response>[0] = response.body;
       let responseStatus = response.status;
+      const r2Key = headers.get('x-fayq-r2-key');
+      headers.delete('x-fayq-r2-key');
       if (isStreamableResourceDownload && response.status === 200) {
-        const r2Key = headers.get('x-fayq-r2-key');
-        headers.delete('x-fayq-r2-key');
         const mediaBucket = env.MEDIA_BUCKET as
           | { get(key: string): Promise<{ body: ConstructorParameters<typeof Response>[0]; size?: number } | null> }
           | undefined;
         if (r2Key && mediaBucket) {
-          const obj = await mediaBucket.get(r2Key);
+          let obj: { body: ConstructorParameters<typeof Response>[0]; size?: number } | null = null;
+          try {
+            obj = await mediaBucket.get(r2Key);
+          } catch {
+            obj = null;
+          }
           if (!obj) {
+            const errHeaders: Record<string, string> = {
+              'content-type': 'application/json; charset=utf-8',
+              'cache-control': 'no-store',
+              'x-robots-tag': 'noindex',
+              'x-content-type-options': 'nosniff',
+            };
+            if (url.protocol === 'https:') {
+              errHeaders['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
+            }
             return new Response(
               JSON.stringify({
                 error: { code: 'MATERIAL_STORAGE_UNAVAILABLE', message: 'Material file unavailable.' },
               }),
-              {
-                status: 503,
-                headers: {
-                  'content-type': 'application/json; charset=utf-8',
-                  'cache-control': 'no-store',
-                  'x-content-type-options': 'nosniff',
-                },
-              },
+              { status: 503, headers: errHeaders },
             );
           }
           headers.delete('content-length');

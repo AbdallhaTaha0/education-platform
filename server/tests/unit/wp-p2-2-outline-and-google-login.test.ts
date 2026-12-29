@@ -231,11 +231,9 @@ describe('WP-P2-2: Public course outline (OD-1 = A)', () => {
     const queryArg = (findUnique.mock.calls as unknown as Array<Array<{ where: { slug: string }; select: { sections: { select: { lessons: { select: Record<string, unknown> } } } } }>>)[0]![0]!;
     expect(queryArg.where.slug).toBe('intro-python');
     const lessonSelect = queryArg.select.sections.select.lessons.select;
-    expect(lessonSelect['media']).toEqual({ select: { durationSeconds: true } });
-    expect(lessonSelect['assessments']).toEqual({
-      where: { status: 'PUBLISHED' },
-      select: { id: true },
-    });
+    // Nested media/assessments are loaded via D1-safe chunkForIn queries (avoiding D1 100-param crash on >98 lessons).
+    expect(lessonSelect['media']).toBeUndefined();
+    expect(lessonSelect['assessments']).toBeUndefined();
     expect(lessonSelect['resources']).toBeUndefined();
   });
 
