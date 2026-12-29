@@ -29,6 +29,13 @@ export function renderPublicPage(data: PublicPageData): { body: string; head: st
       {meta.image ? (
         <>
           <meta property="og:image" content={meta.image} />
+          {meta.imageAlt ? <meta property="og:image:alt" content={meta.imageAlt} /> : null}
+          {meta.imageDimensions ? (
+            <>
+              <meta property="og:image:width" content={meta.imageDimensions.width} />
+              <meta property="og:image:height" content={meta.imageDimensions.height} />
+            </>
+          ) : null}
           <meta name="twitter:image" content={meta.image} />
         </>
       ) : null}
@@ -47,9 +54,10 @@ export function renderPublicPage(data: PublicPageData): { body: string; head: st
       ) : null}
     </>,
   ) + (meta.preloadImage
-    ? '<link rel="preload" as="image" href="' + escapeAttribute(meta.preloadImage.href) +
-      '" imagesrcset="' + escapeAttribute(meta.preloadImage.srcSet) +
-      '" imagesizes="' + escapeAttribute(meta.preloadImage.sizes) + '" fetchpriority="high">'
+    ? '<link rel="preload" as="image" href="' + escapeAttribute(meta.preloadImage.href) + '"' +
+      (meta.preloadImage.srcSet ? ' imagesrcset="' + escapeAttribute(meta.preloadImage.srcSet) + '"' : '') +
+      (meta.preloadImage.sizes ? ' imagesizes="' + escapeAttribute(meta.preloadImage.sizes) + '"' : '') +
+      ' fetchpriority="high">'
     : '');
   const body = renderToString(<PublicDataProvider data={data}><PublicSsrApp /></PublicDataProvider>);
   return { body, head };

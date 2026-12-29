@@ -39,6 +39,7 @@ export function PlayerSettingsSheet({
           </p>
           <button
             type="button"
+            data-dialog-initial
             onClick={onClose}
             aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
             className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-control text-xs font-bold text-muted hover:bg-interactive hover:text-ink"

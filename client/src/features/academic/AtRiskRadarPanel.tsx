@@ -37,20 +37,24 @@ export function AtRiskRadarPanel({
   const onTotalChangeRef = useRef(onTotalChange);
   onTotalChangeRef.current = onTotalChange;
 
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await apiFetch<{ data: { inactiveDays: number; total: number; items: AtRiskItem[] } }>(
         `/admin/ops/at-risk-students?inactiveDays=${inactiveDays}&limit=50`,
       );
+      if (seq !== loadSeqRef.current) return;
       setItems(res.data.items);
       setTotal(res.data.total);
       onTotalChangeRef.current?.(res.data.total);
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setError(ar ? 'تعذّر تحميل قائمة الطلاب المعرّضين للانقطاع.' : 'Could not load at-risk students.');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [inactiveDays, ar]);
 

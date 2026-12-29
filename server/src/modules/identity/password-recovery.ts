@@ -320,10 +320,10 @@ export async function requestPasswordReset(
 
   const user = await ctx.prisma.user.findUnique({
     where: normalized.kind === 'email' ? { email: normalized.value } : { phone: normalized.value },
-    select: { id: true, email: true, displayName: true },
+    select: { id: true, email: true, displayName: true, disabledAt: true },
   });
 
-  if (!user) {
+  if (!user || Boolean(user.disabledAt)) {
     return { ok: true };
   }
 
@@ -415,9 +415,14 @@ export async function confirmPasswordReset(
 
   const tokenRow = await ctx.prisma.passwordResetToken.findUnique({
     where: { tokenHash },
-    include: { user: { select: { id: true, email: true, displayName: true } } },
+    include: { user: { select: { id: true, email: true, displayName: true, disabledAt: true } } },
   });
-  if (!tokenRow || tokenRow.usedAt !== null || tokenRow.expiresAt <= now) {
+  if (
+    !tokenRow ||
+    tokenRow.usedAt !== null ||
+    tokenRow.expiresAt <= now ||
+    Boolean(tokenRow.user.disabledAt)
+  ) {
     throw new ApiError(400, 'RESET_TOKEN_INVALID', 'Reset link is invalid or has expired.');
   }
 
@@ -425,6 +430,15 @@ export async function confirmPasswordReset(
 
   const revokedIds = await withEntityLocks([`user:${tokenRow.userId}`], () =>
     ctx.prisma.$transaction(async (tx) => {
+      if (typeof tx.user?.findUnique === 'function') {
+        const currentUser = await tx.user.findUnique({
+          where: { id: tokenRow.userId },
+          select: { disabledAt: true },
+        });
+        if (Boolean(currentUser?.disabledAt)) {
+          throw new ApiError(400, 'RESET_TOKEN_INVALID', 'Reset link is invalid or has expired.');
+        }
+      }
       const consumed = await tx.passwordResetToken.updateMany({
         where: { id: tokenRow.id, usedAt: null, expiresAt: { gt: now } },
         data: { usedAt: now },

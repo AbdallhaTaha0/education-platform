@@ -135,6 +135,9 @@ export async function uploadResource(deps: MaterialsDeps, lessonId: string, inpu
           await tx.auditEvent.create({ data: { actorUserId: actorId, action: 'RESOURCE_UPLOADED', entityType: 'Lesson', entityId: lessonId, metadata: { resourceId: id } } });
         } catch (err) {
           await tx.lessonResource.deleteMany({ where: { id } }).catch(() => undefined);
+          await tx.materialObject
+            .updateMany({ where: { storageKey, state: 'LIVE' }, data: { state: 'DELETE' } })
+            .catch(() => undefined);
           throw err;
         }
       }),

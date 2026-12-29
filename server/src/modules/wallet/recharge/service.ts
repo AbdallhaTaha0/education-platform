@@ -154,7 +154,7 @@ export async function submitRecharge(
     await prisma.materialObject.create({
       data: { storageKey, state: 'PENDING' },
     });
-    await storage.putObject(storageKey, Uint8Array.from(proof.bytes), proof.mime);
+    await storage.putObject(storageKey, proof.bytes, proof.mime);
   }
 
   try {

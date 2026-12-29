@@ -12,28 +12,50 @@ import hero1920 from '../assets/fayq-founders-1920.webp';
 
 export const homeHeroImage = hero;
 export const homeHeroImageSrcSet = `${hero640} 640w, ${hero} 1280w, ${hero1920} 1920w`;
-export const homeHeroImageSizes = '(max-width: 640px) calc(100vw - 32px), (max-width: 1024px) calc(100vw - 48px), 1200px';
+export const homeHeroImageSizes = '(max-width: 640px) calc(100vw - 32px), (max-width: 960px) 640px, 600px';
 
-function publicImage(origin: string, coverUrl?: string | null, courseId?: string): string {
+function normalizeMetaDescription(raw: string, maxLength = 160): string {
+  const collapsed = raw.replace(/\s+/g, ' ').trim();
+  if (collapsed.length <= maxLength) return collapsed;
+  const sliced = collapsed.slice(0, maxLength - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(maxLength * 0.6) ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[.,;:—–-]+$/, '').trimEnd()}…`;
+}
+
+function publicImage(
+  origin: string,
+  coverUrl?: string | null,
+  entityId?: string,
+  kind: 'courses' | 'packages' = 'courses',
+): { url: string; isHero: boolean } {
   if (coverUrl) {
     try {
       const cover = new URL(coverUrl, origin);
       const version = cover.searchParams.get('v');
+      const packagePath = /^\/catalog\/packages\/([0-9a-f-]{36})\/cover$/i.exec(cover.pathname);
       const coursePath = /^\/catalog\/courses\/([0-9a-f-]{36})\/cover$/i.exec(cover.pathname);
+      const matchesEntity =
+        kind === 'packages'
+          ? packagePath?.[1]?.toLowerCase() === entityId?.toLowerCase() || Boolean(coursePath)
+          : coursePath?.[1]?.toLowerCase() === entityId?.toLowerCase();
       if (
         cover.origin === origin &&
-        coursePath?.[1]?.toLowerCase() === courseId?.toLowerCase() &&
+        matchesEntity &&
         cover.searchParams.size === 1 &&
         version &&
         /^[0-9a-f-]{36}$/i.test(version)
       ) {
-        return new URL(`/api${cover.pathname}?v=${encodeURIComponent(version)}`, origin).href;
+        return {
+          url: new URL(`/api${cover.pathname}?v=${encodeURIComponent(version)}`, origin).href,
+          isHero: false,
+        };
       }
     } catch {
-      // Fall back to the public brand image if a course cover URL is malformed.
+      // Fall back to the public brand image if a cover URL is malformed.
     }
   }
-  return new URL(hero, origin).href;
+  return { url: new URL(hero, origin).href, isHero: true };
 }
 
 const copy = {
@@ -122,9 +144,10 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
   const title = item
     ? (lang === 'ar' ? item.titleAr : item.titleEn) + ' | FAYQ'
     : (base?.[0] ?? routeDocumentTitle(lang, route, lang === 'ar' ? ar : en));
-  const description = item
+  const rawDescription = item
     ? (lang === 'ar' ? item.titleAr + ' — ' + item.descriptionAr : item.titleEn + ' — ' + item.descriptionEn)
     : (base?.[1] ?? (lang === 'ar' ? 'حسابك على FAYQ.' : 'Your account workspace on FAYQ.'));
+  const description = item ? normalizeMetaDescription(rawDescription) : rawDescription;
   const publicPage = ['home', 'courses', 'course-detail', 'package', 'support', 'about', 'delivery', 'terms', 'privacy', 'refunds'].includes(route);
   const valid =
     data?.page === route &&
@@ -140,13 +163,19 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
         url: data!.origin + '/' + language + path.slice(3),
       }))
     : [];
-  const image = data?.origin
+  const resolvedImage = data?.origin
     ? publicImage(
         data.origin,
-        route === 'course-detail' ? course?.coverUrl : undefined,
-        route === 'course-detail' ? course?.id : undefined,
+        route === 'course-detail' ? course?.coverUrl : route === 'package' ? pkg?.coverUrl : undefined,
+        route === 'course-detail' ? course?.id : route === 'package' ? pkg?.id : undefined,
+        route === 'package' ? 'packages' : 'courses',
       )
     : undefined;
+  const image = resolvedImage?.url;
+  const imageAlt = item
+    ? (lang === 'ar' ? item.titleAr : item.titleEn)
+    : (lang === 'ar' ? 'منصة فايق (FAYQ) لتعليم البرمجة والذكاء الاصطناعي' : 'FAYQ — Online Programming & AI Education');
+  const imageDimensions = resolvedImage?.isHero ? { width: '1280', height: '720' } : undefined;
   const schema: Record<string, unknown>[] = [];
   if (canonical && publicPage && valid) {
     schema.push({
@@ -200,31 +229,42 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
         description,
         url: canonical,
         inLanguage: lang,
+        ...(image ? { image } : {}),
         provider: { '@type': 'Organization', name: 'FAYQ', url: data!.origin + '/' },
         hasCourseInstance: {
           '@type': 'CourseInstance',
           courseMode: 'online',
           inLanguage: lang,
+          ...(course.teacher
+            ? {
+                instructor: {
+                  '@type': 'Person',
+                  name: lang === 'ar' ? course.teacher.nameAr : course.teacher.nameEn,
+                },
+              }
+            : {}),
         },
         ...(course.subject
           ? { about: lang === 'ar' ? course.subject.nameAr : course.subject.nameEn }
           : {}),
-        ...(course.teacher
+        ...(course.plans.length > 0
           ? {
-              instructor: {
-                '@type': 'Person',
-                name: lang === 'ar' ? course.teacher.nameAr : course.teacher.nameEn,
-              },
-            }
-          : {}),
-        ...(course.plans[0] !== undefined
-          ? {
-              offers: {
-                '@type': 'Offer',
-                price: (course.plans[0].currentPricePiastres / 100).toFixed(2),
-                priceCurrency: 'EGP',
-                availability: 'https://schema.org/InStock',
-              },
+              offers:
+                course.plans.length === 1
+                  ? {
+                      '@type': 'Offer',
+                      price: (course.plans[0]!.currentPricePiastres / 100).toFixed(2),
+                      priceCurrency: 'EGP',
+                      category: course.plans[0]!.currentPricePiastres === 0 ? 'Free' : 'Paid',
+                      availability: 'https://schema.org/InStock',
+                    }
+                  : course.plans.map((plan) => ({
+                      '@type': 'Offer',
+                      price: (plan.currentPricePiastres / 100).toFixed(2),
+                      priceCurrency: 'EGP',
+                      category: plan.currentPricePiastres === 0 ? 'Free' : 'Paid',
+                      availability: 'https://schema.org/InStock',
+                    })),
             }
           : {}),
       });
@@ -235,6 +275,7 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
         name: lang === 'ar' ? pkg.titleAr : pkg.titleEn,
         description,
         url: canonical,
+        ...(image ? { image } : {}),
         offers: {
           '@type': 'Offer',
           price: (pkg.pricePiastres / 100).toFixed(2),
@@ -252,12 +293,18 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
           {
             '@type': 'ListItem',
             position: 1,
+            name: lang === 'ar' ? 'الرئيسية' : 'Home',
+            item: data!.origin + '/' + lang,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
             name: lang === 'ar' ? 'الكورسات' : 'Courses',
             item: data!.origin + '/' + lang + '/courses',
           },
           {
             '@type': 'ListItem',
-            position: 2,
+            position: 3,
             name: lang === 'ar' ? item!.titleAr : item!.titleEn,
             item: canonical,
           },
@@ -277,9 +324,14 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
     canonical,
     alternatives,
     image,
-    preloadImage: route === 'home'
-      ? { href: hero, srcSet: homeHeroImageSrcSet, sizes: homeHeroImageSizes }
-      : undefined,
+    imageAlt: image ? imageAlt : undefined,
+    imageDimensions,
+    preloadImage:
+      route === 'home'
+        ? { href: hero, srcSet: homeHeroImageSrcSet, sizes: homeHeroImageSizes }
+        : (route === 'course-detail' || route === 'package') && resolvedImage && !resolvedImage.isHero
+          ? { href: resolvedImage.url }
+          : undefined,
     schema,
     lang,
   };
@@ -304,6 +356,9 @@ export function updateDocumentMetadata(
     'og:description': meta.description,
     'og:url': meta.canonical,
     'og:image': meta.image,
+    'og:image:alt': meta.imageAlt,
+    'og:image:width': meta.imageDimensions?.width,
+    'og:image:height': meta.imageDimensions?.height,
     'og:type': 'website',
     'og:site_name': 'FAYQ',
     'og:locale': lang === 'ar' ? 'ar_EG' : 'en_US',

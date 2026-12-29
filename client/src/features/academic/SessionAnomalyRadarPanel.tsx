@@ -86,7 +86,9 @@ export function SessionAnomalyRadarPanel({
   const onSummaryChangeRef = useRef(onSummaryChange);
   onSummaryChangeRef.current = onSummaryChange;
 
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setHasError(false);
     try {
@@ -95,15 +97,17 @@ export function SessionAnomalyRadarPanel({
         `/admin/ops/session-anomalies?windowDays=${windowDays}&minScore=${minScore}&includeDismissed=${includeDismissed ? 'true' : 'false'}&limit=50`,
         { retryOnAuth: true },
       );
+      if (seq !== loadSeqRef.current) return;
       setData(res.data);
       onSummaryChangeRef.current?.({
         highCount: res.data.summary.highCount,
         totalFlagged: res.data.summary.totalFlagged,
       });
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setHasError(true);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [windowDays, highOnly, includeDismissed]);
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../../../auth';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { type PageInfo } from '../../../components/ui/Pagination';
@@ -34,20 +34,29 @@ export function CouponsSection({ ar }: { ar: boolean }): JSX.Element {
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
+  const loadSeqRef = useRef(0);
+  const [debouncedSearch, setDebouncedSearch] = useState(couponSearch);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(couponSearch), 250);
+    return () => clearTimeout(timer);
+  }, [couponSearch]);
+
   const loadCoupons = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({
         page: String(couponPage),
         pageSize: String(couponPageSize),
       });
-      if (couponSearch.trim()) params.set('q', couponSearch.trim());
+      if (debouncedSearch.trim()) params.set('q', debouncedSearch.trim());
       if (couponActiveFilter !== 'all') params.set('active', couponActiveFilter);
       if (couponTypeFilter) params.set('discountType', couponTypeFilter);
       const res = await apiFetch<{ data: { coupons: CouponRow[]; pagination?: PageInfo } }>(
         `/admin/ops/coupons?${params.toString()}`,
         { retryOnAuth: true },
       );
+      if (seq !== loadSeqRef.current) return;
       setCoupons(res.data.coupons);
       if (res.data.pagination) {
         setCouponPagination(res.data.pagination);
@@ -56,14 +65,15 @@ export function CouponsSection({ ar }: { ar: boolean }): JSX.Element {
         setCouponPagination({ page: 1, pageSize: couponPageSize, total: res.data.coupons.length });
       }
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setMsg({
         kind: 'error',
         text: ar ? 'تعذر تحميل البيانات حاليًا. حاول مرة أخرى.' : 'Could not load data right now. Please retry.',
       });
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, [ar, couponActiveFilter, couponPage, couponPageSize, couponSearch, couponTypeFilter]);
+  }, [ar, couponActiveFilter, couponPage, couponPageSize, debouncedSearch, couponTypeFilter]);
 
   useEffect(() => {
     void loadCoupons();

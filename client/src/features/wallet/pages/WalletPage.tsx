@@ -41,9 +41,10 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
   const [txRows, setTxRows] = useState<Awaited<ReturnType<typeof fetchMyPurchases>> | null>(null);
   const [txLoading, setTxLoading] = useState(false);
   const [txError, setTxError] = useState(false);
+  const [txAttempt, setTxAttempt] = useState(0);
 
   useEffect(() => {
-    if (walletTab !== 'transactions' || (txRows !== null && !txError)) return;
+    if (walletTab !== 'transactions' || (txRows !== null && txAttempt === 0)) return;
     let active = true;
     setTxLoading(true);
     setTxError(false);
@@ -60,7 +61,7 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
     return () => {
       active = false;
     };
-  }, [walletTab, txRows, txError]);
+  }, [walletTab, txAttempt]);
 
   async function redeemVoucher(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -204,6 +205,8 @@ export function WalletPage({ go }: { go: (hash: string) => void }): JSX.Element 
             onPageSize={setPageSize}
             txRows={txRows}
             txLoading={txLoading}
+            txError={txError}
+            onRetryTx={() => setTxAttempt((n) => n + 1)}
             go={go}
           />
 

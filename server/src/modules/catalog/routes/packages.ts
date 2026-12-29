@@ -25,6 +25,7 @@ export function createPackageAdminRouter(ctx: CatalogRouteContext) {
           'Content-Type': image.mime,
           'Cache-Control': 'private, no-store',
           'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
         })
         .send(Buffer.from(image.bytes));
     }),

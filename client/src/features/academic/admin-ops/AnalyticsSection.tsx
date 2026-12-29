@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../../auth';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { AtRiskRadarPanel } from '../AtRiskRadarPanel';
@@ -154,7 +154,9 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
     };
   }, []);
 
+  const analyticsSeqRef = useRef(0);
   const loadAnalytics = useCallback(async () => {
+    const seq = ++analyticsSeqRef.current;
     setLoading(true);
     setHasError(false);
     try {
@@ -166,11 +168,13 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
         `/admin/ops/analytics${qs ? `?${qs}` : ''}`,
         { retryOnAuth: true },
       );
+      if (seq !== analyticsSeqRef.current) return;
       setAnalytics(res.data);
     } catch {
+      if (seq !== analyticsSeqRef.current) return;
       setHasError(true);
     } finally {
-      setLoading(false);
+      if (seq === analyticsSeqRef.current) setLoading(false);
     }
   }, [analyticsFrom, analyticsTo]);
 

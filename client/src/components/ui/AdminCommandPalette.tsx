@@ -125,12 +125,13 @@ export function AdminCommandPalette(): JSX.Element | null {
         className="w-full max-w-[540px] overflow-hidden rounded-2xl border border-border-strong bg-elevated shadow-lift focus-visible:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-border px-4">
+        <div className="flex items-center gap-2.5 border-b border-border px-4 focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary/40">
           <IconSearch size={17} className="shrink-0 text-muted" />
           <input
             ref={inputRef}
             data-dialog-initial
             type="text"
+            aria-label={ar ? 'ابحث عن صفحة أو طالب' : 'Search admin pages or students'}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -149,7 +150,7 @@ export function AdminCommandPalette(): JSX.Element | null {
               }
             }}
             placeholder={ar ? 'ابحث عن صفحة أو طالب… (Esc للإغلاق)' : 'Jump to admin page or student… (Esc to close)'}
-            className="min-h-[50px] w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
+            className="min-h-[50px] w-full bg-transparent text-sm text-ink placeholder:text-muted focus-visible:outline-none"
           />
           <kbd className="hidden shrink-0 rounded border border-border-strong bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted sm:inline">
             Esc

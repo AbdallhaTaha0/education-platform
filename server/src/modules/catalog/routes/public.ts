@@ -37,7 +37,7 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
       typeof req.query.v === 'string' && req.query.v.length > 0
         ? 'public, max-age=31536000, immutable'
         : 'public, max-age=0, must-revalidate';
-    res.set({ 'Content-Type': image.mime, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(image.bytes));
+    res.set({ 'Content-Type': image.mime, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(Buffer.from(image.bytes));
   }));
   router.get('/packages/:id/cover', asyncRoute(async (req, res) => {
     const image = await readPackageCover(ctx.prisma, req.params.id, false, createStorageClient(ctx.config));
@@ -45,7 +45,7 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
       typeof req.query.v === 'string' && req.query.v.length > 0
         ? 'public, max-age=31536000, immutable'
         : 'public, max-age=0, must-revalidate';
-    res.set({ 'Content-Type': image.mime, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(image.bytes));
+    res.set({ 'Content-Type': image.mime, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(Buffer.from(image.bytes));
   }));
   router.get(
     '/packages',

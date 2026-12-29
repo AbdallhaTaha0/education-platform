@@ -222,29 +222,6 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         : null;
       const result = inline ? gradeChoices(parsedContent, input) : essayResult;
       const stateOverride = essay ? 'PENDING_REVIEW' : result ? (result.correct ? 'CORRECT' : 'INCORRECT') : undefined;
-      const uniqueImageKeys = [...new Set(input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k)))];
-      let pendingKeys: string[] = [];
-      if (uniqueImageKeys.length) {
-        const objects = await tx.materialObject.findMany({
-          where: { storageKey: { in: uniqueImageKeys }, state: { in: ['PENDING', 'COMMITTED'] } },
-          select: { storageKey: true, state: true },
-        });
-        if (objects.length !== uniqueImageKeys.length) {
-          throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
-        }
-        pendingKeys = objects.filter((o) => o.state === 'PENDING').map((o) => o.storageKey);
-        if (pendingKeys.length) {
-          // Claim PENDING -> COMMITTED before creating submission so reconcileMaterialObjects
-          // cannot delete a newly committed image in the TOCTOU window.
-          const committed = await tx.materialObject.updateMany({
-            where: { storageKey: { in: pendingKeys }, state: 'PENDING' },
-            data: { state: 'COMMITTED' },
-          });
-          if (committed.count !== pendingKeys.length) {
-            throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
-          }
-        }
-      }
       const priorSubmissions = await tx.assessmentSubmission.count({ where: { studentId, assessmentId: id } });
       const existingDraft =
         typeof tx.assessmentDraft?.findUnique === 'function'
@@ -266,6 +243,29 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
           'ASSESSMENT_TIME_EXPIRED',
           'The time limit for this assessment has expired.',
         );
+      }
+      const uniqueImageKeys = [...new Set(input.map((a) => a.image?.storageKey).filter((k): k is string => Boolean(k)))];
+      let pendingKeys: string[] = [];
+      if (uniqueImageKeys.length) {
+        const objects = await tx.materialObject.findMany({
+          where: { storageKey: { in: uniqueImageKeys }, state: { in: ['PENDING', 'COMMITTED'] } },
+          select: { storageKey: true, state: true },
+        });
+        if (objects.length !== uniqueImageKeys.length) {
+          throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
+        }
+        pendingKeys = objects.filter((o) => o.state === 'PENDING').map((o) => o.storageKey);
+        if (pendingKeys.length) {
+          // Claim PENDING -> COMMITTED after validating time limits and right before creating
+          // submission so non-atomic D1 never orphans COMMITTED R2 objects on timeout/validation errors.
+          const committed = await tx.materialObject.updateMany({
+            where: { storageKey: { in: pendingKeys }, state: 'PENDING' },
+            data: { state: 'COMMITTED' },
+          });
+          if (committed.count !== pendingKeys.length) {
+            throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded images expired before submission. Please re-upload and try again.');
+          }
+        }
       }
       const finalResult = result;
       let submission;

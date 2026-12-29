@@ -17,6 +17,7 @@ export interface FayqSelectProps {
   required?: boolean;
   invalid?: boolean;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
   className?: string;
   size?: 'sm' | 'md';
   testId?: string;
@@ -38,6 +39,7 @@ export function FayqSelect({
   required = false,
   invalid = false,
   ariaLabel,
+  ariaDescribedBy,
   className = '',
   size = 'md',
   testId,
@@ -152,12 +154,14 @@ export function FayqSelect({
         ref={triggerRef}
         id={triggerId}
         type="button"
+        role="combobox"
         disabled={disabled}
         data-testid={testId}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={open ? listboxId : undefined}
+        aria-controls={listboxId}
         aria-activedescendant={open && activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined}
         aria-invalid={invalid || undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}

@@ -129,11 +129,14 @@ export async function deleteSection(prisma: PrismaClient, actorId: string, secti
     }
     const lessonIds = section.lessons.map((l) => l.id);
     if (lessonIds.length > 0) {
-      const resources = await tx.lessonResource.findMany({
-        where: { lessonId: { in: lessonIds } },
-        select: { storageKey: true },
-      });
-      const storageKeys = resources.map((r) => r.storageKey);
+      const storageKeys: string[] = [];
+      for (const idChunk of chunkForIn(lessonIds, 2)) {
+        const resources = await tx.lessonResource.findMany({
+          where: { lessonId: { in: idChunk } },
+          select: { storageKey: true },
+        });
+        for (const r of resources) storageKeys.push(r.storageKey);
+      }
       if (storageKeys.length > 0) {
         for (const keyChunk of chunkForIn(storageKeys, 2)) {
           await tx.materialObject.updateMany({

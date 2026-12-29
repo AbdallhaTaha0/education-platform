@@ -52,8 +52,13 @@ export function Header({
 }): JSX.Element {
   const { lang, t } = useLang();
   const publicData = usePublicData();
-  const alternateHref = publicData && ["home", "courses", "course-detail", "package", "support"].includes(route)
-    ? alternatePublicHref(publicData.path, lang, typeof window === 'undefined' ? '' : window.location.hash) : undefined;
+  const alternateHref =
+    publicData &&
+    ['home', 'courses', 'course-detail', 'package', 'support', 'about', 'delivery', 'terms', 'privacy', 'refunds'].includes(
+      route,
+    )
+      ? alternatePublicHref(publicData.path, lang, typeof window === 'undefined' ? '' : window.location.hash)
+      : undefined;
   const { theme, toggleTheme } = useTheme();
   const { status, user, logout } = useAuth();
   const confirmLeave = useConfirmNavigation();

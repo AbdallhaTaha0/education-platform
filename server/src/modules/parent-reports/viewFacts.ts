@@ -2,6 +2,7 @@
  * Typed readers over M10 tracking tables. Works with both SQLite/D1 and Prisma.
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { chunkForIn } from '../../infra/d1-chunk.js';
 
 export interface SessionRow {
   courseId: string;
@@ -68,86 +69,110 @@ export function postgresViewFactsReader(db: RawReaderClient): ViewFactsReader {
       return toDate(rows[0]?.startedAt);
     },
     async courseTotals(studentIds, courseId) {
-      if (studentIds.length === 0) return new Map();
-      const rows = await db.$queryRaw<
-        Array<{ studentId: string; totalViews: number | bigint; lastViewedAt: Date | string | number | null }>
-      >`
-        SELECT "studentId", CAST(COUNT(*) AS INTEGER) AS "totalViews", MAX("countedAt") AS "lastViewedAt"
-        FROM "M10VideoViewSession"
-        WHERE "courseId" = ${courseId} AND "countedAt" IS NOT NULL
-          AND "studentId" IN (${Prisma.join(studentIds)})
-        GROUP BY "studentId"`;
+      const uniqueIds = [...new Set(studentIds)];
+      if (uniqueIds.length === 0) return new Map();
       const out = new Map<string, { totalViews: number; lastViewedAt: Date | null }>();
-      for (const r of rows)
-        out.set(r.studentId, {
-          totalViews: Number(r.totalViews),
-          lastViewedAt: toDate(r.lastViewedAt),
-        });
+      for (const idChunk of chunkForIn(uniqueIds, 4)) {
+        const rows = await db.$queryRaw<
+          Array<{ studentId: string; totalViews: number | bigint; lastViewedAt: Date | string | number | null }>
+        >`
+          SELECT "studentId", CAST(COUNT(*) AS INTEGER) AS "totalViews", MAX("countedAt") AS "lastViewedAt"
+          FROM "M10VideoViewSession"
+          WHERE "courseId" = ${courseId} AND "countedAt" IS NOT NULL
+            AND "studentId" IN (${Prisma.join(idChunk)})
+          GROUP BY "studentId"`;
+        for (const r of rows) {
+          const prev = out.get(r.studentId);
+          const nextDate = toDate(r.lastViewedAt);
+          out.set(r.studentId, {
+            totalViews: (prev?.totalViews ?? 0) + Number(r.totalViews),
+            lastViewedAt:
+              prev?.lastViewedAt && nextDate
+                ? prev.lastViewedAt > nextDate
+                  ? prev.lastViewedAt
+                  : nextDate
+                : (nextDate ?? prev?.lastViewedAt ?? null),
+          });
+        }
+      }
       return out;
     },
     async lessonMediaTotals(studentId, courseId, lessonIds) {
-      if (lessonIds.length === 0) return new Map();
-      const rows = await db.$queryRaw<
-        Array<{
-          lessonId: string;
-          mediaAssetId: string;
-          totalViews: number | bigint;
-          lastViewedAt: Date | string | number | null;
-        }>
-      >`
-        SELECT "lessonId", "mediaAssetId", CAST(COUNT(*) AS INTEGER) AS "totalViews", MAX("countedAt") AS "lastViewedAt"
-        FROM "M10VideoViewSession"
-        WHERE "studentId" = ${studentId} AND "courseId" = ${courseId} AND "countedAt" IS NOT NULL
-          AND "lessonId" IN (${Prisma.join(lessonIds)})
-        GROUP BY "lessonId", "mediaAssetId"`;
+      const uniqueIds = [...new Set(lessonIds)];
+      if (uniqueIds.length === 0) return new Map();
       const out = new Map<
         string,
         Array<{ mediaAssetId: string; totalViews: number; lastViewedAt: Date | null }>
       >();
-      for (const r of rows) {
-        const arr = out.get(r.lessonId) ?? [];
-        arr.push({
-          mediaAssetId: r.mediaAssetId,
-          totalViews: Number(r.totalViews),
-          lastViewedAt: toDate(r.lastViewedAt),
-        });
-        out.set(r.lessonId, arr);
+      for (const idChunk of chunkForIn(uniqueIds, 4)) {
+        const rows = await db.$queryRaw<
+          Array<{
+            lessonId: string;
+            mediaAssetId: string;
+            totalViews: number | bigint;
+            lastViewedAt: Date | string | number | null;
+          }>
+        >`
+          SELECT "lessonId", "mediaAssetId", CAST(COUNT(*) AS INTEGER) AS "totalViews", MAX("countedAt") AS "lastViewedAt"
+          FROM "M10VideoViewSession"
+          WHERE "studentId" = ${studentId} AND "courseId" = ${courseId} AND "countedAt" IS NOT NULL
+            AND "lessonId" IN (${Prisma.join(idChunk)})
+          GROUP BY "lessonId", "mediaAssetId"`;
+        for (const r of rows) {
+          const arr = out.get(r.lessonId) ?? [];
+          arr.push({
+            mediaAssetId: r.mediaAssetId,
+            totalViews: Number(r.totalViews),
+            lastViewedAt: toDate(r.lastViewedAt),
+          });
+          out.set(r.lessonId, arr);
+        }
       }
       return out;
     },
     async sessionsInWindow(studentId, courseIds, start, end) {
-      if (courseIds.length === 0) return [];
-      const rows = await db.$queryRaw<
-        Array<{
-          courseId: string;
-          lessonId: string;
-          mediaAssetId: string;
-          startedAt: Date | string | number;
-          countedAt: Date | string | number;
-        }>
-      >`
-        SELECT "courseId", "lessonId", "mediaAssetId", "startedAt", "countedAt"
-        FROM "M10VideoViewSession"
-        WHERE "studentId" = ${studentId} AND "courseId" IN (${Prisma.join(courseIds)})
-          AND "countedAt" IS NOT NULL AND "countedAt" >= ${start} AND "countedAt" < ${end}`;
-      return rows.map(normalizeSession);
+      const uniqueIds = [...new Set(courseIds)];
+      if (uniqueIds.length === 0) return [];
+      const out: SessionRow[] = [];
+      for (const idChunk of chunkForIn(uniqueIds, 6)) {
+        const rows = await db.$queryRaw<
+          Array<{
+            courseId: string;
+            lessonId: string;
+            mediaAssetId: string;
+            startedAt: Date | string | number;
+            countedAt: Date | string | number;
+          }>
+        >`
+          SELECT "courseId", "lessonId", "mediaAssetId", "startedAt", "countedAt"
+          FROM "M10VideoViewSession"
+          WHERE "studentId" = ${studentId} AND "courseId" IN (${Prisma.join(idChunk)})
+            AND "countedAt" IS NOT NULL AND "countedAt" >= ${start} AND "countedAt" < ${end}`;
+        for (const r of rows) out.push(normalizeSession(r));
+      }
+      return out;
     },
     async sessionsForLessons(studentId, courseId, lessonIds) {
-      if (lessonIds.length === 0) return [];
-      const rows = await db.$queryRaw<
-        Array<{
-          courseId: string;
-          lessonId: string;
-          mediaAssetId: string;
-          startedAt: Date | string | number;
-          countedAt: Date | string | number;
-        }>
-      >`
-        SELECT "courseId", "lessonId", "mediaAssetId", "startedAt", "countedAt"
-        FROM "M10VideoViewSession"
-        WHERE "studentId" = ${studentId} AND "courseId" = ${courseId} AND "countedAt" IS NOT NULL
-          AND "lessonId" IN (${Prisma.join(lessonIds)})`;
-      return rows.map(normalizeSession);
+      const uniqueIds = [...new Set(lessonIds)];
+      if (uniqueIds.length === 0) return [];
+      const out: SessionRow[] = [];
+      for (const idChunk of chunkForIn(uniqueIds, 4)) {
+        const rows = await db.$queryRaw<
+          Array<{
+            courseId: string;
+            lessonId: string;
+            mediaAssetId: string;
+            startedAt: Date | string | number;
+            countedAt: Date | string | number;
+          }>
+        >`
+          SELECT "courseId", "lessonId", "mediaAssetId", "startedAt", "countedAt"
+          FROM "M10VideoViewSession"
+          WHERE "studentId" = ${studentId} AND "courseId" = ${courseId} AND "countedAt" IS NOT NULL
+            AND "lessonId" IN (${Prisma.join(idChunk)})`;
+        for (const r of rows) out.push(normalizeSession(r));
+      }
+      return out;
     },
   };
 }

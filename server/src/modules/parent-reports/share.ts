@@ -184,12 +184,18 @@ export function createPublicParentReportRouter(prisma: PrismaClient): Router {
             student: {
               select: {
                 displayName: true,
+                disabledAt: true,
                 studentProfile: { select: { schoolYear: true } },
               },
             },
           },
         });
-        if (!record || record.revokedAt !== null || record.expiresAt <= now) {
+        if (
+          !record ||
+          record.revokedAt !== null ||
+          record.expiresAt <= now ||
+          Boolean(record.student.disabledAt)
+        ) {
           throw new ApiError(404, 'NOT_FOUND', 'Report link is invalid or expired.');
         }
 

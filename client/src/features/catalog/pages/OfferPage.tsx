@@ -245,7 +245,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
           ) : null}
         </Container>
       </section>
-      {course !== null && !sidebarVisible && !ownershipChecking && (owned || activePlan !== null) ? (
+      {course !== null && user?.role !== 'ADMIN' && !sidebarVisible && !ownershipChecking && (owned || activePlan !== null) ? (
         <div
           data-testid="mobile-sticky-enroll"
           className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-border-strong bg-surface px-4 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(7_10_13_/_0.18)] ring-1 ring-inset ring-white/5 lg:hidden"

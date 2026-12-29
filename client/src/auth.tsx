@@ -90,17 +90,33 @@ export function readCsrfCookie(): string | null {
   return match ? decodeURIComponent(match.slice(CSRF_COOKIE.length + 1)) : null;
 }
 
+const AUTH_REFRESH_TIMEOUT_MS = 15_000;
+let csrfPromise: Promise<string> | null = null;
+
 async function ensureCsrf(force = false): Promise<string> {
   const existing = force ? null : readCsrfCookie();
   if (existing) return existing;
-  const res = await fetch(`${API_BASE}/auth/csrf`, {
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) throw new ApiError(res.status, 'SERVICE_ERROR', 'Service unavailable.');
-  const token = readCsrfCookie();
-  if (!token) throw new ApiError(res.status, 'SERVICE_ERROR', 'Service unavailable.');
-  return token;
+  if (!force && csrfPromise) return csrfPromise;
+  const pending = (async () => {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/auth/csrf`,
+      {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      },
+      AUTH_REFRESH_TIMEOUT_MS,
+    );
+    if (!res.ok) throw new ApiError(res.status, 'SERVICE_ERROR', 'Service unavailable.');
+    const token = readCsrfCookie();
+    if (!token) throw new ApiError(res.status, 'SERVICE_ERROR', 'Service unavailable.');
+    return token;
+  })();
+  csrfPromise = pending;
+  try {
+    return await pending;
+  } finally {
+    if (csrfPromise === pending) csrfPromise = null;
+  }
 }
 
 async function parseFailure(res: Response): Promise<ApiFailure> {
@@ -140,25 +156,38 @@ function refreshOnce(): Promise<boolean> {
         const rotate = async (): Promise<boolean> => {
           // Another tab (or an earlier, delayed 401) may already have renewed
           // the shared cookies. Check them inside the origin-wide lock first.
-          const current = await fetch(`${API_BASE}/auth/me`, {
-            credentials: 'include', headers: { Accept: 'application/json' },
-          });
+          const current = await fetchWithTimeout(
+            `${API_BASE}/auth/me`,
+            {
+              credentials: 'include',
+              headers: { Accept: 'application/json' },
+            },
+            AUTH_REFRESH_TIMEOUT_MS,
+          );
           if (current.ok) return true;
           if (current.status !== 401 || !canAttemptRefresh((await parseFailure(current)).code)) return false;
           let csrf = await ensureCsrf();
-          let res = await fetch(`${API_BASE}/auth/refresh`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { Accept: 'application/json', [CSRF_HEADER]: csrf },
-          });
-          if (res.status === 403 && (await parseFailure(res.clone())).code === 'CSRF_INVALID') {
-            // Refresh rejects CSRF before consuming the token; rebind via /auth/csrf and retry once.
-            csrf = await ensureCsrf(true);
-            res = await fetch(`${API_BASE}/auth/refresh`, {
+          let res = await fetchWithTimeout(
+            `${API_BASE}/auth/refresh`,
+            {
               method: 'POST',
               credentials: 'include',
               headers: { Accept: 'application/json', [CSRF_HEADER]: csrf },
-            });
+            },
+            AUTH_REFRESH_TIMEOUT_MS,
+          );
+          if (res.status === 403 && (await parseFailure(res.clone())).code === 'CSRF_INVALID') {
+            // Refresh rejects CSRF before consuming the token; rebind via /auth/csrf and retry once.
+            csrf = await ensureCsrf(true);
+            res = await fetchWithTimeout(
+              `${API_BASE}/auth/refresh`,
+              {
+                method: 'POST',
+                credentials: 'include',
+                headers: { Accept: 'application/json', [CSRF_HEADER]: csrf },
+              },
+              AUTH_REFRESH_TIMEOUT_MS,
+            );
           }
           return res.ok;
         };

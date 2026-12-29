@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, ApiError, useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { usePublicData } from '../../../seo/publicData';
@@ -41,7 +41,9 @@ export function usePackageCheckout(id: string) {
   const key = useMemo(() => newIdempotencyKey(), [id, appliedCoupon?.code, attemptNonce]);
 
   const hasInitial = initial !== undefined;
+  const loadSeqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     if (!hasInitial) setLoading(true);
     setError('');
     setReview(null);
@@ -52,6 +54,7 @@ export function usePackageCheckout(id: string) {
           { retryOnAuth: false },
         )
       ).data.package;
+      if (seq !== loadSeqRef.current) return;
       setPkg(row);
       const rowSlots = resolvePublicSlots(row);
       const allAvailable =
@@ -61,6 +64,7 @@ export function usePackageCheckout(id: string) {
       } else if (allAvailable) {
         void fetchPublicCourses()
           .then((courses) => {
+            if (seq !== loadSeqRef.current) return;
             const byId = new Map(courses.map((c) => [c.id, c]));
             let individualSum = 0;
             let matchedAll = true;
@@ -87,11 +91,13 @@ export function usePackageCheckout(id: string) {
       }
       if (status === 'authenticated' && user?.role === 'STUDENT' && row.available) {
         const [r, w] = await Promise.all([packageReview(id), fetchWallet()]);
+        if (seq !== loadSeqRef.current) return;
         if (row.version !== undefined && r.version !== row.version) throw new Error('OFFER_CHANGED');
         setReview(r);
         setBalance(w.balancePiastres);
       }
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(
         err instanceof ApiError
           ? err.code
@@ -100,7 +106,7 @@ export function usePackageCheckout(id: string) {
             : 'SERVICE_ERROR',
       );
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [id, status, user?.role, hasInitial]);
 

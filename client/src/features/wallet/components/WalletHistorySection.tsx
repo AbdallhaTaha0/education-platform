@@ -1,7 +1,7 @@
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { IconBook, IconClock, IconPlus } from '../../../components/ui/Icons';
-import { EmptyState } from '../../../components/ui/Notice';
+import { EmptyState, Notice } from '../../../components/ui/Notice';
 import { Pagination, type PageInfo } from '../../../components/ui/Pagination';
 import { WalletRowsSkeleton } from '../../../components/ui/Skeletons';
 import { useLang } from '../../../i18n';
@@ -22,6 +22,8 @@ interface WalletHistorySectionProps {
   onPageSize: (size: number) => void;
   txRows: Awaited<ReturnType<typeof fetchMyPurchases>> | null;
   txLoading: boolean;
+  txError?: boolean;
+  onRetryTx?: () => void;
   go: (hash: string) => void;
 }
 
@@ -36,6 +38,8 @@ export function WalletHistorySection({
   onPageSize,
   txRows,
   txLoading,
+  txError = false,
+  onRetryTx,
   go,
 }: WalletHistorySectionProps): JSX.Element {
   const { t, lang } = useLang();
@@ -165,6 +169,19 @@ export function WalletHistorySection({
         {txLoading ? (
           <div className="mt-4">
             <WalletRowsSkeleton label={t.loading} />
+          </div>
+        ) : txError ? (
+          <div className="mt-4 space-y-3">
+            <Notice kind="error">
+              {ar
+                ? 'تعذّر تحميل سجل المعاملات حاليًا. حاول مرة أخرى.'
+                : 'Could not load purchase transactions right now. Please try again.'}
+            </Notice>
+            {onRetryTx ? (
+              <Button size="sm" variant="secondary" onClick={onRetryTx}>
+                {ar ? 'إعادة المحاولة' : 'Try again'}
+              </Button>
+            ) : null}
           </div>
         ) : txRows !== null && txRows.length > 0 ? (
           <ul className="fayq-fade-in mt-4 space-y-3">

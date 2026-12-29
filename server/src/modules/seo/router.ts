@@ -93,9 +93,12 @@ export async function renderSite(data: SiteData): Promise<string> {
     /<title>[\s\S]*?<\/title>|<meta\b[^>]*(?:name=["'](?:description|robots|twitter:[^"']+)["']|property=["']og:[^"']+["'])[^>]*>/gi,
     '',
   );
+  if (data.lang === 'en') {
+    html = html.replace(/<link\b[^>]*rel=["']preload["'][^>]*cairo-arabic[^>]*>/gi, '');
+  }
   html = html.replace(
     /<html[^>]*>/,
-    '<html lang="' + data.lang + '" dir="' + (data.lang === 'ar' ? 'rtl' : 'ltr') + '">',
+    '<html lang="' + data.lang + '" dir="' + (data.lang === 'ar' ? 'rtl' : 'ltr') + '" data-theme="dark">',
   );
   return html
     .replace('</head>', () => rendered.head + '</head>')
@@ -133,7 +136,7 @@ export function createSeoRouter(
       .type('text/plain')
       .send(
         settings.indexing
-          ? 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /seo/\nSitemap: ' +
+          ? 'User-agent: *\nAllow: /\nAllow: /api/catalog/courses/*/cover\nAllow: /api/catalog/packages/*/cover\nDisallow: /api/\nDisallow: /seo/\nSitemap: ' +
               settings.origin +
               '/sitemap.xml\n'
           : 'User-agent: *\nDisallow: /\n',
@@ -185,10 +188,7 @@ export function createSeoRouter(
         ...courses.map((c) => '/courses/' + encodeURIComponent(c.slug)),
         ...packages.filter((p) => publicPackageView(p).available).map((p) => '/package/' + p.id),
       ];
-      const pageCount = Math.max(
-        1,
-        Math.ceil(Math.max(courses.length, Math.min(packages.length, 100)) / 10),
-      );
+      const pageCount = Math.max(1, Math.ceil(courses.length / 10));
       for (let page = 2; page <= pageCount; page++) routes.push('/courses?page=' + page);
       const entries = ['ar', 'en'].flatMap((lang) =>
         routes.map((path) => ({
@@ -374,11 +374,7 @@ export function createSeoRouter(
         }
         if (
           isCatalog &&
-          pageNumber >
-            Math.max(
-              1,
-              Math.ceil(Math.max(data.courses.length, data.packages?.length ?? 0) / pageSize),
-            )
+          pageNumber > Math.max(1, Math.ceil(data.courses.length / pageSize))
         ) {
           data.page = 'not-found';
           status = 404;

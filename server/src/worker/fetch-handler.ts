@@ -90,7 +90,8 @@ export async function handleWorkerFetch(
       const coverVersion = url.searchParams.get('v')?.trim() ?? '';
       const isCoverImage =
         request.method === 'GET' &&
-        /^\/api\/catalog\/courses\/[^/]+\/cover$/.test(url.pathname) &&
+        (/^\/api\/catalog\/courses\/[^/]+\/cover$/.test(url.pathname) ||
+          /^\/api\/catalog\/packages\/[^/]+\/cover$/.test(url.pathname)) &&
         coverVersion.length >= 8;
       const isPublicCatalogGet =
         request.method === 'GET' &&
@@ -132,7 +133,9 @@ export async function handleWorkerFetch(
       } else {
         headers.set('Cache-Control', 'no-store');
       }
-      headers.set('X-Robots-Tag', 'noindex');
+      if (!isCoverImage) {
+        headers.set('X-Robots-Tag', 'noindex');
+      }
       headers.set('X-Content-Type-Options', 'nosniff');
       if (url.protocol === 'https:') {
         headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

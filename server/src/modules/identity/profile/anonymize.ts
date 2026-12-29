@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import type { IdentityContext } from '../service.js';
 import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../../infra/locks-do.js';
@@ -144,6 +145,35 @@ export async function anonymizeStudent(
         });
       }
 
+      if (tx.parentReportToken?.updateMany) {
+        await tx.parentReportToken.updateMany({
+          where: { studentId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        await tx.parentReportToken.updateMany({
+          where: { studentId, label: { not: null } },
+          data: { label: null },
+        });
+      }
+
+      if (tx.lessonNote?.deleteMany) {
+        await tx.lessonNote.deleteMany({
+          where: { studentId },
+        });
+      }
+
+      if (tx.lessonBookmark?.deleteMany) {
+        await tx.lessonBookmark.deleteMany({
+          where: { studentId },
+        });
+      }
+
+      if (tx.assessmentDraft?.deleteMany) {
+        await tx.assessmentDraft.deleteMany({
+          where: { studentId },
+        });
+      }
+
       if (tx.sessionAnomalyReview?.deleteMany) {
         await tx.sessionAnomalyReview.deleteMany({
           where: { studentId },
@@ -215,6 +245,15 @@ export async function anonymizeStudent(
             senderPhone: '+20000000000',
             proofFilename: 'redacted',
           },
+        });
+      }
+
+      // Scrub student-authored essay/assessment free-text answers after Step 2 has
+      // already harvested any R2 essay image storageKeys for deletion.
+      if (tx.assessmentSubmission?.updateMany) {
+        await tx.assessmentSubmission.updateMany({
+          where: { studentId },
+          data: { answers: Prisma.DbNull },
         });
       }
 
