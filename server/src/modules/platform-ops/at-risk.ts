@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
 import { adminRead } from './shared.js';
@@ -35,6 +35,12 @@ export function createAtRiskRouter(prisma: PrismaClient): Router {
         typeof rawLimit === 'string' && /^\d+$/.test(rawLimit)
           ? Math.max(1, Math.min(100, Number(rawLimit)))
           : 50;
+      const rawPage = req.query['page'];
+      const page =
+        typeof rawPage === 'string' && /^\d+$/.test(rawPage)
+          ? Math.max(1, Math.min(1000, Number(rawPage)))
+          : 1;
+      const offset = (page - 1) * limit;
       const rawCourseId = req.query['courseId'];
       let courseId: string | undefined;
       if (rawCourseId !== undefined && rawCourseId !== '') {
@@ -46,6 +52,156 @@ export function createAtRiskRouter(prisma: PrismaClient): Router {
 
       const now = new Date();
       const cutoff = new Date(now.getTime() - inactiveDays * 86_400_000);
+
+      // Fast SQL path for real D1/SQLite: evaluates ALL active subscriptions (no 400-row silent cap)
+      // using indexed NOT EXISTS + correlated counts and returns exact total + paginated slice.
+      if (typeof prisma.$queryRaw === 'function') {
+        const nowIso = now.toISOString();
+        const cutoffIso = cutoff.toISOString();
+        const courseFilterSql = courseId
+          ? Prisma.sql`AND s."courseId" = ${courseId}`
+          : Prisma.empty;
+
+        type AtRiskSqlRow = {
+          studentId: string;
+          displayName: string;
+          schoolYear: string | null;
+          parentPhone: string | null;
+          courseId: string;
+          courseTitleAr: string | null;
+          courseTitleEn: string | null;
+          expiresAt: string | Date | number | null;
+          isInactive: number | bigint;
+          failedCount: number | bigint;
+        };
+
+        const baseCte = Prisma.sql`
+          WITH active_pairs AS (
+            SELECT
+              s."studentId",
+              s."courseId",
+              MIN(s."startsAt") AS "startsAt",
+              MAX(s."expiresAt") AS "expiresAt"
+            FROM "Subscription" s
+            INNER JOIN "User" u ON u."id" = s."studentId"
+            WHERE s."revokedAt" IS NULL
+              AND s."startsAt" <= ${nowIso}
+              AND (s."expiresAt" IS NULL OR s."expiresAt" > ${nowIso})
+              AND u."role" = 'STUDENT'
+              AND u."disabledAt" IS NULL
+              ${courseFilterSql}
+            GROUP BY s."studentId", s."courseId"
+          ),
+          scored AS (
+            SELECT
+              ap."studentId",
+              ap."courseId",
+              ap."expiresAt",
+              CASE
+                WHEN ap."startsAt" <= ${cutoffIso}
+                  AND NOT EXISTS (
+                    SELECT 1 FROM "M10VideoViewSession" v
+                    WHERE v."studentId" = ap."studentId"
+                      AND v."courseId" = ap."courseId"
+                      AND v."startedAt" >= ${cutoffIso}
+                  )
+                THEN 1 ELSE 0
+              END AS "isInactive",
+              (
+                SELECT CAST(COUNT(*) AS INTEGER)
+                FROM "AssessmentSubmission" sub
+                INNER JOIN "Assessment" a ON a."id" = sub."assessmentId"
+                INNER JOIN "Lesson" l ON l."id" = a."lessonId"
+                INNER JOIN "CourseSection" cs ON cs."id" = l."sectionId"
+                WHERE sub."studentId" = ap."studentId"
+                  AND cs."courseId" = ap."courseId"
+                  AND sub."state" IN ('INCORRECT', 'FAILED', 'REJECTED')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM "AssessmentPass" p
+                    WHERE p."studentId" = sub."studentId"
+                      AND p."assessmentId" = sub."assessmentId"
+                  )
+              ) AS "failedCount"
+            FROM active_pairs ap
+          ),
+          flagged AS (
+            SELECT * FROM scored WHERE "isInactive" = 1 OR "failedCount" > 0
+          )
+        `;
+
+        const [countRows, pageRows] = await Promise.all([
+          prisma.$queryRaw<Array<{ total: number | bigint }>>(
+            Prisma.sql`${baseCte} SELECT CAST(COUNT(*) AS INTEGER) AS "total" FROM flagged`,
+          ),
+          prisma.$queryRaw<AtRiskSqlRow[]>(
+            Prisma.sql`${baseCte}
+              SELECT
+                f."studentId",
+                u."displayName",
+                sp."schoolYear",
+                sp."parentPhone",
+                f."courseId",
+                c."titleAr" AS "courseTitleAr",
+                c."titleEn" AS "courseTitleEn",
+                f."expiresAt",
+                f."isInactive",
+                f."failedCount"
+              FROM flagged f
+              INNER JOIN "User" u ON u."id" = f."studentId"
+              LEFT JOIN "StudentProfile" sp ON sp."userId" = f."studentId"
+              LEFT JOIN "Course" c ON c."id" = f."courseId"
+              ORDER BY (f."isInactive" + CASE WHEN f."failedCount" > 0 THEN 1 ELSE 0 END) DESC,
+                       f."failedCount" DESC,
+                       f."studentId" ASC
+              LIMIT ${limit} OFFSET ${offset}`,
+          ),
+        ]);
+
+        const total = Number(countRows[0]?.total ?? 0);
+        const items = pageRows.map((row) => {
+          const inactive = Number(row.isInactive) === 1;
+          const failedCount = Number(row.failedCount ?? 0);
+          const reasons: Array<'INACTIVE' | 'FAILED_ASSESSMENT'> = [];
+          if (inactive) reasons.push('INACTIVE');
+          if (failedCount > 0) reasons.push('FAILED_ASSESSMENT');
+          const reasonText =
+            inactive && failedCount > 0
+              ? `لم يتابع الدروس منذ أكثر من ${inactiveDays} أيام ولديه ${failedCount} محاولة اختبار/واجب تحتاج مراجعة`
+              : inactive
+                ? `لم يشاهد دروس الكورس منذ أكثر من ${inactiveDays} أيام`
+                : `لديه ${failedCount} محاولة اختبار/واجب تحتاج مراجعة وإعادة حل`;
+          const courseTitleAr = row.courseTitleAr ?? '';
+          const courseTitleEn = row.courseTitleEn ?? '';
+          const messageAr = `السلام عليكم ولي أمر الطالب/ة ${row.displayName}، نود الاطمئنان من منصة فائق (FAYQ) بخصوص كورس "${courseTitleAr}". نلاحظ أنه ${reasonText}. نسعد بمتابعتكم ومساعدته في أي وقت.`;
+          const waDigits = normalizeEgyptPhone(row.parentPhone);
+          const whatsappUrl = waDigits
+            ? `https://wa.me/${waDigits}?text=${encodeURIComponent(messageAr)}`
+            : null;
+          const expiresDate =
+            row.expiresAt === null || row.expiresAt === undefined
+              ? null
+              : row.expiresAt instanceof Date
+                ? row.expiresAt
+                : new Date(row.expiresAt);
+          return {
+            studentId: row.studentId,
+            displayName: row.displayName,
+            schoolYear: row.schoolYear ?? null,
+            courseId: row.courseId,
+            courseTitleAr,
+            courseTitleEn,
+            parentPhone: row.parentPhone ?? null,
+            whatsappUrl,
+            messageAr,
+            reasons,
+            failedCount,
+            expiresAt: expiresDate && !Number.isNaN(expiresDate.getTime()) ? expiresDate.toISOString() : null,
+          };
+        });
+
+        res.json(ok({ inactiveDays, page, limit, total, items }));
+        return;
+      }
 
       const activeSubs = await prisma.subscription.findMany({
         where: {

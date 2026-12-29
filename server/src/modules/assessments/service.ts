@@ -6,7 +6,13 @@ import { ApiError } from '../identity/errors.js';
 import { resolveCourse } from '../learning/access/service.js';
 import { assertLessonUnlocked } from './progression.js';
 import { answers, content, publicContent, type Answer, type Content } from './contracts.js';
-import { essayStoragePrefix, validateEssayImage } from './essay-image.js';
+import {
+  MAX_ESSAY_IMAGE_BYTES,
+  essayStoragePrefix,
+  isValidEssayStorageKey,
+  validateEssayImage,
+  validateEssayImageMeta,
+} from './essay-image.js';
 import { preparationHash, freezePrograms } from './program-contracts.js';
 import { ensureMutable } from '../catalog/courses/service.js';
 import { auditBestEffort } from '../catalog/audit.js';
@@ -310,6 +316,67 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
     if (String((error as Error)?.message).includes('M9_QUEUE_BUSY')) throw new ApiError(503, 'CHECKING_BUSY', 'Checking is busy. Your answer has not been accepted; please retry.');
     throw error;
   });
+}
+
+export async function createEssayImageUploadIntent(
+  db: PrismaClient,
+  storage: StorageClient | null | undefined,
+  studentId: string,
+  assessmentId: string,
+  body: Record<string, unknown>,
+  now: number,
+): Promise<{ storageKey: string; uploadUrl: string; contentType: string; maxBytes: number }> {
+  const a = await assessmentAccess(db, studentId, assessmentId, now);
+  if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
+  const version = await db.assessmentVersion.findUniqueOrThrow({
+    where: { assessmentId_version: { assessmentId, version: a.version } },
+  });
+  const parsedContent = version.content as unknown as Content;
+  const question = parsedContent.questions.find((q) => q.id === body.questionId && q.type === 'ESSAY');
+  if (!question) throw new ApiError(400, 'VALIDATION_ERROR', 'Essay question not found.');
+  const meta = validateEssayImageMeta(body.filename, body.mime, body.byteSize);
+  const storageKey = `${essayStoragePrefix(studentId, assessmentId)}${randomUUID()}.${meta.ext}`;
+  await db.materialObject.create({ data: { storageKey, state: 'PENDING' } });
+  const uploadUrl = storage.presign('PUT', storageKey, 600, meta.mime);
+  return { storageKey, uploadUrl, contentType: meta.mime, maxBytes: MAX_ESSAY_IMAGE_BYTES };
+}
+
+export async function finalizeEssayImageUpload(
+  db: PrismaClient,
+  storage: StorageClient | null | undefined,
+  studentId: string,
+  assessmentId: string,
+  body: Record<string, unknown>,
+  now: number,
+): Promise<{ storageKey: string; filename: string; mime: string; size: number }> {
+  await assessmentAccess(db, studentId, assessmentId, now);
+  if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
+  const storageKey = typeof body.storageKey === 'string' ? body.storageKey.trim() : '';
+  if (!isValidEssayStorageKey(storageKey) || !storageKey.startsWith(essayStoragePrefix(studentId, assessmentId))) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid solution image storage key.');
+  }
+  const meta = validateEssayImageMeta(body.filename, body.mime, 1);
+  const pending = await db.materialObject.findUnique({
+    where: { storageKey },
+    select: { state: true },
+  });
+  if (!pending || pending.state !== 'PENDING') {
+    throw new ApiError(400, 'IMAGE_EXPIRED', 'Uploaded image expired. Please retry.');
+  }
+  const head = await storage.headObject(storageKey).catch(() => null);
+  if (!head || head.contentLength <= 0 || head.contentLength > MAX_ESSAY_IMAGE_BYTES) {
+    await db.materialObject
+      .updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE' } })
+      .catch(() => undefined);
+    throw new ApiError(
+      400,
+      'VALIDATION_ERROR',
+      !head || head.contentLength <= 0
+        ? 'Image upload did not complete. Please retry.'
+        : 'Image exceeds the 5 MiB limit.',
+    );
+  }
+  return { storageKey, filename: meta.filename, mime: meta.mime, size: head.contentLength };
 }
 
 export async function uploadEssayImage(

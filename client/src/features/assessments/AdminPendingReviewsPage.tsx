@@ -47,10 +47,20 @@ export function AdminPendingReviewsPage(): JSX.Element {
   const [courseFilter, setCourseFilter] = useState('');
   const [courses, setCourses] = useState<Array<{ id: string; titleAr: string; titleEn: string }>>([]);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const realtimeTick = useRealtimeTick();
   const lastTickRef = useRef(realtimeTick);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     if (status !== 'authenticated' || user?.role !== 'ADMIN') return;
@@ -64,6 +74,7 @@ export function AdminPendingReviewsPage(): JSX.Element {
 
   const load = useCallback(
     async (silent = false) => {
+      const seq = ++loadSeqRef.current;
       if (!silent) {
         setLoading(true);
         setError('');
@@ -74,9 +85,11 @@ export function AdminPendingReviewsPage(): JSX.Element {
           pageSize: String(pageSize),
         });
         if (courseFilter) params.set('courseId', courseFilter);
+        if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim());
         const res = await assessmentApi<{ reviews: PendingReviewItem[]; pagination?: PageInfo }>(
           `/admin/assessments/pending-reviews?${params.toString()}`,
         );
+        if (seq !== loadSeqRef.current) return;
         setReviews(res.reviews);
         if (res.pagination) {
           setPagination(res.pagination);
@@ -85,12 +98,13 @@ export function AdminPendingReviewsPage(): JSX.Element {
           setPagination({ page: 1, pageSize, total: res.reviews.length });
         }
       } catch (err) {
+        if (seq !== loadSeqRef.current) return;
         if (!silent) setError(errorLabel(err, ar));
       } finally {
-        if (!silent) setLoading(false);
+        if (!silent && seq === loadSeqRef.current) setLoading(false);
       }
     },
-    [ar, page, pageSize, courseFilter],
+    [ar, page, pageSize, courseFilter, debouncedQuery],
   );
 
   const loadRef = useRef(load);
@@ -242,24 +256,12 @@ export function AdminPendingReviewsPage(): JSX.Element {
             }
           />
         ) : reviews ? (() => {
-          const q = query.trim().toLowerCase();
-          const filtered = q
-            ? reviews.filter((item) =>
-                [
-                  item.studentName,
-                  item.studentEmail ?? '',
-                  item.courseTitleAr,
-                  item.courseTitleEn,
-                  item.assessmentTitleAr,
-                  item.assessmentTitleEn,
-                ].some((v) => v.toLowerCase().includes(q)),
-              )
-            : reviews;
+          const filtered = reviews;
           return (
           <div className="space-y-4">
             {filtered.length === 0 ? (
               <EmptyState
-                text={ar ? 'لا توجد نتائج مطابقة للبحث في هذه الصفحة.' : 'No matching pending reviews on this page.'}
+                text={ar ? 'لا توجد نتائج مطابقة للبحث.' : 'No matching pending reviews.'}
                 action={
                   <Button
                     variant="secondary"

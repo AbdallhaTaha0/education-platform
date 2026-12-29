@@ -29,6 +29,26 @@ export async function fetchInstructions(): Promise<PaymentInstruction[]> {
   return body.data.channels;
 }
 
+export interface ProofUploadIntent {
+  storageKey: string;
+  uploadUrl: string;
+  contentType: string;
+  maxBytes: number;
+}
+
+export async function requestProofUploadIntent(input: {
+  filename: string;
+  mime: string;
+  byteSize: number;
+}): Promise<ProofUploadIntent> {
+  const body = await apiFetch<{ data: ProofUploadIntent }>('/wallet/recharge-requests/upload-intent', {
+    method: 'POST',
+    retryOnAuth: true,
+    body: input,
+  });
+  return body.data;
+}
+
 export interface RechargeSubmit {
   amountPiastres: number;
   channel: string;
@@ -38,7 +58,8 @@ export interface RechargeSubmit {
   transferDate: string;
   proofFilename: string;
   proofMime: string;
-  proofBase64: string;
+  proofBase64?: string;
+  proofStorageKey?: string;
   idempotencyKey: string;
 }
 

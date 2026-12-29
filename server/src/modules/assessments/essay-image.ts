@@ -67,6 +67,35 @@ function checkSignature(kind: 'jpg' | 'png' | 'webp', bytes: Buffer): void {
   }
 }
 
+export interface ValidatedEssayImageMeta {
+  filename: string;
+  mime: 'image/jpeg' | 'image/png' | 'image/webp';
+  ext: 'jpg' | 'png' | 'webp';
+  byteSize: number;
+}
+
+export function validateEssayImageMeta(
+  filename: unknown,
+  mime: unknown,
+  byteSize: unknown,
+): ValidatedEssayImageMeta {
+  if (typeof filename !== 'string' || filename.length === 0 || filename.length > 180) {
+    fail('unsafe filename');
+  }
+  if (typeof mime !== 'string') fail('unsupported file type');
+  if (
+    typeof byteSize !== 'number' ||
+    !Number.isInteger(byteSize) ||
+    byteSize <= 0 ||
+    byteSize > MAX_ESSAY_IMAGE_BYTES
+  ) {
+    fail('image exceeds the 5 MiB limit');
+  }
+  const kind = checkExtensionPair(filename, mime);
+  const rule = ALLOWED[kind]!;
+  return { filename, mime: rule.mime, ext: rule.ext, byteSize };
+}
+
 export function validateEssayImage(
   filename: unknown,
   mime: unknown,

@@ -202,7 +202,12 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
           name: 'FAYQ',
           alternateName: 'فايق',
           url: data!.origin + '/',
-          logo: data!.origin + '/favicon.svg',
+          logo: {
+            '@type': 'ImageObject',
+            url: data!.origin + '/brand/fayq-logo-512.png',
+            width: 512,
+            height: 512,
+          },
           description,
           areaServed: { '@type': 'Country', name: 'Egypt' },
           sameAs: [...SOCIAL_SAME_AS_URLS],

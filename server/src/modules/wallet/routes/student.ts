@@ -15,7 +15,7 @@ import { authOf } from './auth.js';
 import { listMyPurchases, listMySubscriptions, purchaseCourse } from '../purchase/service.js';
 import { getOwnRequest, listOwnRequests, ownRequestPage } from '../recharge/queries.js';
 import { parseListPage, pageInfo } from '../../../list-pagination.js';
-import { submitRecharge } from '../recharge/service.js';
+import { createRechargeProofUploadIntent, submitRecharge } from '../recharge/service.js';
 import type { PurchaseInput, RechargeSubmitInput } from '../types.js';
 import { listPackagePurchases, packageReview, purchasePackage } from '../purchase/packages.js';
 import { paymentChannels } from '../payment-settings.js';
@@ -132,8 +132,28 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
     }
   });
 
-  // Proof uploads ride as base64 inside JSON (bounded per-route body limit;
-  // the global 256kb limit stays intact for every other route).
+  router.post(
+    '/recharge-requests/upload-intent',
+    ...authedWrite,
+    rateLimit('wallet-recharge-submit', { windowSec: 60, max: 10 }),
+    async (req, res, next) => {
+      try {
+        const { userId } = authOf(req);
+        const intent = await createRechargeProofUploadIntent(
+          deps.prisma,
+          userId,
+          req.body,
+          createStorageClient(deps.config),
+        );
+        res.status(201).json(ok(intent));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Proof uploads accept either a direct-to-R2 proofStorageKey (preferred, ~0 Worker RAM)
+  // or legacy base64 inside JSON (fallback when S3 presign credentials are unconfigured).
   router.post(
     '/recharge-requests',
     ...authedWrite,

@@ -18,6 +18,8 @@ import {
   studentAssessment,
   submitAssessment,
   completePendingChoice,
+  createEssayImageUploadIntent,
+  finalizeEssayImageUpload,
   uploadEssayImage,
   reviewEssaySubmission,
   claimSubmissionReview,
@@ -240,6 +242,12 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));
   }));
+  r.post('/:id/essay-image/intent', ...writes, rateLimit('essay-image-upload', { windowSec: 60, max: 30 }), asyncRoute(async (req, res) => {
+    res.status(201).json(ok(await createEssayImageUploadIntent(db, storage, student(req), uuid(req.params.id), object(req.body), now())));
+  }));
+  r.post('/:id/essay-image/finalize', ...writes, rateLimit('essay-image-upload', { windowSec: 60, max: 30 }), asyncRoute(async (req, res) => {
+    res.status(200).json(ok(await finalizeEssayImageUpload(db, storage, student(req), uuid(req.params.id), object(req.body), now())));
+  }));
   r.post('/:id/essay-image', ...writes, rateLimit('essay-image-upload', { windowSec: 60, max: 30 }), asyncRoute(async (req, res) => {
     res.status(201).json(ok(await uploadEssayImage(db, storage, student(req), uuid(req.params.id), object(req.body), now())));
   }));
@@ -315,6 +323,8 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
       typeof req.query.studentId === 'string' && req.query.studentId.trim()
         ? uuid(req.query.studentId.trim())
         : undefined;
+    const q =
+      typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     const where = {
       state: 'PENDING_REVIEW' as const,
       ...(studentId ? { studentId } : {}),
@@ -324,6 +334,18 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
               ...(lessonId ? { lessonId } : {}),
               ...(courseId ? { lesson: { section: { courseId } } } : {}),
             },
+          }
+        : {}),
+      ...(q
+        ? {
+            OR: [
+              { student: { displayName: { contains: q } } },
+              { student: { email: { contains: q } } },
+              { assessment: { lesson: { titleAr: { contains: q } } } },
+              { assessment: { lesson: { titleEn: { contains: q } } } },
+              { assessment: { lesson: { section: { course: { titleAr: { contains: q } } } } } },
+              { assessment: { lesson: { section: { course: { titleEn: { contains: q } } } } } },
+            ],
           }
         : {}),
     };

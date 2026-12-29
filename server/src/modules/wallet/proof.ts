@@ -50,6 +50,34 @@ function checkSignature(kind: string, bytes: Buffer): void {
   }
 }
 
+export interface ValidatedProofMeta {
+  filename: string;
+  mime: string;
+  ext: 'jpg' | 'png' | 'pdf';
+  byteSize: number;
+}
+
+/** Validate proof metadata (filename, extension/MIME pair, and byte size) before issuing a presigned R2 PUT URL. */
+export function validateProofMeta(
+  filename: unknown,
+  mime: unknown,
+  byteSize: unknown,
+): ValidatedProofMeta {
+  if (typeof filename !== 'string' || filename.length === 0 || filename.length > 180)
+    fail('unsafe filename');
+  if (typeof mime !== 'string') fail('unsupported file type');
+  if (
+    typeof byteSize !== 'number' ||
+    !Number.isInteger(byteSize) ||
+    byteSize <= 0 ||
+    byteSize > MAX_PROOF_BYTES
+  ) {
+    fail('file exceeds the 5 MiB limit');
+  }
+  const kind = checkExtensionPair(filename, mime) as 'jpg' | 'png' | 'pdf';
+  return { filename, mime, ext: kind, byteSize };
+}
+
 /**
  * Validate a base64 proof upload without persisting anything. Enforces the
  * 5 MiB bound before decoding (base64 length) and after (byte length),

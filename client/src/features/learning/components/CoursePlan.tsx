@@ -56,6 +56,23 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
     }
   });
   useEffect(() => {
+    let active = true;
+    void apiFetch<{ data: { bookmarks: Array<{ lessonId: string }> } }>('/learning/bookmarks', {
+      retryOnAuth: true,
+    })
+      .then((res) => {
+        if (!active || !Array.isArray(res.data?.bookmarks)) return;
+        const synced = new Set(res.data.bookmarks.map((b) => b.lessonId));
+        setBookmarkedIds(synced);
+        try {
+          window.localStorage.setItem('fayq_lesson_bookmarks_v1', JSON.stringify([...synced]));
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => {
+        /* keep local cache on transient error */
+      });
     const onSync = (event: Event) => {
       const detail = (event as CustomEvent<{ lessonId?: string; bookmarked?: boolean }>).detail;
       if (!detail?.lessonId || typeof detail.bookmarked !== 'boolean') return;
@@ -67,7 +84,10 @@ export function CoursePlan({ sections, selectedLessonId, onSelect, disabled = fa
       });
     };
     window.addEventListener('fayq-lesson-bookmark', onSync);
-    return () => window.removeEventListener('fayq-lesson-bookmark', onSync);
+    return () => {
+      active = false;
+      window.removeEventListener('fayq-lesson-bookmark', onSync);
+    };
   }, []);
   const toggleBookmark = (lessonId: string) => {
     const added = !bookmarkedIds.has(lessonId);

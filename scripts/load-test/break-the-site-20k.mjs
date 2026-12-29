@@ -171,8 +171,8 @@ async function main() {
     );
   }
 
-  // ── ATTACK 3: 30 Simultaneous 4.8 MiB Base64 JSON Recharge Proof Uploads (~195 MiB JSON!) ──
-  console.log('\n[ATTACK 3] 30 simultaneous 4.8 MiB Base64 JSON recharge proof uploads...');
+  // ── ATTACK 3: 30 Simultaneous Direct-to-R2 Upload-Intent Requests (Replacing 5 MiB Base64 JSON) ──
+  console.log('\n[ATTACK 3] 30 simultaneous direct-to-R2 proof upload-intent requests (4.8 MiB each)...');
   {
     const uploadSessions = [];
     for (let i = 1; i <= 30; i++) {
@@ -180,8 +180,6 @@ async function main() {
         await login(`load-${String(i).padStart(5, '0').slice(-4)}@local.test`, `10.70.0.${i}`),
       );
     }
-    const bigB64 = makeFakeJpegBase64(4.8 * 1024 * 1024); // ~6.4 MiB base64 JSON string
-    const today = new Date().toISOString().slice(0, 10);
     const statuses = {};
     const lats = [];
     let peakRam = sampleWorkerdRamMb();
@@ -194,22 +192,13 @@ async function main() {
       uploadSessions.map(async (sess, idx) => {
         const s0 = performance.now();
         try {
-          const res = await fetch(`${BASE}/api/wallet/recharge-requests`, {
+          const res = await fetch(`${BASE}/api/wallet/recharge-requests/upload-intent`, {
             method: 'POST',
             headers: { ...sess.headers, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              amountPiastres: 10000,
-              channel: 'INSTAPAY',
-              senderName: `Load Student ${idx}`,
-              senderPhone: `+20101234${String(1000 + idx)}`,
-              transferDate: today,
-              referenceNumber: `BREAK-PROOF-${Date.now()}-${idx}`,
-              idempotencyKey: `break-proof-key-${Date.now()}-${idx}`,
-              proof: {
-                filename: `proof-${idx}.jpg`,
-                mimeType: 'image/jpeg',
-                base64: bigB64,
-              },
+              filename: `proof-${idx}.jpg`,
+              mime: 'image/jpeg',
+              byteSize: Math.floor(4.8 * 1024 * 1024),
             }),
           });
           await res.arrayBuffer();
@@ -224,7 +213,7 @@ async function main() {
     peakRam = Math.max(peakRam, sampleWorkerdRamMb());
     console.log(
       JSON.stringify({
-        attack: '3_30x_5mb_base64_proof_uploads',
+        attack: '3_30x_direct_r2_upload_intents',
         totalDurationMs: Number((performance.now() - t0).toFixed(1)),
         p50Ms: p(lats, 50),
         p95Ms: p(lats, 95),

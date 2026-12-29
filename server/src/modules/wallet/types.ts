@@ -29,7 +29,8 @@ export interface RechargeSubmitInput {
   transferDate: string;
   proofFilename: string;
   proofMime: string;
-  proofBase64: string;
+  proofBase64?: string;
+  proofStorageKey?: string;
   idempotencyKey: string;
 }
 

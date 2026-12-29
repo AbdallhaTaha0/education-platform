@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { withEntityLocks } from '../../../infra/locks-do.js';
 import {
@@ -19,7 +19,8 @@ import {
   assertPiastres,
   normalizeReference,
 } from '../money.js';
-import { validateProof } from '../proof.js';
+import { validateProof, validateProofMeta } from '../proof.js';
+import { MAX_PROOF_BYTES } from '../errors.js';
 import type { RechargeReviewInput, RechargeSubmitInput } from '../types.js';
 import { rejectUnknownFields } from '../../catalog/validation.js';
 import { sameRechargeInput, type RechargeFingerprint } from './idempotency.js';
@@ -37,8 +38,43 @@ const SUBMIT_FIELDS = new Set([
   'proofFilename',
   'proofMime',
   'proofBase64',
+  'proofStorageKey',
   'idempotencyKey',
 ]);
+const INTENT_FIELDS = new Set(['filename', 'mime', 'byteSize']);
+const PROOF_UPLOAD_URL_TTL_SEC = 600;
+const UUID_SEGMENT_RE = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+
+export function isValidDirectProofKey(studentId: string, key: string): boolean {
+  const re = new RegExp(`^recharge-proofs/${studentId}/${UUID_SEGMENT_RE}\\.(jpg|png|pdf)$`, 'i');
+  return re.test(key);
+}
+
+/** Issue a short-lived presigned R2 PUT URL so students upload proof files directly to R2 (~0 Worker RAM). */
+export async function createRechargeProofUploadIntent(
+  prisma: PrismaClient,
+  studentId: string,
+  raw: unknown,
+  storage?: StorageClient | null,
+): Promise<{ storageKey: string; uploadUrl: string; contentType: string; maxBytes: number }> {
+  if (!storage) {
+    throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Direct proof upload is not configured.');
+  }
+  rejectUnknownFields(raw, INTENT_FIELDS);
+  const body = (raw ?? {}) as Record<string, unknown>;
+  const meta = validateProofMeta(body['filename'], body['mime'], body['byteSize']);
+  const storageKey = `recharge-proofs/${studentId}/${randomUUID()}.${meta.ext}`;
+  await prisma.materialObject.create({
+    data: { storageKey, state: 'PENDING' },
+  });
+  const uploadUrl = storage.presign('PUT', storageKey, PROOF_UPLOAD_URL_TTL_SEC, meta.mime);
+  return {
+    storageKey,
+    uploadUrl,
+    contentType: meta.mime,
+    maxBytes: MAX_PROOF_BYTES,
+  };
+}
 const REVIEW_FIELDS = new Set(['decision', 'reason', 'receiptVerified']);
 
 export function assertTransferDate(raw: unknown, nowMs = Date.now()): Date {
@@ -110,7 +146,63 @@ export async function submitRecharge(
   const senderPhone = assertSenderPhone(input.senderPhone);
   const transferDate = assertTransferDate(input.transferDate);
   const idempotencyKey = assertIdempotencyKey(input.idempotencyKey);
-  const proof = validateProof(input.proofFilename, input.proofMime, input.proofBase64);
+  const directKey =
+    typeof input.proofStorageKey === 'string' && input.proofStorageKey.trim().length > 0
+      ? input.proofStorageKey.trim()
+      : null;
+
+  let proofFilename: string;
+  let proofMime: string;
+  let proofSize: number;
+  let proofHash: string;
+  let proofBytes: Buffer | null = null;
+  let resolvedStorageKey: string | null = null;
+
+  if (directKey) {
+    if (!storage) {
+      throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Direct proof upload is not configured.');
+    }
+    if (!isValidDirectProofKey(studentId, directKey)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid proof storage key.', { field: 'proof' });
+    }
+    const meta = validateProofMeta(input.proofFilename, input.proofMime, 1);
+    const pendingObj = await prisma.materialObject.findUnique({
+      where: { storageKey: directKey },
+      select: { state: true },
+    });
+    if (!pendingObj || pendingObj.state !== 'PENDING') {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Proof upload expired or was already used.', {
+        field: 'proof',
+      });
+    }
+    const head = await storage.headObject(directKey).catch(() => null);
+    if (!head || head.contentLength <= 0 || head.contentLength > MAX_PROOF_BYTES) {
+      await prisma.materialObject
+        .updateMany({ where: { storageKey: directKey, state: 'PENDING' }, data: { state: 'DELETE' } })
+        .catch(() => undefined);
+      throw new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        !head || head.contentLength <= 0
+          ? 'Proof file was not uploaded. Please retry.'
+          : 'Invalid proof file: file exceeds the 5 MiB limit.',
+        { field: 'proof' },
+      );
+    }
+    proofFilename = meta.filename;
+    proofMime = meta.mime;
+    proofSize = head.contentLength;
+    proofHash = createHash('sha256').update(directKey).digest('hex');
+    resolvedStorageKey = directKey;
+  } else {
+    const proof = validateProof(input.proofFilename, input.proofMime, input.proofBase64);
+    proofFilename = proof.filename;
+    proofMime = proof.mime;
+    proofSize = proof.bytes.length;
+    proofHash = proof.hash;
+    proofBytes = proof.bytes;
+  }
+
   if (input.reference !== undefined && input.reference !== null && typeof input.reference !== 'string') {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Reference must be text.', { field: 'reference' });
   }
@@ -118,7 +210,7 @@ export async function submitRecharge(
   const referenceNorm =
     rawReference.length > 0
       ? normalizeReference(rawReference)
-      : `AUTO${proof.hash.slice(0, 12).toUpperCase()}`;
+      : `AUTO${proofHash.slice(0, 12).toUpperCase()}`;
   const fingerprint: RechargeFingerprint = {
     amountPiastres,
     channel: input.channel,
@@ -126,10 +218,10 @@ export async function submitRecharge(
     senderName,
     senderPhone,
     transferDate,
-    proofFilename: proof.filename,
-    proofMime: proof.mime,
-    proofSize: proof.bytes.length,
-    proofHash: proof.hash,
+    proofFilename,
+    proofMime,
+    proofSize,
+    proofHash,
   };
 
   // Idempotency gate before insert: the same key returns the same request,
@@ -149,12 +241,12 @@ export async function submitRecharge(
   }
 
   const requestId = randomUUID();
-  const storageKey = storage ? `recharge-proofs/${requestId}` : null;
-  if (storage && storageKey) {
+  const storageKey = resolvedStorageKey ?? (storage ? `recharge-proofs/${requestId}` : null);
+  if (!resolvedStorageKey && storage && storageKey && proofBytes) {
     await prisma.materialObject.create({
       data: { storageKey, state: 'PENDING' },
     });
-    await storage.putObject(storageKey, proof.bytes, proof.mime);
+    await storage.putObject(storageKey, proofBytes, proofMime);
   }
 
   try {
@@ -184,21 +276,21 @@ export async function submitRecharge(
             senderName,
             senderPhone,
             transferDate,
-            proofFilename: proof.filename,
-            proofMime: proof.mime,
-            proofSize: proof.bytes.length,
-            proofHash: proof.hash,
+            proofFilename,
+            proofMime,
+            proofSize,
+            proofHash,
             idempotencyKey,
           },
         });
         await tx.rechargeProof.create({
           data: {
             requestId: request.id,
-            bytes: storageKey ? null : Uint8Array.from(proof.bytes),
+            bytes: storageKey ? null : Uint8Array.from(proofBytes!),
             storageKey,
-            mime: proof.mime,
-            size: proof.bytes.length,
-            hash: proof.hash,
+            mime: proofMime,
+            size: proofSize,
+            hash: proofHash,
           },
         });
         if (storageKey) {

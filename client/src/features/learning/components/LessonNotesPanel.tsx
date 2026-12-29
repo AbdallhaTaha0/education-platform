@@ -35,12 +35,17 @@ export function LessonNotesPanel({
   const [notes, setNotes] = useState<SyncedNote[]>([]);
   const [bookmarked, setBookmarked] = useState(false);
   const [body, setBody] = useState('');
+  const [loadingNotes, setLoadingNotes] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ note: SyncedNote; timerId: number } | null>(null);
   const loadSeqRef = useRef(0);
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
+    setLoadingNotes(true);
+    setLoadError(false);
     try {
       const res = await apiFetch<{ data: { notes: SyncedNote[]; bookmarked: boolean } }>(
         `/learning/courses/${encodeURIComponent(courseSlug)}/lessons/${encodeURIComponent(lessonId)}/notes`,
@@ -60,7 +65,9 @@ export function LessonNotesPanel({
         // Ignore storage errors.
       }
     } catch {
-      // Ignore transient load error so player stays smooth.
+      if (seq === loadSeqRef.current) setLoadError(true);
+    } finally {
+      if (seq === loadSeqRef.current) setLoadingNotes(false);
     }
   }, [courseSlug, lessonId]);
 
@@ -141,17 +148,51 @@ export function LessonNotesPanel({
     }
   }
 
-  async function removeNote(noteId: string): Promise<void> {
-    setNotes((prev) => prev.filter((n) => n.id !== noteId));
-    try {
-      await apiFetch(
-        `/learning/courses/${encodeURIComponent(courseSlug)}/lessons/${encodeURIComponent(lessonId)}/notes/${encodeURIComponent(noteId)}`,
-        { method: 'DELETE' },
-      );
-    } catch {
-      await load();
+  const commitDelete = useCallback(
+    async (noteId: string) => {
+      try {
+        await apiFetch(
+          `/learning/courses/${encodeURIComponent(courseSlug)}/lessons/${encodeURIComponent(lessonId)}/notes/${encodeURIComponent(noteId)}`,
+          { method: 'DELETE' },
+        );
+      } catch {
+        await load();
+      }
+    },
+    [courseSlug, lessonId, load],
+  );
+
+  function removeNote(noteId: string): void {
+    const target = notes.find((n) => n.id === noteId);
+    if (!target) return;
+    if (pendingDelete) {
+      window.clearTimeout(pendingDelete.timerId);
+      void commitDelete(pendingDelete.note.id);
     }
+    setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    const timerId = window.setTimeout(() => {
+      setPendingDelete((curr) => (curr?.note.id === noteId ? null : curr));
+      void commitDelete(noteId);
+    }, 5000);
+    setPendingDelete({ note: target, timerId });
   }
+
+  function undoDelete(): void {
+    if (!pendingDelete) return;
+    window.clearTimeout(pendingDelete.timerId);
+    const restored = pendingDelete.note;
+    setPendingDelete(null);
+    setNotes((prev) => [...prev, restored].sort((a, b) => a.timestampSeconds - b.timestampSeconds));
+  }
+
+  useEffect(() => {
+    return () => {
+      if (pendingDelete) {
+        window.clearTimeout(pendingDelete.timerId);
+        void commitDelete(pendingDelete.note.id);
+      }
+    };
+  }, [pendingDelete, commitDelete]);
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 text-start">
@@ -197,8 +238,28 @@ export function LessonNotesPanel({
         </Button>
       </form>
       {error ? <Notice kind="error" inline>{error}</Notice> : null}
+      {pendingDelete ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-xl border border-border-strong bg-canvas px-3 py-2 text-xs text-ink"
+        >
+          <span>{ar ? 'تم حذف الملاحظة.' : 'Note deleted.'}</span>
+          <Button type="button" size="sm" variant="secondary" onClick={undoDelete}>
+            {ar ? 'تراجع' : 'Undo'}
+          </Button>
+        </div>
+      ) : null}
 
-      {notes.length > 0 ? (
+      {loadingNotes ? (
+        <p className="py-2 text-xs text-muted">{ar ? 'جاري تحميل الملاحظات...' : 'Loading notes...'}</p>
+      ) : loadError ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3 py-2 text-xs text-muted">
+          <span>{ar ? 'تعذّر تحميل ملاحظات الدرس.' : 'Could not load lesson notes.'}</span>
+          <Button type="button" size="sm" variant="secondary" onClick={() => void load()}>
+            {ar ? 'إعادة المحاولة' : 'Retry'}
+          </Button>
+        </div>
+      ) : notes.length > 0 ? (
         <ul className="max-h-56 space-y-2 overflow-y-auto pt-1">
           {notes.map((n) => (
             <li
@@ -226,7 +287,13 @@ export function LessonNotesPanel({
             </li>
           ))}
         </ul>
-      ) : null}
+      ) : (
+        <p className="py-1 text-xs text-muted">
+          {ar
+            ? 'لا توجد ملاحظات بعد — اكتب ملاحظة لحفظها عند التوقيت الحالي للفيديو ومراجعتها من أي جهاز.'
+            : 'No notes yet — write a note to pin it to the current video timestamp and review it on any device.'}
+        </p>
+      )}
     </div>
   );
 }

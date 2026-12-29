@@ -5,7 +5,7 @@ import { useLang } from '../../../i18n';
 import { newIdempotencyKey } from '../../../utils';
 import { compressPhotoIfNeeded } from '../../../utils/compressImage';
 import { normalizeSenderPhone, parseEgpToPiastres } from '../../../utils/digits';
-import { submitRecharge } from '../api/client';
+import { requestProofUploadIntent, submitRecharge } from '../api/client';
 import { usePaymentInstructions } from './useWallet';
 import type { RechargeChannel } from '../types/models';
 import {
@@ -163,11 +163,43 @@ export function useRechargeForm() {
     setBusy(true);
     setUploadStage('encoding');
     try {
-      const proofBase64 = await fileToBase64(file).catch(() => {
-        throw new ApiError(400, 'VALIDATION_ERROR', 'Unreadable proof file.');
-      });
       if (keyRef.current === null) keyRef.current = newIdempotencyKey();
-      setUploadStage('uploading');
+      const fileMime = file.type || 'application/octet-stream';
+      let proofStorageKey: string | undefined;
+      let proofBase64: string | undefined;
+
+      // Prefer direct-to-R2 presigned PUT (~0 Worker RAM); fall back to base64 if direct storage is unconfigured.
+      try {
+        setUploadStage('uploading');
+        const intent = await requestProofUploadIntent({
+          filename: file.name,
+          mime: fileMime,
+          byteSize: file.size,
+        });
+        const putRes = await fetch(intent.uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': intent.contentType,
+            'If-None-Match': '*',
+          },
+          body: file,
+        });
+        if (!putRes.ok) {
+          throw new ApiError(502, 'STORAGE_UPLOAD_FAILED', 'Direct proof upload failed.');
+        }
+        proofStorageKey = intent.storageKey;
+      } catch (directErr) {
+        if (directErr instanceof ApiError && directErr.code === 'STORAGE_UNCONFIGURED') {
+          setUploadStage('encoding');
+          proofBase64 = await fileToBase64(file).catch(() => {
+            throw new ApiError(400, 'VALIDATION_ERROR', 'Unreadable proof file.');
+          });
+          setUploadStage('uploading');
+        } else {
+          throw directErr;
+        }
+      }
+
       const created = await submitRecharge({
         amountPiastres: piastres,
         channel,
@@ -176,8 +208,8 @@ export function useRechargeForm() {
         senderPhone: normalizeSenderPhone(senderPhone),
         transferDate,
         proofFilename: file.name,
-        proofMime: file.type || 'application/octet-stream',
-        proofBase64,
+        proofMime: fileMime,
+        ...(proofStorageKey ? { proofStorageKey } : { proofBase64 }),
         idempotencyKey: keyRef.current,
       });
       setDoneId(created.id);

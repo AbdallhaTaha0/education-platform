@@ -6,6 +6,7 @@ import { FormActions } from '../../../components/ui/FormActions';
 import { IconBook, IconCourses } from '../../../components/ui/Icons';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
 import { useLang, useTranslate } from '../../../i18n';
+import { BookmarkedLessonsCard } from '../components/dashboard/BookmarkedLessonsCard';
 import { ContinueWatchingCard } from '../components/dashboard/ContinueWatchingCard';
 import { ExpiryWarningBanner } from '../components/dashboard/ExpiryWarningBanner';
 import { StudySummaryGrid } from '../components/dashboard/StudySummaryGrid';
@@ -110,6 +111,7 @@ export function DashboardPage({
         {!loading && errorCode === null && data !== null ? (
           <div className="fayq-fade-in space-y-8">
             <GradebookCard onContinue={onContinue} onOpenAssessment={onOpenAssessment} />
+            <BookmarkedLessonsCard onContinue={onContinue} />
             <ExpiryWarningBanner
               active={data.active}
               lang={lang}

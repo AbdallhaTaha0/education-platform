@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '../../auth';
 import { useLang } from '../../i18n';
 import { Button } from '../../components/ui/Button';
 import { Container } from '../../components/ui/Card';
@@ -146,8 +147,32 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
         setUploadErrors((prev) => ({ ...prev, [questionId]: label('حجم الصورة أكبر من 5 ميجا. يرجى اختيار صورة أصغر والمحاولة مرة أخرى.', 'Image exceeds 5 MiB. Choose a smaller photo and retry.') }));
         return;
       }
-      const base64 = await fileToBase64(file);
-      const uploaded = await assessmentApi<EssayImageRef>(`/assessments/${id}/essay-image`, 'POST', { questionId, filename: file.name, mime: file.type, base64 });
+      let uploaded: EssayImageRef;
+      try {
+        const intent = await assessmentApi<{ storageKey: string; uploadUrl: string; contentType: string }>(
+          `/assessments/${id}/essay-image/intent`,
+          'POST',
+          { questionId, filename: file.name, mime: file.type, byteSize: file.size },
+        );
+        const putRes = await fetch(intent.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': intent.contentType, 'If-None-Match': '*' },
+          body: file,
+        });
+        if (!putRes.ok) throw new Error('DIRECT_UPLOAD_FAILED');
+        uploaded = await assessmentApi<EssayImageRef>(
+          `/assessments/${id}/essay-image/finalize`,
+          'POST',
+          { storageKey: intent.storageKey, filename: file.name, mime: file.type },
+        );
+      } catch (directErr) {
+        if (directErr instanceof ApiError && directErr.code === 'STORAGE_UNCONFIGURED') {
+          const base64 = await fileToBase64(file);
+          uploaded = await assessmentApi<EssayImageRef>(`/assessments/${id}/essay-image`, 'POST', { questionId, filename: file.name, mime: file.type, base64 });
+        } else {
+          throw directErr;
+        }
+      }
       if (!mountedRef.current) return;
       const previewUrl = URL.createObjectURL(file);
       if (localPreviewsRef.current[questionId]) URL.revokeObjectURL(localPreviewsRef.current[questionId]);
