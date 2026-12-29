@@ -56,8 +56,6 @@ export function createAtRiskRouter(prisma: PrismaClient): Router {
       // Fast SQL path for real D1/SQLite: evaluates ALL active subscriptions (no 400-row silent cap)
       // using indexed NOT EXISTS + correlated counts and returns exact total + paginated slice.
       if (typeof prisma.$queryRaw === 'function') {
-        const nowIso = now.toISOString();
-        const cutoffIso = cutoff.toISOString();
         const courseFilterSql = courseId
           ? Prisma.sql`AND s."courseId" = ${courseId}`
           : Prisma.empty;
@@ -85,8 +83,8 @@ export function createAtRiskRouter(prisma: PrismaClient): Router {
             FROM "Subscription" s
             INNER JOIN "User" u ON u."id" = s."studentId"
             WHERE s."revokedAt" IS NULL
-              AND s."startsAt" <= ${nowIso}
-              AND (s."expiresAt" IS NULL OR s."expiresAt" > ${nowIso})
+              AND s."startsAt" <= ${now}
+              AND (s."expiresAt" IS NULL OR s."expiresAt" > ${now})
               AND u."role" = 'STUDENT'
               AND u."disabledAt" IS NULL
               ${courseFilterSql}
@@ -98,12 +96,12 @@ export function createAtRiskRouter(prisma: PrismaClient): Router {
               ap."courseId",
               ap."expiresAt",
               CASE
-                WHEN ap."startsAt" <= ${cutoffIso}
+                WHEN ap."startsAt" <= ${cutoff}
                   AND NOT EXISTS (
                     SELECT 1 FROM "M10VideoViewSession" v
                     WHERE v."studentId" = ap."studentId"
                       AND v."courseId" = ap."courseId"
-                      AND v."startedAt" >= ${cutoffIso}
+                      AND v."startedAt" >= ${cutoff}
                   )
                 THEN 1 ELSE 0
               END AS "isInactive",

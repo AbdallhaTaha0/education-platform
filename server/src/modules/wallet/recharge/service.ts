@@ -166,17 +166,18 @@ export async function submitRecharge(
       throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid proof storage key.', { field: 'proof' });
     }
     const meta = validateProofMeta(input.proofFilename, input.proofMime, 1);
-    const pendingObj = await prisma.materialObject.findUnique({
-      where: { storageKey: directKey },
-      select: { state: true },
-    });
-    if (!pendingObj || pendingObj.state !== 'PENDING') {
-      throw new ApiError(400, 'VALIDATION_ERROR', 'Proof upload expired or was already used.', {
+    if (!directKey.toLowerCase().endsWith(`.${meta.ext}`)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Proof extension does not match uploaded key.', {
         field: 'proof',
       });
     }
     const head = await storage.headObject(directKey).catch(() => null);
-    if (!head || head.contentLength <= 0 || head.contentLength > MAX_PROOF_BYTES) {
+    if (
+      !head ||
+      head.contentLength <= 0 ||
+      head.contentLength > MAX_PROOF_BYTES ||
+      (head.contentType && head.contentType.split(';')[0]?.trim().toLowerCase() !== meta.mime)
+    ) {
       await prisma.materialObject
         .updateMany({ where: { storageKey: directKey, state: 'PENDING' }, data: { state: 'DELETE' } })
         .catch(() => undefined);
@@ -185,7 +186,7 @@ export async function submitRecharge(
         'VALIDATION_ERROR',
         !head || head.contentLength <= 0
           ? 'Proof file was not uploaded. Please retry.'
-          : 'Invalid proof file: file exceeds the 5 MiB limit.',
+          : 'Invalid proof file: file exceeds the 5 MiB limit or content type mismatch.',
         { field: 'proof' },
       );
     }
@@ -266,6 +267,17 @@ export async function submitRecharge(
           );
         }
         await getOrCreateWallet(tx, studentId);
+        if (storageKey) {
+          const claimed = await tx.materialObject.updateMany({
+            where: { storageKey, state: 'PENDING' },
+            data: { state: 'COMMITTED' },
+          });
+          if (claimed.count !== 1) {
+            throw new ApiError(400, 'VALIDATION_ERROR', 'Proof upload expired or was already used.', {
+              field: 'proof',
+            });
+          }
+        }
         const request = await tx.rechargeRequest.create({
           data: {
             id: requestId,
@@ -293,12 +305,6 @@ export async function submitRecharge(
             hash: proofHash,
           },
         });
-        if (storageKey) {
-          await tx.materialObject.updateMany({
-            where: { storageKey, state: 'PENDING' },
-            data: { state: 'COMMITTED' },
-          });
-        }
         await auditBestEffort(tx, {
           actorUserId: studentId,
           action: 'RECHARGE_SUBMITTED',
@@ -324,10 +330,13 @@ export async function submitRecharge(
     if (!persisted) {
       await prisma.rechargeRequest.deleteMany({ where: { id: requestId } }).catch(() => undefined);
       if (storage && storageKey) {
-        await storage.deleteObject(storageKey).catch(() => undefined);
-        await prisma.materialObject
+        // Only delete the R2 object if we still own it in PENDING state (never delete another request's COMMITTED proof).
+        const marked = await prisma.materialObject
           .updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE' } })
-          .catch(() => undefined);
+          .catch(() => ({ count: 0 }));
+        if (marked.count > 0) {
+          await storage.deleteObject(storageKey).catch(() => undefined);
+        }
       }
     }
     const record = err as { code?: unknown; meta?: { target?: unknown }; message?: unknown } | null;

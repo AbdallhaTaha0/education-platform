@@ -41,6 +41,7 @@ export function useRechargeForm() {
   const keyRef = useRef<string | null>(null);
   const pickGenRef = useRef(0);
   const submittingRef = useRef(false);
+  const uploadedDirectRef = useRef<{ file: File; storageKey: string } | null>(null);
 
   useEffect(() => {
     if (prefilledRef.current.done || !user) return;
@@ -109,6 +110,7 @@ export function useRechargeForm() {
     const gen = ++pickGenRef.current;
     setFileError(null);
     if (!picked) {
+      uploadedDirectRef.current = null;
       setCompressing(false);
       setUploadStage('idle');
       setFile(null);
@@ -119,6 +121,7 @@ export function useRechargeForm() {
     void compressPhotoIfNeeded(picked)
       .then((ready) => {
         if (pickGenRef.current !== gen) return;
+        uploadedDirectRef.current = null;
         setFile(ready);
       })
       .finally(() => {
@@ -131,6 +134,7 @@ export function useRechargeForm() {
 
   function handleRemoveFile(): void {
     pickGenRef.current += 1;
+    uploadedDirectRef.current = null;
     setCompressing(false);
     setUploadStage('idle');
     setFile(null);
@@ -168,26 +172,31 @@ export function useRechargeForm() {
       let proofStorageKey: string | undefined;
       let proofBase64: string | undefined;
 
-      // Prefer direct-to-R2 presigned PUT (~0 Worker RAM); fall back to base64 if direct storage is unconfigured.
+      // Prefer direct-to-R2 presigned PUT (~0 Worker RAM); reuse cached key on retry to preserve idempotency.
       try {
-        setUploadStage('uploading');
-        const intent = await requestProofUploadIntent({
-          filename: file.name,
-          mime: fileMime,
-          byteSize: file.size,
-        });
-        const putRes = await fetch(intent.uploadUrl, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': intent.contentType,
-            'If-None-Match': '*',
-          },
-          body: file,
-        });
-        if (!putRes.ok) {
-          throw new ApiError(502, 'STORAGE_UPLOAD_FAILED', 'Direct proof upload failed.');
+        if (uploadedDirectRef.current && uploadedDirectRef.current.file === file) {
+          proofStorageKey = uploadedDirectRef.current.storageKey;
+        } else {
+          setUploadStage('uploading');
+          const intent = await requestProofUploadIntent({
+            filename: file.name,
+            mime: fileMime,
+            byteSize: file.size,
+          });
+          const putRes = await fetch(intent.uploadUrl, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': intent.contentType,
+              'If-None-Match': '*',
+            },
+            body: file,
+          });
+          if (!putRes.ok) {
+            throw new ApiError(502, 'STORAGE_UPLOAD_FAILED', 'Direct proof upload failed.');
+          }
+          proofStorageKey = intent.storageKey;
+          uploadedDirectRef.current = { file, storageKey: intent.storageKey };
         }
-        proofStorageKey = intent.storageKey;
       } catch (directErr) {
         if (directErr instanceof ApiError && directErr.code === 'STORAGE_UNCONFIGURED') {
           setUploadStage('encoding');

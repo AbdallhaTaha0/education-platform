@@ -267,7 +267,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const version = await db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId: id, version: a.version } } });
     res.json(ok(await saveDraft(db, user, id, answers(b.content, version.content as unknown as Content, true, essayStoragePrefix(user, id)), b.revision)));
   }));
-  r.post('/:id/submit', ...writes, rateLimit('assessment-submit', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => { res.status(202).json(ok(await submitAssessment(db, student(req), uuid(req.params.id), object(req.body), now()))); }));
+  r.post('/:id/submit', ...writes, rateLimit('assessment-submit', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => { res.status(202).json(ok(await submitAssessment(db, student(req), uuid(req.params.id), object(req.body), now(), storage))); }));
 
   admin.get('/students', asyncRoute(async (req, res) => {
     const search = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';

@@ -179,7 +179,14 @@ export async function studentAssessment(db: PrismaClient, studentId: string, id:
     latestSubmission,
   };
 }
-export async function submitAssessment(db: PrismaClient, studentId: string, id: string, body: Record<string, unknown>, now: number) {
+export async function submitAssessment(
+  db: PrismaClient,
+  studentId: string,
+  id: string,
+  body: Record<string, unknown>,
+  now: number,
+  storage?: StorageClient | null,
+) {
   const a = await assessmentAccess(db, studentId, id, now);
   if (typeof body.idempotencyKey !== 'string' || !/^[\w-]{8,100}$/.test(body.idempotencyKey)) throw new ApiError(400, 'VALIDATION_ERROR', 'Submission key is invalid.');
   if (!Number.isInteger(body.version) || (body.version as number) < 1) throw new ApiError(400, 'VALIDATION_ERROR', 'Assessment version is invalid.');
@@ -262,6 +269,24 @@ export async function submitAssessment(db: PrismaClient, studentId: string, id: 
         }
         pendingKeys = objects.filter((o) => o.state === 'PENDING').map((o) => o.storageKey);
         if (pendingKeys.length) {
+          // Verify actual R2 object existence & 5 MiB ceiling even if a client skipped /essay-image/finalize.
+          if (storage) {
+            for (const pKey of pendingKeys) {
+              const head = await storage.headObject(pKey).catch(() => null);
+              if (!head || head.contentLength <= 0 || head.contentLength > MAX_ESSAY_IMAGE_BYTES) {
+                await tx.materialObject
+                  .updateMany({ where: { storageKey: pKey, state: 'PENDING' }, data: { state: 'DELETE' } })
+                  .catch(() => undefined);
+                throw new ApiError(
+                  400,
+                  'VALIDATION_ERROR',
+                  !head || head.contentLength <= 0
+                    ? 'One or more solution images failed to upload. Please re-upload and try again.'
+                    : 'Solution image exceeds the 5 MiB limit.',
+                );
+              }
+            }
+          }
           // Claim PENDING -> COMMITTED after validating time limits and right before creating
           // submission so non-atomic D1 never orphans COMMITTED R2 objects on timeout/validation errors.
           const committed = await tx.materialObject.updateMany({
@@ -356,6 +381,9 @@ export async function finalizeEssayImageUpload(
     throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid solution image storage key.');
   }
   const meta = validateEssayImageMeta(body.filename, body.mime, 1);
+  if (!storageKey.toLowerCase().endsWith(`.${meta.ext}`)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Solution image extension does not match uploaded key.');
+  }
   const pending = await db.materialObject.findUnique({
     where: { storageKey },
     select: { state: true },
@@ -364,7 +392,12 @@ export async function finalizeEssayImageUpload(
     throw new ApiError(400, 'IMAGE_EXPIRED', 'Uploaded image expired. Please retry.');
   }
   const head = await storage.headObject(storageKey).catch(() => null);
-  if (!head || head.contentLength <= 0 || head.contentLength > MAX_ESSAY_IMAGE_BYTES) {
+  if (
+    !head ||
+    head.contentLength <= 0 ||
+    head.contentLength > MAX_ESSAY_IMAGE_BYTES ||
+    (head.contentType && head.contentType.split(';')[0]?.trim().toLowerCase() !== meta.mime)
+  ) {
     await db.materialObject
       .updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE' } })
       .catch(() => undefined);

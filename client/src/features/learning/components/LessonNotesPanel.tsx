@@ -40,6 +40,7 @@ export function LessonNotesPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ note: SyncedNote; timerId: number } | null>(null);
+  const pendingDeleteRef = useRef<{ note: SyncedNote; timerId: number } | null>(null);
   const loadSeqRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -165,34 +166,47 @@ export function LessonNotesPanel({
   function removeNote(noteId: string): void {
     const target = notes.find((n) => n.id === noteId);
     if (!target) return;
-    if (pendingDelete) {
-      window.clearTimeout(pendingDelete.timerId);
-      void commitDelete(pendingDelete.note.id);
+    if (pendingDeleteRef.current) {
+      window.clearTimeout(pendingDeleteRef.current.timerId);
+      const prevId = pendingDeleteRef.current.note.id;
+      pendingDeleteRef.current = null;
+      void commitDelete(prevId);
     }
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
     const timerId = window.setTimeout(() => {
+      if (pendingDeleteRef.current?.note.id === noteId) {
+        pendingDeleteRef.current = null;
+      }
       setPendingDelete((curr) => (curr?.note.id === noteId ? null : curr));
       void commitDelete(noteId);
     }, 5000);
-    setPendingDelete({ note: target, timerId });
+    const entry = { note: target, timerId };
+    pendingDeleteRef.current = entry;
+    setPendingDelete(entry);
   }
 
   function undoDelete(): void {
-    if (!pendingDelete) return;
-    window.clearTimeout(pendingDelete.timerId);
-    const restored = pendingDelete.note;
+    const current = pendingDeleteRef.current;
+    if (!current) return;
+    window.clearTimeout(current.timerId);
+    pendingDeleteRef.current = null;
     setPendingDelete(null);
-    setNotes((prev) => [...prev, restored].sort((a, b) => a.timestampSeconds - b.timestampSeconds));
+    setNotes((prev) => [...prev, current.note].sort((a, b) => a.timestampSeconds - b.timestampSeconds));
   }
+
+  const commitDeleteRef = useRef(commitDelete);
+  commitDeleteRef.current = commitDelete;
 
   useEffect(() => {
     return () => {
-      if (pendingDelete) {
-        window.clearTimeout(pendingDelete.timerId);
-        void commitDelete(pendingDelete.note.id);
+      const current = pendingDeleteRef.current;
+      if (current) {
+        window.clearTimeout(current.timerId);
+        pendingDeleteRef.current = null;
+        void commitDeleteRef.current(current.note.id);
       }
     };
-  }, [pendingDelete, commitDelete]);
+  }, [courseSlug, lessonId]);
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 text-start">
