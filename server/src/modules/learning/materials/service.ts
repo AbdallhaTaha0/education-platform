@@ -247,12 +247,11 @@ export async function getAdminMaterials(
   };
 }
 
-export async function getResourceContent(
-  deps: MaterialsDeps,
+export async function authorizeResourceDownload(
+  deps: Pick<MaterialsDeps, 'prisma' | 'now'>,
   studentId: string,
-  courseRef: string,
   resourceId: string,
-): Promise<{ content: Uint8Array; fileName: string; mimeType: string }> {
+): Promise<{ storageKey: string; fileName: string; mimeType: string }> {
   const resource = await deps.prisma.lessonResource.findUnique({
     where: { id: resourceId },
     include: { lesson: { include: { media: true, section: { select: { courseId: true } } } } },
@@ -279,10 +278,19 @@ export async function getResourceContent(
   }
 
   await assertLessonUnlocked(deps.prisma, studentId, course.id, lesson.id);
+  return { storageKey: resource.storageKey, fileName: resource.fileName, mimeType: resource.mimeType };
+}
 
+export async function getResourceContent(
+  deps: MaterialsDeps,
+  studentId: string,
+  _courseRef: string,
+  resourceId: string,
+): Promise<{ content: Uint8Array; fileName: string; mimeType: string }> {
+  const { storageKey, fileName, mimeType } = await authorizeResourceDownload(deps, studentId, resourceId);
   let result;
-  try { result = await deps.storage.getObject(resource.storageKey); } catch { throw new LearningError('MATERIAL_STORAGE_UNAVAILABLE'); }
-  return { content: result.body, fileName: resource.fileName, mimeType: resource.mimeType };
+  try { result = await deps.storage.getObject(storageKey); } catch { throw new LearningError('MATERIAL_STORAGE_UNAVAILABLE'); }
+  return { content: result.body, fileName, mimeType };
 }
 
 export interface ResourceMetadata {

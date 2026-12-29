@@ -121,8 +121,50 @@ export async function handleWorkerFetch(
 
       const { app } = getIsolateRuntime(env);
       const stripped = url.pathname.slice(4) || '/';
-      const response = await dispatchExpress(app, request, `${stripped}${url.search}`, clientIp);
+      const isStreamableResourceDownload =
+        request.method === 'GET' &&
+        Boolean(env.MEDIA_BUCKET) &&
+        /^\/learning\/resources\/[^/]+\/download$/.test(stripped);
+      const response = await dispatchExpress(
+        app,
+        request,
+        `${stripped}${url.search}`,
+        clientIp,
+        isStreamableResourceDownload ? { 'x-fayq-r2-stream-handoff': '1' } : undefined,
+      );
       const headers = new Headers(response.headers);
+      let responseBody: ConstructorParameters<typeof Response>[0] = response.body;
+      let responseStatus = response.status;
+      if (isStreamableResourceDownload && response.status === 200) {
+        const r2Key = headers.get('x-fayq-r2-key');
+        headers.delete('x-fayq-r2-key');
+        const mediaBucket = env.MEDIA_BUCKET as
+          | { get(key: string): Promise<{ body: ConstructorParameters<typeof Response>[0]; size?: number } | null> }
+          | undefined;
+        if (r2Key && mediaBucket) {
+          const obj = await mediaBucket.get(r2Key);
+          if (!obj) {
+            return new Response(
+              JSON.stringify({
+                error: { code: 'MATERIAL_STORAGE_UNAVAILABLE', message: 'Material file unavailable.' },
+              }),
+              {
+                status: 503,
+                headers: {
+                  'content-type': 'application/json; charset=utf-8',
+                  'cache-control': 'no-store',
+                  'x-content-type-options': 'nosniff',
+                },
+              },
+            );
+          }
+          headers.delete('content-length');
+          if (typeof obj.size === 'number') {
+            headers.set('Content-Length', String(obj.size));
+          }
+          responseBody = obj.body;
+        }
+      }
       if (cacheablePublicApi && response.status === 200) {
         headers.set(
           'Cache-Control',
@@ -152,7 +194,7 @@ export async function handleWorkerFetch(
           );
         }
       }
-      const finalRes = new Response(response.body, { status: response.status, headers });
+      const finalRes = new Response(responseBody, { status: responseStatus, headers });
       if (edgeCache && cacheKey && response.status === 200) {
         ctx.waitUntil(edgeCache.put(cacheKey, finalRes.clone()).catch(() => undefined));
       }

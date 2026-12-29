@@ -168,13 +168,16 @@ export function createExportsRouter(prisma: PrismaClient): Router {
               : {}),
             ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
           };
-          let skip = 0;
+          let cursorId: string | null = null;
           while (rows.length < CSV_MAX_ROWS) {
             const take = Math.min(CSV_CHUNK_SIZE, CSV_MAX_ROWS - rows.length + 1);
+            const cursorOpt: { cursor?: { id: string }; skip?: number } = cursorId
+              ? { cursor: { id: cursorId }, skip: 1 }
+              : {};
             const batch = await prisma.rechargeRequest.findMany({
               where,
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-              skip,
+              ...cursorOpt,
               take,
               select: {
                 id: true,
@@ -220,7 +223,9 @@ export function createExportsRouter(prisma: PrismaClient): Router {
               break;
             }
             if (batch.length < take) break;
-            skip += slice.length;
+            const last = slice[slice.length - 1];
+            if (!last) break;
+            cursorId = last.id;
           }
         } else if (entity === 'purchases') {
           headers = [
@@ -241,13 +246,16 @@ export function createExportsRouter(prisma: PrismaClient): Router {
             ...(courseId ? { courseId } : {}),
             ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
           };
-          let skip = 0;
+          let cursorId: string | null = null;
           while (rows.length < CSV_MAX_ROWS) {
             const take = Math.min(CSV_CHUNK_SIZE, CSV_MAX_ROWS - rows.length + 1);
+            const cursorOpt: { cursor?: { id: string }; skip?: number } = cursorId
+              ? { cursor: { id: cursorId }, skip: 1 }
+              : {};
             const batch = await prisma.purchase.findMany({
               where,
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-              skip,
+              ...cursorOpt,
               take,
               select: {
                 id: true,
@@ -285,7 +293,9 @@ export function createExportsRouter(prisma: PrismaClient): Router {
               break;
             }
             if (batch.length < take) break;
-            skip += slice.length;
+            const last = slice[slice.length - 1];
+            if (!last) break;
+            cursorId = last.id;
           }
         } else if (entity === 'subscriptions' || entity === 'course-rosters') {
           headers =
@@ -306,13 +316,16 @@ export function createExportsRouter(prisma: PrismaClient): Router {
             ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
           };
           const courseMap = new Map<string, { titleAr: string; titleEn: string }>();
-          let skip = 0;
+          let cursorId: string | null = null;
           while (rows.length < CSV_MAX_ROWS) {
             const take = Math.min(CSV_CHUNK_SIZE, CSV_MAX_ROWS - rows.length + 1);
+            const cursorOpt: { cursor?: { id: string }; skip?: number } = cursorId
+              ? { cursor: { id: cursorId }, skip: 1 }
+              : {};
             const batch = await prisma.subscription.findMany({
               where,
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-              skip,
+              ...cursorOpt,
               take,
               select: {
                 id: true,
@@ -380,7 +393,9 @@ export function createExportsRouter(prisma: PrismaClient): Router {
               break;
             }
             if (batch.length < take) break;
-            skip += slice.length;
+            const last = slice[slice.length - 1];
+            if (!last) break;
+            cursorId = last.id;
           }
         } else if (entity === 'audit-logs') {
           headers = ['id', 'action', 'actorUserId', 'entityType', 'entityId', 'createdAt', 'metadata'];
@@ -390,13 +405,16 @@ export function createExportsRouter(prisma: PrismaClient): Router {
             ...(entityType ? { entityType } : {}),
             ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
           };
-          let skip = 0;
+          let cursorId: string | null = null;
           while (rows.length < CSV_MAX_ROWS) {
             const take = Math.min(CSV_CHUNK_SIZE, CSV_MAX_ROWS - rows.length + 1);
+            const cursorOpt: { cursor?: { id: string }; skip?: number } = cursorId
+              ? { cursor: { id: cursorId }, skip: 1 }
+              : {};
             const batch = await prisma.auditEvent.findMany({
               where,
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-              skip,
+              ...cursorOpt,
               take,
               select: {
                 id: true,
@@ -426,7 +444,9 @@ export function createExportsRouter(prisma: PrismaClient): Router {
               break;
             }
             if (batch.length < take) break;
-            skip += slice.length;
+            const last = slice[slice.length - 1];
+            if (!last) break;
+            cursorId = last.id;
           }
         }
 

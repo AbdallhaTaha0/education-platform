@@ -64,6 +64,7 @@ export async function dispatchExpress(
   request: Request,
   pathAndQuery: string,
   clientIp: string,
+  internalHeaders?: Record<string, string>,
 ): Promise<Response> {
   const maxBytes = maxBodyBytesForPath(pathAndQuery);
   const bodyBuf = await readBoundedBody(request, maxBytes);
@@ -94,10 +95,15 @@ export async function dispatchExpress(
     req.headers = {};
     request.headers.forEach((value, key) => {
       const lower = key.toLowerCase();
-      // Never trust client-supplied internal Cloudflare metadata headers.
-      if (lower.startsWith('x-fayq-cf-')) return;
+      // Never trust client-supplied internal Cloudflare or stream-handoff metadata headers.
+      if (lower.startsWith('x-fayq-cf-') || lower === 'x-fayq-r2-stream-handoff') return;
       req.headers[lower] = value;
     });
+    if (internalHeaders) {
+      for (const [key, value] of Object.entries(internalHeaders)) {
+        req.headers[key.toLowerCase()] = value;
+      }
+    }
     const cf = (request as Request & { cf?: { asn?: unknown; country?: unknown; city?: unknown } }).cf;
     if (cf && typeof cf === 'object') {
       if (typeof cf.asn === 'number' && Number.isInteger(cf.asn) && cf.asn > 0) {

@@ -11,6 +11,7 @@ import { listPackages, listPackagesPage, memberInclude, publicPackageView } from
 import { assertUuid, UUID_PATTERN } from '../validation.js';
 import { ApiError } from '../../identity/errors.js';
 import { readCourseCover, readPackageCover } from '../courses/cover.js';
+import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { createStorageClient } from '../../../infra/storage.js';
 import { listPublicSubjects } from '../subjects.js';
 import { listPublicTeachers } from '../teachers.js';
@@ -177,11 +178,6 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
                   titleAr: true,
                   titleEn: true,
                   isFreePreview: true,
-                  media: { select: { durationSeconds: true } },
-                  assessments: {
-                    where: { status: 'PUBLISHED' },
-                    select: { id: true },
-                  },
                 },
               },
             },
@@ -196,6 +192,34 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
       ) {
         throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
       }
+      const lessonIds = course.sections.flatMap((s) => s.lessons.map((l) => l.id));
+      const durationByLesson = new Map<string, number | null>();
+      const quizCountByLesson = new Map<string, number>();
+      if (lessonIds.length > 0) {
+        const chunks = chunkForIn(lessonIds, 4);
+        const [mediaRows, assessmentRows] = await Promise.all([
+          Promise.all(
+            chunks.map((idChunk) =>
+              ctx.prisma.mediaMapping.findMany({
+                where: { lessonId: { in: idChunk } },
+                select: { lessonId: true, durationSeconds: true },
+              }),
+            ),
+          ).then((pages) => pages.flat()),
+          Promise.all(
+            chunks.map((idChunk) =>
+              ctx.prisma.assessment.findMany({
+                where: { lessonId: { in: idChunk }, status: 'PUBLISHED' },
+                select: { lessonId: true },
+              }),
+            ),
+          ).then((pages) => pages.flat()),
+        ]);
+        for (const m of mediaRows) durationByLesson.set(m.lessonId, m.durationSeconds ?? null);
+        for (const a of assessmentRows) {
+          quizCountByLesson.set(a.lessonId, (quizCountByLesson.get(a.lessonId) ?? 0) + 1);
+        }
+      }
       const sections = course.sections.map((section) => ({
         id: section.id,
         titleAr: section.titleAr,
@@ -204,9 +228,9 @@ export function createCatalogPublicRouter(ctx: CatalogRouteContext): Router {
           id: lesson.id,
           titleAr: lesson.titleAr,
           titleEn: lesson.titleEn,
-          durationSeconds: lesson.media?.durationSeconds ?? null,
+          durationSeconds: durationByLesson.get(lesson.id) ?? null,
           isFreePreview: Boolean(lesson.isFreePreview),
-          quizCount: lesson.assessments.length,
+          quizCount: quizCountByLesson.get(lesson.id) ?? 0,
         })),
       }));
       res.status(200).json(ok({ sections }));

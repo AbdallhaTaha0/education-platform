@@ -82,28 +82,50 @@ export async function assertLessonUnlocked(db: PrismaClient, studentId: string, 
 
   const priorLessons = await db.lesson.findMany({
     where: {
-      section: {
-        courseId,
-        OR: [
-          { position: { lt: target.section.position } },
-          { position: target.section.position },
-        ],
-      },
+      OR: [
+        { section: { courseId, position: { lt: target.section.position } } },
+        { section: { courseId, position: target.section.position }, position: { lt: target.position } },
+      ],
     },
     select: {
       id: true,
       position: true,
       section: { select: { position: true } },
-      assessments: { where: { status: 'PUBLISHED', required: true }, select: { id: true, version: true } },
     },
   });
-  const ordered = priorLessons
+  const orderedLessons = priorLessons
     .filter(
       (l) =>
         l.section.position < target.section.position ||
         (l.section.position === target.section.position && l.position < target.position),
     )
     .sort((a, b) => a.section.position - b.section.position || a.position - b.position);
+
+  if (orderedLessons.length === 0) return;
+
+  // Query required assessments in D1-safe chunks (<=80 params) instead of Prisma's
+  // nested relation select, which blows past D1's 100-variable limit on >98-lesson courses.
+  const priorLessonIds = orderedLessons.map((l) => l.id);
+  const assessmentRows = (
+    await Promise.all(
+      chunkForIn(priorLessonIds, 4).map((idChunk) =>
+        db.assessment.findMany({
+          where: { lessonId: { in: idChunk }, status: 'PUBLISHED', required: true },
+          select: { id: true, version: true, lessonId: true },
+        }),
+      ),
+    )
+  ).flat();
+  const assessmentsByLesson = new Map<string, Array<{ id: string; version: number }>>();
+  for (const a of assessmentRows) {
+    const arr = assessmentsByLesson.get(a.lessonId) ?? [];
+    arr.push({ id: a.id, version: a.version });
+    assessmentsByLesson.set(a.lessonId, arr);
+  }
+  const ordered = orderedLessons.map((l) => ({
+    ...l,
+    assessments: assessmentsByLesson.get(l.id) ?? [],
+  }));
 
   const requirements = ordered.flatMap((l) => l.assessments);
   if (requirements.length === 0) return;

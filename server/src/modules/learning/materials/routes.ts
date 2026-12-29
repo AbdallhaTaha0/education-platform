@@ -5,7 +5,7 @@ import { LearningError } from '../errors.js';
 import { asyncRoute, ctxOf, studentOf, type LearningRouteContext } from '../routes/shared.js';
 import { parseMaterialForm } from './multipart.js';
 import { makeContentDisposition } from './validation.js';
-import { uploadResource, deleteResource, getStudentMaterials, getAdminMaterials, getResourceContent, type MaterialsDeps } from './service.js';
+import { uploadResource, deleteResource, getStudentMaterials, getAdminMaterials, getResourceContent, authorizeResourceDownload, type MaterialsDeps } from './service.js';
 import type { Request } from 'express';
 const read = [requireAuth];
 const adminRead = [requireAuth, requireAdmin];
@@ -30,6 +30,22 @@ export function createMaterialsRouter(_ctx: LearningRouteContext): Router {
   }));
   router.get('/resources/:id/download', ...read, readLimit(), asyncRoute(async (req, res) => {
     const user = studentOf(req);
+    if (req.headers['x-fayq-r2-stream-handoff'] === '1') {
+      const { storageKey, fileName, mimeType } = await authorizeResourceDownload(
+        readDepsOf(req),
+        user.userId,
+        req.params['id'],
+      );
+      res.set({
+        'X-Fayq-R2-Key': storageKey,
+        'Content-Type': mimeType,
+        'Content-Disposition': makeContentDisposition(fileName),
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      }).status(200).end();
+      return;
+    }
     const { content, fileName, mimeType } = await getResourceContent(depsOf(req), user.userId, '', req.params['id']);
     res.set({
       'Content-Type': mimeType,
