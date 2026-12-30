@@ -14,11 +14,12 @@ date: 2026-12-21
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — `T-042` Hotfix Deployed Live (`D-029` / `main @ 8a6b743`); Paymob Deferred on `feature/paymob-checkout` (`origin @ 5ee8af6`)
-- **Health:** On Track (All live checks pass; Worker Version ID `82c4f686-5b63-4110-a837-b427cb2ddf75`)
+- **Stage:** Production — `T-043` UI/UX Polish Deployed Live (`D-030` / `main @ ace4ace`); Paymob Deferred on `feature/paymob-checkout` (`origin @ 5ee8af6`)
+- **Health:** On Track (All live checks pass; Worker Version ID `f72d371a-c7b0-4d8e-a82c-c8c77575e648`)
 - **Last Updated:** 2026-12-30
 
 ## Done
+- Deployed `main @ ace4ace` (`T-043` / `D-030` — **`ACCEPTED`** in `judge-ui-ux-polish-001.md`; frontend-only, zero D1 migration needed): Worker Version ID `f72d371a-c7b0-4d8e-a82c-c8c77575e648` (`97 ms` startup, `47` assets uploaded, `49` already uploaded, `7342.02 KiB` / gzip `1790.86 KiB`). Live checks passed: `/api/health/ready` `200` (D1 `102 ms` / KV `67 ms`), `/ar` `200`, `/en` `200`, `/ar/courses` `200`.
 - Deployed `main @ 8a6b743` (`T-042` / `D-029` — **`ACCEPTED`** in `judge-exams-and-r2-001.md` v2.0; zero D1 migration needed): Worker Version ID `82c4f686-5b63-4110-a837-b427cb2ddf75` (`72 ms` startup, `45` assets uploaded, `51` already uploaded, `7342.60 KiB` / gzip `1790.59 KiB`). Live checks passed: `/api/health/ready` `200` (D1 `134 ms` / KV `66 ms`), `/api/catalog/exams` `200`, `/ar` `200`, `/en` `200`.
 - Completed **`T-043`** UI/UX audit & polish (`docs/handoffs/judge-ui-ux-polish-001.md` **`ACCEPTED`**, `0` Blocker, `0` Major, `1` Minor, `2` Nits; `26` modified files + `Breadcrumb.tsx`, zero backend/DB/dependency changes): fixed `ExamTakePage` sticky header/sidebar overlap (`--site-header-height`) + `useModalKeyboard` focus trap, `z-50` drawer/menu/sheet layering, dark-mode `.hl-dot` and `BTN_DARK` contrast, extracted `buttonClasses()`, upgraded `<44px` touch targets, replaced raw smooth scrolls with `scrollSmoothIfAllowed`, extended Arabic `letter-spacing: 0` guard, added `progressbar` `aria-label`, added `Card` `padding` & `PageHeader`/`FilterPills` `tone` props, extracted `CourseGridSkeleton` & shared `Breadcrumb`, and replaced raw `✕` with `<IconClose />`. Verified: client `typecheck` (`0`), `test` (`72/72` / `563/563` + `10/10` patch), `build:cloudflare` (`0`), `wrangler deploy --dry-run` (`7342.02 KiB` / gzip `1790.86 KiB`).
 - Completed **`T-042`** remediation of all `7` Major findings from `T-041` (`judge-exams-and-r2-001.md` v2.0 **`ACCEPTED`**, `review-exams-and-r2-001.md` v2.0 **`APPROVED`**, `security-exams-and-r2-001.md` **`APPROVED`**, `test-report-exams-and-r2-audit-001.md` v2.0 **`PASS`**; no D1 migration needed since `0018`/`0019` are already applied remotely):
@@ -119,7 +120,7 @@ date: 2026-12-21
 - Paymob deferred to `feature/paymob-checkout` until next year per `D-028`.
 
 ## Decisions Needed
-- **Tier 3 Deploy Approval:** Approve pushing `T-043` UI/UX polish to private `origin/main` and deploying live to `https://fayqedu.com` via local `wrangler deploy` (zero D1 migrations required).
+- None.
 
 ## Post-Deploy Owner Activations (Verified Active)
 - **`RISK-01` (Verified Active):** Isolated R2 bucket `fayq-db-backups-prod` exists (`2026-12-20T16:20:13Z`), GitHub secret `D1_BACKUP_AGE_PUBLIC_KEY` is set (`2026-12-20T16:18:44Z`), and `.github/workflows/d1-backup.yml` succeeded on manual dispatch (`2026-12-20T16:49:55Z`, `37s`) and daily schedule (`2026-12-21T09:57:24Z`, `34s`).
