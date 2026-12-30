@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { applyD1Migrations } from '../helpers/apply-d1-migrations.js';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -69,18 +69,7 @@ describe('Cloudflare D1 coupons integration (admin CRUD, preview, wallet redempt
     const dbPath = join(tmpDir, 'test.sqlite');
     const dbUrl = `file:${dbPath.replace(/\\/g, '/')}`;
     const serverRoot = resolve(__dirname, '..', '..');
-    const prismaCli = resolve(serverRoot, 'node_modules', 'prisma', 'build', 'index.js');
-    const migrationsDir = resolve(serverRoot, 'migrations');
-    const migrationFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
-    for (const file of migrationFiles) {
-      execFileSync(
-        process.execPath,
-        [prismaCli, 'db', 'execute', '--file', resolve(migrationsDir, file), '--url', dbUrl],
-        { cwd: serverRoot, stdio: 'pipe' },
-      );
-    }
+    applyD1Migrations(dbUrl, tmpDir, serverRoot);
 
     prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
     await prisma.$connect();

@@ -17,6 +17,7 @@ import { parseExamJsonImport } from './json-import.js';
 import { purchaseComprehensiveExam } from './purchase.js';
 import {
   adminDeleteExam,
+  adminExportExamAttempts,
   adminGetExam,
   adminGetExamAttemptDetail,
   adminListExamAttempts,
@@ -459,11 +460,14 @@ export function createExamRouters(
   adminRouter.get(
     '/:id/export.csv',
     asyncRoute(async (req, res) => {
-      const data = await adminListExamAttempts(db, uuid(req.params.id), now());
-      const csv = formatAttemptsCsv(data.attempts);
+      const { attempts, truncated } = await adminExportExamAttempts(db, uuid(req.params.id), now());
+      const csv = formatAttemptsCsv(attempts);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="exam-${req.params.id}-results.csv"`);
       res.setHeader('Cache-Control', 'no-store');
+      if (truncated) {
+        res.setHeader('X-Export-Truncated', 'true');
+      }
       res.send(csv);
     }),
   );

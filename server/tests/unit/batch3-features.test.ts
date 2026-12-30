@@ -294,7 +294,7 @@ describe('Batch 3 high-ROI features', () => {
     });
     expect(parsed.timeLimitMinutes).toBe(30);
     const pub = publicContent(parsed);
-    expect((pub.questions[0] as Record<string, unknown>)['explanationAr']).toBeUndefined();
+    expect((pub.questions[0] as unknown as Record<string, unknown>)['explanationAr']).toBeUndefined();
     expect(pub.timeLimitMinutes).toBe(30);
 
     const graded = gradeChoices(parsed, [

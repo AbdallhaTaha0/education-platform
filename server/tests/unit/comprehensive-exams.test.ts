@@ -1,4 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { LocalAsyncMutex, setLockProvider } from '../../src/infra/locks-do.js';
+import {
+  adminExportExamAttempts,
+  adminSaveExam,
+  adminToggleLeaderboard,
+  saveExamDraft,
+} from '../../src/modules/exams/service.js';
 import {
   computeExamTotalPoints,
   matchingRightToken,
@@ -230,5 +238,117 @@ describe('comprehensive exams — contracts, grading & anti-leakage', () => {
     expect(
       isResultReleased({ endsAt, resultReleaseMode: 'AFTER_END', resultsReleaseAt: null }, Date.parse('2026-12-30T12:00:00Z')),
     ).toBe(true);
+  });
+
+  it('saveExamDraft rejects with 409 ATTEMPT_CLOSED when attempt closes concurrently', async () => {
+    setLockProvider(new LocalAsyncMutex());
+    const nowMs = Date.now();
+    const mockDb = {
+      comprehensiveExamAttempt: {
+        findUnique: vi.fn(async () => null),
+        findFirst: vi.fn(async () => ({
+          id: 'att-1',
+          examId: 'exam-1',
+          studentId: 'stu-1',
+          state: 'IN_PROGRESS',
+          effectiveDeadlineAt: new Date(nowMs + 600_000),
+          tabSwitchCount: 0,
+          draftRevision: 2,
+          version: {
+            content: JSON.stringify({
+              questions: [
+                {
+                  id: 'q1',
+                  type: 'TRUE_FALSE',
+                  titleAr: 'سؤال',
+                  titleEn: 'Q',
+                  points: 1,
+                  correctBool: true,
+                },
+              ],
+            }),
+          },
+        })),
+        updateMany: vi.fn(async () => ({ count: 0 })),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(
+      saveExamDraft(mockDb, 'stu-1', 'exam-1', 'att-1', { answers: [{ questionId: 'q1', boolValue: true }] }, nowMs),
+    ).rejects.toMatchObject({ status: 409, code: 'ATTEMPT_CLOSED' });
+  });
+
+  it('adminSaveExam and adminToggleLeaderboard reject invalid numeric inputs', async () => {
+    const mockDb = {
+      comprehensiveExam: {
+        update: vi.fn(),
+        findUnique: vi.fn(),
+      },
+      auditEvent: { create: vi.fn(async () => ({})) },
+    } as unknown as PrismaClient;
+
+    for (const badPrice of [Number.NaN, Number.POSITIVE_INFINITY, -100, 12.5]) {
+      await expect(
+        adminSaveExam(mockDb, 'admin-1', null, {
+          slug: 'bad-price-exam',
+          titleAr: 'اختبار',
+          titleEn: 'Test',
+          grade: 'GRADE_10',
+          startsAt: '2026-12-30T10:00:00Z',
+          endsAt: '2026-12-30T12:00:00Z',
+          durationMinutes: 60,
+          pricingMode: 'PAID',
+          pricePiastres: badPrice,
+          questions: [{ id: 'q1', type: 'TRUE_FALSE', titleAr: 'س', titleEn: 'Q', points: 1, correctBool: true }],
+        }),
+      ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+    }
+
+    for (const badLimit of [Number.NaN, 2, 51, 10.5]) {
+      await expect(
+        adminToggleLeaderboard(mockDb, 'admin-1', 'exam-1', {
+          leaderboardPublic: true,
+          leaderboardLimit: badLimit,
+        }),
+      ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+    }
+  });
+
+  it('adminExportExamAttempts cursor-paginates across multiple batches without 300-row truncation', async () => {
+    const makeRow = (n: number) => ({
+      id: `att-${n}`,
+      attemptNumber: 1,
+      state: 'GRADED',
+      startedAt: new Date('2026-12-30T10:00:00Z'),
+      effectiveDeadlineAt: new Date('2026-12-30T11:00:00Z'),
+      submittedAt: new Date('2026-12-30T10:30:00Z'),
+      autoSubmitted: false,
+      timeSpentSeconds: 1800,
+      tabSwitchCount: 0,
+      earnedPoints: 10,
+      totalPoints: 10,
+      scorePercent: 100,
+      passed: true,
+      reviewedAt: null,
+      student: {
+        id: `stu-${n}`,
+        displayName: `Student ${n}`,
+        email: `s${n}@example.com`,
+        studentProfile: { governorate: 'Cairo', schoolYear: 'GRADE_10' },
+      },
+    });
+    const allRows = [makeRow(1), makeRow(2), makeRow(3)];
+    const findMany = vi.fn(async (args?: { take?: number; cursor?: { id: string }; skip?: number }) => {
+      if (args?.take === 30) return [];
+      const start = args?.cursor ? allRows.findIndex((r) => r.id === args.cursor?.id) + (args.skip ?? 0) : 0;
+      return allRows.slice(start, start + (args?.take ?? allRows.length));
+    });
+    const mockDb = {
+      comprehensiveExamAttempt: { findMany },
+    } as unknown as PrismaClient;
+
+    const exported = await adminExportExamAttempts(mockDb, 'exam-1', Date.now(), 2);
+    expect(exported.truncated).toBe(false);
+    expect(exported.attempts.map((a) => a.id)).toEqual(['att-1', 'att-2', 'att-3']);
   });
 });

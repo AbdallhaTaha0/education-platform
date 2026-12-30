@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { applyD1Migrations } from '../helpers/apply-d1-migrations.js';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -76,21 +76,8 @@ describe('WP-P2-1 Admin Ops Integration (SQLite/D1)', () => {
     const dbUrl = `file:${dbPath.replace(/\\/g, '/')}`;
     process.env['DATABASE_URL'] = dbUrl;
 
-    const migrationsDir = resolve(process.cwd(), 'migrations');
-    const migrationFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
+    const migrationFiles = applyD1Migrations(dbUrl, tempDir, process.cwd());
     expect(migrationFiles).toContain('0011_subscription_revocation.sql');
-    const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
-    for (const file of migrationFiles) {
-      const migrationSql = resolve(migrationsDir, file);
-      expect(readFileSync(migrationSql, 'utf8').length).toBeGreaterThan(0);
-      execFileSync(
-        process.execPath,
-        [prismaCli, 'db', 'execute', '--file', migrationSql, '--url', dbUrl],
-        { cwd: process.cwd(), stdio: 'pipe' },
-      );
-    }
 
     config = loadConfig({
       NODE_ENV: 'test',

@@ -484,50 +484,53 @@ export async function saveExamDraft(
 ) {
   await finalizeExpiredAttempt(db, attemptId, nowMs);
 
-  const attempt = await db.comprehensiveExamAttempt.findFirst({
-    where: { id: attemptId, examId, studentId },
-    include: { version: true },
-  });
-  if (!attempt) {
-    throw new ApiError(404, 'ATTEMPT_NOT_FOUND', 'Exam attempt not found.');
-  }
-  if (attempt.state !== 'IN_PROGRESS') {
-    throw new ApiError(409, 'ATTEMPT_CLOSED', 'This exam attempt has already been submitted.');
-  }
-  if (nowMs > attempt.effectiveDeadlineAt.getTime() + AUTO_SUBMIT_GRACE_MS) {
-    await finalizeExpiredAttempt(db, attemptId, nowMs);
-    throw new ApiError(409, 'EXAM_TIME_EXPIRED', 'Time limit expired; your saved answers were auto-submitted.');
-  }
+  return withEntityLocks([`exam-attempt:${examId}:${studentId}`], async () => {
+    const attempt = await db.comprehensiveExamAttempt.findFirst({
+      where: { id: attemptId, examId, studentId },
+      include: { version: true },
+    });
+    if (!attempt) {
+      throw new ApiError(404, 'ATTEMPT_NOT_FOUND', 'Exam attempt not found.');
+    }
+    if (attempt.state !== 'IN_PROGRESS') {
+      throw new ApiError(409, 'ATTEMPT_CLOSED', 'This exam attempt has already been submitted.');
+    }
+    if (nowMs > attempt.effectiveDeadlineAt.getTime() + AUTO_SUBMIT_GRACE_MS) {
+      throw new ApiError(409, 'EXAM_TIME_EXPIRED', 'Time limit expired; your saved answers were auto-submitted.');
+    }
 
-  const content = parseStoredContent(attempt.version.content);
-  const seed = attemptSeed(attempt.id, studentId, examId);
-  const validated = validateExamAnswers(
-    body.answers,
-    content,
-    true,
-    examEssayImagePrefix(studentId, examId),
-    seed,
-  );
-  const incomingTabSwitches =
-    typeof body.tabSwitchCount === 'number' && Number.isInteger(body.tabSwitchCount) && body.tabSwitchCount >= 0
-      ? Math.min(9999, Math.max(attempt.tabSwitchCount, body.tabSwitchCount))
-      : attempt.tabSwitchCount;
+    const content = parseStoredContent(attempt.version.content);
+    const seed = attemptSeed(attempt.id, studentId, examId);
+    const validated = validateExamAnswers(
+      body.answers,
+      content,
+      true,
+      examEssayImagePrefix(studentId, examId),
+      seed,
+    );
+    const incomingTabSwitches =
+      typeof body.tabSwitchCount === 'number' && Number.isInteger(body.tabSwitchCount) && body.tabSwitchCount >= 0
+        ? Math.min(9999, Math.max(attempt.tabSwitchCount, body.tabSwitchCount))
+        : attempt.tabSwitchCount;
 
-  const updated = await db.comprehensiveExamAttempt.update({
-    where: { id: attempt.id },
-    data: {
-      answers: json(validated),
+    const updated = await db.comprehensiveExamAttempt.updateMany({
+      where: { id: attempt.id, state: 'IN_PROGRESS' },
+      data: {
+        answers: json(validated),
+        tabSwitchCount: incomingTabSwitches,
+        draftRevision: { increment: 1 },
+      },
+    });
+    if (updated.count === 0) {
+      throw new ApiError(409, 'ATTEMPT_CLOSED', 'This exam attempt has already been submitted.');
+    }
+
+    return {
+      draftRevision: attempt.draftRevision + 1,
       tabSwitchCount: incomingTabSwitches,
-      draftRevision: { increment: 1 },
-    },
-    select: { draftRevision: true, tabSwitchCount: true, updatedAt: true },
+      savedAt: new Date(nowMs).toISOString(),
+    };
   });
-
-  return {
-    draftRevision: updated.draftRevision,
-    tabSwitchCount: updated.tabSwitchCount,
-    savedAt: updated.updatedAt.toISOString(),
-  };
 }
 
 export async function submitExamAttempt(
@@ -980,8 +983,18 @@ export async function adminSaveExam(
   if (!PRICING_MODES.includes(pricingMode)) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid pricingMode.');
   }
-  const pricePiastres =
-    pricingMode === 'PAID' ? Math.max(0, Math.trunc(Number(body.pricePiastres ?? 0))) : 0;
+  let pricePiastres = 0;
+  if (pricingMode === 'PAID') {
+    const rawPrice = Number(body.pricePiastres);
+    if (!Number.isSafeInteger(rawPrice) || rawPrice < 0 || rawPrice > 100_000_000) {
+      throw new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'pricePiastres must be a valid non-negative integer.',
+      );
+    }
+    pricePiastres = rawPrice;
+  }
   const resultReleaseMode = (body.resultReleaseMode ?? 'AFTER_END') as ExamResultReleaseMode;
   if (!RELEASE_MODES.includes(resultReleaseMode)) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid resultReleaseMode.');
@@ -1165,10 +1178,18 @@ export async function adminToggleLeaderboard(
   nowMs: number = Date.now(),
 ) {
   const leaderboardPublic = Boolean(body.leaderboardPublic);
-  const leaderboardLimit =
-    body.leaderboardLimit !== undefined
-      ? Math.max(3, Math.min(50, Math.trunc(Number(body.leaderboardLimit))))
-      : undefined;
+  let leaderboardLimit: number | undefined;
+  if (body.leaderboardLimit !== undefined) {
+    const rawLimit = Number(body.leaderboardLimit);
+    if (!Number.isInteger(rawLimit) || rawLimit < 3 || rawLimit > 50) {
+      throw new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'leaderboardLimit must be an integer between 3 and 50.',
+      );
+    }
+    leaderboardLimit = rawLimit;
+  }
 
   await db.comprehensiveExam.update({
     where: { id: examId },
@@ -1425,6 +1446,92 @@ export async function adminReviewExamAttempt(
 
     return adminGetExamAttemptDetail(db, examId, attemptId);
   });
+}
+
+const EXAM_EXPORT_BATCH_SIZE = 250;
+const EXAM_EXPORT_MAX_ROWS = 10_000;
+
+export async function adminExportExamAttempts(
+  db: PrismaClient,
+  examId: string,
+  nowMs: number = Date.now(),
+  batchSize: number = EXAM_EXPORT_BATCH_SIZE,
+) {
+  await finalizeExpiredExamAttempts(db, nowMs, 30, examId);
+  const attempts: Awaited<ReturnType<typeof adminListExamAttempts>>['attempts'] = [];
+  let cursorId: string | undefined;
+  let truncated = false;
+
+  while (attempts.length < EXAM_EXPORT_MAX_ROWS) {
+    const take = Math.min(batchSize, EXAM_EXPORT_MAX_ROWS - attempts.length + 1);
+    const rows = await db.comprehensiveExamAttempt.findMany({
+      where: { examId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      select: {
+        id: true,
+        attemptNumber: true,
+        state: true,
+        startedAt: true,
+        effectiveDeadlineAt: true,
+        submittedAt: true,
+        autoSubmitted: true,
+        timeSpentSeconds: true,
+        tabSwitchCount: true,
+        earnedPoints: true,
+        totalPoints: true,
+        scorePercent: true,
+        passed: true,
+        reviewedAt: true,
+        student: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true,
+            studentProfile: { select: { governorate: true, schoolYear: true } },
+          },
+        },
+      },
+    });
+    if (rows.length === 0) break;
+
+    const remaining = EXAM_EXPORT_MAX_ROWS - attempts.length;
+    const pageRows = rows.length > remaining ? rows.slice(0, remaining) : rows;
+    if (rows.length > remaining) {
+      truncated = true;
+    }
+
+    for (const r of pageRows) {
+      attempts.push({
+        id: r.id,
+        attemptNumber: r.attemptNumber,
+        state: r.state,
+        startedAt: r.startedAt.toISOString(),
+        submittedAt: r.submittedAt ? r.submittedAt.toISOString() : null,
+        autoSubmitted: r.autoSubmitted,
+        timeSpentSeconds: r.timeSpentSeconds,
+        tabSwitchCount: r.tabSwitchCount,
+        earnedPoints: r.earnedPoints,
+        totalPoints: r.totalPoints,
+        scorePercent: r.scorePercent,
+        passed: r.passed,
+        reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+        student: {
+          id: r.student.id,
+          displayName: r.student.displayName,
+          email: r.student.email,
+          governorate: r.student.studentProfile?.governorate ?? null,
+          schoolYear: r.student.studentProfile?.schoolYear ?? null,
+        },
+      });
+    }
+
+    cursorId = pageRows[pageRows.length - 1]?.id;
+    if (rows.length < take || !cursorId || truncated) break;
+  }
+
+  return { attempts, truncated };
 }
 
 export function formatAttemptsCsv(

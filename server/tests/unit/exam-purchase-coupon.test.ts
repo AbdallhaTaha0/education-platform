@@ -70,10 +70,29 @@ describe('exam purchase coupon CAS + redemption atomicity (QA regressions)', () 
       couponCode: 'FREE100',
     });
     expect(couponUpdateMany).toHaveBeenCalledTimes(1);
-    const claimWhere = (couponUpdateMany.mock.calls[0]![0] as { where: Record<string, unknown> }).where;
+    const firstCall = couponUpdateMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }];
+    const claimWhere = firstCall[0].where;
     const serialized = JSON.stringify(claimWhere);
     expect(serialized).not.toContain('1000000');
     expect(serialized).toContain('"lt":1');
+  });
+
+  it('rejects reusing an idempotencyKey across different exams with 409 IDEMPOTENCY_CONFLICT', async () => {
+    const { prisma } = makeFakePrisma();
+    (prisma.comprehensiveExamEntitlement.findUnique as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      id: 'ent-1',
+      examId: 'other-exam-999',
+      studentId: STUDENT_ID,
+      pricePiastres: 1000,
+      couponCode: null,
+      idempotencyKey: 'shared-key-0001',
+      createdAt: new Date(),
+    });
+    await expect(
+      purchaseComprehensiveExam(prisma, STUDENT_ID, 'exam-1', {
+        idempotencyKey: 'shared-key-0001',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'IDEMPOTENCY_CONFLICT' });
   });
 
   it('rolls back coupon + rejects when couponRedemption.create fails (no silent swallow)', async () => {

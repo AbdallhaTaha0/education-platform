@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs';
+import { applyD1Migrations } from '../helpers/apply-d1-migrations.js';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { PrismaClient } from '@prisma/client';
@@ -49,22 +49,9 @@ describe('Cloudflare D1 + Multi-Teacher/Subject + Concurrency Integration', () =
     const dbUrl = `file:${dbPath.replace(/\\/g, '/')}`;
     process.env['DATABASE_URL'] = dbUrl;
 
-    // Apply all canonical D1 SQLite migrations in sorted order via Prisma db execute
-    const migrationsDir = resolve(process.cwd(), 'migrations');
-    const migrationFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
+    // Apply all canonical D1 SQLite migrations in sorted order via single Prisma db execute
+    const migrationFiles = applyD1Migrations(dbUrl, tempDir, process.cwd());
     expect(migrationFiles.length).toBeGreaterThan(0);
-    const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
-    for (const file of migrationFiles) {
-      const migrationSql = resolve(migrationsDir, file);
-      expect(readFileSync(migrationSql, 'utf8').length).toBeGreaterThan(0);
-      execFileSync(
-        process.execPath,
-        [prismaCli, 'db', 'execute', '--file', migrationSql, '--url', dbUrl],
-        { cwd: process.cwd(), stdio: 'pipe' },
-      );
-    }
 
     config = loadConfig({
       NODE_ENV: 'test',

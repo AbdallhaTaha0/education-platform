@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { applyD1Migrations } from '../helpers/apply-d1-migrations.js';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -43,18 +43,7 @@ describe('submission review optimistic concurrency and soft claims', () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'review-concurrency-'));
     const dbPath = join(tmpDir, 'test.sqlite');
     const dbUrl = `file:${dbPath.replace(/\\/g, '/')}`;
-    const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
-    const migrationsDir = resolve(process.cwd(), 'migrations');
-    const migrationFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
-    for (const file of migrationFiles) {
-      execFileSync(
-        process.execPath,
-        [prismaCli, 'db', 'execute', '--file', resolve(migrationsDir, file), '--url', dbUrl],
-        { cwd: process.cwd(), stdio: 'pipe' },
-      );
-    }
+    applyD1Migrations(dbUrl, tmpDir, process.cwd());
     prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
     await prisma.$connect();
 

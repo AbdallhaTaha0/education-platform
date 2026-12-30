@@ -98,6 +98,9 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
   const tabSwitchRef = useRef(0);
   const dirtyRef = useRef(false);
   const autoSubmittedRef = useRef(false);
+  const submittingRef = useRef(false);
+  const autoRetryCountRef = useRef(0);
+  const nextAutoRetryAtRef = useRef(0);
   const clockOffsetRef = useRef(0);
   const answersRef = useRef<ExamAnswer[]>([]);
   answersRef.current = answers;
@@ -226,11 +229,14 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
   // Server-synced countdown & auto-submit at 00:00
   useEffect(() => {
     if (!attempt || attempt.state !== 'IN_PROGRESS') return;
+    autoSubmittedRef.current = false;
+    autoRetryCountRef.current = 0;
+    nextAutoRetryAtRef.current = 0;
     const deadlineMs = Date.parse(attempt.effectiveDeadlineAt);
     const tick = () => {
       const rem = Math.max(0, Math.floor((deadlineMs - (Date.now() + clockOffsetRef.current)) / 1000));
       setRemainingSeconds(rem);
-      if (rem === 0 && !autoSubmittedRef.current) {
+      if (rem === 0 && !autoSubmittedRef.current && Date.now() >= nextAutoRetryAtRef.current) {
         autoSubmittedRef.current = true;
         void doSubmit(true);
       }
@@ -238,7 +244,7 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [attempt]);
+  }, [attempt?.id, attempt?.state, attempt?.effectiveDeadlineAt]);
 
   function updateAnswer(questionId: string, patch: Partial<ExamAnswer>): void {
     dirtyRef.current = true;
@@ -260,7 +266,8 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
   }
 
   async function doSubmit(autoSubmit: boolean): Promise<void> {
-    if (!attempt || submitting) return;
+    if (!attempt || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setConfirmOpen(false);
     setError('');
@@ -278,8 +285,18 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
           ? e.message
           : label('تعذّر تسليم الامتحان. يرجى إعادة المحاولة فورًا.', 'Submission failed. Please retry.'),
       );
-      autoSubmittedRef.current = false;
+      if (autoSubmit) {
+        const isClientError = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429;
+        const backoffsMs = [3000, 8000, 15000];
+        if (!isClientError && autoRetryCountRef.current < backoffsMs.length) {
+          const delayMs = backoffsMs[autoRetryCountRef.current] ?? 15000;
+          autoRetryCountRef.current += 1;
+          nextAutoRetryAtRef.current = Date.now() + delayMs;
+          autoSubmittedRef.current = false;
+        }
+      }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

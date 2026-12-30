@@ -36,6 +36,13 @@ export async function purchaseComprehensiveExam(
       where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
     });
     if (existing) {
+      if (existing.examId !== examId) {
+        throw new ApiError(
+          409,
+          'IDEMPOTENCY_CONFLICT',
+          'Idempotency key was already used for a different exam.',
+        );
+      }
       return {
         entitlement: {
           id: existing.id,

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { applyD1Migrations } from '../helpers/apply-d1-migrations.js';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -38,18 +38,7 @@ describe('Comprehensive Exams — Real SQLite D1 Integration', () => {
     const dbUrl = `file:${dbPath.replace(/\\/g, '/')}`;
     process.env['DATABASE_URL'] = dbUrl;
 
-    const migrationsDir = resolve(process.cwd(), 'migrations');
-    const migrationFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
-    const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
-    for (const file of migrationFiles) {
-      execFileSync(
-        process.execPath,
-        [prismaCli, 'db', 'execute', '--file', resolve(migrationsDir, file), '--url', dbUrl],
-        { cwd: process.cwd(), stdio: 'pipe' },
-      );
-    }
+    applyD1Migrations(dbUrl, tempDir, process.cwd());
 
     prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
     await prisma.$connect();
