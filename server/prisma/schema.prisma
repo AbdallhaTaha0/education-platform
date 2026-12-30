@@ -86,6 +86,8 @@ model User {
   referralsSent ReferralReward[] @relation("ReferralReferrer")
   referralReceived ReferralReward? @relation("ReferralReferred")
   sessionAnomalyReview SessionAnomalyReview?
+  examEntitlements ComprehensiveExamEntitlement[]
+  examAttempts ComprehensiveExamAttempt[]
 
   @@index([role])
 }
@@ -203,6 +205,7 @@ model Subject {
   updatedAt DateTime @updatedAt
   courses   Course[]
   packages  CoursePackage[]
+  exams     ComprehensiveExam[]
 
   @@index([active, position])
 }
@@ -221,6 +224,7 @@ model Teacher {
   updatedAt DateTime @updatedAt
   courses   Course[]
   packages  CoursePackage[]
+  exams     ComprehensiveExam[]
 
   @@index([active, position])
 }
@@ -261,6 +265,7 @@ model Course {
   courseKind          String?
   teachingMonth       String?
   packageMembers      PackageMember[]
+  examLinks           ComprehensiveExamCourseLink[]
 
   @@index([grade, academicYear, term, courseKind])
   @@index([grade, subjectId, teacherId, academicYear, term, courseKind])
@@ -799,6 +804,7 @@ model CoursePackage {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   members       PackageMember[]
+  examLinks     ComprehensiveExamPackageLink[]
 
   @@index([status, createdAt])
   @@index([coverId])
@@ -1352,4 +1358,150 @@ model SessionAnomalyReview {
   updatedAt      DateTime  @updatedAt
 
   @@index([dismissedUntil])
+}
+
+/// Standalone Comprehensive Exam (الامتحان الشامل).
+/// Appears inside the existing Courses catalog page alongside Courses and Packages.
+model ComprehensiveExam {
+  id                  String                         @id @default(uuid())
+  slug                String                         @unique
+  titleAr             String
+  titleEn             String
+  descriptionAr       String
+  descriptionEn       String
+  instructionsAr      String                         @default("")
+  instructionsEn      String                         @default("")
+  coverStorageKey     String?                        @unique
+  coverMime           String?
+  coverUpdatedAt      DateTime?
+  subjectId           String?
+  subject             Subject?                       @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  teacherId           String?
+  teacher             Teacher?                       @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  grade               String?
+  term                Int?
+  academicYear        String?
+  requireGradeMatch   Boolean                        @default(true)
+  status              String                         @default("DRAFT")
+  startsAt            DateTime
+  endsAt              DateTime
+  durationMinutes     Int
+  maxAttempts         Int                            @default(1)
+  passingScorePercent Int                            @default(50)
+  shuffleQuestions    Boolean                        @default(false)
+  shuffleChoices      Boolean                        @default(false)
+  resultReleaseMode   String                         @default("AFTER_END")
+  resultsReleaseAt    DateTime?
+  showCorrectAnswers  Boolean                        @default(true)
+  showExplanations    Boolean                        @default(true)
+  leaderboardPublic   Boolean                        @default(false)
+  leaderboardLimit    Int                            @default(10)
+  accessMode          String                         @default("OPEN_FOR_GRADE")
+  pricingMode         String                         @default("FREE")
+  pricePiastres       Int                            @default(0)
+  version             Int                            @default(0)
+  content             Json
+  publishedAt         DateTime?
+  createdAt           DateTime                       @default(now())
+  updatedAt           DateTime                       @updatedAt
+  courseLinks         ComprehensiveExamCourseLink[]
+  packageLinks        ComprehensiveExamPackageLink[]
+  versions            ComprehensiveExamVersion[]
+  entitlements        ComprehensiveExamEntitlement[]
+  attempts            ComprehensiveExamAttempt[]
+
+  @@index([status, startsAt, endsAt])
+  @@index([grade, status])
+  @@index([subjectId, status])
+  @@index([teacherId, status])
+}
+
+model ComprehensiveExamCourseLink {
+  examId    String
+  exam      ComprehensiveExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  courseId  String
+  course    Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt DateTime          @default(now())
+
+  @@id([examId, courseId])
+  @@index([courseId])
+}
+
+model ComprehensiveExamPackageLink {
+  examId    String
+  exam      ComprehensiveExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  packageId String
+  package   CoursePackage     @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  createdAt DateTime          @default(now())
+
+  @@id([examId, packageId])
+  @@index([packageId])
+}
+
+model ComprehensiveExamVersion {
+  id            String                     @id @default(uuid())
+  examId        String
+  exam          ComprehensiveExam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  version       Int
+  content       Json
+  totalPoints   Int
+  questionCount Int
+  createdAt     DateTime                   @default(now())
+  attempts      ComprehensiveExamAttempt[]
+
+  @@unique([examId, version])
+}
+
+model ComprehensiveExamEntitlement {
+  id              String            @id @default(uuid())
+  examId          String
+  exam            ComprehensiveExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         User              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  pricePiastres   Int
+  couponCode      String?
+  idempotencyKey  String
+  grantedByUserId String?
+  revokedAt       DateTime?
+  createdAt       DateTime          @default(now())
+
+  @@unique([studentId, idempotencyKey])
+  @@index([examId, studentId, revokedAt])
+  @@index([studentId, createdAt])
+}
+
+model ComprehensiveExamAttempt {
+  id                   String                   @id @default(uuid())
+  examId               String
+  exam                 ComprehensiveExam        @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId            String
+  student              User                     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  versionId            String
+  version              ComprehensiveExamVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  attemptNumber        Int
+  state                String                   @default("IN_PROGRESS")
+  startedAt            DateTime
+  effectiveDeadlineAt  DateTime
+  submittedAt          DateTime?
+  autoSubmitted        Boolean                  @default(false)
+  timeSpentSeconds     Int?
+  tabSwitchCount       Int                      @default(0)
+  draftRevision        Int                      @default(1)
+  answers              Json
+  result               Json?
+  earnedPoints         Float?
+  totalPoints          Int
+  scorePercent         Int?
+  passed               Boolean?
+  submitIdempotencyKey String?
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  @@unique([examId, studentId, attemptNumber])
+  @@unique([studentId, submitIdempotencyKey])
+  @@index([state, effectiveDeadlineAt])
+  @@index([examId, state, attemptNumber, scorePercent, timeSpentSeconds])
+  @@index([studentId, examId, createdAt])
 }

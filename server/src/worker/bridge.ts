@@ -11,6 +11,8 @@ function maxBodyBytesForPath(pathAndQuery: string): number {
     pathname === '/wallet/recharge-requests' ||
     pathname.startsWith('/wallet/recharge-requests/') ||
     pathname.includes('/essay-image') ||
+    pathname.includes('/question-image') ||
+    /^\/admin\/exams\/[^/]+\/cover$/i.test(pathname) ||
     /^\/assessments\/.+\/essay/i.test(pathname) ||
     /^\/admin\/learning\/lessons\/[^/]+\/resources$/i.test(pathname)
   ) {

@@ -165,20 +165,84 @@ export function AdminAssessmentPanel({
   }
 
   function changeQuestionType(index: number, type: Question['type']): void {
-    if (!codingEnabled && type !== 'CHOICE' && type !== 'ESSAY') return;
+    const isIdeType = type === 'CODING' || type === 'PROGRAM';
+    if (!codingEnabled && isIdeType) return;
     const current = content.questions[index]!;
     if (current.type === type) return;
     const versions = questionVersions.current.get(current.id) ?? {};
     versions[current.type] = current;
     questionVersions.current.set(current.id, versions);
-    const next =
-      versions[type] ??
-      (type === 'CHOICE'
-        ? emptyChoiceQuestion()
-        : type === 'ESSAY'
-          ? { id: current.id, type, titleAr: '', titleEn: '' }
-          : newQuestion(type, content.ide ?? 'javascript'));
-    updateQuestion(index, { ...next, id: current.id, titleAr: current.titleAr, titleEn: current.titleEn });
+    let next: Question;
+    if (versions[type]) {
+      next = versions[type];
+    } else if (type === 'CHOICE') {
+      next = emptyChoiceQuestion();
+    } else if (type === 'TRUE_FALSE') {
+      next = { id: current.id, type, titleAr: '', titleEn: '', correctBool: true };
+    } else if (type === 'MULTI_SELECT') {
+      next = {
+        id: current.id,
+        type,
+        titleAr: '',
+        titleEn: '',
+        choices: [
+          { id: 'a', textAr: '', textEn: '' },
+          { id: 'b', textAr: '', textEn: '' },
+        ],
+        correctChoiceIds: ['a'],
+        partialCredit: true,
+      };
+    } else if (type === 'SHORT_ANSWER') {
+      next = {
+        id: current.id,
+        type,
+        titleAr: '',
+        titleEn: '',
+        acceptedAnswers: [''],
+        caseSensitive: false,
+        normalizeArabicDigits: true,
+      };
+    } else if (type === 'ORDERING') {
+      next = {
+        id: current.id,
+        type,
+        titleAr: '',
+        titleEn: '',
+        items: [
+          { id: 'i1', textAr: '', textEn: '' },
+          { id: 'i2', textAr: '', textEn: '' },
+        ],
+        correctOrder: ['i1', 'i2'],
+        partialCredit: true,
+      };
+    } else if (type === 'MATCHING') {
+      next = {
+        id: current.id,
+        type,
+        titleAr: '',
+        titleEn: '',
+        pairs: [
+          { id: 'p1', leftAr: '', leftEn: '', rightAr: '', rightEn: '' },
+          { id: 'p2', leftAr: '', leftEn: '', rightAr: '', rightEn: '' },
+        ],
+        partialCredit: true,
+      };
+    } else if (type === 'ESSAY') {
+      next = { id: current.id, type, titleAr: '', titleEn: '' };
+    } else {
+      next = newQuestion(type, content.ide ?? 'javascript');
+    }
+    updateQuestion(index, {
+      ...next,
+      id: current.id,
+      titleAr: current.titleAr,
+      titleEn: current.titleEn,
+      ...(current.codeSnippet ? { codeSnippet: current.codeSnippet } : {}),
+      ...(current.passageAr ? { passageAr: current.passageAr } : {}),
+      ...(current.passageEn ? { passageEn: current.passageEn } : {}),
+      ...(current.explanationAr ? { explanationAr: current.explanationAr } : {}),
+      ...(current.explanationEn ? { explanationEn: current.explanationEn } : {}),
+    });
   }
 
   async function save(): Promise<void> {

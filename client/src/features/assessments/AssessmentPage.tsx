@@ -10,7 +10,7 @@ import { useUnsavedChanges } from '../../components/ui/UnsavedChanges';
 import { compressPhotoIfNeeded } from '../../utils/compressImage';
 import { scrollSmoothIfAllowed } from '../../utils/scroll';
 import { assessmentApi, errorLabel } from './api';
-import { unansweredChoices, unansweredEssays } from './choiceValidation';
+import { unansweredObjective, unansweredEssays } from './choiceValidation';
 import { useDraftSave } from './useDraftSave';
 import { AssessmentHeader } from './student-page/AssessmentHeader';
 import { AssessmentResultPanel } from './student-page/AssessmentResultPanel';
@@ -130,7 +130,17 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
 
   function change(questionId: string, patch: Partial<Answer>): void {
     setAnswers((old) => old.map((a) => (a.questionId === questionId ? { ...a, ...patch } : a)));
-    if (patch.choiceId || patch.text?.trim() || patch.image) setUnanswered((old) => old.filter((item) => item !== questionId));
+    if (
+      patch.choiceId ||
+      patch.text?.trim() ||
+      patch.image ||
+      typeof patch.boolValue === 'boolean' ||
+      patch.choiceIds?.length ||
+      patch.orderedIds?.length ||
+      (patch.matches && Object.values(patch.matches).some(Boolean))
+    ) {
+      setUnanswered((old) => old.filter((item) => item !== questionId));
+    }
     setDirty(true);
   }
 
@@ -188,7 +198,7 @@ export function AssessmentPage({ id }: { id: string }): JSX.Element {
 
   async function submit(): Promise<void> {
     if (!assessment || submittingRef.current || busy || anyUploading || checking || result?.state === 'CORRECT') return;
-    const missing = [...unansweredChoices(assessment.content.questions, answers), ...unansweredEssays(assessment.content.questions, answers)];
+    const missing = [...unansweredObjective(assessment.content.questions, answers), ...unansweredEssays(assessment.content.questions, answers)];
     setUnanswered(missing);
     if (missing.length) {
       const index = assessment.content.questions.findIndex((question) => question.id === missing[0]);

@@ -4,6 +4,7 @@ const SSR_PATHS = new Set([
   '/en',
   '/courses',
   '/packages',
+  '/exams',
   '/support',
   '/about',
   '/about-us',
@@ -42,6 +43,8 @@ export function isSsrPath(pathname: string): boolean {
     lower.startsWith('/ar/') ||
     lower.startsWith('/en/') ||
     lower.startsWith('/courses/') ||
+    lower.startsWith('/exam/') ||
+    lower.startsWith('/exam-take/') ||
     lower.startsWith('/package/') ||
     lower.startsWith('/packages/') ||
     lower.startsWith('/learn/') ||

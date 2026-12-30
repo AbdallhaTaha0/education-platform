@@ -26,6 +26,9 @@ export type Route =
   | 'learn'
   | 'practice'
   | 'assessment'
+  | 'exam-detail'
+  | 'exam-take'
+  | 'admin-exams'
   | 'admin-practice'
   | 'admin-reviews'
   | 'admin-students'
@@ -62,6 +65,7 @@ const STATIC_ROUTES: Record<string, Route> = {
   '#/admin/audit': 'admin-audit',
   '#/admin/practice': 'admin-practice',
   '#/admin/reviews': 'admin-reviews',
+  '#/admin/exams': 'admin-exams',
   '#/admin/packages': 'admin-packages',
   '#/admin/summary': 'admin-summary',
   '#/admin/recharge': 'admin-recharge',
@@ -96,6 +100,7 @@ const STATIC_ALIASES: Record<string, string> = {
   '#/my-courses': '#/dashboard',
   '#/my-learning': '#/dashboard',
   '#/packages': '#/courses',
+  '#/exams': '#/courses',
   '#/shipping': '#/delivery',
   '#/contact': '#/support',
   '#/contact-us': '#/support',
@@ -105,6 +110,8 @@ const STATIC_ALIASES: Record<string, string> = {
 const PARAM_ROUTES: Array<{ prefix: string; param: string; route: Route }> = [
   { prefix: '#/parent-report/', param: 'token', route: 'parent-report' },
   { prefix: '#/assessment/', param: 'id', route: 'assessment' },
+  { prefix: '#/exam-take/', param: 'id', route: 'exam-take' },
+  { prefix: '#/exam/', param: 'slug', route: 'exam-detail' },
   { prefix: '#/package/', param: 'id', route: 'package' },
   { prefix: '#/purchase/', param: 'id', route: 'purchase' },
   { prefix: '#/learn/', param: 'slug', route: 'learn' },
@@ -141,6 +148,9 @@ const KNOWN_FIRST_SEGMENTS = new Set([
   'learn',
   'courses',
   'assessment',
+  'exam',
+  'exams',
+  'exam-take',
   'home',
   'signin',
   'signup',
@@ -355,4 +365,14 @@ export function resetTokenFromHash(): string {
 export function parentReportTokenFromHash(): string {
   const resolved = resolveRoute();
   return resolved.route === 'parent-report' ? resolved.params['token'] ?? '' : '';
+}
+
+export function examSlugFromHash(): string {
+  const resolved = resolveRoute();
+  return resolved.route === 'exam-detail' ? resolved.params['slug'] ?? '' : '';
+}
+
+export function examTakeIdFromHash(): string {
+  const resolved = resolveRoute();
+  return resolved.route === 'exam-take' ? resolved.params['id'] ?? '' : '';
 }

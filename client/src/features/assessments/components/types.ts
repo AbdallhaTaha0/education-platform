@@ -1,4 +1,5 @@
 import { EMPTY_SOURCE, type IDEMode, type SourceFiles } from '../../ide/types';
+import type { ExamCodeSnippet } from '../../exams/types';
 import { newProgram, type ProgramSettingsValue } from '../ProgramSettings';
 
 export interface Check {
@@ -16,18 +17,58 @@ export interface ChoiceOption {
   textEn: string;
 }
 
+export interface OrderingItem {
+  id: string;
+  textAr: string;
+  textEn: string;
+  isCode?: boolean;
+}
+
+export interface MatchingPair {
+  id: string;
+  leftAr: string;
+  leftEn: string;
+  rightAr: string;
+  rightEn: string;
+}
+
+export type AdminQuestionType =
+  | 'CODING'
+  | 'CHOICE'
+  | 'TRUE_FALSE'
+  | 'MULTI_SELECT'
+  | 'SHORT_ANSWER'
+  | 'ORDERING'
+  | 'MATCHING'
+  | 'PROGRAM'
+  | 'ESSAY';
+
 export interface Question {
   id: string;
-  type: 'CODING' | 'CHOICE' | 'PROGRAM' | 'ESSAY';
+  type: AdminQuestionType;
   program?: ProgramSettingsValue;
   titleAr: string;
   titleEn: string;
+  passageAr?: string;
+  passageEn?: string;
+  codeSnippet?: ExamCodeSnippet;
   starter?: SourceFiles;
   shareStarter?: boolean;
   checks?: Check[];
   choices?: ChoiceOption[];
   correctChoiceId?: string;
+  correctChoiceIds?: string[];
+  correctBool?: boolean;
+  acceptedAnswers?: string[];
+  caseSensitive?: boolean;
+  normalizeArabicDigits?: boolean;
+  items?: OrderingItem[];
+  correctOrder?: string[];
+  pairs?: MatchingPair[];
+  partialCredit?: boolean;
   modelAnswer?: string;
+  explanationAr?: string;
+  explanationEn?: string;
 }
 
 export interface Content {

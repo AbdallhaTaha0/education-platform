@@ -140,7 +140,8 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
   const base = localized[route as keyof typeof localized];
   const course = route === 'course-detail' ? data?.course : undefined;
   const pkg = route === 'package' ? data?.pkg : undefined;
-  const item = course ?? pkg;
+  const exam = route === 'exam-detail' ? data?.exam : undefined;
+  const item = course ?? pkg ?? exam;
   const title = item
     ? (lang === 'ar' ? item.titleAr : item.titleEn) + ' | FAYQ'
     : (base?.[0] ?? routeDocumentTitle(lang, route, lang === 'ar' ? ar : en));
@@ -148,11 +149,12 @@ export function pageMetadata(lang: Lang, route: Route, data: PublicPageData | nu
     ? (lang === 'ar' ? item.titleAr + ' — ' + item.descriptionAr : item.titleEn + ' — ' + item.descriptionEn)
     : (base?.[1] ?? (lang === 'ar' ? 'حسابك على FAYQ.' : 'Your account workspace on FAYQ.'));
   const description = item ? normalizeMetaDescription(rawDescription) : rawDescription;
-  const publicPage = ['home', 'courses', 'course-detail', 'package', 'support', 'about', 'delivery', 'terms', 'privacy', 'refunds'].includes(route);
+  const publicPage = ['home', 'courses', 'course-detail', 'package', 'exam-detail', 'support', 'about', 'delivery', 'terms', 'privacy', 'refunds'].includes(route);
   const valid =
     data?.page === route &&
     (route !== 'course-detail' || !!course) &&
-    (route !== 'package' || !!pkg?.available);
+    (route !== 'package' || !!pkg?.available) &&
+    (route !== 'exam-detail' || !!exam);
   const indexable = publicPage && valid && data?.pageSize === 10 && !!data?.indexing && !!data.origin;
   const path = data?.path ?? '/' + lang;
   const canonical =

@@ -28,6 +28,7 @@ import { createSupportRouter } from './modules/support/routes.js';
 import { createParentReportsRouter } from './modules/parent-reports/index.js';
 import { createPublicParentReportRouter } from './modules/parent-reports/share.js';
 import { createPlatformOpsRouter } from './modules/platform-ops/routes.js';
+import { createExamRouters } from './modules/exams/routes.js';
 
 export interface AppDependencies {
   config: ServerConfig;
@@ -100,9 +101,10 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   const standardJson = express.json({ limit: '256kb' });
   const proofJson = express.json({ limit: '8mb' });
   const essayImagePath = /^\/assessments\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/essay-image$/i;
+  const examMediaPath = /^\/(?:admin\/)?exams\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/(?:essay-image|question-image|cover)$/i;
   app.use((req, res, next) => {
     const parser =
-      req.method === 'POST' && (req.path === '/wallet/recharge-requests' || essayImagePath.test(req.path))
+      req.method === 'POST' && (req.path === '/wallet/recharge-requests' || essayImagePath.test(req.path) || examMediaPath.test(req.path))
         ? proofJson
         : standardJson;
     parser(req, res, next);
@@ -191,6 +193,11 @@ export function createApp(deps: AppDependencies, tunables: AppTunables = {}): Ex
   const assessments = assessmentRouters(deps.prisma, tunables.clock ?? Date.now, createStorageClient(deps.config));
   app.use('/assessments', assessments.studentRouter);
   app.use('/admin/assessments', assessments.adminRouter);
+
+  const exams = createExamRouters(deps.prisma, tunables.clock ?? Date.now, createStorageClient(deps.config));
+  app.use('/catalog/exams', exams.publicRouter);
+  app.use('/exams', exams.studentRouter);
+  app.use('/admin/exams', exams.adminRouter);
 
   // M6 recipient-only inbox APIs, inside the same modular backend.
   app.use(

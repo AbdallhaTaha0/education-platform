@@ -157,11 +157,12 @@ export async function studentAssessment(db: PrismaClient, studentId: string, id:
     rawContent.timeLimitMinutes && startedAt
       ? new Date(startedAt.getTime() + rawContent.timeLimitMinutes * 60_000).toISOString()
       : null;
-  const safeContent = publicContent(rawContent);
+  const seed = `${studentId}:${id}:${v.version}`;
+  const safeContent = publicContent(rawContent, seed);
   const contentPayload = rawContent.shuffleQuestions
     ? {
         ...safeContent,
-        questions: deterministicShuffle(safeContent.questions, `${studentId}:${id}:${v.version}`),
+        questions: deterministicShuffle(safeContent.questions, seed),
       }
     : safeContent;
   return {
@@ -194,7 +195,8 @@ export async function submitAssessment(
   if (!version) throw new ApiError(409, 'ASSESSMENT_CHANGED', 'Reload the current assessment before submitting.');
   requireAvailableAssessment(version.content);
   const parsedContent = version.content as unknown as Content;
-  const input = answers(body.answers, parsedContent, false, essayStoragePrefix(studentId, id));
+  const seed = `${studentId}:${id}:${version.version}`;
+  const input = answers(body.answers, parsedContent, false, essayStoragePrefix(studentId, id), seed);
   const hash = createHash('sha256').update(JSON.stringify({ id, version: version.id, input })).digest('hex');
   return withEntityLocks([`user:${studentId}`, `assessment:${id}`], () =>
     db.$transaction(async (tx) => {
@@ -228,12 +230,14 @@ export async function submitAssessment(
         ? {
             correct: false,
             pendingReview: true,
-            questions: parsedContent.questions.some((q) => q.type === 'CHOICE')
-              ? gradeChoices(parsedContent, input).questions
+            questions: parsedContent.questions.some(
+              (q) => q.type !== 'ESSAY' && q.type !== 'CODING' && q.type !== 'PROGRAM',
+            )
+              ? gradeChoices(parsedContent, input, seed).questions
               : [],
           }
         : null;
-      const result = inline ? gradeChoices(parsedContent, input) : essayResult;
+      const result = inline ? gradeChoices(parsedContent, input, seed) : essayResult;
       const stateOverride = essay ? 'PENDING_REVIEW' : result ? (result.correct ? 'CORRECT' : 'INCORRECT') : undefined;
       const priorSubmissions = await tx.assessmentSubmission.count({ where: { studentId, assessmentId: id } });
       const existingDraft =
@@ -761,7 +765,11 @@ export async function completePendingChoice(db: PrismaClient, id: string): Promi
     db.$transaction(async (tx) => {
       const s = await tx.assessmentSubmission.findUnique({ where: { id }, include: { version: true } });
       if (!s || !['PENDING', 'RUNNING'].includes(s.state) || !choiceOnly(s.version.content)) return;
-      const result = gradeChoices(s.version.content, s.answers as unknown as import('./contracts.js').Answer[]);
+      const result = gradeChoices(
+        s.version.content,
+        s.answers as unknown as import('./contracts.js').Answer[],
+        `${s.studentId}:${s.assessmentId}:${s.version.version}`,
+      );
       if (result.correct) await tx.assessmentPass.upsert({ where: { studentId_assessmentId: { studentId: s.studentId, assessmentId: s.assessmentId } }, create: { studentId: s.studentId, assessmentId: s.assessmentId, passedVersion: s.version.version }, update: {} });
       await tx.assessmentSubmission.update({ where: { id }, data: { state: result.correct ? 'CORRECT' : 'INCORRECT', result: json(result), leasedUntil: null, leaseToken: null } });
     }),

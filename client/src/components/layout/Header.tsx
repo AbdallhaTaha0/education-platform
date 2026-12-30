@@ -54,7 +54,7 @@ export function Header({
   const publicData = usePublicData();
   const alternateHref =
     publicData &&
-    ['home', 'courses', 'course-detail', 'package', 'support', 'about', 'delivery', 'terms', 'privacy', 'refunds'].includes(
+    ['home', 'courses', 'course-detail', 'package', 'exam-detail', 'support', 'about', 'delivery', 'terms', 'privacy', 'refunds'].includes(
       route,
     )
       ? alternatePublicHref(publicData.path, lang, typeof window === 'undefined' ? '' : window.location.hash)
@@ -85,13 +85,13 @@ export function Header({
       href: '#/courses',
       label: label('الدورات', 'Discover'),
       icon: 'discover',
-      active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
+      active: ['courses', 'course-detail', 'purchase', 'package', 'exam-detail'].includes(route),
     },
     {
       href: signedIn ? '#/dashboard' : loginHashWithReturn('#/dashboard'),
       label: label('دوراتي', 'My learning'),
       icon: 'learning',
-      active: route === 'dashboard' || route === 'learn' || route === 'assessment',
+      active: route === 'dashboard' || route === 'learn' || route === 'assessment' || route === 'exam-take',
     },
     {
       href: '#/account',
@@ -120,7 +120,10 @@ export function Header({
           label: label('الكورسات', 'Courses'),
           icon: 'courses',
           active:
-            route === 'admin-catalog' || route === 'admin-course' || route === 'admin-packages',
+            route === 'admin-catalog' ||
+            route === 'admin-course' ||
+            route === 'admin-packages' ||
+            route === 'admin-exams',
         },
         {
           href: '#/admin/recharge',
@@ -159,13 +162,13 @@ export function Header({
           href: '#/courses',
           label: label('الدورات', 'Discover'),
           icon: 'discover',
-          active: ['courses', 'course-detail', 'purchase', 'package'].includes(route),
+          active: ['courses', 'course-detail', 'purchase', 'package', 'exam-detail'].includes(route),
         },
         {
           href: signedIn ? '#/dashboard' : loginHashWithReturn('#/dashboard'),
           label: label('دوراتي', 'My learning'),
           icon: 'learning',
-          active: signedIn && ['dashboard', 'learn', 'practice', 'assessment'].includes(route),
+          active: signedIn && ['dashboard', 'learn', 'practice', 'assessment', 'exam-take'].includes(route),
         },
         {
           href: '#/account',

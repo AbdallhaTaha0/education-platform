@@ -1,4 +1,5 @@
 import type { SourceFiles } from '../../ide/types';
+import type { ExamCodeSnippet } from '../../exams/types';
 
 export interface EssayImageRef {
   storageKey: string;
@@ -7,9 +8,20 @@ export interface EssayImageRef {
   size: number;
 }
 
+export type AssessmentQuestionType =
+  | 'CODING'
+  | 'CHOICE'
+  | 'TRUE_FALSE'
+  | 'MULTI_SELECT'
+  | 'SHORT_ANSWER'
+  | 'ORDERING'
+  | 'MATCHING'
+  | 'PROGRAM'
+  | 'ESSAY';
+
 export interface Question {
   id: string;
-  type: 'CODING' | 'CHOICE' | 'PROGRAM' | 'ESSAY';
+  type: AssessmentQuestionType;
   program?: {
     inputAr: string;
     inputEn: string;
@@ -20,15 +32,25 @@ export interface Question {
   };
   titleAr: string;
   titleEn: string;
+  passageAr?: string;
+  passageEn?: string;
+  codeSnippet?: ExamCodeSnippet;
   starter?: SourceFiles;
   choices?: Array<{ id: string; textAr: string; textEn: string }>;
+  items?: Array<{ id: string; textAr: string; textEn: string; isCode?: boolean }>;
+  leftItems?: Array<{ id: string; textAr: string; textEn: string }>;
+  rightItems?: Array<{ id: string; textAr: string; textEn: string }>;
 }
 
 export interface Answer {
   questionId: string;
   source?: SourceFiles;
   choiceId?: string;
+  choiceIds?: string[];
+  boolValue?: boolean;
   text?: string;
+  orderedIds?: string[];
+  matches?: Record<string, string>;
   image?: EssayImageRef;
 }
 
@@ -89,17 +111,35 @@ export interface HistoryEntry {
 }
 
 export function isQuestionAnswered(q: Question, a: Answer | undefined): boolean {
-  if (q.type === 'ESSAY') return Boolean(a?.text?.trim() || a?.image);
-  if (q.type === 'CODING' || q.type === 'PROGRAM') {
-    return Boolean(
-      a?.source &&
-        (a.source.html?.trim() ||
-          a.source.css?.trim() ||
-          a.source.javascript?.trim() ||
-          a.source.python?.trim()),
-    );
+  if (!a) return false;
+  switch (q.type) {
+    case 'ESSAY':
+      return Boolean(a.text?.trim() || a.image);
+    case 'CODING':
+    case 'PROGRAM':
+      return Boolean(
+        a.source &&
+          (a.source.html?.trim() ||
+            a.source.css?.trim() ||
+            a.source.javascript?.trim() ||
+            a.source.python?.trim()),
+      );
+    case 'CHOICE':
+      return Boolean(a.choiceId);
+    case 'TRUE_FALSE':
+      return typeof a.boolValue === 'boolean';
+    case 'MULTI_SELECT':
+      return Array.isArray(a.choiceIds) && a.choiceIds.length > 0;
+    case 'SHORT_ANSWER':
+      return Boolean(a.text?.trim());
+    case 'ORDERING':
+      return Boolean(q.items?.length && a.orderedIds?.length === q.items.length);
+    case 'MATCHING': {
+      const needed = q.leftItems?.length ?? 0;
+      const filled = Object.values(a.matches ?? {}).filter(Boolean).length;
+      return needed > 0 && filled === needed;
+    }
   }
-  return Boolean(a?.choiceId);
 }
 
 export function fileToBase64(file: File): Promise<string> {

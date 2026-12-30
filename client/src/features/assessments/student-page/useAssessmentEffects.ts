@@ -148,9 +148,32 @@ export function useAssessmentEffects(opts: UseAssessmentEffectsOptions): void {
                 ...(saved?.image ? { image: saved.image } : {}),
               };
             }
-            return q.type !== 'CHOICE'
-              ? { questionId: q.id, source: saved?.source ?? fallback?.source ?? q.starter! }
-              : { questionId: q.id, choiceId: saved?.choiceId ?? fallback?.choiceId ?? '' };
+            if (q.type === 'CHOICE') {
+              return { questionId: q.id, choiceId: saved?.choiceId ?? fallback?.choiceId ?? '' };
+            }
+            if (q.type === 'TRUE_FALSE') {
+              const val = saved?.boolValue ?? fallback?.boolValue;
+              return { questionId: q.id, ...(typeof val === 'boolean' ? { boolValue: val } : {}) };
+            }
+            if (q.type === 'MULTI_SELECT') {
+              return { questionId: q.id, choiceIds: saved?.choiceIds ?? fallback?.choiceIds ?? [] };
+            }
+            if (q.type === 'SHORT_ANSWER') {
+              return { questionId: q.id, text: saved?.text ?? fallback?.text ?? '' };
+            }
+            if (q.type === 'ORDERING') {
+              const ord =
+                saved?.orderedIds && saved.orderedIds.length === q.items?.length
+                  ? saved.orderedIds
+                  : fallback?.orderedIds && fallback.orderedIds.length === q.items?.length
+                    ? fallback.orderedIds
+                    : (q.items ?? []).map((it) => it.id);
+              return { questionId: q.id, orderedIds: ord };
+            }
+            if (q.type === 'MATCHING') {
+              return { questionId: q.id, matches: saved?.matches ?? fallback?.matches ?? {} };
+            }
+            return { questionId: q.id, source: saved?.source ?? fallback?.source ?? q.starter! };
           }),
         );
       })

@@ -91,13 +91,15 @@ export async function handleWorkerFetch(
       const isCoverImage =
         request.method === 'GET' &&
         (/^\/api\/catalog\/courses\/[^/]+\/cover$/.test(url.pathname) ||
-          /^\/api\/catalog\/packages\/[^/]+\/cover$/.test(url.pathname)) &&
+          /^\/api\/catalog\/packages\/[^/]+\/cover$/.test(url.pathname) ||
+          /^\/api\/catalog\/exams\/[^/]+\/cover$/.test(url.pathname)) &&
         coverVersion.length >= 8;
       const isPublicCatalogGet =
         request.method === 'GET' &&
         (url.pathname === '/api/features' ||
           url.pathname === '/api/catalog/courses' ||
           url.pathname === '/api/catalog/packages' ||
+          url.pathname === '/api/catalog/exams' ||
           /^\/api\/catalog\/packages\/[^/]+$/.test(url.pathname) ||
           url.pathname === '/api/catalog/subjects' ||
           url.pathname === '/api/catalog/teachers' ||

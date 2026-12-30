@@ -12,6 +12,7 @@ import { FeaturesProvider } from '../features';
 import { PackagePage } from '../features/academic/PackagePage';
 import { OfferPage } from '../features/catalog/pages/OfferPage';
 import { PublicCatalogPage } from '../features/catalog/pages/PublicCatalogPage';
+import { ExamDetailPage } from '../features/exams/pages/ExamDetailPage';
 import { HomePage } from '../features/home/pages/HomePage';
 import { AboutPage, NotFoundPage, PolicyPage, SupportPage } from '../features/identity/pages/HelpPages';
 import { NotificationsProvider } from '../features/notifications/context';
@@ -80,6 +81,9 @@ function PublicSsrShell(): JSX.Element {
             ) : null}
             {route === 'package' ? (
               <PackagePage key={publicData?.pkg?.id || ''} id={publicData?.pkg?.id || ''} />
+            ) : null}
+            {route === 'exam-detail' ? (
+              <ExamDetailPage key={publicData?.exam?.slug || ''} slug={publicData?.exam?.slug || ''} />
             ) : null}
           </>
         </Suspense>

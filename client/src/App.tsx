@@ -20,6 +20,8 @@ import { PageErrorBoundary } from './components/ui/PageErrorBoundary';
 import {
   adminCourseIdFromHash,
   assessmentIdFromHash,
+  examSlugFromHash,
+  examTakeIdFromHash,
   learnSlugFromHash,
   learnLessonFromHash,
   learnResumeFromHash,
@@ -77,6 +79,9 @@ const SupportSettings = lazy(() => import('./features/identity/pages/SupportSett
 const PracticePage = lazy(() => import('./features/ide/PracticePage').then((m) => ({ default: m.PracticePage })));
 const AssessmentPage = lazy(() => import('./features/assessments/AssessmentPage').then((m) => ({ default: m.AssessmentPage })));
 const AdminQuotaPage = lazy(() => import('./features/assessments/AdminQuotaPage').then((m) => ({ default: m.AdminQuotaPage })));
+const ExamDetailPage = lazy(() => import('./features/exams/pages/ExamDetailPage').then((m) => ({ default: m.ExamDetailPage })));
+const ExamTakePage = lazy(() => import('./features/exams/pages/ExamTakePage').then((m) => ({ default: m.ExamTakePage })));
+const AdminExamsPage = lazy(() => import('./features/exams/pages/AdminExamsPage').then((m) => ({ default: m.AdminExamsPage })));
 
 function Shell(): JSX.Element {
   const codingEnabled = useCodingIde();
@@ -243,12 +248,22 @@ function Shell(): JSX.Element {
         })()
       ) : null}
       {route === 'admin-catalog' ? <AccountWorkspace route={route}><AdminListPage go={go} /></AccountWorkspace> : null}
+      {route === 'admin-exams' ? <AccountWorkspace route={route}><AdminExamsPage /></AccountWorkspace> : null}
       {route === 'admin-packages' ? <AccountWorkspace route={route}><AdminPackagesPage /></AccountWorkspace> : null}
       {route === 'admin-summary' ? <AccountWorkspace route={route}><AdminSummaryPage /></AccountWorkspace> : null}
       {route === 'admin-analytics' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="analytics" /></AccountWorkspace> : null}
       {route === 'admin-coupons' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="coupons" /></AccountWorkspace> : null}
       {route === 'admin-announcements' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="announcements" /></AccountWorkspace> : null}
       {route === 'admin-audit' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="audit" /></AccountWorkspace> : null}
+      {route === 'exam-detail' ? (
+        (() => {
+          const slug = (typeof window !== 'undefined' ? examSlugFromHash() : '') || publicData?.exam?.slug || '';
+          return <ExamDetailPage key={slug} slug={slug} />;
+        })()
+      ) : null}
+      {route === 'exam-take' ? (
+        <ExamTakePage key={`${user?.id ?? 'anonymous'}:${examTakeIdFromHash()}`} examId={examTakeIdFromHash()} />
+      ) : null}
       {route === 'package' ? (
         (() => {
           const pkgId = (typeof window !== 'undefined' ? packageIdFromHash() : '') || publicData?.pkg?.id || '';

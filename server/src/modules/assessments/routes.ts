@@ -265,7 +265,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     // Incomplete choice selection is valid in a draft, but stored source and
     // question bindings still need validation before the editor receives them.
     const version = await db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId: id, version: a.version } } });
-    res.json(ok(await saveDraft(db, user, id, answers(b.content, version.content as unknown as Content, true, essayStoragePrefix(user, id)), b.revision)));
+    res.json(ok(await saveDraft(db, user, id, answers(b.content, version.content as unknown as Content, true, essayStoragePrefix(user, id), `${user}:${id}:${version.version}`), b.revision)));
   }));
   r.post('/:id/submit', ...writes, rateLimit('assessment-submit', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => { res.status(202).json(ok(await submitAssessment(db, student(req), uuid(req.params.id), object(req.body), now(), storage))); }));
 

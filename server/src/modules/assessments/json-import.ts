@@ -116,23 +116,121 @@ function buildTrueFalseQuestion(
   };
 }
 
+function extractExtras(q: Record<string, unknown>): Pick<Question, 'codeSnippet' | 'passageAr' | 'passageEn' | 'explanationAr' | 'explanationEn'> {
+  const passageAr = optionalText(q.passageAr, 6000);
+  const passageEn = optionalText(q.passageEn, 6000);
+  const explanationAr = optionalText(q.explanationAr, 2000);
+  const explanationEn = optionalText(q.explanationEn, 2000);
+  let codeSnippet: Question['codeSnippet'];
+  if (q.codeSnippet && typeof q.codeSnippet === 'object' && !Array.isArray(q.codeSnippet)) {
+    const cs = q.codeSnippet as Record<string, unknown>;
+    if (typeof cs.code === 'string' && cs.code.trim()) {
+      const lang = typeof cs.language === 'string' ? cs.language : 'text';
+      codeSnippet = { language: lang as NonNullable<Question['codeSnippet']>['language'], code: cs.code };
+    }
+  }
+  return {
+    ...(passageAr ? { passageAr } : {}),
+    ...(passageEn ? { passageEn } : {}),
+    ...(codeSnippet ? { codeSnippet } : {}),
+    ...(explanationAr ? { explanationAr } : {}),
+    ...(explanationEn ? { explanationEn } : {}),
+  };
+}
+
 function mapFlatQuestion(entry: unknown, index: number, usedIds: Set<string>): Question {
   const ctx = `Question #${index + 1}`;
   const q = asRecord(entry, ctx);
   const id = sanitizeId(q.id, index, usedIds);
   const titleAr = trimmedText(q.promptAr ?? q.titleAr, `${ctx} promptAr`, 2000);
   const titleEn = optionalText(q.promptEn ?? q.titleEn, 2000) || titleAr;
-  const type = typeof q.type === 'string' ? q.type.trim().toLowerCase() : '';
+  const rawType = typeof q.type === 'string' ? q.type.trim() : '';
+  const type = rawType.toLowerCase();
+  const extras = extractExtras(q);
 
-  if (type === 'mcq' || (!type && Array.isArray(q.options))) {
-    return buildMcqQuestion(id, titleAr, titleEn, q.options, q.correctAnswer, ctx);
+  if (type === 'mcq' || type === 'single_choice' || type === 'choice' || (!type && Array.isArray(q.options))) {
+    return { ...buildMcqQuestion(id, titleAr, titleEn, q.options, q.correctAnswer, ctx), ...extras };
   }
-  if (type === 'true_false' || (!type && typeof q.correctAnswer === 'boolean')) {
-    return buildTrueFalseQuestion(id, titleAr, titleEn, q.correctAnswer, ctx);
+  // Keep lowercase 'true_false' mapping to legacy CHOICE for 100% backward compatibility.
+  if (rawType === 'true_false' || (!rawType && typeof q.correctAnswer === 'boolean')) {
+    return { ...buildTrueFalseQuestion(id, titleAr, titleEn, q.correctAnswer, ctx), ...extras };
+  }
+  if (rawType === 'TRUE_FALSE' || typeof q.correctBool === 'boolean') {
+    const boolVal = typeof q.correctBool === 'boolean' ? q.correctBool : q.correctAnswer;
+    if (typeof boolVal !== 'boolean') fail(`${ctx}: TRUE_FALSE correctBool/correctAnswer must be boolean.`);
+    return { id, type: 'TRUE_FALSE', titleAr, titleEn, correctBool: boolVal, ...extras };
+  }
+  if (type === 'multi_select') {
+    const rawOpts = q.options ?? q.choices;
+    if (!Array.isArray(rawOpts) || rawOpts.length < 2 || rawOpts.length > 8) {
+      fail(`${ctx}: multi_select options must contain 2..8 choices.`);
+    }
+    const choices = rawOpts.map((opt, idx) => {
+      if (typeof opt === 'string') return { id: CHOICE_IDS[idx]!, textAr: opt.trim(), textEn: opt.trim() };
+      const rec = asRecord(opt, `${ctx} choice ${idx + 1}`);
+      return { id: String(rec.id ?? CHOICE_IDS[idx]!), textAr: String(rec.textAr ?? ''), textEn: String(rec.textEn ?? rec.textAr ?? '') };
+    });
+    const rawCorrect = Array.isArray(q.correctChoiceIds)
+      ? q.correctChoiceIds
+      : Array.isArray(q.correctAnswers)
+        ? q.correctAnswers
+        : [];
+    const correctChoiceIds = rawCorrect.map((x) =>
+      typeof x === 'number' ? choices[x]?.id ?? '' : String(x),
+    ).filter(Boolean);
+    if (!correctChoiceIds.length) fail(`${ctx}: multi_select requires at least one correct choice.`);
+    return { id, type: 'MULTI_SELECT', titleAr, titleEn, choices, correctChoiceIds, ...extras };
+  }
+  if (type === 'short_answer') {
+    const accepted = Array.isArray(q.acceptedAnswers)
+      ? q.acceptedAnswers.map((x) => String(x).trim()).filter(Boolean)
+      : typeof q.correctAnswer === 'string' && q.correctAnswer.trim()
+        ? [q.correctAnswer.trim()]
+        : [];
+    if (!accepted.length) fail(`${ctx}: short_answer requires acceptedAnswers.`);
+    return {
+      id,
+      type: 'SHORT_ANSWER',
+      titleAr,
+      titleEn,
+      acceptedAnswers: accepted,
+      caseSensitive: q.caseSensitive === true,
+      normalizeArabicDigits: q.normalizeArabicDigits !== false,
+      ...extras,
+    };
+  }
+  if (type === 'ordering') {
+    if (!Array.isArray(q.items) || q.items.length < 2) fail(`${ctx}: ordering requires at least 2 items.`);
+    const items = q.items.map((it, idx) => {
+      if (typeof it === 'string') return { id: `i${idx + 1}`, textAr: it.trim(), textEn: it.trim() };
+      const rec = asRecord(it, `${ctx} item ${idx + 1}`);
+      return {
+        id: String(rec.id ?? `i${idx + 1}`),
+        textAr: String(rec.textAr ?? ''),
+        textEn: String(rec.textEn ?? rec.textAr ?? ''),
+        ...(rec.isCode === true ? { isCode: true } : {}),
+      };
+    });
+    const correctOrder = Array.isArray(q.correctOrder) ? q.correctOrder.map(String) : items.map((i) => i.id);
+    return { id, type: 'ORDERING', titleAr, titleEn, items, correctOrder, ...extras };
+  }
+  if (type === 'matching') {
+    if (!Array.isArray(q.pairs) || q.pairs.length < 2) fail(`${ctx}: matching requires at least 2 pairs.`);
+    const pairs = q.pairs.map((p, idx) => {
+      const rec = asRecord(p, `${ctx} pair ${idx + 1}`);
+      return {
+        id: String(rec.id ?? `p${idx + 1}`),
+        leftAr: String(rec.leftAr ?? ''),
+        leftEn: String(rec.leftEn ?? rec.leftAr ?? ''),
+        rightAr: String(rec.rightAr ?? ''),
+        rightEn: String(rec.rightEn ?? rec.rightAr ?? ''),
+      };
+    });
+    return { id, type: 'MATCHING', titleAr, titleEn, pairs, ...extras };
   }
   if (type === 'essay' || (!type && (typeof q.answer === 'string' || typeof q.correctAnswer === 'string'))) {
     const modelAnswer = buildModelAnswer(q.correctAnswer ?? q.answer, q.explanationAr);
-    return { id, type: 'ESSAY', titleAr, titleEn, ...(modelAnswer ? { modelAnswer } : {}) };
+    return { id, type: 'ESSAY', titleAr, titleEn, ...(modelAnswer ? { modelAnswer } : {}), ...extras };
   }
   fail(`${ctx}: unsupported question type "${String(q.type ?? '')}".`);
 }

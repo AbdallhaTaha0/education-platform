@@ -61,7 +61,11 @@ export function rateLimit(scope: string, limit: RateLimit) {
  * closed with 403. No Referer fallback, no wildcards. */
 export function requireOrigin(req: Request, _res: Response, next: NextFunction): void {
   const deps = req.app.get('identity') as GuardDeps;
-  const origin = req.get('Origin');
+  const rawOrigin = req.get('Origin');
+  // Normalize only a bare root trailing slash (e.g. http://host:port/ -> http://host:port)
+  // to match parseOrigins() in config.ts; paths or mismatched hosts still fail closed with 403.
+  const origin =
+    rawOrigin && /^https?:\/\/[^/?#]+\/$/.test(rawOrigin) ? rawOrigin.slice(0, -1) : rawOrigin;
   if (!origin || !deps.auth.allowedOrigins.includes(origin)) {
     next(new ApiError(403, 'ORIGIN_FORBIDDEN', 'Request origin is not allowed.'));
     return;

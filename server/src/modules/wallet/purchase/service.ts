@@ -21,7 +21,7 @@ const PURCHASE_FIELDS = new Set(['planId', 'idempotencyKey', 'couponCode', 'conf
 /** Deterministic UUID derived from (scope, studentId, idempotencyKey) so retries
  * after a mid-flight D1 crash can detect an already-posted ledger debit and resume
  * instead of double-charging. */
-export function deterministicPurchaseId(scope: 'purchase' | 'package-purchase', studentId: string, key: string): string {
+export function deterministicPurchaseId(scope: 'purchase' | 'package-purchase' | 'exam-purchase', studentId: string, key: string): string {
   const hex = createHash('sha256').update(`${scope}:${studentId}:${key}`).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

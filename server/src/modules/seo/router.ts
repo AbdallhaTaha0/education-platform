@@ -9,20 +9,23 @@ import {
   getPublishedCourseBySlug,
 } from '../catalog/courses/service';
 import { listPackages, memberInclude, publicPackageView } from '../catalog/packages';
+import { getPublicExamBySlug, listPublicExams } from '../exams/service';
 import type { SeoSettings } from './config';
 
 export interface SiteData {
   lang: 'ar' | 'en';
   path: string;
-  page: 'home' | 'courses' | 'course-detail' | 'package' | 'support' | 'about' | 'delivery' | 'terms' | 'privacy' | 'refunds' | 'not-found';
+  page: 'home' | 'courses' | 'course-detail' | 'package' | 'exam-detail' | 'support' | 'about' | 'delivery' | 'terms' | 'privacy' | 'refunds' | 'not-found';
   pageNumber: number;
   pageSize: number;
   origin?: string;
   indexing: boolean;
   courses?: Awaited<ReturnType<typeof listPublishedCourses>>;
   packages?: ReturnType<typeof publicPackageView>[];
+  exams?: Awaited<ReturnType<typeof listPublicExams>>;
   course?: Awaited<ReturnType<typeof getPublishedCourseBySlug>>;
   pkg?: ReturnType<typeof publicPackageView>;
+  exam?: NonNullable<Awaited<ReturnType<typeof getPublicExamBySlug>>>;
   contact?: { email: string; phone: string; addressAr?: string | null; addressEn?: string | null; version: number } | null;
 }
 export type SiteRenderer = (data: SiteData) => Promise<string>;
@@ -136,7 +139,7 @@ export function createSeoRouter(
       .type('text/plain')
       .send(
         settings.indexing
-          ? 'User-agent: *\nAllow: /\nAllow: /api/catalog/courses/*/cover\nAllow: /api/catalog/packages/*/cover\nDisallow: /api/\nDisallow: /seo/\nSitemap: ' +
+          ? 'User-agent: *\nAllow: /\nAllow: /api/catalog/courses/*/cover\nAllow: /api/catalog/packages/*/cover\nAllow: /api/catalog/exams/*/cover\nDisallow: /api/\nDisallow: /seo/\nSitemap: ' +
               settings.origin +
               '/sitemap.xml\n'
           : 'User-agent: *\nDisallow: /\n',
@@ -151,7 +154,7 @@ export function createSeoRouter(
           .send('Sitemap is disabled until a public HTTPS origin and indexing are configured.');
         return;
       }
-      const [courses, packages] = await Promise.all([
+      const [courses, packages, exams] = await Promise.all([
         prisma.course.findMany({
           where: { status: 'PUBLISHED', deletionRequestedAt: null },
           select: { slug: true, updatedAt: true },
@@ -164,6 +167,14 @@ export function createSeoRouter(
           orderBy: { updatedAt: 'desc' },
           take: 500,
         }),
+        typeof prisma.comprehensiveExam?.findMany === 'function'
+          ? prisma.comprehensiveExam.findMany({
+              where: { status: 'PUBLISHED' },
+              select: { slug: true, updatedAt: true },
+              orderBy: { updatedAt: 'desc' },
+              take: 500,
+            })
+          : Promise.resolve([]),
       ]);
       const lastmodByPath = new Map<string, string>();
       for (const c of courses) {
@@ -174,6 +185,11 @@ export function createSeoRouter(
       for (const p of packages) {
         if (p.updatedAt) {
           lastmodByPath.set('/package/' + p.id, p.updatedAt.toISOString());
+        }
+      }
+      for (const ex of exams) {
+        if (ex.updatedAt) {
+          lastmodByPath.set('/exam/' + encodeURIComponent(ex.slug), ex.updatedAt.toISOString());
         }
       }
       const routes = [
@@ -187,6 +203,7 @@ export function createSeoRouter(
         '/refunds',
         ...courses.map((c) => '/courses/' + encodeURIComponent(c.slug)),
         ...packages.filter((p) => publicPackageView(p).available).map((p) => '/package/' + p.id),
+        ...exams.map((ex) => '/exam/' + encodeURIComponent(ex.slug)),
       ];
       const pageCount = Math.max(1, Math.ceil(courses.length / 10));
       for (let page = 2; page <= pageCount; page++) routes.push('/courses?page=' + page);
@@ -253,7 +270,7 @@ export function createSeoRouter(
       );
       return;
     }
-    const packagesList = /^\/(?:(ar|en)\/)?packages$/i.exec(normalized);
+    const packagesList = /^\/(?:(ar|en)\/)?(packages|exams)$/i.exec(normalized);
     if (packagesList) {
       const targetLang = packagesList[1]?.toLowerCase() || 'ar';
       const targetPath = `/${targetLang}/courses`;
@@ -279,7 +296,7 @@ export function createSeoRouter(
       );
       return;
     }
-    const unprefixed = /^\/(courses(?:\/[^/]+)?|package\/[^/]+|packages\/[^/]+|support|about|delivery|terms|privacy|refunds)$/.exec(normalized);
+    const unprefixed = /^\/(courses(?:\/[^/]+)?|exam\/[^/]+|package\/[^/]+|packages\/[^/]+|support|about|delivery|terms|privacy|refunds)$/.exec(normalized);
     if (unprefixed) {
       const targetPath = normalized.startsWith('/packages/')
         ? '/ar/package/' + normalized.slice('/packages/'.length)
@@ -294,7 +311,7 @@ export function createSeoRouter(
         return;
       }
     }
-    const privateMatch = /^\/(?:(ar|en)\/)?(login|register|forgot-password|reset-password|account(?:\/profile)?|dashboard|wallet(?:\/recharge)?|purchases|purchase\/[^/]+|notifications|practice|learn\/[^/]+|assessment\/[^/]+|admin(?:\/(?:summary|catalog|packages|recharge|students|policies|support|analytics|coupons|announcements|audit|practice|reviews|courses\/[^/]+))?|signin|signup|profile)$/i.exec(normalized);
+    const privateMatch = /^\/(?:(ar|en)\/)?(login|register|forgot-password|reset-password|account(?:\/profile)?|dashboard|wallet(?:\/recharge)?|purchases|purchase\/[^/]+|notifications|practice|learn\/[^/]+|assessment\/[^/]+|exam-take\/[^/]+|admin(?:\/(?:summary|catalog|exams|packages|recharge|students|policies|support|analytics|coupons|announcements|audit|practice|reviews|courses\/[^/]+))?|signin|signup|profile)$/i.exec(normalized);
     if (privateMatch) {
       const targetLang = privateMatch[1]?.toLowerCase() || 'ar';
       const rawAppPath = privateMatch[2]!;
@@ -304,7 +321,7 @@ export function createSeoRouter(
       else if (lowerAppPath === 'signup') appPath = 'register';
       else if (lowerAppPath === 'profile') appPath = 'account/profile';
       else {
-        for (const prefix of ['learn/', 'purchase/', 'assessment/', 'admin/courses/']) {
+        for (const prefix of ['learn/', 'purchase/', 'assessment/', 'exam-take/', 'admin/courses/']) {
           if (lowerAppPath.startsWith(prefix)) {
             appPath = prefix + rawAppPath.slice(prefix.length);
             break;
@@ -319,7 +336,7 @@ export function createSeoRouter(
         return;
       }
     }
-    const match = /^\/(ar|en)(?:\/(courses|support|about|delivery|package|terms|privacy|refunds)(?:\/([^/]+))?)?$/.exec(pathname);
+    const match = /^\/(ar|en)(?:\/(courses|exam|support|about|delivery|package|terms|privacy|refunds)(?:\/([^/]+))?)?$/.exec(pathname);
     const lang = pathname.startsWith('/en') ? 'en' : 'ar';
     let status = 200;
     const pageRaw = String(req.query['page'] ?? '1');
@@ -361,16 +378,25 @@ export function createSeoRouter(
         (!isCatalog && (req.query['page'] || req.query['size']))
       ) {
         status = 404;
+      } else if (match[2] === 'exam' && match[3]) {
+        const exam = await getPublicExamBySlug(prisma, match[3], Date.now(), null);
+        if (!exam) status = 404;
+        else {
+          data.exam = exam;
+          data.page = 'exam-detail';
+        }
       } else if (!match[2] || isCatalog) {
         data.page = match[2] ? 'courses' : 'home';
         if (isCatalog) {
-          [data.courses, data.packages] = await Promise.all([
+          [data.courses, data.packages, data.exams] = await Promise.all([
             listPublishedCourses(prisma),
             listPackages(prisma) as Promise<SiteData['packages']>,
+            listPublicExams(prisma),
           ]);
         } else {
           data.courses = await listPublishedCoursesBounded(prisma, 3);
           data.packages = [];
+          data.exams = [];
         }
         if (
           isCatalog &&
@@ -378,6 +404,13 @@ export function createSeoRouter(
         ) {
           data.page = 'not-found';
           status = 404;
+        }
+      } else if (match[2] === 'exam' && match[3]) {
+        const exam = await getPublicExamBySlug(prisma, match[3], Date.now(), null);
+        if (!exam) status = 404;
+        else {
+          data.exam = exam;
+          data.page = 'exam-detail';
         }
       } else if (match[2] === 'courses' && match[3]) {
         data.course = await getPublishedCourseBySlug(prisma, match[3]);
@@ -388,6 +421,13 @@ export function createSeoRouter(
           return;
         }
         data.page = 'course-detail';
+      } else if (match[2] === 'exam' && match[3]) {
+        const exam = await getPublicExamBySlug(prisma, match[3], Date.now(), null);
+        if (!exam) status = 404;
+        else {
+          data.exam = exam;
+          data.page = 'exam-detail';
+        }
       } else if (
         match[2] === 'package' &&
         match[3] &&
@@ -402,12 +442,26 @@ export function createSeoRouter(
           data.pkg = publicPackageView(row);
           data.page = 'package';
         }
+      } else if (match[2] === 'exam' && match[3]) {
+        const exam = await getPublicExamBySlug(prisma, match[3], Date.now(), null);
+        if (!exam) status = 404;
+        else {
+          data.exam = exam;
+          data.page = 'exam-detail';
+        }
       } else if (match[2] === 'support' && !match[3]) {
         data.page = 'support';
         data.contact = await prisma.supportContact.findUnique({
           where: { id: 1 },
           select: { email: true, phone: true, addressAr: true, addressEn: true, version: true },
         });
+      } else if (match[2] === 'exam' && match[3]) {
+        const exam = await getPublicExamBySlug(prisma, match[3], Date.now(), null);
+        if (!exam) status = 404;
+        else {
+          data.exam = exam;
+          data.page = 'exam-detail';
+        }
       } else if ((match[2] === 'about' || match[2] === 'delivery' || match[2] === 'terms' || match[2] === 'privacy' || match[2] === 'refunds') && !match[3]) {
         data.page = match[2];
       } else status = 404;

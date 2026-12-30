@@ -1,18 +1,21 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { PublicCourse } from '../features/catalog/types/models';
 import type { SchoolPackage } from '../features/academic/api';
+import type { PublicExam, PublicExamDetail } from '../features/exams/types';
 import type { Lang } from '../i18n';
 
 export interface PublicPageData {
   lang: Lang;
   path: string;
-  page: 'home' | 'courses' | 'course-detail' | 'package' | 'support' | 'about' | 'delivery' | 'terms' | 'privacy' | 'refunds' | 'not-found';
+  page: 'home' | 'courses' | 'course-detail' | 'package' | 'exam-detail' | 'support' | 'about' | 'delivery' | 'terms' | 'privacy' | 'refunds' | 'not-found';
   pageNumber: number;
   pageSize: number;
   courses?: PublicCourse[];
   packages?: SchoolPackage[];
+  exams?: PublicExam[];
   course?: PublicCourse;
   pkg?: SchoolPackage;
+  exam?: PublicExamDetail;
   contact?: { email: string; phone: string; addressAr?: string | null; addressEn?: string | null; version: number } | null;
   origin?: string;
   indexing: boolean;

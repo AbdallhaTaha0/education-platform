@@ -85,6 +85,26 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
     backing: 'durable_object',
     reason: 'Admin assessment write quota isolated from public RL_PUBLIC traffic.',
   },
+  'exam-purchase': {
+    backing: 'durable_object',
+    reason: 'Distinct 15/60s exam wallet purchase quota isolated from public RL_PUBLIC traffic.',
+  },
+  'exam-start': {
+    backing: 'durable_object',
+    reason: 'Distinct 20/60s exam start/resume quota isolated from public RL_PUBLIC traffic.',
+  },
+  'exam-draft': {
+    backing: 'durable_object',
+    reason: 'Distinct 90/60s exam draft autosave quota isolated from RL_HEARTBEAT.',
+  },
+  'exam-submit': {
+    backing: 'durable_object',
+    reason: 'Distinct 20/60s exam submit quota isolated from public RL_PUBLIC traffic.',
+  },
+  'admin-exam-write': {
+    backing: 'durable_object',
+    reason: 'Admin comprehensive exam write quota isolated from public RL_PUBLIC traffic.',
+  },
   'learning-playback-end': {
     backing: 'durable_object',
     reason: 'Distinct 120/60s playback-end write limit kept isolated from RL_HEARTBEAT.',

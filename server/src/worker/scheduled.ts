@@ -14,6 +14,7 @@ import { cleanupExpiredProofs, reconcileOrphanWalletEntries } from '../modules/w
 import { cleanupExpiredPasswordResetTokens } from '../modules/identity/password-recovery.js';
 import { cleanupExpiredAuthSessions } from '../modules/identity/store.js';
 import { cleanupOperationalRetention } from '../modules/platform-ops/retention.js';
+import { finalizeExpiredExamAttempts } from '../modules/exams/service.js';
 import {
   getIsolateRuntime,
   requestStorage,
@@ -80,6 +81,7 @@ export async function handleWorkerScheduled(
       const expiringHorizon = new Date(nowDate.getTime() + 72 * 60 * 60 * 1000);
       const staleCutoff = new Date(nowDate.getTime() - 3_600_000);
       const incompletePkgCutoff = new Date(nowDate.getTime() - 15 * 60 * 1000);
+      const expiredExamCutoff = new Date(nowDate.getTime() - 30_000);
       const [flags] = await prisma.$queryRaw<
         Array<{
           hasDeletion: number | bigint;
@@ -93,6 +95,7 @@ export async function handleWorkerScheduled(
           hasUnboundOrStalePkgSlot: number | bigint;
           hasPendingPkgFulfillment: number | bigint;
           hasIncompletePkgPurchase: number | bigint;
+          hasExpiredExamAttempt: number | bigint;
         }>
       >(Prisma.sql`
         SELECT
@@ -126,7 +129,8 @@ export async function handleWorkerScheduled(
               AND s."expiresAt" > ${nowDate} AND s."expiresAt" <= ${expiringHorizon}
             LIMIT 1
           ) AS hasExpiringSoonSub,
-          ${packageReconcileProbeSql(nowDate, incompletePkgCutoff)}
+          ${packageReconcileProbeSql(nowDate, incompletePkgCutoff)},
+          EXISTS(SELECT 1 FROM "ComprehensiveExamAttempt" WHERE "state" = 'IN_PROGRESS' AND "effectiveDeadlineAt" <= ${expiredExamCutoff} LIMIT 1) AS hasExpiredExamAttempt
       `);
 
       const runIntervalJob = async (name: string, fn: () => Promise<void>): Promise<void> => {
@@ -197,6 +201,14 @@ export async function handleWorkerScheduled(
       if (hasPackageWork) {
         await runIntervalJob('packages', async () => {
           await reconcilePackages(prisma, 20_000, nowDate);
+        });
+      }
+
+      if (Number(flags?.hasExpiredExamAttempt ?? 0) > 0) {
+        await runIntervalJob('exam-finalize', async () => {
+          await withEntityLocks(['cron:exam-finalize'], async () => {
+            await finalizeExpiredExamAttempts(prisma, Date.now(), 50);
+          });
         });
       }
     };

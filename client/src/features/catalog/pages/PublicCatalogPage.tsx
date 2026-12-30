@@ -2,6 +2,7 @@ import { publicHref } from '../../../seo/paths';
 import { useLang, localizeCode } from '../../../i18n';
 import { PaginatedCollection } from '../../../components/ui/Pagination';
 import { PackageCards } from '../../academic/PackageCards';
+import { ExamCards } from '../../exams/components/ExamCards';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { IconArrowEnd } from '../../../components/ui/Icons';
@@ -82,6 +83,44 @@ export function PublicCatalogSections({
                     : 'Learn your way'}
               </p>
             </div>
+            {!compact ? (
+              <nav
+                aria-label={lang === 'ar' ? 'التنقل داخل الصفحة' : 'Jump to section'}
+                className="flex flex-wrap items-center gap-2"
+              >
+                {[
+                  { id: 'catalog-title', label: lang === 'ar' ? 'الكورسات' : 'Courses', accent: false },
+                  { id: 'package-heading', label: lang === 'ar' ? 'الباقات' : 'Packages', accent: false },
+                  { id: 'comprehensive-exams-section', label: lang === 'ar' ? 'الامتحانات الشاملة' : 'Comprehensive Exams', accent: true },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      const el = document.getElementById(item.id);
+                      if (!el) return;
+                      const reduce =
+                        typeof window !== 'undefined' &&
+                        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+                    }}
+                    className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                      item.accent
+                        ? 'border-primary-strong/50 bg-selected text-primary-strong hover:border-primary-strong hover:bg-primary/15'
+                        : 'border-border bg-surface text-ink hover:border-primary-strong/60 hover:bg-elevated hover:text-primary-strong'
+                    }`}
+                  >
+                    {item.accent ? (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-primary-strong"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </nav>
+            ) : null}
             {compact ? (
               <a
                 href={publicHref('#/courses', lang)}
@@ -212,14 +251,24 @@ export function PublicCatalogSections({
           </PaginatedCollection>
 
           {!compact ? (
-            <PackageCards
-              grade={f.grade}
-              subjectId={f.subjectId}
-              teacherId={f.teacherId}
-              term={f.term}
-              year={f.year}
-              query={f.query}
-            />
+            <>
+              <PackageCards
+                grade={f.grade}
+                subjectId={f.subjectId}
+                teacherId={f.teacherId}
+                term={f.term}
+                year={f.year}
+                query={f.query}
+              />
+              <ExamCards
+                grade={f.grade}
+                subjectId={f.subjectId}
+                teacherId={f.teacherId}
+                term={f.term}
+                year={f.year}
+                query={f.query}
+              />
+            </>
           ) : null}
         </Container>
       </section>
