@@ -14,11 +14,12 @@ date: 2026-12-21
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Hotfix Ready — `T-042` Verified & **`ACCEPTED` by `role-judge` (Iter 2)**; awaiting Tier 3 approval to push & deploy over live `89d2eb8` (`df4dcb51-bccd-480f-bf7b-3ed13b192fb3`)
-- **Health:** On Track (All suites green; live prod Worker `df4dcb51-bccd-480f-bf7b-3ed13b192fb3` with D1 `0001..0019` already applied)
+- **Stage:** Production — `T-042` Hotfix Deployed Live (`D-029` / `main @ 8a6b743`); Paymob Deferred on `feature/paymob-checkout` (`origin @ 5ee8af6`)
+- **Health:** On Track (All live checks pass; Worker Version ID `82c4f686-5b63-4110-a837-b427cb2ddf75`)
 - **Last Updated:** 2026-12-30
 
 ## Done
+- Deployed `main @ 8a6b743` (`T-042` / `D-029` — **`ACCEPTED`** in `judge-exams-and-r2-001.md` v2.0; zero D1 migration needed): Worker Version ID `82c4f686-5b63-4110-a837-b427cb2ddf75` (`72 ms` startup, `45` assets uploaded, `51` already uploaded, `7342.60 KiB` / gzip `1790.59 KiB`). Live checks passed: `/api/health/ready` `200` (D1 `134 ms` / KV `66 ms`), `/api/catalog/exams` `200`, `/ar` `200`, `/en` `200`.
 - Completed **`T-042`** remediation of all `7` Major findings from `T-041` (`judge-exams-and-r2-001.md` v2.0 **`ACCEPTED`**, `review-exams-and-r2-001.md` v2.0 **`APPROVED`**, `security-exams-and-r2-001.md` **`APPROVED`**, `test-report-exams-and-r2-audit-001.md` v2.0 **`PASS`**; no D1 migration needed since `0018`/`0019` are already applied remotely):
   - Fixed server `typecheck` errors (`batch3-features.test.ts:297`, `exam-purchase-coupon.test.ts:73-74`).
   - Added shared `server/tests/helpers/apply-d1-migrations.ts` across all 7 SQLite/D1 test files (`comprehensive-exams-d1` dropped from `>60s` timeout to `10.2s`; `submission-review-concurrency` dropped to `8.2s`).
@@ -117,7 +118,7 @@ date: 2026-12-21
 - Paymob deferred to `feature/paymob-checkout` until next year per `D-028`.
 
 ## Decisions Needed
-- **Tier 3 Deploy Approval:** Approve pushing `T-042` to private `origin/main` and deploying the verified Worker hotfix (`7342.60 KiB` / gzip `1790.59 KiB`, zero D1 migrations required) to `https://fayqedu.com` via local `wrangler deploy`.
+- None.
 
 ## Post-Deploy Owner Activations (Verified Active)
 - **`RISK-01` (Verified Active):** Isolated R2 bucket `fayq-db-backups-prod` exists (`2026-12-20T16:20:13Z`), GitHub secret `D1_BACKUP_AGE_PUBLIC_KEY` is set (`2026-12-20T16:18:44Z`), and `.github/workflows/d1-backup.yml` succeeded on manual dispatch (`2026-12-20T16:49:55Z`, `37s`) and daily schedule (`2026-12-21T09:57:24Z`, `34s`).
