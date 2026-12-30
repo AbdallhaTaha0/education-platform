@@ -25,7 +25,7 @@ export interface FounderStory {
 }
 
 export const BTN_CYAN =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-transparent bg-[#00e5f5] font-extrabold text-[#070a0d] no-underline shadow-[var(--elev-btn-primary)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#2ef0ff] hover:shadow-[var(--elev-btn-primary-hover)] active:translate-y-0 active:scale-[0.98]';
+  'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-transparent bg-primary font-extrabold text-primary-ink no-underline shadow-[var(--elev-btn-primary)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[var(--elev-btn-primary-hover)] active:translate-y-0 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2';
 
 export const BTN_HERO_CYAN =
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-transparent bg-[var(--hl-cta-bg)] font-extrabold text-[var(--hl-cta-ink)] no-underline shadow-[var(--elev-btn-primary)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[var(--hl-cta-bg-hover)] hover:shadow-[var(--elev-btn-primary-hover)] active:translate-y-0 active:scale-[0.98]';
@@ -34,7 +34,7 @@ export const BTN_HERO_OUTLINE =
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-[var(--hl-outline-border)] bg-[var(--hl-outline-bg)] font-extrabold text-[var(--hl-outline-ink)] no-underline shadow-[var(--elev-btn-ghost)] transition-[transform,background-color,border-color,color] duration-200 hover:-translate-y-0.5 hover:border-[var(--hl-outline-hover-border)] hover:bg-[var(--hl-outline-bg-hover)] hover:text-[var(--hl-outline-hover-ink)] active:translate-y-0 active:scale-[0.98]';
 
 export const BTN_DARK =
-  'inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-transparent bg-[#070a0d] px-[22px] text-[15px] font-extrabold text-white no-underline shadow-[0_1px_2px_rgba(7,24,36,0.18),0_8px_18px_-6px_rgba(7,24,36,0.28),inset_0_1px_0_rgba(255,255,255,0.12)] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-[#141f2a] hover:shadow-[0_2px_4px_rgba(7,24,36,0.22),0_12px_24px_-8px_rgba(7,24,36,0.36),inset_0_1px_0_rgba(255,255,255,0.16)] active:translate-y-0 active:scale-[0.98]';
+  'inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-border-strong bg-elevated px-[22px] text-[15px] font-extrabold text-ink no-underline shadow-rest transition-[transform,background-color,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary-strong hover:bg-interactive hover:shadow-lift active:translate-y-0 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2';
 
 export function getAudienceData(c: CopyFn): Record<AudienceKey, AudienceCard[]> {
   return {

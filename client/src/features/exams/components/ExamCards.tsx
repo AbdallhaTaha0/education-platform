@@ -3,7 +3,8 @@ import { usePublicData } from '../../../seo/publicData';
 import { publicHref } from '../../../seo/paths';
 import { useLang } from '../../../i18n';
 import { IconArrowEnd, IconUser } from '../../../components/ui/Icons';
-import { Loading, Notice } from '../../../components/ui/Notice';
+import { Notice } from '../../../components/ui/Notice';
+import { CourseGridSkeleton } from '../../../components/ui/Skeletons';
 import { Button } from '../../../components/ui/Button';
 import { GradeBadge } from '../../academic/GradeBadge';
 import { formatEgp } from '../../catalog/types/models';
@@ -142,9 +143,7 @@ export function ExamCards({
       </div>
 
       {loading ? (
-        <div className="mt-6">
-          <Loading text={t.loading} />
-        </div>
+        <CourseGridSkeleton count={2} label={t.loading} />
       ) : failed ? (
         <div className="mt-6 space-y-3">
           <Notice kind="error">

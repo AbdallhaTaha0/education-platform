@@ -137,7 +137,7 @@ export function MobileExperienceBanners({ lang }: { lang: 'ar' | 'en' }): JSX.El
                   setReconnected(true);
                 }
               }}
-              className="min-h-[36px] cursor-pointer rounded-control border border-error-fg/50 bg-surface px-3 py-1 text-xs font-extrabold text-error-fg transition-colors hover:bg-interactive"
+              className="min-h-[44px] cursor-pointer rounded-control border border-error-fg/50 bg-surface px-3.5 py-1 text-xs font-extrabold text-error-fg transition-colors hover:bg-interactive focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
             >
               {ar ? 'جرّب التحديث' : 'Retry'}
             </button>

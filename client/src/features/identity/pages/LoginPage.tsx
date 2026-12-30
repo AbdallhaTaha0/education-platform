@@ -177,7 +177,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }): JSX.Element {
             labelAside={
               <a
                 href="#/forgot-password"
-                className="text-xs font-bold text-primary-strong underline underline-offset-4 hover:opacity-85"
+                className="-my-2 inline-flex min-h-[44px] items-center text-xs font-bold text-primary-strong underline underline-offset-4 hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
               >
                 {t.forgotTitle}
               </a>

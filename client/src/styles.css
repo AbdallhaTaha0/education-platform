@@ -99,6 +99,7 @@
   --font-latin: 'Inter', 'Segoe UI', Arial, sans-serif;
   --radius-card: 12px;
   --radius-control: 8px;
+  --site-header-height: 76px;
   color-scheme: dark;
 }
 
@@ -648,7 +649,11 @@ html[lang='en'] .font-display {
 
 html[lang='ar'] h1,
 html[lang='ar'] h2,
-html[lang='ar'] h3 {
+html[lang='ar'] h3,
+html[lang='ar'] .tracking-tight,
+html[lang='ar'] .tracking-wide,
+html[lang='ar'] .tracking-wider,
+html[lang='ar'] .tracking-widest {
   letter-spacing: 0;
 }
 
@@ -809,7 +814,7 @@ code {
   flex-wrap: nowrap;
   align-items: center;
   gap: 16px;
-  min-height: 76px;
+  min-height: var(--site-header-height);
 }
 
 .site-brand-group {
@@ -963,12 +968,15 @@ code {
 
 /* Tablet (768px-1023px): keep top navigation visible, compact spacing so all links fit cleanly. */
 @media (min-width: 768px) and (max-width: 1023px) {
+  :root {
+    --site-header-height: 72px;
+  }
   .site-header .fayq-container {
     padding-inline: 16px;
   }
   .site-header__inner {
     gap: 8px;
-    min-height: 72px;
+    min-height: var(--site-header-height);
   }
   .site-header__tools {
     gap: 4px;
@@ -1003,11 +1011,14 @@ code {
 
 /* Mobile (<=767px): swap desktop navigation for floating 4-item bottom dock. */
 @media (max-width: 767px) {
+  :root {
+    --site-header-height: 64px;
+  }
   html {
     scroll-padding-bottom: 120px;
   }
   .site-header__inner {
-    min-height: 64px;
+    min-height: var(--site-header-height);
     gap: 8px;
     padding-block: 6px;
   }

@@ -227,12 +227,12 @@ html[data-theme='light'] .hl-root {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(7, 24, 36, 0.24);
+  background: var(--color-border-strong);
   transition: width 180ms ease, background-color 180ms ease;
 }
 .hl-dot--active::after {
   width: 24px;
-  background: #006b7a;
+  background: var(--color-primary);
 }
 
 /* =====================================================

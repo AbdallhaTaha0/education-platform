@@ -11,6 +11,7 @@ import {
   IconBook,
   IconCheck,
   IconChevronDown,
+  IconClose,
   IconReceipt,
   IconShield,
   IconSpark,
@@ -242,7 +243,7 @@ export function AccountWorkspace({
         {sheetOpen ? (
           <>
             <div
-              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px]"
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]"
               aria-hidden="true"
               onClick={() => setSheetOpen(false)}
             />
@@ -254,7 +255,7 @@ export function AccountWorkspace({
               aria-modal="true"
               aria-label={menuLabel}
               data-testid="workspace-section-sheet"
-              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-border bg-surface p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
+              className="fixed inset-x-0 bottom-0 z-[51] rounded-t-2xl border-t border-border bg-surface p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl"
             >
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-strong" aria-hidden="true" />
               <div className="mb-3 flex items-center justify-between gap-2 px-1">
@@ -267,7 +268,7 @@ export function AccountWorkspace({
                   aria-label={ar ? 'إغلاق' : 'Close'}
                   className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-control text-xs font-bold text-muted hover:bg-interactive hover:text-ink"
                 >
-                  ✕
+                  <IconClose size={18} />
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">

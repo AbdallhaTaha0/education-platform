@@ -1,4 +1,5 @@
 import { publicHref } from '../../../seo/paths';
+import { buttonClasses } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { IconArrowEnd, IconCheck, IconPlay, IconUser } from '../../../components/ui/Icons';
 import { localizeTeachingMonth } from '../../academic/model';
@@ -107,7 +108,7 @@ export function CourseCard({
               <a
                 href={`#/learn/${encodeURIComponent(course.slug)}`}
                 aria-label={(lang === 'ar' ? 'افتح الكورس: ' : 'Open course: ') + title}
-                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline transition-[background-color,transform] duration-150 hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.97] sm:px-5"
+                className={buttonClasses({ variant: 'primary', size: 'sm', className: 'w-full shrink-0 sm:px-5' })}
               >
                 <IconPlay size={15} />
                 <span>{lang === 'ar' ? 'افتح الكورس' : 'Open course'}</span>
@@ -116,7 +117,7 @@ export function CourseCard({
               <a
                 href={publicHref(`#/courses/${encodeURIComponent(course.slug)}`, lang)}
                 aria-label={(lang === 'ar' ? 'تفاصيل الكورس: ' : 'View offer: ') + title}
-                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink no-underline transition-[background-color,transform] duration-150 hover:bg-primary-hover active:bg-primary-pressed active:scale-[0.97] sm:px-5"
+                className={buttonClasses({ variant: 'primary', size: 'sm', className: 'w-full shrink-0 sm:px-5' })}
               >
                 <span>
                   {compact

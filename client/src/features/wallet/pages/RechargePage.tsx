@@ -72,7 +72,7 @@ export function RechargePage({ go }: { go: (hash: string) => void }): JSX.Elemen
                 <a
                   href="#/wallet"
                   onClick={(e) => { e.preventDefault(); go('#/wallet'); }}
-                  className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-primary-strong no-underline hover:underline"
+                  className="mb-1.5 inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-primary-strong no-underline hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
                 >
                   <IconArrowStart size={15} />
                   <span>{t.backToWallet}</span>

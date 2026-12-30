@@ -3,6 +3,7 @@ import { ApiError } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
+import { useModalKeyboard } from '../../../components/ui/useModalKeyboard';
 import { textInputClassName } from '../../../components/ui/Field';
 import { IconArrowEnd, IconArrowStart, IconCheck } from '../../../components/ui/Icons';
 import { Loading, Notice } from '../../../components/ui/Notice';
@@ -101,6 +102,7 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
   const submittingRef = useRef(false);
   const autoRetryCountRef = useRef(0);
   const nextAutoRetryAtRef = useRef(0);
+  const confirmDialogRef = useRef<HTMLDivElement>(null);
   const clockOffsetRef = useRef(0);
   const answersRef = useRef<ExamAnswer[]>([]);
   answersRef.current = answers;
@@ -150,17 +152,14 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
     };
   }, [examId]);
 
-  // Escape closes confirm modal when not submitting.
-  useEffect(() => {
-    if (!confirmOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !submitting) {
-        setConfirmOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [confirmOpen, submitting]);
+  // Focus trap, Escape handling, and focus restoration for submit confirmation dialog.
+  useModalKeyboard(
+    confirmOpen,
+    () => {
+      if (!submittingRef.current) setConfirmOpen(false);
+    },
+    confirmDialogRef,
+  );
 
   // Keyboard shortcuts when not typing in a field (RTL-aware arrows, F to flag, 1-8 for single choice).
   useEffect(() => {
@@ -387,7 +386,7 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
   return (
     <main id="main" className="min-h-screen bg-canvas pb-20">
       {/* Sticky Exam Focus Header */}
-      <div className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-md">
+      <div className="sticky top-[var(--site-header-height)] z-30 border-b border-border bg-surface/95 backdrop-blur-md">
         <Container>
           <div className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0 flex-1">
@@ -519,7 +518,7 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
                         type="button"
                         aria-pressed={isFlagged}
                         onClick={() => toggleFlag(q.id)}
-                        className={`inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                           isFlagged
                             ? 'border-pending-fg/50 bg-pending-bg text-pending-fg'
                             : 'border-border bg-elevated text-muted hover:border-border-strong hover:text-ink'
@@ -601,7 +600,7 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
             </div>
 
             {/* Sticky Desktop Question Map Sidebar */}
-            <aside className="order-first space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-rest lg:order-none lg:sticky lg:top-24">
+            <aside className="order-first space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-rest lg:order-none lg:sticky lg:top-[calc(var(--site-header-height)+5.5rem)]">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-extrabold text-ink">
                   {label('خريطة الأسئلة', 'Question map')}
@@ -609,7 +608,7 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
                 <button
                   type="button"
                   onClick={() => setViewAll((v) => !v)}
-                  className="cursor-pointer rounded-lg border border-border bg-elevated px-2.5 py-1 text-[11px] font-bold text-primary-strong transition-colors hover:border-primary-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-border bg-elevated px-3 py-1 text-xs font-bold text-primary-strong transition-colors hover:border-primary-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
                   {viewAll ? label('سؤال بسؤال', 'Single') : label('الكل', 'All')}
                 </button>
@@ -639,7 +638,7 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
                         `سؤال ${idx + 1}${answered ? ' - تمت إجابته' : ''}${flagged ? ' - مؤجّل للمراجعة' : ''}`,
                         `Question ${idx + 1}${answered ? ' - answered' : ''}${flagged ? ' - flagged' : ''}`,
                       )}
-                      className={`relative flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border text-xs tabular-nums transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${stateCls}`}
+                      className={`relative flex min-h-[44px] min-w-[44px] w-full cursor-pointer items-center justify-center rounded-xl border text-xs tabular-nums transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${stateCls}`}
                     >
                       {idx + 1}
                       {flagged ? (
@@ -700,7 +699,11 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
             if (e.target === e.currentTarget && !submitting) setConfirmOpen(false);
           }}
         >
-          <div className="w-full max-w-md space-y-5 rounded-2xl border border-border-strong bg-surface p-6 text-start shadow-lift">
+          <div
+            ref={confirmDialogRef}
+            tabIndex={-1}
+            className="w-full max-w-md space-y-5 rounded-2xl border border-border-strong bg-surface p-6 text-start shadow-lift focus-visible:outline-none"
+          >
             <h3 id="exam-submit-modal-title" className="flex items-center gap-2 text-lg font-extrabold text-ink">
               <IconAlertTriangle size={20} className="text-pending-fg" />
               <span>{label('تأكيد تسليم الامتحان', 'Confirm submission')}</span>
@@ -733,7 +736,12 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
                   )}
             </p>
             <div className="flex flex-wrap justify-end gap-2.5">
-              <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(false)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                data-dialog-initial
+                onClick={() => setConfirmOpen(false)}
+              >
                 {label('رجوع للمراجعة', 'Keep reviewing')}
               </Button>
               <Button size="sm" disabled={submitting} onClick={() => void doSubmit(false)}>

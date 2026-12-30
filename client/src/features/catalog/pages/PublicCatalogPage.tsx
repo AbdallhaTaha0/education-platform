@@ -7,6 +7,8 @@ import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { IconArrowEnd } from '../../../components/ui/Icons';
 import { Notice } from '../../../components/ui/Notice';
+import { CourseGridSkeleton } from '../../../components/ui/Skeletons';
+import { scrollSmoothIfAllowed } from '../../../utils/scroll';
 import { usePublicCourses } from '../hooks/usePublicCourses';
 import { useOwnedCourseIds } from '../hooks/useOwnedCourseIds';
 import { CourseCard } from '../components/CourseCard';
@@ -97,14 +99,9 @@ export function PublicCatalogSections({
                     key={item.id}
                     type="button"
                     onClick={() => {
-                      const el = document.getElementById(item.id);
-                      if (!el) return;
-                      const reduce =
-                        typeof window !== 'undefined' &&
-                        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+                      scrollSmoothIfAllowed(document.getElementById(item.id), { block: 'start' });
                     }}
-                    className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                       item.accent
                         ? 'border-primary-strong/50 bg-selected text-primary-strong hover:border-primary-strong hover:bg-primary/15'
                         : 'border-border bg-surface text-ink hover:border-primary-strong/60 hover:bg-elevated hover:text-primary-strong'
@@ -147,22 +144,7 @@ export function PublicCatalogSections({
             />
           ) : null}
 
-          {loading ? (
-            <div
-              className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6"
-              aria-busy="true"
-            >
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="rounded-2xl border border-border bg-surface p-3.5">
-                  <div className="fayq-skeleton aspect-video w-full rounded-xl" />
-                  <div className="fayq-skeleton mt-4 h-3 w-1/3 rounded-full" />
-                  <div className="fayq-skeleton mt-2 h-5 w-3/4 rounded-full" />
-                  <div className="fayq-skeleton mt-3 h-4 w-full rounded-full" />
-                  <div className="fayq-skeleton mt-5 h-11 w-full rounded-xl" />
-                </div>
-              ))}
-            </div>
-          ) : null}
+          {loading ? <CourseGridSkeleton label={t.loading} /> : null}
 
           {!compact && !loading ? (
             <ActiveFilterChips

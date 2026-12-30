@@ -10,6 +10,7 @@ interface FilterPillsProps<T extends string> {
   options: ReadonlyArray<FilterPillOption<T>>;
   value: T;
   onChange: (value: T) => void;
+  tone?: 'admin' | 'student';
   className?: string;
 }
 
@@ -19,8 +20,10 @@ export function FilterPills<T extends string>({
   options,
   value,
   onChange,
+  tone = 'admin',
   className = '',
 }: FilterPillsProps<T>): JSX.Element {
+  const activeVariant = tone === 'student' ? 'primary' : 'admin';
   return (
     <div
       className={`flex flex-wrap items-center gap-2 ${className}`}
@@ -32,7 +35,7 @@ export function FilterPills<T extends string>({
           key={opt.value}
           type="button"
           size="sm"
-          variant={value === opt.value ? 'admin' : 'secondary'}
+          variant={value === opt.value ? activeVariant : 'secondary'}
           aria-pressed={value === opt.value}
           onClick={() => onChange(opt.value)}
         >

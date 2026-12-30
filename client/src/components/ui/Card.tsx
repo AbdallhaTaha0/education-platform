@@ -1,12 +1,14 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
 type CardTone = 'default' | 'admin' | 'elevated';
+type CardPadding = 'none' | 'sm' | 'md' | 'lg';
 
 interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   className?: string;
   elevated?: boolean;
   tone?: CardTone;
+  padding?: CardPadding;
 }
 
 const TONES: Record<CardTone, string> = {
@@ -15,16 +17,24 @@ const TONES: Record<CardTone, string> = {
   elevated: 'border-border-strong bg-elevated',
 };
 
+const PADDINGS: Record<CardPadding, string> = {
+  none: 'p-0',
+  sm: 'p-3.5 sm:p-4',
+  md: 'p-4 sm:p-6',
+  lg: 'p-6 sm:p-8',
+};
+
 export function Card({
   children,
   className = '',
   elevated = false,
   tone = 'default',
+  padding = 'md',
   ...rest
 }: CardProps): JSX.Element {
   return (
     <div
-      className={`rounded-card border p-4 sm:p-6 ${TONES[tone]} ${elevated ? 'shadow-lift' : ''} ${className}`.trim()}
+      className={`rounded-card border ${PADDINGS[padding]} ${TONES[tone]} ${elevated ? 'shadow-lift' : ''} ${className}`.trim()}
       {...rest}
     >
       {children}

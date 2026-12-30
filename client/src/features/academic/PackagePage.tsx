@@ -1,8 +1,7 @@
+import { Breadcrumb } from '../../components/ui/Breadcrumb';
 import { Container } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { IconArrowStart } from '../../components/ui/Icons';
 import { Loading, Notice } from '../../components/ui/Notice';
-import { publicHref } from '../../seo/paths';
 import { GradeMismatchConfirmDialog } from '../purchase/components/GradeMismatchConfirmDialog';
 import { gradeMismatchInfo, resolvePublicSlots } from './model';
 import { PackageCheckoutSidebar } from './package-page/PackageCheckoutSidebar';
@@ -32,23 +31,14 @@ export function PackagePage({ id }: { id: string }): JSX.Element {
     <main id="main">
       <Container>
         <section className="py-7 md:py-10">
-          <nav
-            aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'}
-            className="mb-5 flex flex-wrap items-center gap-2 text-sm text-muted"
-          >
-            <a
-              href={publicHref('#/courses', lang)}
-              className="footer-discovery inline-flex items-center gap-1.5 hover:text-primary-strong"
-            >
-              <IconArrowStart size={16} />
-              <span>{t.navCourses}</span>
-            </a>
-            {pkg ? (
-              <span aria-current="page" className="font-semibold text-ink">
-                / {ar ? pkg.titleAr : pkg.titleEn}
-              </span>
-            ) : null}
-          </nav>
+          <Breadcrumb
+            className="mb-5"
+            items={[
+              { label: t.navHome, href: '#/' },
+              { label: t.navCourses, href: '#/courses', className: 'footer-discovery' },
+              ...(pkg ? [{ label: ar ? pkg.titleAr : pkg.titleEn }] : []),
+            ]}
+          />
 
           {loading ? <Loading text={t.loading} /> : null}
           {error && error !== 'ALREADY_SUBSCRIBED' ? (

@@ -36,10 +36,12 @@ vi.mock('../../features/notifications/context', () => ({
 
 import * as Icons from './Icons';
 import { Card } from './Card';
-import { Button } from './Button';
+import { Breadcrumb } from './Breadcrumb';
+import { Button, buttonClasses } from './Button';
 import { Field, textInputClassName } from './Field';
 import { EmptyState, Loading, Notice } from './Notice';
 import {
+  CourseGridSkeleton,
   LearningDashboardSkeleton,
   NotificationsSkeleton,
   RechargeInstructionsSkeleton,
@@ -388,5 +390,39 @@ describe('Phase 1 Header and Footer Shell', () => {
     expect(enFooter).toContain('FAYQ');
     expect(enFooter).toContain('/en/courses');
     expect(enFooter).toContain('/en/support');
+  });
+
+  it('exports buttonClasses, Card padding variants, Breadcrumb semantics, and CourseGridSkeleton', () => {
+    const primaryLinkCls = buttonClasses({ variant: 'primary', size: 'sm', className: 'w-full' });
+    expect(primaryLinkCls).toContain('bg-primary');
+    expect(primaryLinkCls).toContain('text-primary-ink');
+    expect(primaryLinkCls).toContain('min-h-[44px]');
+    expect(primaryLinkCls).toContain('w-full');
+
+    const smCard = renderWithProviders(
+      createElement(Card, { padding: 'sm', children: 'Compact' }),
+    );
+    expect(smCard).toContain('p-3.5 sm:p-4');
+
+    const crumbHtml = renderWithProviders(
+      createElement(Breadcrumb, {
+        items: [
+          { label: 'الرئيسية', href: '#/' },
+          { label: 'الدورات', href: '#/courses' },
+          { label: 'بايثون' },
+        ],
+      }),
+      { lang: 'ar' },
+    );
+    expect(crumbHtml).toContain('aria-label="مسار الصفحة"');
+    expect(crumbHtml).toContain('<ol');
+    expect(crumbHtml).toContain('aria-current="page"');
+    expect(crumbHtml).toContain('/ar/courses');
+
+    const skeletonHtml = renderWithProviders(
+      createElement(CourseGridSkeleton, { count: 2, label: 'جاري التحميل' }),
+    );
+    expect(skeletonHtml).toContain('aria-busy="true"');
+    expect(skeletonHtml).toContain('fayq-skeleton');
   });
 });

@@ -5,7 +5,8 @@ import { useAuth } from '../../auth';
 import { useLang } from '../../i18n';
 import { Card } from '../../components/ui/Card';
 import { IconArrowEnd, IconCheck, IconClock, IconPackage, IconUser } from '../../components/ui/Icons';
-import { Loading, Notice, EmptyState } from '../../components/ui/Notice';
+import { Notice, EmptyState } from '../../components/ui/Notice';
+import { CourseGridSkeleton } from '../../components/ui/Skeletons';
 import { Button } from '../../components/ui/Button';
 import { PaginatedCollection } from '../../components/ui/Pagination';
 import { useOwnedCourseIds } from '../catalog/hooks/useOwnedCourseIds';
@@ -113,9 +114,11 @@ export function PackageCards({
           : 'Published courses unlock right away, upcoming ones unlock automatically on publish, and all end together.'}
       </p>
       {loading ? (
-        <div className="mt-4">
-          <Loading text={t.loading} />
-        </div>
+        <CourseGridSkeleton
+          count={2}
+          label={t.loading}
+          className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6"
+        />
       ) : failed ? (
         <div className="mt-4 space-y-3">
           <Notice kind="error">{ar ? 'تعذّر تحميل الباقات حاليًا.' : 'Could not load packages.'}</Notice>

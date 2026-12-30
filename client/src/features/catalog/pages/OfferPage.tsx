@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePublicData } from '../../../seo/publicData';
-import { publicHref } from '../../../seo/paths';
 import { ApiError, apiFetch, useAuth } from '../../../auth';
 import { activeCourseIdsFromSubscriptions } from '../hooks/useOwnedCourseIds';
 import { fetchMySubscriptions } from '../../purchase/api/client';
 import { localizeCode, useLang } from '../../../i18n';
+import { Breadcrumb } from '../../../components/ui/Breadcrumb';
 import { Container } from '../../../components/ui/Card';
 import { Notice } from '../../../components/ui/Notice';
 import { CourseDetailSkeleton } from '../../../components/ui/Skeletons';
+import { scrollSmoothIfAllowed } from '../../../utils/scroll';
 import { formatEgp, type PublicCourse, type PublicPlan } from '../types/models';
 import { pluralAr } from '../../../utils/format';
 import { CourseHeroCard } from './offer/CourseHeroCard';
@@ -144,35 +145,13 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
     <main id="main">
       <section className="max-lg:pb-24 pt-3 pb-7 md:py-10">
         <Container>
-          <nav aria-label={ar ? 'مسار الصفحة' : 'Breadcrumb'} className="mb-2 text-sm text-muted sm:mb-4">
-            <ol className="flex flex-wrap items-center gap-1.5">
-              <li>
-                <a
-                  href={publicHref('#/', lang)}
-                  className="inline-flex min-h-[44px] items-center font-semibold hover:text-primary-strong"
-                >
-                  {t.navHome}
-                </a>
-              </li>
-              <li aria-hidden="true" className="text-border-strong">/</li>
-              <li>
-                <a
-                  href={publicHref('#/courses', lang)}
-                  className="footer-discovery inline-flex min-h-[44px] items-center font-semibold hover:text-primary-strong"
-                >
-                  {t.navCourses}
-                </a>
-              </li>
-              {title ? (
-                <>
-                  <li aria-hidden="true" className="text-border-strong">/</li>
-                  <li aria-current="page" className="min-w-0 truncate font-bold text-ink">
-                    {title}
-                  </li>
-                </>
-              ) : null}
-            </ol>
-          </nav>
+          <Breadcrumb
+            items={[
+              { label: t.navHome, href: '#/' },
+              { label: t.navCourses, href: '#/courses', className: 'footer-discovery' },
+              ...(title ? [{ label: title }] : []),
+            ]}
+          />
 
           {loading ? <CourseDetailSkeleton label={t.loading} /> : null}
           {error !== null ? <Notice kind="error">{localizeCode(t, error)}</Notice> : null}
@@ -215,7 +194,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                         setPreviewPlaying(true);
                       }
                       const el = document.querySelector<HTMLElement>('[data-testid="course-free-preview"]');
-                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      scrollSmoothIfAllowed(el, { block: 'center' });
                     }}
                   />
                 )}
@@ -237,7 +216,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                   onJumpToPreview={() => {
                     setPreviewPlaying(true);
                     const el = document.querySelector<HTMLElement>('[data-testid="course-free-preview"]');
-                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    scrollSmoothIfAllowed(el, { block: 'center' });
                   }}
                 />
               </div>
@@ -281,9 +260,7 @@ export function OfferPage({ slug }: { slug: string; onBack: () => void }): JSX.E
                 {course.plans.length > 1 ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      sidebarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                    }
+                    onClick={() => scrollSmoothIfAllowed(sidebarRef.current, { block: 'start' })}
                     className="m-0 -my-2.5 inline-flex min-h-[44px] items-center gap-1 rounded-md border-0 bg-transparent py-2.5 text-start text-xs font-bold text-ink/85 hover:text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   >
                     <span>

@@ -3,6 +3,7 @@ import { ApiError, useAuth } from '../../../auth';
 import { useLang } from '../../../i18n';
 import { usePublicData } from '../../../seo/publicData';
 import { publicHref } from '../../../seo/paths';
+import { Breadcrumb } from '../../../components/ui/Breadcrumb';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
 import { textInputClassName } from '../../../components/ui/Field';
@@ -242,18 +243,19 @@ export function ExamDetailPage({ slug }: { slug: string }): JSX.Element {
         <div className="space-y-6 text-start">
           {/* Top breadcrumb + Share action */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <a
-              href={publicHref('#/courses', lang)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control px-1 text-sm font-bold text-primary-strong no-underline transition-colors hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            >
-              <IconArrowStart size={16} />
-              <span>{label('العودة للكورسات والامتحانات الشاملة', 'Back to courses & exams')}</span>
-            </a>
+            <Breadcrumb
+              className="mb-0"
+              items={[
+                { label: ar ? 'الرئيسية' : 'Home', href: '#/' },
+                { label: ar ? 'الكورسات والامتحانات' : 'Courses & exams', href: '#/courses' },
+                { label: ar ? exam.titleAr : exam.titleEn },
+              ]}
+            />
 
             <button
               type="button"
               onClick={handleCopyShareLink}
-              className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                 copied
                   ? 'border-success-fg/40 bg-success-bg text-success-fg'
                   : 'border-border bg-surface text-ink hover:border-primary-strong/60 hover:bg-elevated'
@@ -510,6 +512,7 @@ export function ExamDetailPage({ slug }: { slug: string }): JSX.Element {
                             <div
                               className="mt-3 h-2 w-full overflow-hidden rounded-full bg-field"
                               role="progressbar"
+                              aria-label={label(`النتيجة ${pct}%`, `Score ${pct}%`)}
                               aria-valuenow={pct}
                               aria-valuemin={0}
                               aria-valuemax={100}

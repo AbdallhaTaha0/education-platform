@@ -32,7 +32,7 @@ export function Drawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div
         className="fayq-fade-in fixed inset-0 bg-scrim backdrop-blur-[2px]"
         onClick={onClose}

@@ -175,7 +175,7 @@ export function ActionMenu({
       role="menu"
       aria-label={ariaLabel}
       style={{ top: measuredTop, left: position.left }}
-      className="fayq-fade-in fixed z-40 max-h-[calc(100dvh-1rem)] w-[236px] overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-elevated py-1.5 text-start text-xs shadow-lift sm:text-sm"
+      className="fayq-fade-in fixed z-50 max-h-[calc(100dvh-1rem)] w-[236px] overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-elevated py-1.5 text-start text-xs shadow-lift sm:text-sm"
     >
       {children}
     </div>
@@ -227,7 +227,7 @@ export function ActionMenuItem({
       data-testid={testId}
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-[40px] w-full items-center gap-2 px-3 py-2 text-start font-medium text-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:opacity-50 ${className}`}
+      className={`flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-start font-medium text-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:opacity-50 ${className}`}
     >
       {children}
     </button>

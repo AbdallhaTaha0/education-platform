@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../../components/ui/Dialog';
 import { IconArrowStart, IconPackage, IconPlus } from '../../components/ui/Icons';
 import { useUnsavedChanges } from '../../components/ui/UnsavedChanges';
 import { useSuccessFeedback } from '../../components/ui/ErrorFeedback';
+import { scrollSmoothIfAllowed } from '../../utils/scroll';
 import { fetchAdminCourses, fetchAdminSubjects, fetchAdminTeachers } from '../catalog/api/client';
 import type { AdminCourseSummary, AdminSubject, AdminTeacher } from '../catalog/types/models';
 import type { CoursePhoto } from '../catalog/api/coursePhoto';
@@ -106,7 +107,7 @@ export function AdminPackagesPage(): JSX.Element {
       setError('');
       setErrorDetail('');
       setShowForm(true);
-      requestAnimationFrame(() => formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      requestAnimationFrame(() => scrollSmoothIfAllowed(formCardRef.current, { block: 'start' }));
     });
   }
 
@@ -137,7 +138,7 @@ export function AdminPackagesPage(): JSX.Element {
     };
     baseline.current = next;
     setForm(next);
-    requestAnimationFrame(() => formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    requestAnimationFrame(() => scrollSmoothIfAllowed(formCardRef.current, { block: 'start' }));
   }
 
   function updateSlot(index: number, patch: Partial<{ teachingMonth: string; overrideCourseId: string }>) {

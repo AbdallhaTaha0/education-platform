@@ -28,6 +28,14 @@ const SIZES: Record<NonNullable<ButtonProps['size']>, string> = {
   md: 'min-h-[44px] px-6 py-2 text-base',
 };
 
+export function buttonClasses({
+  variant = 'primary',
+  size = 'md',
+  className = '',
+}: Pick<ButtonProps, 'variant' | 'size' | 'className'> = {}): string {
+  return `inline-flex items-center justify-center gap-2 rounded-control font-bold no-underline transition-[background-color,border-color,color,box-shadow,filter,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] cursor-pointer hover:-translate-y-px active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 ${SIZES[size]} ${VARIANTS[variant]} disabled:translate-y-0 disabled:scale-100 disabled:!bg-disabled disabled:!text-muted disabled:!border-border disabled:!shadow-none ${className}`.trim();
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -45,7 +53,7 @@ export function Button({
       : 'Wait for the current request to finish, then try again.') : undefined;
   return (
     <button
-      className={`${unstyled ? '' : `inline-flex items-center justify-center gap-2 rounded-control font-bold no-underline transition-[background-color,border-color,color,box-shadow,filter,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] enabled:cursor-pointer enabled:hover:-translate-y-px enabled:active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 ${SIZES[size]} ${VARIANTS[variant]} disabled:translate-y-0 disabled:scale-100 disabled:!bg-disabled disabled:!text-muted disabled:!border-border disabled:!shadow-none`} ${className} ${reason ? '!cursor-not-allowed' : ''}`.trim()}
+      className={`${unstyled ? '' : buttonClasses({ variant, size, className: 'enabled:cursor-pointer' })} ${className} ${reason ? '!cursor-not-allowed' : ''}`.trim()}
       {...rest}
       aria-labelledby={rest['aria-labelledby'] ?? (rest['aria-label'] ? undefined : `${id}-label`)}
       aria-describedby={[rest['aria-describedby'], reason ? `${id}-reason` : undefined].filter(Boolean).join(' ') || undefined}

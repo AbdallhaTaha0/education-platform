@@ -1,6 +1,31 @@
 /** Layout-shaped loading skeletons matching real student screens. */
 import { Card } from './Card';
 
+export function CourseGridSkeleton({
+  count = 3,
+  label,
+  className = 'mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6',
+}: {
+  count?: number;
+  label?: string;
+  className?: string;
+}): JSX.Element {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className={className}>
+      {label ? <span className="sr-only">{label}</span> : null}
+      {Array.from({ length: count }, (_, i) => (
+        <Card key={i} padding="sm" className="rounded-2xl">
+          <div className="fayq-skeleton aspect-video w-full rounded-xl" />
+          <div className="fayq-skeleton mt-4 h-3 w-1/3 rounded-full" />
+          <div className="fayq-skeleton mt-2 h-5 w-3/4 rounded-full" />
+          <div className="fayq-skeleton mt-3 h-4 w-full rounded-full" />
+          <div className="fayq-skeleton mt-5 h-11 w-full rounded-xl" />
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 export function WalletSkeleton({ label }: { label: string }): JSX.Element {
   return (
     <div role="status" aria-live="polite" aria-busy="true" className="fayq-fade-in space-y-6">

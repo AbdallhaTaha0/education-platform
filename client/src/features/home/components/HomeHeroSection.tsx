@@ -164,7 +164,7 @@ export function HomeHeroSection({
                   onSelectGrade(g);
                   onJumpTo('catalog-title');
                 }}
-                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-[var(--hl-quick-pill-border)] bg-[var(--hl-quick-pill-bg)] px-3.5 text-[12.5px] font-extrabold text-[var(--hl-quick-pill-ink)] shadow-[var(--elev-1)] transition-[border-color,color,transform] duration-150 hover:-translate-y-px hover:border-[var(--hl-quick-pill-hover)] hover:text-[var(--hl-quick-pill-hover)]"
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-full border border-[var(--hl-quick-pill-border)] bg-[var(--hl-quick-pill-bg)] px-4 text-[12.5px] font-extrabold text-[var(--hl-quick-pill-ink)] shadow-[var(--elev-1)] transition-[border-color,color,transform] duration-150 hover:-translate-y-px hover:border-[var(--hl-quick-pill-hover)] hover:text-[var(--hl-quick-pill-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
               >
                 {gradeLabel(g, lang)}
               </button>
@@ -183,7 +183,7 @@ export function HomeHeroSection({
               <button
                 type="button"
                 onClick={() => onJumpTo('catalog-title')}
-                className="hl-hero-badge--preview absolute start-3 top-3 z-[4] inline-flex cursor-pointer items-center gap-1.5 rounded-[12px] border-0 bg-[var(--hl-badge-preview-bg)] px-2.5 py-1.5 text-[11px] font-extrabold text-[var(--hl-badge-ink)] no-underline shadow-[var(--elev-float)] backdrop-blur-[10px] transition-transform duration-200 hover:-translate-y-0.5 min-[481px]:gap-2 min-[481px]:px-3.5 min-[481px]:py-2 min-[481px]:text-[12.5px]"
+                className="hl-hero-badge--preview absolute start-3 top-3 z-[4] inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[12px] border-0 bg-[var(--hl-badge-preview-bg)] px-3 py-2 text-[11.5px] font-extrabold text-[var(--hl-badge-ink)] no-underline shadow-[var(--elev-float)] backdrop-blur-[10px] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 min-[481px]:gap-2 min-[481px]:px-3.5 min-[481px]:text-[12.5px]"
               >
                 <svg
                   width="15"

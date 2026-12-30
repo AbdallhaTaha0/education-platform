@@ -5,17 +5,23 @@ interface PageHeaderProps {
   title: string;
   description?: string;
   actions?: ReactNode;
+  tone?: 'admin' | 'student';
   className?: string;
 }
 
-/** Standardized page header for admin and workspace views. */
+/** Standardized page header for admin and student workspace views. */
 export function PageHeader({
   icon,
   title,
   description,
   actions,
+  tone = 'admin',
   className = '',
 }: PageHeaderProps): JSX.Element {
+  const iconTone =
+    tone === 'student'
+      ? 'border-primary-strong/40 bg-selected text-primary-strong'
+      : 'border-admin-border bg-admin-selected text-admin';
   return (
     <div
       className={`flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-5 ${className}`}
@@ -23,7 +29,7 @@ export function PageHeader({
       <div className="flex min-w-0 items-center gap-3">
         {icon ? (
           <span
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-admin-border bg-admin-selected text-admin"
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${iconTone}`}
             aria-hidden="true"
           >
             {icon}
