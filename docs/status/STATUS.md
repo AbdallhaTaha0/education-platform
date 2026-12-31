@@ -14,11 +14,12 @@ date: 2026-12-21
 
 # Project Status: education-platform (FAYQ)
 
-- **Stage:** Production — `T-043` UI/UX Polish Deployed Live (`D-030` / `main @ ace4ace`); Paymob Deferred on `feature/paymob-checkout` (`origin @ 5ee8af6`)
-- **Health:** On Track (All live checks pass; Worker Version ID `f72d371a-c7b0-4d8e-a82c-c8c77575e648`)
+- **Stage:** Production — `T-044` Security Hardening Deployed Live (`D-032` / `main @ 37216a7`); Paymob Deferred on `feature/paymob-checkout` (`origin @ 5ee8af6`)
+- **Health:** On Track (All live checks pass; Worker Version ID `c2ceb703-327c-4175-aa20-d6e6a8eb9bbe`)
 - **Last Updated:** 2026-12-31
 
 ## Done
+- Deployed `main @ 37216a7` (`T-044` / `D-032` — **`ACCEPTED`** in `judge-security-sweep-t044.md`; zero D1 migration needed): Worker Version ID `c2ceb703-327c-4175-aa20-d6e6a8eb9bbe` (`51 ms` startup, `7349.17 KiB` / gzip `1792.31 KiB`). Live checks passed: `/api/health/ready` `200` (D1 `81 ms` / KV `44 ms`), `/api/catalog/exams` `200`, `/ar` `200`, `/en` `200`, unauthenticated `/api/exams/.../question-image` `401`.
 - Completed **`T-044`** (`D-031` Option A — site-wide Security & Edge-Case Hardening Sweep, **`ACCEPTED`** in `judge-security-sweep-t044.md`; zero D1 migrations required): fixed exam question-image IDOR, `uploadExamEssayImage` active-attempt gate, write-on-GET leaderboard/status amplification + `exams-public-read` native `RL_PUBLIC` scope, strict `MaterialObject`/`head.contentType` verification (exams, assessments, recharge proofs), `adminReviewExamAttempt` DO lock-key alignment, strict numeric validation across exams/coupons/enrollment, exam cover sandbox CSP & conditional `immutable`, root-array JSON import fix, package-review coupon rate limiting (`coupon-preview`), coupon `PATCH` DO lock, disabled/anonymized referrer & unfreeze guards, parent-report `Referrer-Policy: no-referrer` + 15-min write throttle + admin write rate limits, `revokeAllUserSessions` `user:` DO lock, `at-risk.ts` SQLite `MAX(NULL)` fix, CSV formula hardening, `adminExportExamAttempts` off-by-one probe fix, and `client/public/_headers` CSP on `/*`. Verified: server `typecheck`/`build`/`test` (`7/7` new regression tests + `21/21` targeted), D1 integration (`7/7`, `35/35`), client `typecheck`/`test` (`72/72`)/`build:cloudflare`, `wrangler deploy --dry-run` (`7349.17 KiB` / gzip `1792.31 KiB`), `audit-server-prod.mjs` (`0`), `client audit` (`0` vulns).
 - Deployed `main @ ace4ace` (`T-043` / `D-030` — **`ACCEPTED`** in `judge-ui-ux-polish-001.md`; frontend-only, zero D1 migration needed): Worker Version ID `f72d371a-c7b0-4d8e-a82c-c8c77575e648` (`97 ms` startup, `47` assets uploaded, `49` already uploaded, `7342.02 KiB` / gzip `1790.86 KiB`). Live checks passed: `/api/health/ready` `200` (D1 `102 ms` / KV `67 ms`), `/ar` `200`, `/en` `200`, `/ar/courses` `200`.
 - Deployed `main @ 8a6b743` (`T-042` / `D-029` — **`ACCEPTED`** in `judge-exams-and-r2-001.md` v2.0; zero D1 migration needed): Worker Version ID `82c4f686-5b63-4110-a837-b427cb2ddf75` (`72 ms` startup, `45` assets uploaded, `51` already uploaded, `7342.60 KiB` / gzip `1790.59 KiB`). Live checks passed: `/api/health/ready` `200` (D1 `134 ms` / KV `66 ms`), `/api/catalog/exams` `200`, `/ar` `200`, `/en` `200`.
@@ -121,7 +122,7 @@ date: 2026-12-21
 - Paymob deferred to `feature/paymob-checkout` until next year per `D-028`.
 
 ## Decisions Needed
-- **Tier 3 Deploy Approval:** Approve pushing `T-044` to private `origin/main` and deploying the verified security-hardened Worker (`7349.17 KiB` / gzip `1792.31 KiB`, zero D1 migrations required) to `https://fayqedu.com` via local `wrangler deploy`.
+- None.
 
 ## Post-Deploy Owner Activations (Verified Active)
 - **`RISK-01` (Verified Active):** Isolated R2 bucket `fayq-db-backups-prod` exists (`2026-12-20T16:20:13Z`), GitHub secret `D1_BACKUP_AGE_PUBLIC_KEY` is set (`2026-12-20T16:18:44Z`), and `.github/workflows/d1-backup.yml` succeeded on manual dispatch (`2026-12-20T16:49:55Z`, `37s`) and daily schedule (`2026-12-21T09:57:24Z`, `34s`).
