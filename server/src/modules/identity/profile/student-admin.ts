@@ -150,10 +150,17 @@ export async function setStudentAccountStatus(
     ctx.prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({
         where: { id: studentId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, disabledReason: true },
       });
       if (!target || target.role !== 'STUDENT') {
         throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+      }
+      if (!disabled && target.disabledReason === 'anonymized') {
+        throw new ApiError(
+          409,
+          'STUDENT_ALREADY_ANONYMIZED',
+          'Anonymized student accounts cannot be re-enabled.',
+        );
       }
       const updated = await tx.user.update({
         where: { id: studentId },

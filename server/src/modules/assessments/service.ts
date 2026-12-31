@@ -275,9 +275,22 @@ export async function submitAssessment(
         if (pendingKeys.length) {
           // Verify actual R2 object existence & 5 MiB ceiling even if a client skipped /essay-image/finalize.
           if (storage) {
+            const mimeByKey = new Map(
+              input
+                .map((a) => (a.image?.storageKey ? [a.image.storageKey, a.image.mime.toLowerCase()] as const : null))
+                .filter((entry): entry is readonly [string, string] => entry !== null),
+            );
             for (const pKey of pendingKeys) {
               const head = await storage.headObject(pKey).catch(() => null);
-              if (!head || head.contentLength <= 0 || head.contentLength > MAX_ESSAY_IMAGE_BYTES) {
+              const expectedMime = mimeByKey.get(pKey) ?? '';
+              const headMime = head?.contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
+              if (
+                !head ||
+                head.contentLength <= 0 ||
+                head.contentLength > MAX_ESSAY_IMAGE_BYTES ||
+                !headMime ||
+                (expectedMime && headMime !== expectedMime)
+              ) {
                 await tx.materialObject
                   .updateMany({ where: { storageKey: pKey, state: 'PENDING' }, data: { state: 'DELETE' } })
                   .catch(() => undefined);
@@ -286,7 +299,7 @@ export async function submitAssessment(
                   'VALIDATION_ERROR',
                   !head || head.contentLength <= 0
                     ? 'One or more solution images failed to upload. Please re-upload and try again.'
-                    : 'Solution image exceeds the 5 MiB limit.',
+                    : 'Invalid solution image: file exceeds the 5 MiB limit or content type mismatch.',
                 );
               }
             }
@@ -400,7 +413,8 @@ export async function finalizeEssayImageUpload(
     !head ||
     head.contentLength <= 0 ||
     head.contentLength > MAX_ESSAY_IMAGE_BYTES ||
-    (head.contentType && head.contentType.split(';')[0]?.trim().toLowerCase() !== meta.mime)
+    !head.contentType ||
+    head.contentType.split(';')[0]?.trim().toLowerCase() !== meta.mime
   ) {
     await db.materialObject
       .updateMany({ where: { storageKey, state: 'PENDING' }, data: { state: 'DELETE' } })

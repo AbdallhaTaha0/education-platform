@@ -17,10 +17,10 @@ const ALLOWED_ENTITIES = new Set([
   'audit-logs',
 ]);
 
-/** Escape a CSV cell and neutralize spreadsheet formula injection (=, +, -, @, \t, \r). */
+/** Escape a CSV cell and neutralize spreadsheet formula injection (=, +, -, @, leading whitespace/newline). */
 export function escapeCsvCell(raw: unknown): string {
   const str = raw === null || raw === undefined ? '' : String(raw);
-  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  const safe = /^(?:[\t\r\n]|[\s\u00A0]*[=+\-@])/.test(str) ? `'${str}` : str;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

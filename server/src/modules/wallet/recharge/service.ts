@@ -43,11 +43,12 @@ const SUBMIT_FIELDS = new Set([
 ]);
 const INTENT_FIELDS = new Set(['filename', 'mime', 'byteSize']);
 const PROOF_UPLOAD_URL_TTL_SEC = 600;
-const UUID_SEGMENT_RE = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const PROOF_FILENAME_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:jpg|png|pdf)$/i;
 
 export function isValidDirectProofKey(studentId: string, key: string): boolean {
-  const re = new RegExp(`^recharge-proofs/${studentId}/${UUID_SEGMENT_RE}\\.(jpg|png|pdf)$`, 'i');
-  return re.test(key);
+  if (!studentId || !key) return false;
+  const prefix = `recharge-proofs/${studentId}/`;
+  return key.startsWith(prefix) && PROOF_FILENAME_RE.test(key.slice(prefix.length));
 }
 
 /** Issue a short-lived presigned R2 PUT URL so students upload proof files directly to R2 (~0 Worker RAM). */
@@ -176,7 +177,8 @@ export async function submitRecharge(
       !head ||
       head.contentLength <= 0 ||
       head.contentLength > MAX_PROOF_BYTES ||
-      (head.contentType && head.contentType.split(';')[0]?.trim().toLowerCase() !== meta.mime)
+      !head.contentType ||
+      head.contentType.split(';')[0]?.trim().toLowerCase() !== meta.mime
     ) {
       await prisma.materialObject
         .updateMany({ where: { storageKey: directKey, state: 'PENDING' }, data: { state: 'DELETE' } })

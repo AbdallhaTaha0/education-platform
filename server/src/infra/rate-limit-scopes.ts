@@ -43,6 +43,7 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
   'admin-student-profile-read': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
   'preview-meta': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
   'support-contact-read': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
+  'exams-public-read': { backing: 'native', binding: 'RL_PUBLIC', limit: 60, windowSec: 60 },
 
   // Intentional Durable Object scopes (non-60s windows, per-account keys, or non-matching limits)
   'admin-ops-write': {

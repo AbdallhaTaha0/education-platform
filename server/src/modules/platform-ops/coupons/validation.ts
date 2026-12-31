@@ -31,12 +31,24 @@ export function parseCreateCouponBody(body: Record<string, unknown>) {
     );
   }
   const discountType = rawType as 'PERCENT' | 'FIXED_PIASTRES' | 'WALLET_CREDIT_PIASTRES';
-  const discountValue = Number(body['discountValue']);
-  if (!Number.isInteger(discountValue) || discountValue <= 0) {
-    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid discount value.', {
-      field: 'discountValue',
-    });
-  }
+  const parseStrictPositiveInt = (raw: unknown, field: string, message: string): number => {
+    if (
+      typeof raw !== 'number' &&
+      !(typeof raw === 'string' && /^[1-9]\d*$/.test(raw.trim()))
+    ) {
+      throw new ApiError(400, 'VALIDATION_ERROR', message, { field });
+    }
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n <= 0) {
+      throw new ApiError(400, 'VALIDATION_ERROR', message, { field });
+    }
+    return n;
+  };
+  const discountValue = parseStrictPositiveInt(
+    body['discountValue'],
+    'discountValue',
+    'Invalid discount value.',
+  );
   if (discountType === 'PERCENT' && discountValue > 100) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Percent discount cannot exceed 100.', {
       field: 'discountValue',
@@ -53,12 +65,7 @@ export function parseCreateCouponBody(body: Record<string, unknown>) {
   const maxRedemptions =
     body['maxRedemptions'] === null || body['maxRedemptions'] === undefined || body['maxRedemptions'] === ''
       ? null
-      : Number(body['maxRedemptions']);
-  if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions <= 0)) {
-    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid max redemptions.', {
-      field: 'maxRedemptions',
-    });
-  }
+      : parseStrictPositiveInt(body['maxRedemptions'], 'maxRedemptions', 'Invalid max redemptions.');
   const expiresAt =
     typeof body['expiresAt'] === 'string' && body['expiresAt'].trim()
       ? new Date(body['expiresAt'])
@@ -96,7 +103,17 @@ export function parseUpdateCouponBody(
   }
   if ('maxRedemptions' in body) {
     const raw = body['maxRedemptions'];
-    const maxRedemptions = raw === null || raw === '' ? null : Number(raw);
+    let maxRedemptions: number | null;
+    if (raw === null || raw === '') {
+      maxRedemptions = null;
+    } else if (
+      typeof raw !== 'number' &&
+      !(typeof raw === 'string' && /^[1-9]\d*$/.test(raw.trim()))
+    ) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid max redemptions.', { field: 'maxRedemptions' });
+    } else {
+      maxRedemptions = Number(raw);
+    }
     if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions <= 0)) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid max redemptions.', { field: 'maxRedemptions' });
     }

@@ -355,6 +355,9 @@ describe('Batch 3 high-ROI features', () => {
           .mockResolvedValueOnce({ studentId: STUDENT_ID, code: 'FAYQ-SELF01' })
           .mockResolvedValueOnce({ studentId: REFERRER_ID, code: 'FAYQ-FRIEND' }),
       },
+      user: {
+        findUnique: vi.fn().mockResolvedValue({ role: 'STUDENT', disabledAt: null }),
+      },
       referralReward: {
         findUnique: vi.fn().mockImplementation(async () => ({ ...rewardState })),
         count: vi.fn().mockResolvedValue(0),

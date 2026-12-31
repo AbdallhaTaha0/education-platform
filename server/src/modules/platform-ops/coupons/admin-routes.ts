@@ -85,15 +85,22 @@ export function registerAdminCouponRoutes(router: Router, prisma: PrismaClient):
     try {
       const id = String(req.params['id'] ?? '');
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const existing = await prisma.coupon.findUnique({ where: { id } });
-      if (!existing) {
+      const lookup = await prisma.coupon.findUnique({ where: { id }, select: { code: true } });
+      if (!lookup) {
         throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
       }
 
-      const data = parseUpdateCouponBody(body, existing);
-      const updated = await prisma.coupon.update({
-        where: { id },
-        data,
+      const { updated, data } = await withEntityLocks([`coupon:${lookup.code}`], async () => {
+        const existing = await prisma.coupon.findUnique({ where: { id } });
+        if (!existing) {
+          throw new ApiError(404, 'NOT_FOUND', 'Coupon not found.');
+        }
+        const parsed = parseUpdateCouponBody(body, existing);
+        const saved = await prisma.coupon.update({
+          where: { id },
+          data: parsed,
+        });
+        return { updated: saved, data: parsed };
       });
       const onlyActiveChanged = Object.keys(data).length === 1 && 'active' in data;
       await audit(prisma, {

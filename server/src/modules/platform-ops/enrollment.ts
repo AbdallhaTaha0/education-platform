@@ -123,10 +123,18 @@ export function createEnrollmentRouter(prisma: PrismaClient): Router {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const courseId = typeof body['courseId'] === 'string' ? body['courseId'].trim() : '';
       const reason = typeof body['reason'] === 'string' ? body['reason'].trim() : '';
-      const days =
-        body['days'] === null || body['days'] === undefined || body['days'] === ''
-          ? null
-          : Number(body['days']);
+      const rawDays = body['days'];
+      let days: number | null;
+      if (rawDays === null || rawDays === undefined || rawDays === '') {
+        days = null;
+      } else if (
+        typeof rawDays !== 'number' &&
+        !(typeof rawDays === 'string' && /^[1-9]\d*$/.test(rawDays.trim()))
+      ) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'days must be between 1 and 3650.');
+      } else {
+        days = Number(rawDays);
+      }
       if (!courseId || !reason) {
         throw new ApiError(400, 'VALIDATION_ERROR', 'courseId and reason are required.');
       }

@@ -79,7 +79,7 @@ export function createAtRiskRouter(prisma: PrismaClient): Router {
               s."studentId",
               s."courseId",
               MIN(s."startsAt") AS "startsAt",
-              MAX(s."expiresAt") AS "expiresAt"
+              CASE WHEN COUNT(*) > COUNT(s."expiresAt") THEN NULL ELSE MAX(s."expiresAt") END AS "expiresAt"
             FROM "Subscription" s
             INNER JOIN "User" u ON u."id" = s."studentId"
             WHERE s."revokedAt" IS NULL

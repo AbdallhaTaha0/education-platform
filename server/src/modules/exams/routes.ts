@@ -16,6 +16,7 @@ import { asObject, isValidExamStorageKey } from './contracts.js';
 import { parseExamJsonImport } from './json-import.js';
 import { purchaseComprehensiveExam } from './purchase.js';
 import {
+  assertCanReadExamQuestionImage,
   adminDeleteExam,
   adminExportExamAttempts,
   adminGetExam,
@@ -94,8 +95,11 @@ export function createExamRouters(
   const adminRouter = Router();
 
   // ---- Public Catalog Routes (/catalog/exams) ----
+  const publicExamReadLimit = rateLimit('exams-public-read', { windowSec: 60, max: 60 });
+
   publicRouter.get(
     '/',
+    publicExamReadLimit,
     asyncRoute(async (_req, res) => {
       const exams = await listPublicExams(db, now());
       res.set('Cache-Control', 'public, max-age=30, s-maxage=60').json(ok({ exams }));
@@ -104,6 +108,7 @@ export function createExamRouters(
 
   publicRouter.get(
     '/:id/cover',
+    publicExamReadLimit,
     asyncRoute(async (req, res) => {
       if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Storage is not configured.');
       const exam = await db.comprehensiveExam.findUnique({
@@ -115,8 +120,13 @@ export function createExamRouters(
       }
       const obj = await storage.getObject(exam.coverStorageKey).catch(() => null);
       if (!obj) throw new ApiError(404, 'NOT_FOUND', 'Cover not found.');
+      const hasVersion = typeof req.query['v'] === 'string' && req.query['v'].trim().length > 0;
       res.setHeader('Content-Type', exam.coverMime || obj.contentType || 'image/webp');
-      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.setHeader(
+        'Cache-Control',
+        hasVersion ? 'public, max-age=86400, immutable' : 'public, max-age=300',
+      );
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.send(Buffer.from(obj.body));
     }),
@@ -124,6 +134,7 @@ export function createExamRouters(
 
   publicRouter.get(
     '/:slug/leaderboard',
+    publicExamReadLimit,
     asyncRoute(async (req, res) => {
       const slug = String(req.params.slug ?? '').trim();
       const exam = await db.comprehensiveExam.findUnique({
@@ -142,6 +153,7 @@ export function createExamRouters(
 
   publicRouter.get(
     '/:slug',
+    publicExamReadLimit,
     asyncRoute(async (req, res) => {
       const slug = String(req.params.slug ?? '').trim();
       const studentId = tryReadOptionalStudentId(req);
@@ -157,6 +169,7 @@ export function createExamRouters(
 
   studentRouter.get(
     '/:id/question-image',
+    publicExamReadLimit,
     asyncRoute(async (req, res) => {
       if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Storage is not configured.');
       const examId = uuid(req.params.id);
@@ -164,6 +177,8 @@ export function createExamRouters(
       if (!isValidExamStorageKey(storageKey) || !storageKey.startsWith(`exam-questions/${examId}/`)) {
         throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
       }
+      if (!req.auth) throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required.');
+      await assertCanReadExamQuestionImage(db, req.auth, examId, now());
       const obj = await storage.getObject(storageKey).catch(() => null);
       if (!obj) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
       res.setHeader('Content-Type', obj.contentType || 'image/webp');
@@ -459,6 +474,7 @@ export function createExamRouters(
 
   adminRouter.get(
     '/:id/export.csv',
+    rateLimit('admin-export-csv', { windowSec: 60, max: 20 }),
     asyncRoute(async (req, res) => {
       const { attempts, truncated } = await adminExportExamAttempts(db, uuid(req.params.id), now());
       const csv = formatAttemptsCsv(attempts);

@@ -373,50 +373,52 @@ export async function revokeAllUserSessions(
   nowMs: number,
   excludeSessionId?: string,
 ): Promise<string[]> {
-  const sessions = await prisma.authSession.findMany({
-    where: {
-      userId,
-      revokedAt: null,
-      ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
-    },
-    select: { id: true },
-  });
-  const ids = sessions.map((s) => s.id);
-  if (ids.length === 0) return ids;
-  const ops: Array<Promise<unknown>> = [
-    prisma.authSession.updateMany({
+  return withEntityLocks([`user:${userId}`], async () => {
+    const sessions = await prisma.authSession.findMany({
       where: {
         userId,
         revokedAt: null,
         ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
       },
-      data: { revokedAt: new Date(nowMs), revokeReason: reason },
-    }),
-    ...chunkForIn(ids, 4).map((idChunk) =>
-      prisma.refreshToken.updateMany({
-        where: { sessionId: { in: idChunk }, consumed: false },
-        data: { consumed: true, consumedAt: new Date(nowMs) },
-      }),
-    ),
-  ];
-  // Free any active NO_DRM playback slot from revoked sessions so a newly
-  // logged-in device is never blocked by the 1-stream cap from the kicked device.
-  if (prisma.playbackReference?.updateMany) {
-    ops.push(
-      prisma.playbackReference.updateMany({
-        where: { studentId: userId, provider: 'NO_DRM', status: 'ACTIVE' },
-        data: {
-          status: 'TERMINATED',
-          terminationStatus: 'COMPLETED',
-          pendingEndReason: null,
-          nextTerminationAt: null,
-          endedAt: new Date(nowMs),
+      select: { id: true },
+    });
+    const ids = sessions.map((s) => s.id);
+    if (ids.length === 0) return ids;
+    const ops: Array<Promise<unknown>> = [
+      prisma.authSession.updateMany({
+        where: {
+          userId,
+          revokedAt: null,
+          ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
         },
+        data: { revokedAt: new Date(nowMs), revokeReason: reason },
       }),
-    );
-  }
-  await Promise.all(ops);
-  return ids;
+      ...chunkForIn(ids, 4).map((idChunk) =>
+        prisma.refreshToken.updateMany({
+          where: { sessionId: { in: idChunk }, consumed: false },
+          data: { consumed: true, consumedAt: new Date(nowMs) },
+        }),
+      ),
+    ];
+    // Free any active NO_DRM playback slot from revoked sessions so a newly
+    // logged-in device is never blocked by the 1-stream cap from the kicked device.
+    if (prisma.playbackReference?.updateMany) {
+      ops.push(
+        prisma.playbackReference.updateMany({
+          where: { studentId: userId, provider: 'NO_DRM', status: 'ACTIVE' },
+          data: {
+            status: 'TERMINATED',
+            terminationStatus: 'COMPLETED',
+            pendingEndReason: null,
+            nextTerminationAt: null,
+            endedAt: new Date(nowMs),
+          },
+        }),
+      );
+    }
+    await Promise.all(ops);
+    return ids;
+  });
 }
 
 /** Map a Prisma/D1 unique violation to the public conflict shape. */

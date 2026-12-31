@@ -484,7 +484,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.submissionId), assessmentId: uuid(req.params.id) }, select: { answers: true } });
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
     const img = findAnswerImage(found.answers, key(req.params.questionId));
-    if (!img) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
+    if (!img || !isValidEssayStorageKey(img.storageKey)) throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
     const obj = await fetchEssayImage(storage, img.storageKey);
     res.setHeader('Content-Type', img.mime);
     res.setHeader('Content-Disposition', 'inline');

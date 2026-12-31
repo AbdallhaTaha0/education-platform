@@ -65,7 +65,11 @@ export function mountParentReportShareAdminRoutes(router: Router, prisma: Prisma
     }
   });
 
-  router.post('/students/:studentId/parent-report-links', ...writeGuard, async (req, res, next) => {
+  router.post(
+    '/students/:studentId/parent-report-links',
+    ...writeGuard,
+    rateLimit('admin-ops-write', { windowSec: 60, max: 60 }),
+    async (req, res, next) => {
     try {
       const studentId = assertUuid(req.params['studentId'], 'studentId');
       const student = await prisma.user.findUnique({
@@ -128,6 +132,7 @@ export function mountParentReportShareAdminRoutes(router: Router, prisma: Prisma
   router.delete(
     '/students/:studentId/parent-report-links/:linkId',
     ...writeGuard,
+    rateLimit('admin-ops-write', { windowSec: 60, max: 60 }),
     async (req, res, next) => {
       try {
         const studentId = assertUuid(req.params['studentId'], 'studentId');
@@ -167,6 +172,7 @@ export function createPublicParentReportRouter(prisma: PrismaClient): Router {
       try {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        res.setHeader('Referrer-Policy', 'no-referrer');
         const rawToken = String(req.params['token'] ?? '');
         if (!TOKEN_RE.test(rawToken)) {
           throw new ApiError(404, 'NOT_FOUND', 'Report link is invalid or expired.');
@@ -181,6 +187,7 @@ export function createPublicParentReportRouter(prisma: PrismaClient): Router {
             label: true,
             expiresAt: true,
             revokedAt: true,
+            lastAccessedAt: true,
             student: {
               select: {
                 displayName: true,
@@ -199,10 +206,12 @@ export function createPublicParentReportRouter(prisma: PrismaClient): Router {
           throw new ApiError(404, 'NOT_FOUND', 'Report link is invalid or expired.');
         }
 
-        // Best-effort last accessed timestamp update
-        await prisma.parentReportToken
-          .update({ where: { id: record.id }, data: { lastAccessedAt: now } })
-          .catch(() => undefined);
+        // Throttle lastAccessedAt writes (at most once per 15 minutes per link)
+        if (!record.lastAccessedAt || now.getTime() - record.lastAccessedAt.getTime() >= 15 * 60_000) {
+          await prisma.parentReportToken
+            .update({ where: { id: record.id }, data: { lastAccessedAt: now } })
+            .catch(() => undefined);
+        }
 
         const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000);
         const [subscriptions, progressRows, viewSessions, passes] = await Promise.all([

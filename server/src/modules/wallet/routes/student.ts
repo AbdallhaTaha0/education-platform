@@ -36,17 +36,28 @@ export function createWalletStudentRouter(deps: WalletStudentDeps) {
   router.get('/payment-settings/instapay/qr', ...authed, async (_req, res, next) => {
     try { const image = await readQr(deps.prisma, false, createStorageClient(deps.config)); res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes); } catch (error) { next(error); }
   });
-  router.get('/packages/:id/review', ...authed, async (req, res, next) => {
-    try {
-      const couponCode =
-        typeof req.query['couponCode'] === 'string' ? req.query['couponCode'] : undefined;
-      res
-        .set('Cache-Control', 'no-store')
-        .json(ok(await packageReview(deps.prisma, authOf(req).userId, req.params.id as string, couponCode)));
-    } catch (err) {
-      next(err);
-    }
-  });
+  const packageCouponLimit = rateLimit('coupon-preview', { windowSec: 60, max: 15 });
+  router.get(
+    '/packages/:id/review',
+    ...authed,
+    (req, res, next) => {
+      if (typeof req.query['couponCode'] === 'string' && req.query['couponCode'].trim().length > 0) {
+        return packageCouponLimit(req, res, next);
+      }
+      return next();
+    },
+    async (req, res, next) => {
+      try {
+        const couponCode =
+          typeof req.query['couponCode'] === 'string' ? req.query['couponCode'] : undefined;
+        res
+          .set('Cache-Control', 'no-store')
+          .json(ok(await packageReview(deps.prisma, authOf(req).userId, req.params.id as string, couponCode)));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
   router.get('/package-purchases', ...authed, async (req, res, next) => {
     try {
       const userId = authOf(req).userId, paging = parseListPage(req.query);

@@ -226,13 +226,57 @@ export async function finalizeExpiredExamAttempts(
   return finalized;
 }
 
+const ALLOWED_EXAM_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function requireStrictNumber(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', `${field} must be a valid number.`);
+  }
+  return value;
+}
+
+export async function assertCanReadExamQuestionImage(
+  db: PrismaClient,
+  auth: { userId: string; role: string },
+  examId: string,
+  nowMs: number = Date.now(),
+): Promise<void> {
+  if (auth.role === 'ADMIN') return;
+  if (auth.role !== 'STUDENT') {
+    throw new ApiError(403, 'FORBIDDEN', 'Not allowed to access exam question images.');
+  }
+  const exam = await db.comprehensiveExam.findUnique({
+    where: { id: examId },
+    include: {
+      subject: { select: { id: true, nameAr: true, nameEn: true } },
+      teacher: { select: { id: true, nameAr: true, nameEn: true } },
+      courseLinks: { select: { courseId: true } },
+      packageLinks: { select: { packageId: true } },
+    },
+  });
+  if (!exam || exam.status !== 'PUBLISHED') {
+    throw new ApiError(404, 'EXAM_NOT_FOUND', 'Exam not found.');
+  }
+  if (examPhase(exam, nowMs) === 'UPCOMING') {
+    throw new ApiError(403, 'EXAM_NOT_STARTED', 'Exam questions are not available before start time.');
+  }
+  const existingAttempt = await db.comprehensiveExamAttempt.findFirst({
+    where: { examId, studentId: auth.userId },
+    select: { id: true },
+  });
+  if (existingAttempt) return;
+  const access = await evaluateStudentExamAccess(db, exam, auth.userId, nowMs);
+  if (!access.eligible) {
+    throw new ApiError(403, 'EXAM_ACCESS_DENIED', 'You do not have access to this exam.');
+  }
+}
+
 export async function getStudentExamStatus(
   db: PrismaClient,
   exam: ExamWithRelations,
   studentId: string,
   nowMs: number,
 ) {
-  await finalizeExpiredExamAttempts(db, nowMs, 20, exam.id);
   const access = await evaluateStudentExamAccess(db, exam, studentId, nowMs);
   const attempts = await db.comprehensiveExamAttempt.findMany({
     where: { examId: exam.id, studentId },
@@ -602,20 +646,33 @@ export async function submitExamAttempt(
         where: { storageKey: { in: uniqueImageKeys }, state: { in: ['PENDING', 'COMMITTED'] } },
         select: { storageKey: true, state: true },
       });
+      if (objects.length !== uniqueImageKeys.length) {
+        throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded essay images are missing or expired.');
+      }
       pendingKeys = objects.filter((o) => o.state === 'PENDING').map((o) => o.storageKey);
       if (pendingKeys.length && storage) {
         for (const pKey of pendingKeys) {
           const head = await storage.headObject(pKey).catch(() => null);
-          if (!head || head.contentLength <= 0 || head.contentLength > MAX_EXAM_IMAGE_BYTES) {
-            throw new ApiError(400, 'VALIDATION_ERROR', 'One or more uploaded essay images are missing.');
+          const headMime = head?.contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
+          if (
+            !head ||
+            head.contentLength <= 0 ||
+            head.contentLength > MAX_EXAM_IMAGE_BYTES ||
+            !headMime ||
+            !ALLOWED_EXAM_IMAGE_MIMES.has(headMime)
+          ) {
+            throw new ApiError(400, 'VALIDATION_ERROR', 'One or more uploaded essay images are invalid or missing.');
           }
         }
       }
       if (pendingKeys.length) {
-        await db.materialObject.updateMany({
+        const committed = await db.materialObject.updateMany({
           where: { storageKey: { in: pendingKeys }, state: 'PENDING' },
           data: { state: 'COMMITTED' },
         });
+        if (committed.count !== pendingKeys.length) {
+          throw new ApiError(400, 'IMAGE_EXPIRED', 'One or more uploaded essay images expired before submit.');
+        }
       }
     }
 
@@ -707,7 +764,10 @@ export async function getExamLeaderboard(
     }
   }
 
-  await finalizeExpiredExamAttempts(db, nowMs, 30, exam.id);
+  // Only finalize expired attempts on admin reads; public GETs must stay read-only.
+  if (opts.isAdmin) {
+    await finalizeExpiredExamAttempts(db, nowMs, 30, exam.id);
+  }
 
   // Only first graded attempt per student counts for Honor Roll fairness.
   const rows = await db.comprehensiveExamAttempt.findMany({
@@ -856,6 +916,13 @@ export async function uploadExamEssayImage(
   body: Record<string, unknown>,
 ): Promise<ExamImageRef> {
   if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
+  const activeAttempt = await db.comprehensiveExamAttempt.findFirst({
+    where: { examId, studentId, state: 'IN_PROGRESS' },
+    select: { id: true },
+  });
+  if (!activeAttempt) {
+    throw new ApiError(403, 'ATTEMPT_NOT_IN_PROGRESS', 'An active exam attempt is required to upload essay images.');
+  }
   const validated = validateEssayImage(body.filename, body.mime, body.base64);
   const storageKey = `${examEssayImagePrefix(studentId, examId)}${randomUUID()}.${validated.ext}`;
   await db.materialObject.create({ data: { storageKey, state: 'PENDING' } });
@@ -962,16 +1029,19 @@ export async function adminSaveExam(
   if (endsAt.getTime() <= startsAt.getTime()) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'endsAt must be after startsAt.');
   }
-  const durationMinutes = Number(body.durationMinutes);
+  const durationMinutes = requireStrictNumber(body.durationMinutes, 'durationMinutes');
   if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 480) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'durationMinutes must be an integer between 1 and 480.');
   }
-  const maxAttempts = body.maxAttempts === undefined ? 1 : Number(body.maxAttempts);
+  const maxAttempts =
+    body.maxAttempts === undefined ? 1 : requireStrictNumber(body.maxAttempts, 'maxAttempts');
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'maxAttempts must be between 1 and 20.');
   }
   const passingScorePercent =
-    body.passingScorePercent === undefined ? 50 : Number(body.passingScorePercent);
+    body.passingScorePercent === undefined
+      ? 50
+      : requireStrictNumber(body.passingScorePercent, 'passingScorePercent');
   if (!Number.isInteger(passingScorePercent) || passingScorePercent < 0 || passingScorePercent > 100) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'passingScorePercent must be between 0 and 100.');
   }
@@ -985,12 +1055,12 @@ export async function adminSaveExam(
   }
   let pricePiastres = 0;
   if (pricingMode === 'PAID') {
-    const rawPrice = Number(body.pricePiastres);
-    if (!Number.isSafeInteger(rawPrice) || rawPrice < 0 || rawPrice > 100_000_000) {
+    const rawPrice = requireStrictNumber(body.pricePiastres, 'pricePiastres');
+    if (!Number.isSafeInteger(rawPrice) || rawPrice < 1 || rawPrice > 100_000_000) {
       throw new ApiError(
         400,
         'VALIDATION_ERROR',
-        'pricePiastres must be a valid non-negative integer.',
+        'pricePiastres must be a positive integer for PAID exams.',
       );
     }
     pricePiastres = rawPrice;
@@ -1003,7 +1073,10 @@ export async function adminSaveExam(
     resultReleaseMode === 'SCHEDULED' && body.resultsReleaseAt
       ? parseDateField(body.resultsReleaseAt, 'resultsReleaseAt')
       : null;
-  const leaderboardLimit = body.leaderboardLimit === undefined ? 10 : Number(body.leaderboardLimit);
+  const leaderboardLimit =
+    body.leaderboardLimit === undefined
+      ? 10
+      : requireStrictNumber(body.leaderboardLimit, 'leaderboardLimit');
   if (!Number.isInteger(leaderboardLimit) || leaderboardLimit < 3 || leaderboardLimit > 50) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'leaderboardLimit must be between 3 and 50.');
   }
@@ -1180,7 +1253,7 @@ export async function adminToggleLeaderboard(
   const leaderboardPublic = Boolean(body.leaderboardPublic);
   let leaderboardLimit: number | undefined;
   if (body.leaderboardLimit !== undefined) {
-    const rawLimit = Number(body.leaderboardLimit);
+    const rawLimit = requireStrictNumber(body.leaderboardLimit, 'leaderboardLimit');
     if (!Number.isInteger(rawLimit) || rawLimit < 3 || rawLimit > 50) {
       throw new ApiError(
         400,
@@ -1378,8 +1451,8 @@ export async function adminReviewExamAttempt(
   const reviews: EssayReviewItem[] = body.reviews.map((item) => {
     const o = asObject(item, 'Review item');
     const questionId = reqText(o.questionId, 100, 'questionId');
-    const earnedPoints = Number(o.earnedPoints);
-    if (!Number.isFinite(earnedPoints) || earnedPoints < 0) {
+    const earnedPoints = requireStrictNumber(o.earnedPoints, 'earnedPoints');
+    if (earnedPoints < 0) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'earnedPoints must be a non-negative number.');
     }
     return {
@@ -1390,7 +1463,13 @@ export async function adminReviewExamAttempt(
     };
   });
 
-  return withEntityLocks([`exam-attempt:${examId}:${attemptId}`], async () => {
+  const owner = await db.comprehensiveExamAttempt.findFirst({
+    where: { id: attemptId, examId },
+    select: { studentId: true },
+  });
+  if (!owner) throw new ApiError(404, 'ATTEMPT_NOT_FOUND', 'Attempt not found.');
+
+  return withEntityLocks([`exam-attempt:${examId}:${owner.studentId}`], async () => {
     const attempt = await db.comprehensiveExamAttempt.findFirst({
       where: { id: attemptId, examId },
       include: {
@@ -1463,7 +1542,8 @@ export async function adminExportExamAttempts(
   let truncated = false;
 
   while (attempts.length < EXAM_EXPORT_MAX_ROWS) {
-    const take = Math.min(batchSize, EXAM_EXPORT_MAX_ROWS - attempts.length + 1);
+    const remaining = EXAM_EXPORT_MAX_ROWS - attempts.length;
+    const take = remaining <= batchSize ? remaining + 1 : batchSize;
     const rows = await db.comprehensiveExamAttempt.findMany({
       where: { examId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -1496,7 +1576,6 @@ export async function adminExportExamAttempts(
     });
     if (rows.length === 0) break;
 
-    const remaining = EXAM_EXPORT_MAX_ROWS - attempts.length;
     const pageRows = rows.length > remaining ? rows.slice(0, remaining) : rows;
     if (rows.length > remaining) {
       truncated = true;
@@ -1539,7 +1618,7 @@ export function formatAttemptsCsv(
 ): string {
   const esc = (v: unknown): string => {
     const s = String(v ?? '');
-    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    const safe = /^(?:[\t\r\n]|[\s\u00A0]*[=+\-@])/.test(s) ? `'${s}` : s;
     return `"${safe.replace(/"/g, '""')}"`;
   };
   const header = [

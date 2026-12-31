@@ -72,12 +72,12 @@ function parseChoices(rawOptions: unknown, ctx: string) {
 }
 
 export function parseExamJsonImport(rawBody: unknown): ExamContent {
-  const body = asRec(rawBody, 'JSON import payload');
-  const rawQuestions = Array.isArray(body.questions)
-    ? body.questions
-    : Array.isArray(rawBody)
-      ? rawBody
-      : null;
+  const rawQuestions = Array.isArray(rawBody)
+    ? rawBody
+    : (() => {
+        const body = asRec(rawBody, 'JSON import payload');
+        return Array.isArray(body.questions) ? body.questions : null;
+      })();
   if (!rawQuestions || rawQuestions.length < 1 || rawQuestions.length > MAX_EXAM_QUESTIONS) {
     fail(`questions must be an array with 1..${MAX_EXAM_QUESTIONS} items.`);
   }

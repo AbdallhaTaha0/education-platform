@@ -84,6 +84,14 @@ export async function grantReferralRewardIfEligible(
       return false;
     }
 
+    const referrerUser = await prisma.user.findUnique({
+      where: { id: fresh.referrerId },
+      select: { role: true, disabledAt: true },
+    });
+    if (!referrerUser || referrerUser.role !== 'STUDENT' || referrerUser.disabledAt !== null) {
+      return false;
+    }
+
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const monthlyCount = await prisma.referralReward.count({
       where: {
@@ -232,6 +240,13 @@ export function createReferralsRouter(prisma: PrismaClient): Router {
         }
         if (referrerCode.studentId === studentId) {
           throw new ApiError(400, 'SELF_REFERRAL', 'You cannot use your own referral code.');
+        }
+        const referrerUser = await prisma.user.findUnique({
+          where: { id: referrerCode.studentId },
+          select: { role: true, disabledAt: true },
+        });
+        if (!referrerUser || referrerUser.role !== 'STUDENT' || referrerUser.disabledAt !== null) {
+          throw new ApiError(404, 'NOT_FOUND', 'Referral code not found.');
         }
 
         const created = await withEntityLocks([`referral:${studentId}`], async () => {
