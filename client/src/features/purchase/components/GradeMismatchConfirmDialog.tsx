@@ -327,7 +327,7 @@ export function GradeMismatchConfirmDialogContent({
                   <dt className="shrink-0 text-muted">{ar ? 'صفك مقابل صف المحتوى' : 'Your grade vs item grade'}</dt>
                   <dd className="flex flex-wrap items-center gap-1.5 font-extrabold text-error-fg">
                     <span className="whitespace-nowrap">{studentShort}</span>
-                    <span aria-hidden="true">{ar ? '←' : '→'}</span>
+                    <IconArrowEnd size={14} />
                     <span className="whitespace-nowrap">{targetShort}</span>
                   </dd>
                 </div>

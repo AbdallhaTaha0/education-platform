@@ -150,7 +150,7 @@ describe('GradeMismatchConfirmDialog gating logic', () => {
     expect(step3Html).toContain('data-step="3"');
     expect(step3Html).toContain('data-testid="grade-mismatch-ack-final"');
     expect(step3Html).toMatch(/data-testid="grade-mismatch-final-confirm"[^>]*disabled=""/);
-    expect(step3Html).toContain('←');
+    expect(step3Html).toMatch(/<svg[^>]*aria-hidden="true"/);
 
     const step3EnHtml = renderToStaticMarkup(
       createElement(LanguageProvider, {
@@ -169,7 +169,7 @@ describe('GradeMismatchConfirmDialog gating logic', () => {
         }),
       }),
     );
-    expect(step3EnHtml).toContain('→');
+    expect(step3EnHtml).toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(step3EnHtml).not.toContain('←');
   });
 });

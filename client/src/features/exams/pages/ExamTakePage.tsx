@@ -394,8 +394,9 @@ export function ExamTakePage({ examId }: { examId: string }): JSX.Element {
                 {ar ? attempt.examTitleAr : attempt.examTitleEn}
               </h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-semibold text-muted tabular-nums">
-                <span>
-                  {label(`${answeredCount} / ${questions.length} تمت إجابته`, `${answeredCount} / ${questions.length} answered`)}
+                <span className="inline-flex items-center gap-1">
+                  <span dir="ltr" className="inline-block">{answeredCount} / {questions.length}</span>
+                  <span>{label('تمت إجابته', 'answered')}</span>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span

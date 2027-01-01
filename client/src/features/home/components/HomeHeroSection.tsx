@@ -172,7 +172,7 @@ export function HomeHeroSection({
           </div>
         </div>
 
-        <div className="relative px-1 pt-4 pb-5 min-[481px]:mx-auto min-[481px]:w-full min-[481px]:max-w-[640px] min-[481px]:px-[18px] min-[481px]:pt-5 min-[481px]:pb-[26px] min-[961px]:max-w-none min-[961px]:px-3 min-[961px]:pt-3.5 min-[961px]:pb-6 min-[1280px]:pl-2.5 min-[1280px]:pr-1.5 min-[1280px]:pt-3.5 min-[1280px]:pb-5">
+        <div className="relative px-1 pt-4 pb-5 min-[481px]:mx-auto min-[481px]:w-full min-[481px]:max-w-[640px] min-[481px]:px-[18px] min-[481px]:pt-5 min-[481px]:pb-[26px] min-[961px]:max-w-none min-[961px]:px-3 min-[961px]:pt-3.5 min-[961px]:pb-6 min-[1280px]:ps-2.5 min-[1280px]:pe-1.5 min-[1280px]:pt-3.5 min-[1280px]:pb-5">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-[4%] inset-y-[8%] z-0 rounded-[36px] bg-[image:var(--hl-stage-halo)] blur-[28px]"

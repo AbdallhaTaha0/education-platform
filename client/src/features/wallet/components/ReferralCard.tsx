@@ -111,7 +111,7 @@ export function ReferralCard(): JSX.Element | null {
         </div>
         <div className="rounded-xl border border-border bg-interactive px-4 py-2 text-center">
           <p className="text-[11px] font-semibold text-muted">{ar ? 'كودك الشخصي' : 'Your code'}</p>
-          <p className="mt-0.5 font-mono text-lg font-extrabold tracking-wider text-primary-strong">
+          <p dir="ltr" className="mt-0.5 font-mono text-lg font-extrabold tracking-wider text-primary-strong">
             {data.code}
           </p>
         </div>
@@ -156,9 +156,17 @@ export function ReferralCard(): JSX.Element | null {
         </form>
       ) : (
         <p className="mt-4 border-t border-border/60 pt-3 text-xs font-semibold text-muted">
-          {ar
-            ? `تم ربط كود دعوة صديقك (${data.claimed.code}) — الحالة: ${data.claimed.status === 'REWARDED' ? 'تمت الإضافة' : 'بانتظار أول شراء'}.`
-            : `Linked friend code (${data.claimed.code}) — Status: ${data.claimed.status === 'REWARDED' ? 'Rewarded' : 'Pending first purchase'}.`}
+          {ar ? (
+            <>
+              تم ربط كود دعوة صديقك (<bdi dir="ltr" className="font-mono">{data.claimed.code}</bdi>) — الحالة:{' '}
+              {data.claimed.status === 'REWARDED' ? 'تمت الإضافة' : 'بانتظار أول شراء'}.
+            </>
+          ) : (
+            <>
+              Linked friend code (<bdi dir="ltr" className="font-mono">{data.claimed.code}</bdi>) — Status:{' '}
+              {data.claimed.status === 'REWARDED' ? 'Rewarded' : 'Pending first purchase'}.
+            </>
+          )}
         </p>
       )}
       {claimMessage ? (

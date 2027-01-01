@@ -537,6 +537,7 @@ export function ExamDetailPage({ slug }: { slug: string }): JSX.Element {
                                         {label(`سؤال ${qIdx + 1}`, `Question ${qIdx + 1}`)}
                                       </span>
                                       <span
+                                        dir={qr.pendingReview ? undefined : 'ltr'}
                                         className={`rounded-full border px-2.5 py-0.5 font-extrabold tabular-nums ${
                                           qr.pendingReview
                                             ? 'border-pending-fg/35 bg-pending-bg text-pending-fg'
@@ -772,7 +773,7 @@ export function ExamDetailPage({ slug }: { slug: string }): JSX.Element {
                     {/* Remaining attempts footer */}
                     <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
                       <span>{label('المحاولات المتبقية', 'Remaining attempts')}</span>
-                      <span className="font-extrabold tabular-nums text-ink">
+                      <span dir="ltr" className="font-extrabold tabular-nums text-ink">
                         {studentStatus.remainingAttempts} / {exam.maxAttempts}
                       </span>
                     </div>

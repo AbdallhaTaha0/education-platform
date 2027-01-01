@@ -199,9 +199,9 @@ export function LessonList({
                 }
                 }}
               >
-                <span className="block break-words font-bold tabular-nums">
-                  <span className={active ? 'text-admin' : 'text-muted'}>#{l.position}</span>{' '}
-                  {ar ? l.titleAr : l.titleEn}
+                <span className="flex min-w-0 items-start gap-2 font-bold tabular-nums">
+                  <span dir="ltr" className={`shrink-0 ${active ? 'text-admin' : 'text-muted'}`}>#{l.position}</span>
+                  <span className="min-w-0 break-words">{ar ? l.titleAr : l.titleEn}</span>
                 </span>
                 <span className="mt-1 block text-xs text-muted">
                   {t.mediaStatusLabel}: {l.media ? businessState(l.media.status, ar) : '—'}
@@ -237,8 +237,9 @@ export function LessonList({
           l.id === selectedLesson?.id ? (
             <li key={l.id} className="rounded-xl border border-border bg-field/40 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
-                <span className="text-base font-extrabold tabular-nums text-ink">
-                  <span className="text-admin">#{l.position}</span> {ar ? l.titleAr : l.titleEn}
+                <span className="flex min-w-0 items-center gap-2 text-base font-extrabold tabular-nums text-ink">
+                  <span dir="ltr" className="shrink-0 text-admin">#{l.position}</span>
+                  <span className="min-w-0">{ar ? l.titleAr : l.titleEn}</span>
                 </span>
                 {workspaceMode === 'video' ? (
                   <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +328,7 @@ export function LessonList({
                 onChange={(e) => setTitleAr(e.target.value)}
               />
             </Field>
-            <Field id={`les-te-${sectionId}`} label={t.fieldTitleEn} dir="ltr" className="!mb-0">
+            <Field id={`les-te-${sectionId}`} label={t.fieldTitleEn} className="!mb-0">
               <input
                 id={`les-te-${sectionId}`}
                 disabled={busy || !!additionBlockedReason}

@@ -153,9 +153,9 @@ export function CourseContentWorkspace({
                     }
                   }}
                 >
-                  <span className="block font-bold tabular-nums">
-                    <span className={active ? 'text-admin' : 'text-muted'}>#{s.position}</span>{' '}
-                    {ar ? s.titleAr : s.titleEn}
+                  <span className="flex min-w-0 items-start gap-2 font-bold tabular-nums">
+                    <span dir="ltr" className={`shrink-0 ${active ? 'text-admin' : 'text-muted'}`}>#{s.position}</span>
+                    <span className="min-w-0">{ar ? s.titleAr : s.titleEn}</span>
                   </span>
                   <span className="text-xs font-semibold tabular-nums text-muted">
                     {s.lessons.length} {ar ? 'دروس' : 'lessons'}
@@ -185,9 +185,9 @@ export function CourseContentWorkspace({
           ) : null}
           {section ? (
             <>
-              <h3 ref={sectionHeading} tabIndex={-1} className="text-xl font-extrabold tabular-nums text-ink">
-                <span className="text-admin">#{section.position}</span>{' '}
-                {ar ? section.titleAr : section.titleEn}
+              <h3 ref={sectionHeading} tabIndex={-1} className="flex min-w-0 items-center gap-2.5 text-xl font-extrabold tabular-nums text-ink">
+                <span dir="ltr" className="shrink-0 text-admin">#{section.position}</span>
+                <span className="min-w-0">{ar ? section.titleAr : section.titleEn}</span>
               </h3>
               <LessonList
                 key={`${section.id}-${mode}`}

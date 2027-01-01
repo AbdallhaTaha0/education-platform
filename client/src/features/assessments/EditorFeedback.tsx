@@ -111,7 +111,7 @@ export function inspectEditor(root: HTMLElement, ar: boolean): EditorIssue[] {
       add(
         control,
         label(
-          `أدخل رقمًا ضمن النطاق الموضح (${control.getAttribute("min") ?? "…"}–${control.getAttribute("max") ?? "…"}).`,
+          `أدخل رقمًا ضمن النطاق الموضح (\u2066${control.getAttribute("min") ?? "…"}–${control.getAttribute("max") ?? "…"}\u2069).`,
           `Enter a number in the indicated range (${control.getAttribute("min") ?? "…"}–${control.getAttribute("max") ?? "…"}).`,
         ),
       );

@@ -87,9 +87,9 @@ export function SectionEditor({
             key={s.id}
             className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-field/60 p-3"
           >
-            <span className="font-bold tabular-nums text-ink">
-              <span className="text-admin">#{s.position}</span>{' '}
-              {lang === 'ar' ? s.titleAr : s.titleEn}
+            <span className="flex min-w-0 items-center gap-2 font-bold tabular-nums text-ink">
+              <span dir="ltr" className="shrink-0 text-admin">#{s.position}</span>
+              <span className="min-w-0">{lang === 'ar' ? s.titleAr : s.titleEn}</span>
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <EntityRename
@@ -130,7 +130,7 @@ export function SectionEditor({
             onChange={(e) => setTitleAr(e.target.value)}
           />
         </Field>
-        <Field id="sec-te" label={t.fieldTitleEn} dir="ltr" className="!mb-0">
+        <Field id="sec-te" label={t.fieldTitleEn} className="!mb-0">
           <input
             id="sec-te"
             disabled={busy || !!blockedReason}

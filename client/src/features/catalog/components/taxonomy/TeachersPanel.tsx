@@ -63,7 +63,7 @@ export function TeachersPanel({
         <span>{t.manageTeachers}</span>
       </h2>
       <form onSubmit={addTeacher} className="grid items-end gap-3 sm:grid-cols-3">
-        <Field id="teacher-slug" label={ar ? 'الرابط المختصر (Slug)' : t.fieldSlug} dir="ltr" className="!mb-0">
+        <Field id="teacher-slug" label={ar ? 'الرابط المختصر (Slug)' : t.fieldSlug} className="!mb-0">
           <input
             id="teacher-slug"
             dir="ltr"
@@ -82,7 +82,7 @@ export function TeachersPanel({
             onChange={(e) => setTForm({ ...tForm, nameAr: e.target.value })}
           />
         </Field>
-        <Field id="teacher-en" label={ar ? 'اسم المدرس بالإنجليزية' : 'Teacher name (English)'} dir="ltr" className="!mb-0">
+        <Field id="teacher-en" label={ar ? 'اسم المدرس بالإنجليزية' : 'Teacher name (English)'} className="!mb-0">
           <input
             id="teacher-en"
             dir="ltr"
@@ -100,7 +100,7 @@ export function TeachersPanel({
             onChange={(e) => setTForm({ ...tForm, bioAr: e.target.value })}
           />
         </Field>
-        <Field id="teacher-bio-en" label={ar ? 'نبذة بالإنجليزية (اختياري)' : 'Bio in English (optional)'} dir="ltr" className="!mb-0">
+        <Field id="teacher-bio-en" label={ar ? 'نبذة بالإنجليزية (اختياري)' : 'Bio in English (optional)'} className="!mb-0">
           <input
             id="teacher-bio-en"
             dir="ltr"

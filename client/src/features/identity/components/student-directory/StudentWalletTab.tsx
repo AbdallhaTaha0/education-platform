@@ -121,7 +121,7 @@ export function StudentWalletTab({
                 {data.purchases.map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-2 py-2.5 tabular-nums">
                     <span className="truncate font-mono text-muted">
-                      {p.courseId.slice(0, 8)} · {formatDate(p.createdAt, ar)}
+                      <bdi dir="ltr">{p.courseId.slice(0, 8)}</bdi> · {formatDate(p.createdAt, ar)}
                     </span>
                     <span className="font-bold text-ink">{formatMoney(p.pricePiastres, ar)}</span>
                   </li>

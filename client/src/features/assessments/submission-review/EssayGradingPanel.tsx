@@ -76,7 +76,7 @@ export function EssayGradingPanel({
             className="space-y-2.5 rounded-control border border-border bg-surface p-3"
           >
             <p className="text-xs font-bold text-muted tabular-nums">
-              {label('السؤال', 'Question')} #{idx + 1} ({entry.questionId})
+              {label('السؤال', 'Question')} <bdi dir="ltr">#{idx + 1}</bdi> (<bdi dir="ltr">{entry.questionId}</bdi>)
             </p>
             {questionTitle ? (
               <p className="text-sm font-semibold text-ink">{questionTitle}</p>

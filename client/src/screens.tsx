@@ -3,7 +3,7 @@ import { ApiError, apiFetch, useAuth, type SafeUser } from './auth';
 import { Button } from './components/ui/Button';
 import { Card, Container } from './components/ui/Card';
 import { Field, adornedInputClassName, textInputClassName } from './components/ui/Field';
-import { IconEye, IconEyeOff, IconPlus, IconShield } from './components/ui/Icons';
+import { IconArrowStart, IconEye, IconEyeOff, IconPlus, IconShield } from './components/ui/Icons';
 import { Loading, Notice } from './components/ui/Notice';
 import { useLang } from './i18n';
 import { localize, useTitleFocus } from './features/identity/components/IdentityForm';
@@ -80,7 +80,8 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
                   href="#/account"
                   className="mt-2 inline-flex items-center gap-1.5 font-bold underline underline-offset-4"
                 >
-                  {ar ? '→ العودة إلى حسابي' : '← Back to my account'}
+                  <IconArrowStart size={15} />
+                  <span>{ar ? 'العودة إلى حسابي' : 'Back to my account'}</span>
                 </a>
               </div>
             </Notice>

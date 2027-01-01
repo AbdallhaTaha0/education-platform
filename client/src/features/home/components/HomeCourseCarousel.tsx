@@ -159,7 +159,7 @@ export function HomeCourseCarousel({
           <div className="flex flex-wrap items-center gap-2.5">
             {visibleCourses.length > 1 ? (
               <div className="inline-flex items-center gap-2" aria-label={c('التحكم في الكاروسيل', 'Carousel controls')}>
-                <span className="text-xs font-bold tabular-nums text-muted md:hidden" aria-live="polite">
+                <span dir="ltr" className="text-xs font-bold tabular-nums text-muted md:hidden" aria-live="polite">
                   {activeIndex + 1} / {visibleCourses.length}
                 </span>
                 <button

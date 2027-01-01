@@ -117,9 +117,10 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
             />
             {fieldError === 'name' ? <p id="adm-name-error" className="text-sm text-error-fg">{lang === 'ar' ? 'راجع الاسم بالكامل وجرّب تاني.' : 'Check the display name and try again.'}</p> : null}
           </Field>
-          <Field id="adm-email" label={t.fieldEmail} dir="ltr">
+          <Field id="adm-email" label={t.fieldEmail}>
             <input
               id="adm-email"
+              dir="ltr"
               aria-invalid={fieldError === 'email' || undefined}
               aria-describedby={fieldError === 'email' ? 'adm-email-error' : undefined}
               name="email"
@@ -132,9 +133,10 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
             />
             {fieldError === 'email' ? <p id="adm-email-error" className="text-sm text-error-fg">{errorCode === 'EMAIL_TAKEN' ? (lang === 'ar' ? 'البريد الإلكتروني مستخدم بالفعل.' : 'This email is already registered.') : (lang === 'ar' ? 'راجع البريد الإلكتروني وأعد المحاولة.' : 'Check the email and try again.')}</p> : null}
           </Field>
-          <Field id="adm-phone" label={t.fieldPhone} dir="ltr">
+          <Field id="adm-phone" label={t.fieldPhone}>
             <input
               id="adm-phone"
+              dir="ltr"
               aria-invalid={fieldError === 'phone' || undefined}
               aria-describedby={fieldError === 'phone' ? 'adm-phone-error' : undefined}
               name="phone"
@@ -148,9 +150,10 @@ export function AdminScreen({ go }: { go: (route: string) => void }): JSX.Elemen
             />
             {fieldError === 'phone' ? <p id="adm-phone-error" className="text-sm text-error-fg">{errorCode === 'PHONE_TAKEN' ? (lang === 'ar' ? 'رقم الهاتف مستخدم بالفعل.' : 'This phone number is already registered.') : (lang === 'ar' ? 'راجع رقم الهاتف وأعد المحاولة.' : 'Check the phone number and try again.')}</p> : null}
           </Field>
-          <Field id="adm-password" label={t.fieldPassword} dir="ltr">
+          <Field id="adm-password" label={t.fieldPassword}>
             <input
               id="adm-password"
+              dir="ltr"
               aria-invalid={fieldError === 'password' || undefined}
               name="new-password"
               type="password"

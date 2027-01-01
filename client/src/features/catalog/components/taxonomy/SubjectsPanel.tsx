@@ -55,7 +55,7 @@ export function SubjectsPanel({
         <span>{t.manageSubjects}</span>
       </h2>
       <form onSubmit={addSubject} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field id="sub-slug" label={ar ? 'الرابط المختصر (Slug)' : t.fieldSlug} dir="ltr" className="!mb-0">
+        <Field id="sub-slug" label={ar ? 'الرابط المختصر (Slug)' : t.fieldSlug} className="!mb-0">
           <input
             id="sub-slug"
             dir="ltr"
@@ -74,7 +74,7 @@ export function SubjectsPanel({
             onChange={(e) => setSubForm({ ...subForm, nameAr: e.target.value })}
           />
         </Field>
-        <Field id="sub-en" label={ar ? 'اسم المادة بالإنجليزية' : 'Subject name (English)'} dir="ltr" className="!mb-0">
+        <Field id="sub-en" label={ar ? 'اسم المادة بالإنجليزية' : 'Subject name (English)'} className="!mb-0">
           <input
             id="sub-en"
             dir="ltr"
