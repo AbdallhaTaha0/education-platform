@@ -466,26 +466,31 @@ describe('Batch 1 backend hardening', () => {
         update: lessonUpdate,
       },
       course: {
-        findUnique: vi
-          .fn()
-          .mockResolvedValueOnce({
-            id: COURSE_ID,
-            status: 'PUBLISHED',
-            historical: false,
-            deletionRequestedAt: new Date(),
-          })
-          .mockResolvedValueOnce({
-            id: COURSE_ID,
-            status: 'ARCHIVED',
-            historical: false,
-            deletionRequestedAt: null,
-          })
-          .mockResolvedValueOnce({
-            id: COURSE_ID,
-            status: 'ARCHIVED',
-            historical: true,
-            deletionRequestedAt: null,
-          }),
+        findUnique: (() => {
+          const queue = [
+            {
+              id: COURSE_ID,
+              status: 'PUBLISHED',
+              historical: false,
+              deletionRequestedAt: new Date(),
+            },
+            {
+              id: COURSE_ID,
+              status: 'ARCHIVED',
+              historical: false,
+              deletionRequestedAt: null,
+            },
+            {
+              id: COURSE_ID,
+              status: 'ARCHIVED',
+              historical: true,
+              deletionRequestedAt: null,
+            },
+          ];
+          return vi.fn(async (args?: { select?: { revisionOwnerId?: boolean } }) =>
+            args?.select?.revisionOwnerId ? { revisionOwnerId: null } : (queue.shift() ?? null),
+          );
+        })(),
       },
       assessment: {
         findUnique: vi.fn().mockResolvedValue({
@@ -559,7 +564,7 @@ describe('Batch 1 backend hardening', () => {
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('COURSE_NOT_GRANTABLE');
     expect(withEntityLocksSpy).toHaveBeenCalledWith(
-      [`wallet:${STUDENT_ID}`, `course:${COURSE_ID}`, `sub:${STUDENT_ID}:${COURSE_ID}`],
+      [`user:${STUDENT_ID}`, `wallet:${STUDENT_ID}`, `course:${COURSE_ID}`, `sub:${STUDENT_ID}:${COURSE_ID}`],
       expect.any(Function),
     );
     expect(subCreate).not.toHaveBeenCalled();

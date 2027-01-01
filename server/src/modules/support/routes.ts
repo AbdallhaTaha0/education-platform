@@ -44,10 +44,19 @@ export function createSupportRouter(prisma: PrismaClient): Router {
       if (Number(input.version) === 0) {
         const existing = await tx.supportContact.findUnique({ where: { id: 1 }, select: { id: true } });
         if (existing) throw new ApiError(409, 'OFFER_CHANGED', 'Contact details changed. Reload before saving.');
-        return tx.supportContact.create({
-          data: { id: 1, email, phone, addressAr: addressAr ?? null, addressEn: addressEn ?? null, version: 1 },
-          select: CONTACT_SELECT,
-        });
+        try {
+          return await tx.supportContact.create({
+            data: { id: 1, email, phone, addressAr: addressAr ?? null, addressEn: addressEn ?? null, version: 1 },
+            select: CONTACT_SELECT,
+          });
+        } catch (err) {
+          const code = (err as { code?: string })?.code;
+          const msg = err instanceof Error ? err.message : '';
+          if (code === 'P2002' || /UNIQUE constraint failed/i.test(msg)) {
+            throw new ApiError(409, 'OFFER_CHANGED', 'Contact details changed. Reload before saving.');
+          }
+          throw err;
+        }
       }
       const updated = await tx.supportContact.updateMany({
         where: { id: 1, version: Number(input.version) },

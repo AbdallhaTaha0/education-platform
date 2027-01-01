@@ -298,7 +298,7 @@ describe('WP-P2-1: Admin lifecycle & last-active-admin guard (OD-10=A)', () => {
   it('blocks revoking the last active session of the last active ADMIN with 409 LAST_SUPER_ADMIN_PROTECTED', async () => {
     const { prisma } = makeBasePrisma({
       user: {
-        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true })),
+        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null })),
         count: vi.fn(async () => 1),
       },
       authSession: {

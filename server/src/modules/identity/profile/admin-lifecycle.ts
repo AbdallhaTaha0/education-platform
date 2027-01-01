@@ -84,6 +84,19 @@ export async function listAdmins(ctx: IdentityContext, query: Record<string, unk
   };
 }
 
+async function assertActiveSuperAdmin(
+  tx: { user: IdentityContext['prisma']['user'] },
+  actorUserId: string,
+): Promise<void> {
+  const actor = await tx.user.findUnique({
+    where: { id: actorUserId },
+    select: { role: true, isSuperAdmin: true, disabledAt: true },
+  });
+  if (!actor || actor.role !== 'ADMIN' || !actor.isSuperAdmin || actor.disabledAt !== null) {
+    throw new ApiError(403, 'SUPER_ADMIN_REQUIRED', 'Super administrator access is required.');
+  }
+}
+
 export async function setAdminAccountStatus(
   ctx: IdentityContext,
   actorUserId: string,
@@ -95,6 +108,7 @@ export async function setAdminAccountStatus(
 
   const { user, revokedIds } = await withEntityLocks(['admin-lifecycle', `user:${targetUserId}`], async () =>
     ctx.prisma.$transaction(async (tx) => {
+      await assertActiveSuperAdmin(tx, actorUserId);
       const target = await tx.user.findUnique({
         where: { id: targetUserId },
         select: { id: true, role: true, isSuperAdmin: true, disabledAt: true },
@@ -180,6 +194,7 @@ export async function revokeUserSession(
   const now = new Date(ctx.clock ? ctx.clock() : Date.now());
   const { alreadyRevoked } = await withEntityLocks(['admin-lifecycle', `user:${targetUserId}`], async () =>
     ctx.prisma.$transaction(async (tx) => {
+      await assertActiveSuperAdmin(tx, actorUserId);
       const target = await tx.user.findUnique({
         where: { id: targetUserId },
         select: { id: true, role: true, isSuperAdmin: true },
@@ -293,6 +308,7 @@ export async function updateAdminPermissions(
   const rawPermissions = body.permissions;
 
   const result = await withEntityLocks(['admin-lifecycle', `user:${targetUserId}`], async () => {
+    await assertActiveSuperAdmin(ctx.prisma, actorUserId);
     const target = await ctx.prisma.user.findUnique({
       where: { id: targetUserId },
       select: {
@@ -366,13 +382,21 @@ export async function updateAdminPermissions(
         },
       });
 
-      await tx.adminPermissionGrant.deleteMany({ where: { userId: targetUserId } });
-      if (!effectiveIsSuperAdmin) {
-        for (const permission of nextPermissions) {
-          await tx.adminPermissionGrant.create({
-            data: { userId: targetUserId, permission, grantedByUserId: actorUserId },
-          });
-        }
+      const grantOps = [
+        tx.adminPermissionGrant.deleteMany({ where: { userId: targetUserId } }),
+        ...(!effectiveIsSuperAdmin
+          ? nextPermissions.map((permission) =>
+              tx.adminPermissionGrant.create({
+                data: { userId: targetUserId, permission, grantedByUserId: actorUserId },
+              }),
+            )
+          : []),
+      ];
+      // Use array-style $transaction so Cloudflare D1 executes grant replacement as an atomic batch().
+      if (typeof ctx.prisma.$transaction === 'function') {
+        await ctx.prisma.$transaction(grantOps as never);
+      } else {
+        await Promise.all(grantOps);
       }
 
       await tx.auditEvent.create({
@@ -438,6 +462,7 @@ export async function resetSubAdminPassword(
 
   const { revokedIds } = await withEntityLocks(['admin-lifecycle', `user:${targetUserId}`], async () =>
     ctx.prisma.$transaction(async (tx) => {
+      await assertActiveSuperAdmin(tx, actorUserId);
       const target = await tx.user.findUnique({
         where: { id: targetUserId },
         select: { id: true, role: true, isSuperAdmin: true },

@@ -47,21 +47,31 @@ export async function createCourse(prisma: PrismaClient, actorId: string, raw: u
   if ((await prisma.course.findUnique({ where: { slug } })) !== null) {
     throw new ApiError(409, 'SLUG_TAKEN', 'Slug is already taken.');
   }
-  const created = await prisma.course.create({
-    data: {
-      slug,
-      titleAr,
-      titleEn,
-      descriptionAr,
-      descriptionEn,
-      status: 'DRAFT',
-      ...(subjectId ? { subject: { connect: { id: subjectId } } } : {}),
-      ...(teacherId ? { teacher: { connect: { id: teacherId } } } : {}),
-      ...(body.coverImage === undefined ? {} : { cover: { create: validateCourseCover(body.coverImage) } }),
-      ...(body.academic === undefined ? {} : academicPlacement(body.academic)),
-    },
-    include: { subject: true, teacher: true },
-  });
+  let created;
+  try {
+    created = await prisma.course.create({
+      data: {
+        slug,
+        titleAr,
+        titleEn,
+        descriptionAr,
+        descriptionEn,
+        status: 'DRAFT',
+        ...(subjectId ? { subject: { connect: { id: subjectId } } } : {}),
+        ...(teacherId ? { teacher: { connect: { id: teacherId } } } : {}),
+        ...(body.coverImage === undefined ? {} : { cover: { create: validateCourseCover(body.coverImage) } }),
+        ...(body.academic === undefined ? {} : academicPlacement(body.academic)),
+      },
+      include: { subject: true, teacher: true },
+    });
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    const msg = err instanceof Error ? err.message : '';
+    if (code === 'P2002' || /UNIQUE constraint failed/i.test(msg)) {
+      throw new ApiError(409, 'SLUG_TAKEN', 'Slug is already taken.');
+    }
+    throw err;
+  }
   await audit(prisma, {
     actorUserId: actorId,
     action: 'COURSE_CREATED',

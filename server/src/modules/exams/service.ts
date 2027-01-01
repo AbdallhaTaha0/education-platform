@@ -1271,25 +1271,33 @@ export async function adminToggleLeaderboard(
     leaderboardLimit = rawLimit;
   }
 
-  await db.comprehensiveExam.update({
-    where: { id: examId },
-    data: {
-      leaderboardPublic,
-      ...(leaderboardLimit !== undefined ? { leaderboardLimit } : {}),
-    },
+  return withEntityLocks([`exam:${examId}`], async () => {
+    const existing = await db.comprehensiveExam.findUnique({ where: { id: examId }, select: { id: true } });
+    if (!existing) throw new ApiError(404, 'EXAM_NOT_FOUND', 'Exam not found.');
+    await db.comprehensiveExam.update({
+      where: { id: examId },
+      data: {
+        leaderboardPublic,
+        ...(leaderboardLimit !== undefined ? { leaderboardLimit } : {}),
+      },
+    });
+    await auditBestEffort(db, {
+      actorUserId: actorId,
+      action: 'EXAM_LEADERBOARD_TOGGLED',
+      entityType: 'ComprehensiveExam',
+      entityId: examId,
+      metadata: { leaderboardPublic },
+    });
+    return adminGetExam(db, examId, nowMs);
   });
-  await auditBestEffort(db, {
-    actorUserId: actorId,
-    action: 'EXAM_LEADERBOARD_TOGGLED',
-    entityType: 'ComprehensiveExam',
-    entityId: examId,
-    metadata: { leaderboardPublic },
-  });
-  return adminGetExam(db, examId, nowMs);
 }
 
 export async function adminDeleteExam(db: PrismaClient, actorId: string, examId: string) {
   return withEntityLocks([`exam:${examId}`], async () => {
+    const existing = await db.comprehensiveExam.findUnique({ where: { id: examId }, select: { id: true } });
+    if (!existing) {
+      throw new ApiError(404, 'EXAM_NOT_FOUND', 'Exam not found.');
+    }
     const [attempts, entitlements] = await Promise.all([
       db.comprehensiveExamAttempt.count({ where: { examId } }),
       db.comprehensiveExamEntitlement.count({ where: { examId } }),
@@ -1297,7 +1305,14 @@ export async function adminDeleteExam(db: PrismaClient, actorId: string, examId:
     if (attempts > 0 || entitlements > 0) {
       throw new ApiError(409, 'EXAM_HAS_ACTIVITY', 'Cannot delete an exam that already has student attempts or purchases. Archive it instead.');
     }
-    await db.comprehensiveExam.delete({ where: { id: examId } });
+    try {
+      await db.comprehensiveExam.delete({ where: { id: examId } });
+    } catch (err) {
+      if ((err as { code?: string })?.code === 'P2025') {
+        throw new ApiError(404, 'EXAM_NOT_FOUND', 'Exam not found.');
+      }
+      throw err;
+    }
     await auditBestEffort(db, {
       actorUserId: actorId,
       action: 'EXAM_DELETED',
@@ -1487,6 +1502,32 @@ export async function adminReviewExamAttempt(
     if (!attempt) throw new ApiError(404, 'ATTEMPT_NOT_FOUND', 'Attempt not found.');
     if (attempt.state === 'IN_PROGRESS') {
       throw new ApiError(409, 'ATTEMPT_IN_PROGRESS', 'Cannot grade an attempt that is still in progress.');
+    }
+    if (Object.prototype.hasOwnProperty.call(body, 'expectedReviewedAt')) {
+      const currentReviewedAt = attempt.reviewedAt ? attempt.reviewedAt.toISOString() : null;
+      const expectedRaw = body.expectedReviewedAt;
+      if (expectedRaw !== null && (typeof expectedRaw !== 'string' || Number.isNaN(Date.parse(expectedRaw)))) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'expectedReviewedAt must be an ISO date string or null.');
+      }
+      const expectedIso = expectedRaw === null ? null : new Date(expectedRaw).toISOString();
+      if (currentReviewedAt !== expectedIso) {
+        throw new ApiError(
+          409,
+          'REVIEW_CONFLICT',
+          'This attempt was reviewed by another administrator. Reload before saving.',
+        );
+      }
+    } else if (
+      attempt.state === 'GRADED' &&
+      attempt.reviewedByUserId &&
+      attempt.reviewedByUserId !== actorId &&
+      body.forceOverwrite !== true
+    ) {
+      throw new ApiError(
+        409,
+        'REVIEW_CONFLICT',
+        'Another reviewer already graded this attempt. Reload before overwriting.',
+      );
     }
 
     const content = parseStoredContent(attempt.version.content);

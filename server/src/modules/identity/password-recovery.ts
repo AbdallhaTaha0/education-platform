@@ -188,11 +188,14 @@ export async function adminResetStudentPassword(
     ctx.prisma.$transaction(async (tx) => {
       const current = await tx.user.findUnique({
         where: { id: studentId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, disabledReason: true },
       });
       if (!current) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
       if (current.role !== 'STUDENT') {
         throw new ApiError(403, 'FORBIDDEN', 'Administrators cannot reset another administrator password.');
+      }
+      if (current.disabledReason === 'anonymized') {
+        throw new ApiError(409, 'STUDENT_ALREADY_ANONYMIZED', 'Cannot reset password for an anonymized student.');
       }
       const activeSessions = await tx.authSession.findMany({
         where: { userId: studentId, revokedAt: null },

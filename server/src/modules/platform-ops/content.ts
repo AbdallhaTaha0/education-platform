@@ -4,6 +4,23 @@ import { ApiError, ok } from '../identity/errors.js';
 import { audit } from '../catalog/audit.js';
 import { ensureMutable } from '../catalog/courses/service.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
+
+async function withCourseOwnerLocks<T>(
+  prisma: PrismaClient,
+  courseId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const owner = prisma.course?.findUnique
+    ? await prisma.course.findUnique({
+        where: { id: courseId },
+        select: { revisionOwnerId: true },
+      })
+    : null;
+  const keys = owner?.revisionOwnerId
+    ? [`course:${owner.revisionOwnerId}`, `course:${courseId}`]
+    : [`course:${courseId}`];
+  return withEntityLocks(keys, fn);
+}
 import {
   actorId,
   adminWriteFor,
@@ -34,7 +51,7 @@ export function createContentRouter(prisma: PrismaClient): Router {
       });
       if (!lookup) throw new ApiError(404, 'NOT_FOUND', 'Lesson not found.');
       const courseId = lookup.section.courseId;
-      const updated = await withEntityLocks([`course:${courseId}`], async () => {
+      const updated = await withCourseOwnerLocks(prisma, courseId, async () => {
         const course = await prisma.course.findUnique({
           where: { id: courseId },
         });
@@ -79,7 +96,7 @@ export function createContentRouter(prisma: PrismaClient): Router {
         if (new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'VALIDATION_ERROR', 'Duplicate section IDs are not allowed.');
         }
-        await withEntityLocks([`course:${courseId}`], () =>
+        await withCourseOwnerLocks(prisma, courseId, () =>
           reorderCourseSectionsSafely(prisma, courseId, ids),
         );
         auditMeta = { kind: 'sections', sectionIds: ids };
@@ -89,7 +106,7 @@ export function createContentRouter(prisma: PrismaClient): Router {
         if (new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'VALIDATION_ERROR', 'Duplicate lesson IDs are not allowed.');
         }
-        await withEntityLocks([`course:${courseId}`], () =>
+        await withCourseOwnerLocks(prisma, courseId, () =>
           reorderSectionLessonsSafely(prisma, courseId, sectionId, ids),
         );
         auditMeta = { kind: 'lessons', sectionId, lessonIds: ids };
@@ -119,7 +136,7 @@ export function createContentRouter(prisma: PrismaClient): Router {
       });
       if (!source) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
       const courseId = source.lesson.section.courseId;
-      const cloned = await withEntityLocks([`course:${courseId}`], async () => {
+      const cloned = await withCourseOwnerLocks(prisma, courseId, async () => {
         const course = await prisma.course.findUnique({ where: { id: courseId } });
         if (!course || course.historical) {
           throw new ApiError(404, 'NOT_FOUND', 'Course not found.');
