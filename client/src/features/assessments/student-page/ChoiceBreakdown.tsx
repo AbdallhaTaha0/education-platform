@@ -44,9 +44,18 @@ export function ChoiceBreakdown({
               className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-field/60 px-3 py-2"
             >
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-ink">
-                  {qIdx >= 0 ? `${qIdx + 1}. ` : ''}
-                  {q ? renderInlineCode(ar ? q.titleAr : q.titleEn, ar) : qr.questionId}
+                <p className="flex min-w-0 items-start gap-2 font-semibold text-ink">
+                  {qIdx >= 0 ? (
+                    <span
+                      dir="ltr"
+                      className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border border-border-strong bg-elevated px-1 text-xs font-bold tabular-nums text-muted"
+                    >
+                      {qIdx + 1}
+                    </span>
+                  ) : null}
+                  <span className="min-w-0">
+                    {q ? renderInlineCode(ar ? q.titleAr : q.titleEn, ar) : qr.questionId}
+                  </span>
                 </p>
                 {chosenChoice ? (
                   <p className="mt-0.5 text-xs text-muted">

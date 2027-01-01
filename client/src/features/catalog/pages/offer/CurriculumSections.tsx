@@ -86,9 +86,14 @@ export function PublicCurriculumOutline({
             className="overflow-hidden rounded-xl border border-border bg-field/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-elevated/70 px-4 py-3">
-              <h3 className="text-sm font-extrabold text-ink sm:text-base">
-                <span className="me-1.5 tabular-nums text-primary-strong">{sIdx + 1}.</span>
-                {ar ? section.titleAr : section.titleEn}
+              <h3 className="flex min-w-0 items-center gap-2.5 text-sm font-extrabold text-ink sm:text-base">
+                <span
+                  dir="ltr"
+                  className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-primary-strong/30 bg-selected px-1.5 text-xs font-extrabold tabular-nums text-primary-strong"
+                >
+                  {sIdx + 1}
+                </span>
+                <span className="min-w-0">{ar ? section.titleAr : section.titleEn}</span>
               </h3>
               <span className="text-xs font-semibold tabular-nums text-muted">
                 {ar
