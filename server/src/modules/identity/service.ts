@@ -452,6 +452,18 @@ export async function login(
       });
       if (rehashed.count === 1) {
         effectivePasswordHash = upgraded;
+      } else {
+        const latest = await ctx.prisma.user.findUnique({
+          where: { id: user.id },
+          select: { passwordHash: true, disabledAt: true },
+        });
+        if (
+          latest &&
+          latest.disabledAt === null &&
+          (await verifyPassword(latest.passwordHash, password, pepper))
+        ) {
+          effectivePasswordHash = latest.passwordHash;
+        }
       }
     } catch {
       // Non-fatal: login still succeeds and rehash will retry on next login.

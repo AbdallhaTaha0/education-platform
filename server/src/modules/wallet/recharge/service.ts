@@ -253,10 +253,23 @@ export async function submitRecharge(
   }
 
   try {
-    const created = await withEntityLocks([`wallet:${studentId}`], async (signal) =>
+    const result = await withEntityLocks([`wallet:${studentId}`], async (signal) =>
       prisma.$transaction(async (tx) => {
         if (signal.aborted) {
           throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Request lock expired; please retry.');
+        }
+        const existingInside = await tx.rechargeRequest.findUnique({
+          where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
+        });
+        if (existingInside) {
+          if (!sameRechargeInput(existingInside, fingerprint)) {
+            throw new ApiError(
+              409,
+              'IDEMPOTENCY_CONFLICT',
+              'Idempotency key was already used with different parameters.',
+            );
+          }
+          return { request: existingInside, duplicate: true };
         }
         const pendingCount = await tx.rechargeRequest.count({
           where: { studentId, status: 'PENDING' },
@@ -314,17 +327,19 @@ export async function submitRecharge(
           entityId: request.id,
           metadata: { amountPiastres, channel: input.channel },
         });
-        return request;
+        return { request, duplicate: false };
       }),
     );
-    await recordRechargeSubmitted(
-      prisma,
-      created.id,
-      input.senderName.trim(),
-      amountPiastres,
-      created.createdAt,
-    ).catch(() => pushLiveSignalToAdmins(prisma));
-    return toStudentView(created as unknown as Record<string, unknown>);
+    if (!result.duplicate) {
+      await recordRechargeSubmitted(
+        prisma,
+        result.request.id,
+        input.senderName.trim(),
+        amountPiastres,
+        result.request.createdAt,
+      ).catch(() => pushLiveSignalToAdmins(prisma));
+    }
+    return toStudentView(result.request as unknown as Record<string, unknown>);
   } catch (err) {
     const persisted = await prisma.rechargeProof
       .findUnique({ where: { requestId }, select: { requestId: true } })

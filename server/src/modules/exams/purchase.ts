@@ -31,7 +31,7 @@ export async function purchaseComprehensiveExam(
     ...(couponCode ? [`coupon:${couponCode}`] : []),
   ];
 
-  return withEntityLocks(lockKeys, async () => {
+  return withEntityLocks(lockKeys, async (signal) => {
     const existing = await prisma.comprehensiveExamEntitlement.findUnique({
       where: { studentId_idempotencyKey: { studentId, idempotencyKey } },
     });
@@ -88,7 +88,7 @@ export async function purchaseComprehensiveExam(
       if (coupon.expiresAt && coupon.expiresAt.getTime() <= nowMs) {
         throw new ApiError(400, 'COUPON_EXPIRED', 'This coupon has expired.');
       }
-      if (coupon.discountType === 'WALLET_CREDIT') {
+      if (coupon.discountType === 'WALLET_CREDIT_PIASTRES') {
         throw new ApiError(400, 'COUPON_INVALID', 'This coupon can only be redeemed for wallet credit.');
       }
       if (coupon.courseId) {
@@ -116,11 +116,32 @@ export async function purchaseComprehensiveExam(
     const finalPricePiastres = Math.max(0, exam.pricePiastres - discountPiastres);
     const purchaseId = deterministicPurchaseId('exam-purchase', studentId, idempotencyKey);
 
-    let walletDebited = false;
+    if (signal.aborted) {
+      throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
+    }
+
+    const existingDebit = await prisma.walletLedgerEntry.findUnique({
+      where: { refType_refId: { refType: 'EXAM_PURCHASE', refId: purchaseId } },
+      select: { id: true, amountPiastres: true },
+    });
+
     let walletId: string | null = null;
-    if (finalPricePiastres > 0) {
+    if (finalPricePiastres > 0 || existingDebit) {
       const wallet = await lockWallet(prisma, studentId);
       walletId = wallet.id;
+    }
+
+    let alreadyDebited = Boolean(
+      finalPricePiastres > 0 && existingDebit && existingDebit.amountPiastres === -finalPricePiastres,
+    );
+    if (existingDebit && !alreadyDebited && walletId) {
+      await compensateEntry(prisma, walletId, existingDebit.amountPiastres, 'EXAM_PURCHASE', purchaseId);
+      alreadyDebited = false;
+    }
+
+    let debitedNow = false;
+    if (!alreadyDebited && finalPricePiastres > 0 && walletId) {
+      const wallet = await lockWallet(prisma, studentId);
       if (wallet.balancePiastres < finalPricePiastres) {
         throw new ApiError(409, 'INSUFFICIENT_BALANCE', 'Insufficient wallet balance.');
       }
@@ -132,7 +153,20 @@ export async function purchaseComprehensiveExam(
         'EXAM_PURCHASE',
         purchaseId,
       );
-      walletDebited = true;
+      debitedNow = true;
+    }
+
+    if (signal.aborted) {
+      if (debitedNow && walletId) {
+        await compensateEntry(
+          prisma,
+          walletId,
+          -finalPricePiastres,
+          'EXAM_PURCHASE',
+          purchaseId,
+        ).catch(() => undefined);
+      }
+      throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Purchase lock expired; please retry.');
     }
 
     let couponClaimed = false;
@@ -206,22 +240,27 @@ export async function purchaseComprehensiveExam(
           .deleteMany({ where: { id: purchaseId } })
           .catch(() => undefined);
       }
-      if (couponClaimed && couponId) {
-        await prisma.coupon
-          .updateMany({
-            where: { id: couponId, redeemedCount: { gt: 0 } },
-            data: { redeemedCount: { decrement: 1 } },
-          })
-          .catch(() => undefined);
-      }
-      if (walletDebited && walletId) {
-        await compensateEntry(
-          prisma,
-          walletId,
-          finalPricePiastres,
-          'EXAM_PURCHASE',
-          purchaseId,
-        ).catch(() => undefined);
+      const surviving = await prisma.comprehensiveExamEntitlement
+        .findUnique({ where: { id: purchaseId }, select: { id: true } })
+        .catch(() => ({ id: purchaseId }));
+      if (!surviving) {
+        if (couponClaimed && couponId) {
+          await prisma.coupon
+            .updateMany({
+              where: { id: couponId, redeemedCount: { gt: 0 } },
+              data: { redeemedCount: { decrement: 1 } },
+            })
+            .catch(() => undefined);
+        }
+        if (debitedNow && walletId) {
+          await compensateEntry(
+            prisma,
+            walletId,
+            -finalPricePiastres,
+            'EXAM_PURCHASE',
+            purchaseId,
+          ).catch(() => undefined);
+        }
       }
       throw err;
     }

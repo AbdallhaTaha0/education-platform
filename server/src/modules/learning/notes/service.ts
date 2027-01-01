@@ -112,11 +112,21 @@ export async function setLessonBookmark(
   bookmarked: boolean,
 ) {
   if (bookmarked) {
-    await prisma.lessonBookmark.upsert({
-      where: { studentId_lessonId: { studentId, lessonId } },
-      create: { studentId, lessonId },
-      update: {},
-    });
+    try {
+      await prisma.lessonBookmark.upsert({
+        where: { studentId_lessonId: { studentId, lessonId } },
+        create: { studentId, lessonId },
+        update: {},
+      });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (
+        code !== 'P2002' &&
+        !(err instanceof Error && err.message.includes('UNIQUE constraint failed'))
+      ) {
+        throw err;
+      }
+    }
   } else {
     await prisma.lessonBookmark.deleteMany({
       where: { studentId, lessonId },

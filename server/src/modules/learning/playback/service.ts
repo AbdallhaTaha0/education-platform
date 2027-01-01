@@ -295,12 +295,15 @@ export async function renewPlaybackToken(
     const objectKey = `lesson-videos/${media.assetId}`;
     const expires = new Date(input.nowMs + NO_DRM_TOKEN_RENEW_MS);
     const sessionExpires = new Date(input.nowMs + NO_DRM_SESSION_TTL_MS);
-    const manifestUrl = deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC, undefined, {
-      responseCacheControl: 'private, no-store',
-    });
-    await deps.prisma.playbackReference.updateMany({
+    const updated = await deps.prisma.playbackReference.updateMany({
       where: { id: reference.id, status: 'ACTIVE' },
       data: { tokenExpiresAt: expires, sessionExpiresAt: sessionExpires },
+    });
+    if (updated.count !== 1) {
+      return { renewed: false, reason: 'SESSION_GONE' };
+    }
+    const manifestUrl = deps.storage.presign('GET', objectKey, NO_DRM_URL_TTL_SEC, undefined, {
+      responseCacheControl: 'private, no-store',
     });
     return {
       renewed: true,
@@ -350,13 +353,16 @@ export async function renewPlaybackToken(
   }
 
   // Keep the durable expiry aligned with the dependency's answer.
-  await deps.prisma.playbackReference.updateMany({
+  const updated = await deps.prisma.playbackReference.updateMany({
     where: { id: reference.id, status: 'ACTIVE' },
     data: {
       tokenExpiresAt: new Date(renewal.tokenExpiresAt),
       sessionExpiresAt: new Date(renewal.sessionExpiresAt),
     },
   });
+  if (updated.count !== 1) {
+    return { renewed: false, reason: 'SESSION_GONE' };
+  }
 
   return {
     renewed: true,

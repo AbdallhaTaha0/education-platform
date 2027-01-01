@@ -147,6 +147,49 @@ function attemptSeed(attemptId: string, studentId: string, examId: string): stri
   return `${examId}:${studentId}:${attemptId}`;
 }
 
+async function finalizeExpiredAttemptUnlocked(
+  db: PrismaClient,
+  attemptId: string,
+  nowMs: number,
+): Promise<boolean> {
+  const fresh = await db.comprehensiveExamAttempt.findUnique({
+    where: { id: attemptId },
+    include: {
+      exam: { select: { id: true, passingScorePercent: true } },
+      version: { select: { content: true } },
+    },
+  });
+  if (!fresh || fresh.state !== 'IN_PROGRESS') return false;
+  if (nowMs <= fresh.effectiveDeadlineAt.getTime() + AUTO_SUBMIT_GRACE_MS) return false;
+
+  const content = parseStoredContent(fresh.version.content);
+  const savedAnswers = parseStoredAnswers(fresh.answers);
+  const seed = attemptSeed(fresh.id, fresh.studentId, fresh.examId);
+  const graded = gradeExamAttempt(content, savedAnswers, seed, fresh.exam.passingScorePercent);
+  const submittedAt = fresh.effectiveDeadlineAt;
+  const timeSpentSeconds = Math.max(
+    1,
+    Math.round((submittedAt.getTime() - fresh.startedAt.getTime()) / 1000),
+  );
+  const nextState = graded.hasPendingEssay ? 'PENDING_REVIEW' : 'GRADED';
+
+  const updated = await db.comprehensiveExamAttempt.updateMany({
+    where: { id: fresh.id, state: 'IN_PROGRESS' },
+    data: {
+      state: nextState,
+      submittedAt,
+      autoSubmitted: true,
+      timeSpentSeconds,
+      result: json(graded),
+      earnedPoints: graded.earnedPoints,
+      totalPoints: graded.totalPoints,
+      scorePercent: graded.scorePercent,
+      passed: graded.hasPendingEssay ? null : graded.passed,
+    },
+  });
+  return updated.count === 1;
+}
+
 export async function finalizeExpiredAttempt(
   db: PrismaClient,
   attemptId: string,
@@ -154,51 +197,14 @@ export async function finalizeExpiredAttempt(
 ): Promise<boolean> {
   const row = await db.comprehensiveExamAttempt.findUnique({
     where: { id: attemptId },
-    include: {
-      exam: { select: { id: true, passingScorePercent: true } },
-      version: { select: { content: true } },
-    },
+    select: { id: true, state: true, effectiveDeadlineAt: true, examId: true, studentId: true },
   });
   if (!row || row.state !== 'IN_PROGRESS') return false;
   if (nowMs <= row.effectiveDeadlineAt.getTime() + AUTO_SUBMIT_GRACE_MS) return false;
 
-  return withEntityLocks([`exam-attempt:${row.examId}:${row.studentId}`], async () => {
-    const fresh = await db.comprehensiveExamAttempt.findUnique({
-      where: { id: attemptId },
-      include: {
-        exam: { select: { id: true, passingScorePercent: true } },
-        version: { select: { content: true } },
-      },
-    });
-    if (!fresh || fresh.state !== 'IN_PROGRESS') return false;
-
-    const content = parseStoredContent(fresh.version.content);
-    const savedAnswers = parseStoredAnswers(fresh.answers);
-    const seed = attemptSeed(fresh.id, fresh.studentId, fresh.examId);
-    const graded = gradeExamAttempt(content, savedAnswers, seed, fresh.exam.passingScorePercent);
-    const submittedAt = fresh.effectiveDeadlineAt;
-    const timeSpentSeconds = Math.max(
-      1,
-      Math.round((submittedAt.getTime() - fresh.startedAt.getTime()) / 1000),
-    );
-    const nextState = graded.hasPendingEssay ? 'PENDING_REVIEW' : 'GRADED';
-
-    const updated = await db.comprehensiveExamAttempt.updateMany({
-      where: { id: fresh.id, state: 'IN_PROGRESS' },
-      data: {
-        state: nextState,
-        submittedAt,
-        autoSubmitted: true,
-        timeSpentSeconds,
-        result: json(graded),
-        earnedPoints: graded.earnedPoints,
-        totalPoints: graded.totalPoints,
-        scorePercent: graded.scorePercent,
-        passed: graded.hasPendingEssay ? null : graded.passed,
-      },
-    });
-    return updated.count === 1;
-  });
+  return withEntityLocks([`exam-attempt:${row.examId}:${row.studentId}`], () =>
+    finalizeExpiredAttemptUnlocked(db, attemptId, nowMs),
+  );
 }
 
 export async function finalizeExpiredExamAttempts(
@@ -399,14 +405,24 @@ export async function startExamAttempt(
       throw new ApiError(404, 'EXAM_NOT_FOUND', 'Exam not found.');
     }
 
-    await finalizeExpiredExamAttempts(db, nowMs, 20, exam.id);
-
-    const existingInProgress = await db.comprehensiveExamAttempt.findFirst({
+    let existingInProgress = await db.comprehensiveExamAttempt.findFirst({
       where: { examId, studentId, state: 'IN_PROGRESS' },
       orderBy: { attemptNumber: 'desc' },
     });
+    if (
+      existingInProgress &&
+      nowMs > existingInProgress.effectiveDeadlineAt.getTime() + AUTO_SUBMIT_GRACE_MS
+    ) {
+      await finalizeExpiredAttemptUnlocked(db, existingInProgress.id, nowMs);
+      existingInProgress = await db.comprehensiveExamAttempt.findFirst({
+        where: { examId, studentId, state: 'IN_PROGRESS' },
+        orderBy: { attemptNumber: 'desc' },
+      });
+    }
     if (existingInProgress) {
-      return getExamAttempt(db, studentId, examId, existingInProgress.id, nowMs);
+      return getExamAttempt(db, studentId, examId, existingInProgress.id, nowMs, {
+        skipFinalize: true,
+      });
     }
 
     const phase = examPhase(exam, nowMs);
@@ -454,7 +470,7 @@ export async function startExamAttempt(
       },
     });
 
-    return getExamAttempt(db, studentId, examId, created.id, nowMs);
+    return getExamAttempt(db, studentId, examId, created.id, nowMs, { skipFinalize: true });
   });
 }
 
@@ -464,8 +480,11 @@ export async function getExamAttempt(
   examId: string,
   attemptId: string,
   nowMs: number = Date.now(),
+  options?: { skipFinalize?: boolean },
 ) {
-  await finalizeExpiredAttempt(db, attemptId, nowMs);
+  if (!options?.skipFinalize) {
+    await finalizeExpiredAttempt(db, attemptId, nowMs);
+  }
 
   const attempt = await db.comprehensiveExamAttempt.findFirst({
     where: { id: attemptId, examId, studentId },
@@ -598,7 +617,7 @@ export async function submitExamAttempt(
       ? body.idempotencyKey
       : `submit-${attemptId}`;
 
-  return withEntityLocks([`exam-attempt:${examId}:${studentId}`], async () => {
+  return withEntityLocks([`exam-attempt:${examId}:${studentId}`], async (signal) => {
     const attempt = await db.comprehensiveExamAttempt.findFirst({
       where: { id: attemptId, examId, studentId },
       include: {
@@ -673,6 +692,9 @@ export async function submitExamAttempt(
         }
       }
       if (pendingKeys.length) {
+        if (signal.aborted) {
+          throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Request lock expired; please retry.');
+        }
         const committed = await db.materialObject.updateMany({
           where: { storageKey: { in: pendingKeys }, state: 'PENDING' },
           data: { state: 'COMMITTED' },
@@ -700,9 +722,19 @@ export async function submitExamAttempt(
     const graded = gradeExamAttempt(content, validated, seed, attempt.exam.passingScorePercent);
     const nextState = graded.hasPendingEssay ? 'PENDING_REVIEW' : 'GRADED';
 
+    if (signal.aborted) {
+      if (pendingKeys.length) {
+        await db.materialObject
+          .updateMany({ where: { storageKey: { in: pendingKeys }, state: 'COMMITTED' }, data: { state: 'PENDING' } })
+          .catch(() => undefined);
+      }
+      throw new ApiError(503, 'LOCK_UNAVAILABLE', 'Request lock expired; please retry.');
+    }
+
+    let updatedCount = 0;
     try {
-      await db.comprehensiveExamAttempt.update({
-        where: { id: attempt.id },
+      const updated = await db.comprehensiveExamAttempt.updateMany({
+        where: { id: attempt.id, state: 'IN_PROGRESS' },
         data: {
           answers: json(validated),
           result: json(graded),
@@ -718,6 +750,7 @@ export async function submitExamAttempt(
           submitIdempotencyKey: idempotencyKey,
         },
       });
+      updatedCount = updated.count;
     } catch (err) {
       if (pendingKeys.length) {
         await db.materialObject
@@ -725,6 +758,39 @@ export async function submitExamAttempt(
           .catch(() => undefined);
       }
       throw err;
+    }
+
+    if (updatedCount !== 1) {
+      if (pendingKeys.length) {
+        await db.materialObject
+          .updateMany({ where: { storageKey: { in: pendingKeys }, state: 'COMMITTED' }, data: { state: 'PENDING' } })
+          .catch(() => undefined);
+      }
+      const finalized = await db.comprehensiveExamAttempt.findFirst({
+        where: { id: attemptId, examId, studentId },
+        include: { exam: true },
+      });
+      if (!finalized) {
+        throw new ApiError(404, 'ATTEMPT_NOT_FOUND', 'Exam attempt not found.');
+      }
+      const released = isResultReleased(finalized.exam, nowMs);
+      const rawResult = finalized.result ? (isMaybeJson(finalized.result) as ExamGradeResult) : null;
+      return {
+        id: finalized.id,
+        state: finalized.state,
+        autoSubmitted: finalized.autoSubmitted,
+        resultsVisible: released,
+        earnedPoints: released ? finalized.earnedPoints : null,
+        totalPoints: finalized.totalPoints,
+        scorePercent: released ? finalized.scorePercent : null,
+        passed: released && finalized.state === 'GRADED' ? finalized.passed : null,
+        result: redactResultForStudent(rawResult, {
+          released,
+          showCorrectAnswers: finalized.exam.showCorrectAnswers,
+          showExplanations: finalized.exam.showExplanations,
+        }),
+        duplicate: true,
+      };
     }
 
     const released = isResultReleased(attempt.exam, nowMs);

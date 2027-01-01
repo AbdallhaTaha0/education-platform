@@ -36,6 +36,7 @@ function makeFakePrisma(opts: { failRedemption?: boolean } = {}) {
     studentProfile: { findUnique: vi.fn(async () => null) },
     subscription: { findFirst: vi.fn(async () => null) },
     packagePurchase: { findFirst: vi.fn(async () => null) },
+    walletLedgerEntry: { findUnique: vi.fn(async () => null) },
     coupon: {
       findUnique: vi.fn(async () => ({
         id: 'coupon-1',
