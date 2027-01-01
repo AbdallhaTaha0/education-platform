@@ -5,18 +5,46 @@ import { ApiError } from './errors.js';
 import { verifySessionCsrf } from './csrf.js';
 import type { SessionMeta } from './session-meta.js';
 import {
+  ADMIN_PERMISSIONS,
+  filterValidAdminPermissions,
+  type AdminPermission,
+} from './permissions.js';
+import {
   REFRESH_ABSOLUTE_TTL_SEC,
   generateRefreshSecret,
   sha256Hex,
   type Clock,
 } from './tokens.js';
 
-export type SafeUser = Pick<
-  User,
-  'id' | 'email' | 'phone' | 'displayName' | 'role' | 'createdAt' | 'mustChangePassword' | 'legalConsentAt'
->;
+export type UserWithPermissions = User & {
+  adminPermissions?: Array<{ permission: string }>;
+};
 
-export function toSafeUser(user: User): SafeUser {
+export interface SafeUser {
+  id: string;
+  email: string;
+  phone: string;
+  displayName: string;
+  role: User['role'];
+  createdAt: Date;
+  mustChangePassword: boolean;
+  legalConsentAt: Date | null;
+  isSuperAdmin: boolean;
+  adminPreset: string | null;
+  adminTitle: string | null;
+  permissions: AdminPermission[];
+}
+
+export function resolveAdminPermissions(user: UserWithPermissions): AdminPermission[] {
+  if (user.role !== 'ADMIN') return [];
+  if (user.isSuperAdmin) return [...ADMIN_PERMISSIONS];
+  const raw = user.adminPermissions?.map((g) => g.permission) ?? [];
+  return filterValidAdminPermissions(raw);
+}
+
+export function toSafeUser(user: UserWithPermissions): SafeUser {
+  const isAdmin = user.role === 'ADMIN';
+  const superAdmin = isAdmin && Boolean(user.isSuperAdmin);
   return {
     id: user.id,
     email: user.email,
@@ -26,6 +54,10 @@ export function toSafeUser(user: User): SafeUser {
     createdAt: user.createdAt,
     mustChangePassword: Boolean(user.mustChangePassword),
     legalConsentAt: user.legalConsentAt ?? null,
+    isSuperAdmin: superAdmin,
+    adminPreset: isAdmin ? (superAdmin ? 'SUPER_ADMIN' : (user.adminPreset ?? 'CUSTOM')) : null,
+    adminTitle: isAdmin ? (user.adminTitle ?? null) : null,
+    permissions: resolveAdminPermissions(user),
   };
 }
 
@@ -36,7 +68,13 @@ export interface NewSession {
 }
 
 export type SessionCheck =
-  | { ok: true; sessionId: string; user: User; absoluteExpiresAt: Date; csrfHash: string | null }
+  | {
+      ok: true;
+      sessionId: string;
+      user: UserWithPermissions;
+      absoluteExpiresAt: Date;
+      csrfHash: string | null;
+    }
   | { ok: false; reason: 'missing' | 'revoked' | 'expired' };
 
 /** Durable session authority is D1/SQLite. KV holds only revocation
@@ -152,7 +190,13 @@ export async function getActiveSession(
 ): Promise<SessionCheck> {
   const session = await prisma.authSession.findUnique({
     where: { id: sessionId },
-    include: { user: true },
+    include: {
+      user: {
+        include: {
+          adminPermissions: { select: { permission: true } },
+        },
+      },
+    },
   });
   if (!session) return { ok: false, reason: 'missing' };
   if (session.revokedAt) return { ok: false, reason: 'revoked' };
@@ -183,7 +227,7 @@ export async function bindSessionCsrf(
 export type RotationOutcome =
   | {
       status: 'rotated';
-      user: User;
+      user: UserWithPermissions;
       sessionId: string;
       newRefreshSecret: string;
       absoluteExpiresAt: Date;
@@ -237,7 +281,13 @@ export async function rotateRefreshCredential(
       }
       const session = await tx.authSession.findUnique({
         where: { id: row.sessionId },
-        include: { user: true },
+        include: {
+          user: {
+            include: {
+              adminPermissions: { select: { permission: true } },
+            },
+          },
+        },
       });
       if (!session || session.revokedAt) {
         await tx.refreshToken.update({

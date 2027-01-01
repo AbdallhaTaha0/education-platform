@@ -37,7 +37,7 @@ describe('T-044 site-wide security & edge-case hardening regressions', () => {
 
     // ADMIN bypasses student gate
     await expect(
-      assertCanReadExamQuestionImage(mockDb, { userId: 'admin-1', role: 'ADMIN' }, 'exam-1', nowMs),
+      assertCanReadExamQuestionImage(mockDb, { userId: 'admin-1', role: 'ADMIN', isSuperAdmin: true }, 'exam-1', nowMs),
     ).resolves.toBeUndefined();
 
     // Unpublished exam -> 404

@@ -116,6 +116,8 @@ describe('WP-P2-1 Admin Ops Integration (SQLite/D1)', () => {
         displayName: 'Sole Admin',
         passwordHash: adminHash,
         role: 'ADMIN',
+        isSuperAdmin: true,
+        adminPreset: 'SUPER_ADMIN',
         legalConsentAt: new Date(),
       },
     });
@@ -433,7 +435,7 @@ describe('WP-P2-1 Admin Ops Integration (SQLite/D1)', () => {
       .set('Cookie', adminAuth.cookieHeader)
       .send({ disabled: true, reason: 'Attempt self-freeze' });
     expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('LAST_ADMIN_PROTECTED');
+    expect(res.body.error.code).toBe('CANNOT_MODIFY_SELF');
   });
 
   it('blocks deleting redeemed coupons (409 COUPON_HAS_REDEMPTIONS) and allows deleting unused coupons (200)', async () => {

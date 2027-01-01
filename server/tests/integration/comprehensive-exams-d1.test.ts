@@ -50,6 +50,8 @@ describe('Comprehensive Exams — Real SQLite D1 Integration', () => {
         displayName: 'Exam Admin',
         passwordHash: 'hash',
         role: 'ADMIN',
+        isSuperAdmin: true,
+        adminPreset: 'SUPER_ADMIN',
       },
     });
     adminId = admin.id;

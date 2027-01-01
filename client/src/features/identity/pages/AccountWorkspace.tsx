@@ -180,6 +180,25 @@ export function AccountWorkspace({
 
   if (user.role === 'ADMIN') return <AdminWorkspace route={route}>{children}</AdminWorkspace>;
 
+  if (route.startsWith('admin')) {
+    return (
+      <main id="main">
+        <section className="py-8">
+          <Container>
+            <Notice kind="error">{t.forbiddenBody}</Notice>
+            <a
+              href="#/dashboard"
+              className="mt-4 inline-flex min-h-[48px] items-center gap-2 rounded-control bg-primary px-5 py-3 font-bold text-primary-ink no-underline transition-colors hover:bg-primary-hover"
+            >
+              <span>{ar ? 'العودة إلى لوحة الطالب' : 'Back to student dashboard'}</span>
+              <IconArrowEnd size={17} />
+            </a>
+          </Container>
+        </section>
+      </main>
+    );
+  }
+
   const links = StudentLinks(route).filter((l) => codingEnabled || l.href !== '#/practice');
   const activeLink = links.find((l) => l.active) ?? links[0];
   const menuLabel = ar ? 'أقسام الحساب' : 'Account sections';

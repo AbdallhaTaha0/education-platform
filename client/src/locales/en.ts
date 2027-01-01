@@ -475,6 +475,12 @@ export const en = {
   upcomingPackageSlotsHint: 'Unlocks automatically as each course is published, until your package ends.',
   packageReceiptUnlocksHint: 'Unlocks automatically when published, until {endsAt}',
   packageReceiptActiveUntil: 'Active until {endsAt}',
+  err_PERMISSION_DENIED: 'You do not have permission to perform this action.',
+  err_SUPER_ADMIN_REQUIRED: 'This action is restricted to Super Administrators only.',
+  err_LAST_SUPER_ADMIN_PROTECTED: 'Cannot freeze or demote the last active Super Administrator.',
+  err_CANNOT_MODIFY_SELF: 'You cannot modify your own permissions or freeze your own account.',
+  err_PASSWORD_CONFIRMATION_REQUIRED: 'Please confirm your current password to continue.',
+  err_SUPER_ADMIN_PROTECTED: 'Super Administrator passwords cannot be reset from this screen.',
 } as const;
 
 export type EnStrings = typeof en;

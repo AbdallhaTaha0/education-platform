@@ -2,21 +2,40 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { ApiError } from '../identity/errors.js';
 import {
   rateLimit,
-  requireAdmin,
+  requireAdminPermission,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
+  requireSuperAdmin,
 } from '../identity/middleware.js';
+import type { AdminPermission } from '../identity/permissions.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
 
-export const adminRead = [requireAuth, requireAdmin];
-export const adminWrite = [
+export function adminReadFor(...perms: AdminPermission[]) {
+  return [requireAuth, requireAdminPermission(...perms)];
+}
+
+export function adminWriteFor(...perms: AdminPermission[]) {
+  return [
+    requireOrigin,
+    requireAuth,
+    requireAdminPermission(...perms),
+    requireSessionCsrf,
+    rateLimit('admin-ops-write', { windowSec: 60, max: 60 }),
+  ];
+}
+
+export const superAdminRead = [requireAuth, requireSuperAdmin];
+export const superAdminWrite = [
   requireOrigin,
   requireAuth,
-  requireAdmin,
+  requireSuperAdmin,
   requireSessionCsrf,
   rateLimit('admin-ops-write', { windowSec: 60, max: 60 }),
 ];
+
+export const adminRead = adminReadFor('analytics.view');
+export const adminWrite = adminWriteFor('analytics.view');
 export const studentWrite = [requireOrigin, requireAuth, requireSessionCsrf];
 
 export const ALLOWED_DISCOUNT_TYPES = new Set(['PERCENT', 'FIXED_PIASTRES', 'WALLET_CREDIT_PIASTRES']);

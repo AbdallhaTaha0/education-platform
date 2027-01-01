@@ -46,8 +46,11 @@ import {
   listAdmins,
   setAdminAccountStatus,
   revokeUserSession,
+  updateAdminPermissions,
+  resetSubAdminPassword,
   readStudentWalletAdmin,
 } from './profile.js';
+import { ADMIN_PERMISSION_GROUPS, ADMIN_PRESETS } from './permissions.js';
 import { readStudentProfile, editStudentProfile } from './student-profile.js';
 import {
   adminResetStudentPassword,
@@ -66,11 +69,12 @@ import {
 } from './rateLimit.js';
 import {
   rateLimit as limit,
-  requireAdmin,
+  requireAdminPermission,
   requireAnonymousCsrf,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
+  requireSuperAdmin,
 } from './middleware.js';
 
 function asyncRoute(handler: (req: Request, res: Response) => Promise<void>) {
@@ -526,11 +530,11 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     res.set('X-Robots-Tag', 'noindex');
     res.redirect(302, `/${lang}${safeHash}`);
   });
-  router.get('/students',requireAuth,requireAdmin,asyncRoute(async(req,res)=>{res.json(ok(await studentDirectory(ctx,req.query)));}));
-  router.get('/students/:studentId/profile',limit('admin-student-profile-read', { windowSec: 60, max: 60 }),requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  router.get('/students',requireAuth,requireAdminPermission('students.view','students.manage','students.enrollments','parent_reports.manage'),asyncRoute(async(req,res)=>{res.json(ok(await studentDirectory(ctx,req.query)));}));
+  router.get('/students/:studentId/profile',limit('admin-student-profile-read', { windowSec: 60, max: 60 }),requireAuth,requireAdminPermission('students.view','students.manage','students.enrollments','parent_reports.manage','grading.review'),asyncRoute(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');res.json(ok(await readStudentProfile(ctx,String(req.params.studentId),req.auth!.userId)));
   }));
-  router.patch('/students/:studentId/profile',limit('admin-student-profile-edit',LOGIN_LIMIT),requireOrigin,requireAuth,requireAdmin,requireSessionCsrf,asyncRoute(async(req,res)=>{
+  router.patch('/students/:studentId/profile',limit('admin-student-profile-edit',LOGIN_LIMIT),requireOrigin,requireAuth,requireAdminPermission('students.manage'),requireSessionCsrf,asyncRoute(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');res.json(ok(await editStudentProfile(ctx,String(req.params.studentId),req.auth!.userId,req.auth!.sessionId,req.body,true)));
   }));
 
@@ -539,7 +543,7 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     limit('admin-student-status', LOGIN_LIMIT),
     requireOrigin,
     requireAuth,
-    requireAdmin,
+    requireAdminPermission('students.manage'),
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
@@ -552,7 +556,7 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     limit('admin-password-reset', ADMIN_PASSWORD_RESET_LIMIT),
     requireOrigin,
     requireAuth,
-    requireAdmin,
+    requireAdminPermission('students.manage'),
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
@@ -572,7 +576,7 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     limit('admin-student-anonymize', ADMIN_PASSWORD_RESET_LIMIT),
     requireOrigin,
     requireAuth,
-    requireAdmin,
+    requireSuperAdmin,
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
@@ -586,22 +590,53 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     }),
   );
 
-  router.get('/students/:studentId/wallet', limit('admin-student-wallet-read', { windowSec: 60, max: 60 }), requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+  router.get('/students/:studentId/wallet', limit('admin-student-wallet-read', { windowSec: 60, max: 60 }), requireAuth, requireAdminPermission('wallet.adjust', 'recharge.review'), asyncRoute(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(ok(await readStudentWalletAdmin(ctx, String(req.params.studentId))));
   }));
 
-  router.get('/users', requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+  router.get('/users/permissions-catalog', requireAuth, requireSuperAdmin, asyncRoute(async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(ok({ groups: ADMIN_PERMISSION_GROUPS, presets: ADMIN_PRESETS }));
+  }));
+
+  router.get('/users', requireAuth, requireSuperAdmin, asyncRoute(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(ok(await listAdmins(ctx, req.query)));
   }));
+
+  router.patch(
+    '/users/:userId/permissions',
+    limit('admin-user-permissions', LOGIN_LIMIT),
+    requireOrigin,
+    requireAuth,
+    requireSuperAdmin,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(ok(await updateAdminPermissions(ctx, req.auth!.userId, String(req.params.userId), req.body)));
+    }),
+  );
+
+  router.post(
+    '/users/:userId/password-reset',
+    limit('admin-user-password-reset', ADMIN_PASSWORD_RESET_LIMIT),
+    requireOrigin,
+    requireAuth,
+    requireSuperAdmin,
+    requireSessionCsrf,
+    asyncRoute(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(ok(await resetSubAdminPassword(ctx, req.auth!.userId, String(req.params.userId), req.body)));
+    }),
+  );
 
   router.patch(
     '/users/:userId/status',
     limit('admin-user-status', LOGIN_LIMIT),
     requireOrigin,
     requireAuth,
-    requireAdmin,
+    requireSuperAdmin,
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
@@ -614,7 +649,7 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     limit('admin-session-revoke', LOGIN_LIMIT),
     requireOrigin,
     requireAuth,
-    requireAdmin,
+    requireSuperAdmin,
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
@@ -636,7 +671,7 @@ export function createAdminRouter(ctx: IdentityContext): Router {
     limit('admin-create', ADMIN_CREATE_LIMIT),
     requireOrigin,
     requireAuth,
-    requireAdmin,
+    requireSuperAdmin,
     requireSessionCsrf,
     asyncRoute(async (req, res) => {
       const created = await createAdmin(ctx, req.body, req.auth!.userId);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch } from '../../../auth';
+import { apiFetch, useAuth } from '../../../auth';
+import { hasAdminPermission } from '../../identity/permissions';
 import { Loading, Notice } from '../../../components/ui/Notice';
 import { AtRiskRadarPanel } from '../AtRiskRadarPanel';
 import { SessionAnomalyRadarPanel } from '../SessionAnomalyRadarPanel';
@@ -86,7 +87,17 @@ function readInitialTab(): AnalyticsTabId {
 }
 
 export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
-  const [activeTab, setActiveTab] = useState<AnalyticsTabId>(readInitialTab);
+  const { user } = useAuth();
+  const canAnalytics = hasAdminPermission(user, 'analytics.view');
+  const canSecurity = hasAdminPermission(user, 'security.manage');
+  const visibleTabs = TABS.filter((tab) =>
+    tab.id === 'security' ? canSecurity : canAnalytics,
+  );
+  const [activeTab, setActiveTab] = useState<AnalyticsTabId>(() => {
+    const requested = readInitialTab();
+    if (visibleTabs.some((t) => t.id === requested)) return requested;
+    return visibleTabs[0]?.id ?? 'revenue';
+  });
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [analyticsFrom, setAnalyticsFrom] = useState('');
   const [analyticsTo, setAnalyticsTo] = useState('');
@@ -102,22 +113,24 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
     () => setExportErr(null),
   );
 
-  // Keep active tab in sync with notifications, Command Palette, and sidebar links.
+  // Keep active tab in sync with notifications, Command Palette, and sidebar links, clamped to permitted tabs.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onHashChange = () => {
-      setActiveTab(resolveAnalyticsTab(window.location.hash || ''));
+      const requested = resolveAnalyticsTab(window.location.hash || '');
+      const allowed = visibleTabs.some((t) => t.id === requested);
+      setActiveTab(allowed ? requested : (visibleTabs[0]?.id ?? 'revenue'));
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  }, [visibleTabs]);
 
-  // Prefetch lightweight badge counts only for inactive tabs so direct deep links never double-fetch.
+  // Prefetch lightweight badge counts only for permitted inactive tabs so direct deep links never double-fetch.
   useEffect(() => {
     let active = true;
     const initialTab = readInitialTab();
     const jobs: Array<Promise<void>> = [];
-    if (initialTab !== 'security') {
+    if (canSecurity && initialTab !== 'security') {
       jobs.push(
         apiFetch<{ data: { summary: { highCount: number; totalFlagged: number } } }>(
           '/admin/ops/session-anomalies?windowDays=7&minScore=40&limit=1',
@@ -134,7 +147,7 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
           .catch(() => undefined),
       );
     }
-    if (initialTab !== 'at-risk') {
+    if (canAnalytics && initialTab !== 'at-risk') {
       jobs.push(
         apiFetch<{ data: { total: number } }>(
           '/admin/ops/at-risk-students?inactiveDays=7&limit=1',
@@ -152,7 +165,7 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canAnalytics, canSecurity]);
 
   const analyticsSeqRef = useRef(0);
   const loadAnalytics = useCallback(async () => {
@@ -179,10 +192,10 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
   }, [analyticsFrom, analyticsTo]);
 
   useEffect(() => {
-    if (activeTab === 'revenue') {
+    if (activeTab === 'revenue' && canAnalytics) {
       void loadAnalytics();
     }
-  }, [activeTab, loadAnalytics]);
+  }, [activeTab, canAnalytics, loadAnalytics]);
 
   const selectTab = (next: AnalyticsTabId) => {
     setActiveTab(next);
@@ -205,7 +218,7 @@ export function AnalyticsSection({ ar }: { ar: boolean }): JSX.Element {
         data-testid="analytics-hub-tabs"
         className="flex flex-nowrap gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
       >
-        {TABS.map((tab, index) => {
+        {visibleTabs.map((tab, index) => {
           const selected = activeTab === tab.id;
           const badge =
             tab.id === 'security' && securitySummary

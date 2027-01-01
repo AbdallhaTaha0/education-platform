@@ -84,6 +84,7 @@ function makeAuthedApp(
         phone: '+201000000001',
         displayName: role,
         role,
+        isSuperAdmin: role === 'ADMIN',
         createdAt: now,
         mustChangePassword: false,
       },

@@ -497,6 +497,12 @@ export const ar = {
   upcomingPackageSlotsHint: 'تُفتح تلقائيًا بمجرد نشر كل كورس وحتى موعد انتهاء الباقة.',
   packageReceiptUnlocksHint: 'ستُفتح تلقائيًا فور النشر حتى {endsAt}',
   packageReceiptActiveUntil: 'نشط حتى {endsAt}',
+  err_PERMISSION_DENIED: 'لا تملك الصلاحية المطلوبة لتنفيذ هذا الإجراء.',
+  err_SUPER_ADMIN_REQUIRED: 'هذا الإجراء مخصص للمسؤول الرئيسي (Super Admin) فقط.',
+  err_LAST_SUPER_ADMIN_PROTECTED: 'لا يمكن تجميد أو تخفيض صلاحية آخر مسؤول رئيسي نشط.',
+  err_CANNOT_MODIFY_SELF: 'لا يمكنك تعديل صلاحيات أو تجميد حسابك الحالي.',
+  err_PASSWORD_CONFIRMATION_REQUIRED: 'يرجى إدخال كلمة مرورك الحالية لتأكيد هذا الإجراء.',
+  err_SUPER_ADMIN_PROTECTED: 'لا يمكن إعادة تعيين كلمة مرور مسؤول رئيسي من هذه الشاشة.',
 } as const;
 
 export type ArStrings = typeof ar;

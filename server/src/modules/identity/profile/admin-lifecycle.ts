@@ -1,7 +1,17 @@
 import type { IdentityContext } from '../service.js';
 import { chunkForIn } from '../../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../../infra/locks-do.js';
+import { pushLiveSignal } from '../../notifications/live-signal.js';
 import { ApiError } from '../errors.js';
+import { hashPassword, verifyPassword } from '../password.js';
+import { validatePassword, PASSWORD_MAX_LENGTH } from '../validation.js';
+import {
+  ADMIN_PERMISSIONS,
+  filterValidAdminPermissions,
+  isValidAdminPreset,
+  normalizeAdminPermissions,
+  type AdminPermission,
+} from '../permissions.js';
 import {
   parseAccountStatusPayload,
   publishRevokedSessions,
@@ -32,9 +42,14 @@ export async function listAdmins(ctx: IdentityContext, query: Record<string, unk
       email: true,
       phone: true,
       role: true,
+      isSuperAdmin: true,
+      adminPreset: true,
+      adminTitle: true,
+      createdByUserId: true,
       createdAt: true,
       disabledAt: true,
       disabledReason: true,
+      adminPermissions: { select: { permission: true } },
       sessions: {
         where: { revokedAt: null, absoluteExpiresAt: { gt: now } },
         orderBy: { lastUsedAt: 'desc' },
@@ -49,6 +64,13 @@ export async function listAdmins(ctx: IdentityContext, query: Record<string, unk
       email: a.email,
       phone: a.phone,
       role: a.role,
+      isSuperAdmin: Boolean(a.isSuperAdmin),
+      adminPreset: a.isSuperAdmin ? 'SUPER_ADMIN' : (a.adminPreset ?? 'CUSTOM'),
+      adminTitle: a.adminTitle ?? null,
+      createdByUserId: a.createdByUserId ?? null,
+      permissions: a.isSuperAdmin
+        ? [...ADMIN_PERMISSIONS]
+        : filterValidAdminPermissions(a.adminPermissions.map((g) => g.permission)),
       createdAt: a.createdAt.toISOString(),
       disabledAt: a.disabledAt ? a.disabledAt.toISOString() : null,
       disabledReason: a.disabledReason,
@@ -75,28 +97,30 @@ export async function setAdminAccountStatus(
     ctx.prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({
         where: { id: targetUserId },
-        select: { id: true, role: true, disabledAt: true },
+        select: { id: true, role: true, isSuperAdmin: true, disabledAt: true },
       });
       if (!target || target.role !== 'ADMIN') {
         throw new ApiError(404, 'NOT_FOUND', 'Administrator not found.');
       }
       if (disabled) {
-        const activeAdmins = await tx.user.count({
-          where: { role: 'ADMIN', disabledAt: null },
-        });
-        if (target.disabledAt === null && activeAdmins <= 1) {
-          throw new ApiError(
-            409,
-            'LAST_ADMIN_PROTECTED',
-            'Cannot freeze the last active administrator account.',
-          );
-        }
         if (targetUserId === actorUserId) {
           throw new ApiError(
             409,
-            'LAST_ADMIN_PROTECTED',
+            'CANNOT_MODIFY_SELF',
             'Administrators cannot freeze their own active account.',
           );
+        }
+        if (target.isSuperAdmin && target.disabledAt === null) {
+          const activeSuperAdmins = await tx.user.count({
+            where: { role: 'ADMIN', isSuperAdmin: true, disabledAt: null },
+          });
+          if (activeSuperAdmins <= 1) {
+            throw new ApiError(
+              409,
+              'LAST_SUPER_ADMIN_PROTECTED',
+              'Cannot freeze the last active super administrator account.',
+            );
+          }
         }
       }
       const updated = await tx.user.update({
@@ -158,7 +182,7 @@ export async function revokeUserSession(
     ctx.prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({
         where: { id: targetUserId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, isSuperAdmin: true },
       });
       if (!target) {
         throw new ApiError(404, 'NOT_FOUND', 'User not found.');
@@ -173,18 +197,18 @@ export async function revokeUserSession(
       if (session.revokedAt !== null) {
         return { alreadyRevoked: true };
       }
-      if (target.role === 'ADMIN') {
-        const activeAdmins = await tx.user.count({
-          where: { role: 'ADMIN', disabledAt: null },
+      if (target.role === 'ADMIN' && target.isSuperAdmin) {
+        const activeSuperAdmins = await tx.user.count({
+          where: { role: 'ADMIN', isSuperAdmin: true, disabledAt: null },
         });
         const adminActiveSessions = await tx.authSession.count({
           where: { userId: targetUserId, revokedAt: null, absoluteExpiresAt: { gt: now } },
         });
-        if (activeAdmins <= 1 && adminActiveSessions <= 1) {
+        if (activeSuperAdmins <= 1 && adminActiveSessions <= 1) {
           throw new ApiError(
             409,
-            'LAST_ADMIN_PROTECTED',
-            'Cannot revoke the last active session of the last active administrator.',
+            'LAST_SUPER_ADMIN_PROTECTED',
+            'Cannot revoke the last active session of the last active super administrator.',
           );
         }
       }
@@ -214,4 +238,258 @@ export async function revokeUserSession(
   }
 
   return { userId: targetUserId, sessionId, revoked: true, alreadyRevoked };
+}
+
+function parseOptionalAdminTitle(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (typeof raw !== 'string') throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid adminTitle.');
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > 80) throw new ApiError(400, 'VALIDATION_ERROR', 'adminTitle is too long.');
+  return trimmed;
+}
+
+async function verifyActorSuperAdminPassword(
+  ctx: IdentityContext,
+  actorUserId: string,
+  rawPassword: unknown,
+): Promise<void> {
+  if (typeof rawPassword !== 'string' || rawPassword.length === 0 || rawPassword.length > PASSWORD_MAX_LENGTH) {
+    throw new ApiError(400, 'PASSWORD_CONFIRMATION_REQUIRED', 'Please confirm your current password.');
+  }
+  const actor = await ctx.prisma.user.findUnique({
+    where: { id: actorUserId },
+    select: { role: true, isSuperAdmin: true, disabledAt: true, passwordHash: true },
+  });
+  if (!actor || actor.role !== 'ADMIN' || !actor.isSuperAdmin || actor.disabledAt !== null) {
+    throw new ApiError(403, 'SUPER_ADMIN_REQUIRED', 'Super administrator access is required.');
+  }
+  const matched = await verifyPassword(actor.passwordHash, rawPassword, ctx.auth.argon2.pepper);
+  if (!matched) {
+    throw new ApiError(403, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+  }
+}
+
+export async function updateAdminPermissions(
+  ctx: IdentityContext,
+  actorUserId: string,
+  targetUserId: string,
+  raw: unknown,
+) {
+  if (!UUID_PATTERN.test(targetUserId)) {
+    throw new ApiError(404, 'NOT_FOUND', 'Administrator not found.');
+  }
+  if (targetUserId === actorUserId) {
+    throw new ApiError(409, 'CANNOT_MODIFY_SELF', 'You cannot modify your own permissions.');
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Request body must be a JSON object.');
+  }
+  const body = raw as Record<string, unknown>;
+  const adminTitle = parseOptionalAdminTitle(body.adminTitle);
+  const nextIsSuperAdmin = typeof body.isSuperAdmin === 'boolean' ? body.isSuperAdmin : undefined;
+  const rawPreset = body.adminPreset;
+  const rawPermissions = body.permissions;
+
+  const result = await withEntityLocks(['admin-lifecycle', `user:${targetUserId}`], async () => {
+    const target = await ctx.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: {
+        id: true,
+        role: true,
+        isSuperAdmin: true,
+        adminPreset: true,
+        adminTitle: true,
+        disabledAt: true,
+        adminPermissions: { select: { permission: true } },
+      },
+    });
+    if (!target || target.role !== 'ADMIN') {
+      throw new ApiError(404, 'NOT_FOUND', 'Administrator not found.');
+    }
+
+    const effectiveIsSuperAdmin = nextIsSuperAdmin ?? Boolean(target.isSuperAdmin);
+    if (!target.isSuperAdmin && effectiveIsSuperAdmin) {
+      await verifyActorSuperAdminPassword(ctx, actorUserId, body.currentPassword);
+    }
+
+    let nextPreset: string;
+    let nextPermissions: AdminPermission[];
+
+    if (effectiveIsSuperAdmin) {
+      nextPreset = 'SUPER_ADMIN';
+      nextPermissions = [...ADMIN_PERMISSIONS];
+    } else {
+      const normalized = normalizeAdminPermissions(rawPermissions);
+      if (!normalized || normalized.length === 0) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Sub-admins must have at least one permission.');
+      }
+      if (rawPreset !== undefined && !isValidAdminPreset(rawPreset)) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid adminPreset.');
+      }
+      nextPreset = typeof rawPreset === 'string' ? rawPreset : 'CUSTOM';
+      nextPermissions = normalized;
+    }
+
+    const beforePermissions = target.isSuperAdmin
+      ? [...ADMIN_PERMISSIONS]
+      : filterValidAdminPermissions(target.adminPermissions.map((g) => g.permission));
+
+    return ctx.prisma.$transaction(async (tx) => {
+      if (target.isSuperAdmin && !effectiveIsSuperAdmin && target.disabledAt === null) {
+        const activeSuperAdmins = await tx.user.count({
+          where: { role: 'ADMIN', isSuperAdmin: true, disabledAt: null },
+        });
+        if (activeSuperAdmins <= 1) {
+          throw new ApiError(
+            409,
+            'LAST_SUPER_ADMIN_PROTECTED',
+            'Cannot demote the last active super administrator.',
+          );
+        }
+      }
+
+      const updated = await tx.user.update({
+        where: { id: targetUserId },
+        data: {
+          isSuperAdmin: effectiveIsSuperAdmin,
+          adminPreset: nextPreset,
+          ...(adminTitle !== undefined ? { adminTitle } : {}),
+        },
+        select: {
+          id: true,
+          role: true,
+          isSuperAdmin: true,
+          adminPreset: true,
+          adminTitle: true,
+        },
+      });
+
+      await tx.adminPermissionGrant.deleteMany({ where: { userId: targetUserId } });
+      if (!effectiveIsSuperAdmin) {
+        for (const permission of nextPermissions) {
+          await tx.adminPermissionGrant.create({
+            data: { userId: targetUserId, permission, grantedByUserId: actorUserId },
+          });
+        }
+      }
+
+      await tx.auditEvent.create({
+        data: {
+          actorUserId,
+          action: 'ADMIN_PERMISSIONS_UPDATED',
+          entityType: 'User',
+          entityId: targetUserId,
+          metadata: {
+            before: {
+              isSuperAdmin: Boolean(target.isSuperAdmin),
+              adminPreset: target.adminPreset,
+              adminTitle: target.adminTitle,
+              permissions: beforePermissions,
+            },
+            after: {
+              isSuperAdmin: effectiveIsSuperAdmin,
+              adminPreset: nextPreset,
+              adminTitle: updated.adminTitle,
+              permissions: nextPermissions,
+            },
+          },
+        },
+      });
+
+      return {
+        user: {
+          id: updated.id,
+          role: updated.role,
+          isSuperAdmin: Boolean(updated.isSuperAdmin),
+          adminPreset: updated.adminPreset,
+          adminTitle: updated.adminTitle,
+          permissions: nextPermissions,
+        },
+      };
+    });
+  });
+
+  await pushLiveSignal(targetUserId);
+  return result;
+}
+
+export async function resetSubAdminPassword(
+  ctx: IdentityContext,
+  actorUserId: string,
+  targetUserId: string,
+  raw: unknown,
+): Promise<{ userId: string; mustChangePassword: boolean; revokedSessions: number }> {
+  if (!UUID_PATTERN.test(targetUserId)) {
+    throw new ApiError(404, 'NOT_FOUND', 'Administrator not found.');
+  }
+  if (targetUserId === actorUserId) {
+    throw new ApiError(409, 'CANNOT_MODIFY_SELF', 'You cannot reset your own password here.');
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Request body must be a JSON object.');
+  }
+  const body = raw as Record<string, unknown>;
+  await verifyActorSuperAdminPassword(ctx, actorUserId, body.currentPassword);
+  const newPassword = validatePassword(body.newPassword);
+  const passwordHash = await hashPassword(newPassword, ctx.auth.argon2);
+  const now = new Date(ctx.clock ? ctx.clock() : Date.now());
+
+  const { revokedIds } = await withEntityLocks(['admin-lifecycle', `user:${targetUserId}`], async () =>
+    ctx.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: targetUserId },
+        select: { id: true, role: true, isSuperAdmin: true },
+      });
+      if (!target || target.role !== 'ADMIN') {
+        throw new ApiError(404, 'NOT_FOUND', 'Administrator not found.');
+      }
+      if (target.isSuperAdmin) {
+        throw new ApiError(
+          403,
+          'SUPER_ADMIN_PROTECTED',
+          'Super administrator passwords cannot be reset from this screen.',
+        );
+      }
+      await tx.user.update({
+        where: { id: targetUserId },
+        data: {
+          passwordHash,
+          mustChangePassword: true,
+          passwordChangedAt: now,
+        },
+      });
+      const active = await tx.authSession.findMany({
+        where: { userId: targetUserId, revokedAt: null },
+        select: { id: true },
+      });
+      const ids = active.map((s) => s.id);
+      if (ids.length > 0) {
+        await tx.authSession.updateMany({
+          where: { userId: targetUserId, revokedAt: null },
+          data: { revokedAt: now, revokeReason: 'admin-password-reset' },
+        });
+        for (const sidChunk of chunkForIn(ids, 4)) {
+          await tx.refreshToken.updateMany({
+            where: { sessionId: { in: sidChunk }, consumed: false },
+            data: { consumed: true, consumedAt: now },
+          });
+        }
+      }
+      await tx.auditEvent.create({
+        data: {
+          actorUserId,
+          action: 'ADMIN_PASSWORD_RESET',
+          entityType: 'User',
+          entityId: targetUserId,
+          metadata: { revokedSessions: ids.length },
+        },
+      });
+      return { revokedIds: ids };
+    }),
+  );
+
+  await publishRevokedSessions(ctx, targetUserId, revokedIds);
+  return { userId: targetUserId, mustChangePassword: true, revokedSessions: revokedIds.length };
 }

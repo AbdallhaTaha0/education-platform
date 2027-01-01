@@ -237,11 +237,18 @@ function requireStrictNumber(value: unknown, field: string): number {
 
 export async function assertCanReadExamQuestionImage(
   db: PrismaClient,
-  auth: { userId: string; role: string },
+  auth: { userId: string; role: string; isSuperAdmin?: boolean; permissions?: readonly string[] },
   examId: string,
   nowMs: number = Date.now(),
 ): Promise<void> {
-  if (auth.role === 'ADMIN') return;
+  if (
+    auth.role === 'ADMIN' &&
+    (auth.isSuperAdmin ||
+      auth.permissions?.includes('exams.manage') ||
+      auth.permissions?.includes('grading.review'))
+  ) {
+    return;
+  }
   if (auth.role !== 'STUDENT') {
     throw new ApiError(403, 'FORBIDDEN', 'Not allowed to access exam question images.');
   }

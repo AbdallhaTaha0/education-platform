@@ -5,7 +5,7 @@ import { ApiError, ok } from '../identity/errors.js';
 import { audit } from '../catalog/audit.js';
 import { NOTIFICATION_RETENTION_MS } from '../notifications/store.js';
 import { chunkForCreateMany } from '../../infra/d1-chunk.js';
-import { actorId, adminWrite, mapAnnouncementSchoolYear } from './shared.js';
+import { actorId, adminWriteFor, mapAnnouncementSchoolYear } from './shared.js';
 
 const ANNOUNCEMENT_FETCH_BATCH = 200;
 
@@ -84,7 +84,7 @@ export function createAnnouncementsRouter(prisma: PrismaClient): Router {
   const router = Router();
 
   /** Admin bulk announcement to ALL students, a specific grade, or a specific course. */
-  router.post('/admin/ops/announcements', ...adminWrite, async (req, res, next) => {
+  router.post('/admin/ops/announcements', ...adminWriteFor('announcements.send'), async (req, res, next) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const titleAr = typeof body['titleAr'] === 'string' ? body['titleAr'].trim() : '';

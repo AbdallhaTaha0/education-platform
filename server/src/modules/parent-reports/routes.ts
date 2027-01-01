@@ -12,7 +12,7 @@ import type { PrismaClient } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
 import {
   rateLimit,
-  requireAdmin,
+  requireAdminPermission,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
@@ -31,8 +31,9 @@ export interface ParentReportsDeps {
   viewFactsReader?: ViewFactsReader;
 }
 
-const readGuard = [requireAuth, requireAdmin];
-const writeGuard = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+const rosterReadGuard = [requireAuth, requireAdminPermission('parent_reports.manage', 'students.view')];
+const readGuard = [requireAuth, requireAdminPermission('parent_reports.manage')];
+const writeGuard = [requireOrigin, requireAuth, requireAdminPermission('parent_reports.manage'), requireSessionCsrf];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,7 +70,7 @@ export function createParentReportsRouter(deps: ParentReportsDeps): Router {
     next();
   });
 
-  router.get('/courses/:courseId/students', ...readGuard, async (req, res, next) => {
+  router.get('/courses/:courseId/students', ...rosterReadGuard, async (req, res, next) => {
     try {
       const courseId = parseUuid(req.params['courseId'], 'courseId');
       const limit = boundedLimit(req.query['limit']);
@@ -94,7 +95,7 @@ export function createParentReportsRouter(deps: ParentReportsDeps): Router {
 
   router.get(
     '/courses/:courseId/students/:studentId/views',
-    ...readGuard,
+    ...rosterReadGuard,
     async (req, res, next) => {
       try {
         const courseId = parseUuid(req.params['courseId'], 'courseId');

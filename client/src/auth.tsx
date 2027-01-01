@@ -53,6 +53,10 @@ export interface SafeUser {
   phone: string;
   displayName: string;
   role: 'STUDENT' | 'ADMIN';
+  isSuperAdmin?: boolean;
+  adminPreset?: string | null;
+  adminTitle?: string | null;
+  permissions?: string[];
   schoolYear?: string | null;
   createdAt: string;
   mustChangePassword?: boolean;

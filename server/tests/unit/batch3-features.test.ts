@@ -37,10 +37,16 @@ vi.mock('../../src/modules/identity/middleware.js', () => ({
     (req as express.Request & { auth?: unknown }).auth = {
       userId: asAdmin ? ADMIN_ID : STUDENT_ID,
       role: asAdmin ? 'ADMIN' : 'STUDENT',
+      isSuperAdmin: asAdmin,
+      permissions: [],
       sessionId: 'sess-1',
       user: {
         id: asAdmin ? ADMIN_ID : STUDENT_ID,
         role: asAdmin ? 'ADMIN' : 'STUDENT',
+        isSuperAdmin: asAdmin,
+        adminPreset: asAdmin ? 'SUPER_ADMIN' : null,
+        adminTitle: null,
+        permissions: [],
         email: asAdmin ? 'admin@example.com' : 's@example.com',
         phone: '+201000000001',
         displayName: asAdmin ? 'Admin' : 'Student',
@@ -52,6 +58,8 @@ vi.mock('../../src/modules/identity/middleware.js', () => ({
     next();
   },
   requireAdmin: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
+  requireSuperAdmin: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
+  requireAdminPermission: () => (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
   requireStudent: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
   requireOrigin: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
   requireSessionCsrf: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),

@@ -53,6 +53,10 @@ model User {
   disabledAt         DateTime?
   disabledReason     String?
   role               Role      @default(STUDENT)
+  isSuperAdmin       Boolean   @default(false)
+  adminPreset        String?
+  adminTitle         String?
+  createdByUserId    String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   sessions           AuthSession[]
@@ -88,8 +92,22 @@ model User {
   sessionAnomalyReview SessionAnomalyReview?
   examEntitlements ComprehensiveExamEntitlement[]
   examAttempts ComprehensiveExamAttempt[]
+  adminPermissions AdminPermissionGrant[]
 
   @@index([role])
+}
+
+/// Granular permission grants for Sub-Admin accounts (role = ADMIN, isSuperAdmin = false).
+/// Super Admins implicitly hold all permissions plus non-delegatable governance actions.
+model AdminPermissionGrant {
+  userId          String
+  permission      String
+  grantedByUserId String?
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permission])
+  @@index([userId])
 }
 
 /// One row per login (session family). All refresh generations of the same

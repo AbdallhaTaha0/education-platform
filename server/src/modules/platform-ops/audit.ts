@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
-import { adminRead, loadAuditActors } from './shared.js';
+import { superAdminRead, loadAuditActors } from './shared.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,7 +24,7 @@ export function createAuditRouter(prisma: PrismaClient): Router {
   const router = Router();
 
   /** Admin audit log viewer: cursor-paginated events with filters (G9 unknown-actor fix). */
-  router.get('/admin/ops/audit-logs', ...adminRead, async (req, res, next) => {
+  router.get('/admin/ops/audit-logs', ...superAdminRead, async (req, res, next) => {
     try {
       const rawLimit = req.query['limit'];
       const limit = rawLimit === undefined ? 40 : Math.min(100, Math.max(10, Number(rawLimit) || 40));

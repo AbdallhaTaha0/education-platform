@@ -8,7 +8,14 @@ import { assessmentAccess } from './service.js';
 import { runPython } from './python.js';
 import { codingIdeEnabled, requireCodingIde } from './availability.js';
 
-export async function requestPythonRun(db: PrismaClient, userId: string, role: string, value: unknown, now: number) {
+export async function requestPythonRun(
+  db: PrismaClient,
+  userId: string,
+  role: string,
+  value: unknown,
+  now: number,
+  canAdminPreview: boolean = role === 'ADMIN',
+) {
   requireCodingIde();
   const b = object(value); const idempotencyKey = key(b.idempotencyKey);
   if (typeof b.source !== 'string' || b.source.length > 32768 || typeof b.input !== 'string' || b.input.length > 8192) throw new ApiError(400, 'VALIDATION_ERROR', 'Python source or input is invalid.');
@@ -21,7 +28,7 @@ export async function requestPythonRun(db: PrismaClient, userId: string, role: s
       const v = await db.assessmentVersion.findUniqueOrThrow({ where: { assessmentId_version: { assessmentId, version: a.version } } });
       if ((v.content as unknown as Content).ide !== 'python') throw new ApiError(400, 'VALIDATION_ERROR', 'This assessment does not use Python.');
     } else await practiceEligible(db, userId, now);
-  } else if (role !== 'ADMIN') throw new ApiError(403, 'FORBIDDEN', 'IDE access required.');
+  } else if (role !== 'ADMIN' || !canAdminPreview) throw new ApiError(403, 'FORBIDDEN', 'IDE access required.');
   if (role === 'ADMIN' && assessmentId) throw new ApiError(400, 'VALIDATION_ERROR', 'Admin previews do not bind student assessments.');
   const hash = createHash('sha256').update(JSON.stringify({ assessmentId, source, input })).digest('hex');
   return withEntityLocks([`user:${userId}`, `quota:${userId}`], () =>

@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { rateLimit, requireAdmin, requireAuth, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
+import { rateLimit, requireAdminPermission, requireAuth, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
 import { auditBestEffort } from '../catalog/audit.js';
 import { ApiError } from '../identity/errors.js';
 import { normalizeEmail, normalizePhone } from '../identity/validation.js';
@@ -29,7 +29,7 @@ export function createSupportRouter(prisma: PrismaClient): Router {
     const contact = await prisma.supportContact.findUnique({ where: { id: 1 }, select: CONTACT_SELECT });
     res.json(ok({ contact }));
   }));
-  router.put('/contact', requireOrigin, requireAuth, requireAdmin, requireSessionCsrf, rateLimit('support-contact-write', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => {
+  router.put('/contact', requireOrigin, requireAuth, requireAdminPermission('support.manage'), requireSessionCsrf, rateLimit('support-contact-write', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => {
     const body = req.body as unknown;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid contact details.');
     const input = body as Record<string, unknown>;

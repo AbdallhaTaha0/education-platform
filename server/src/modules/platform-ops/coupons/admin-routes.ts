@@ -4,7 +4,7 @@ import { ApiError, ok } from '../../identity/errors.js';
 import { pageInfo, parseListPage } from '../../../list-pagination.js';
 import { audit } from '../../catalog/audit.js';
 import { withEntityLocks } from '../../../infra/locks-do.js';
-import { actorId, adminRead, adminWrite, ALLOWED_DISCOUNT_TYPES } from '../shared.js';
+import { actorId, adminReadFor, adminWriteFor, ALLOWED_DISCOUNT_TYPES } from '../shared.js';
 import {
   parseCreateCouponBody,
   parseUpdateCouponBody,
@@ -12,6 +12,8 @@ import {
 } from './validation.js';
 
 export function registerAdminCouponRoutes(router: Router, prisma: PrismaClient): void {
+  const adminRead = adminReadFor('coupons.manage');
+  const adminWrite = adminWriteFor('coupons.manage');
   /** Admin Coupons CRUD (paginated + filtered). */
   router.get('/admin/ops/coupons', ...adminRead, async (req, res, next) => {
     try {

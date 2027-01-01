@@ -11,6 +11,7 @@ import { Notice } from '../../../components/ui/Notice';
 import { useLang } from '../../../i18n';
 import { localize, useTitleFocus } from '../components/IdentityForm';
 import { afterLoginHash } from '../loginReturn';
+import { getDefaultAdminRoute } from '../permissions';
 import { PasswordFields } from '../components/PasswordFields';
 import { confirmPasswordErrorMessage, passwordErrorMessage } from '../components/passwordValidation';
 
@@ -51,7 +52,7 @@ export function ForceChangePasswordPage({ go }: { go: (route: string) => void })
         Boolean(new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('next'));
       go(
         user?.role === 'ADMIN'
-          ? '#/admin/summary'
+          ? getDefaultAdminRoute(user)
           : hasNext
             ? afterLoginHash(window.location.hash)
             : '#/dashboard',

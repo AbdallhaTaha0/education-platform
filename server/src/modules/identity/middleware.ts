@@ -5,10 +5,22 @@ import { ApiError } from './errors.js';
 import { ACCESS_COOKIE, REFRESH_COOKIE, parseCookies } from './cookies.js';
 import { CSRF_HEADER, verifyAnonymousCsrf, verifySessionCsrf } from './csrf.js';
 import { checkRateLimit, rateLimited, type RateLimit } from './rateLimit.js';
-import { getActiveSession, SESSION_TOMBSTONE_TTL_SEC, tombstoneKey } from './store.js';
+import { getActiveSession, SESSION_TOMBSTONE_TTL_SEC, toSafeUser, tombstoneKey } from './store.js';
 import { ensureRedis } from '../../infra/redis.js';
 import { verifyAccessToken, type Clock, type TokenConfig } from './tokens.js';
 import type { SafeUser } from './store.js';
+import { hasAdminPermission, type AdminPermission } from './permissions.js';
+
+export const RBAC_GUARD_META = Symbol('fayq.rbacGuard');
+
+export interface RbacGuardMeta {
+  kind: 'super-admin' | 'permission';
+  permissions: readonly AdminPermission[];
+}
+
+export type GuardedMiddleware = ((req: Request, res: Response, next: NextFunction) => void) & {
+  [RBAC_GUARD_META]?: RbacGuardMeta;
+};
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -17,6 +29,8 @@ declare global {
       auth?: {
         userId: string;
         role: 'STUDENT' | 'ADMIN';
+        isSuperAdmin: boolean;
+        permissions: readonly AdminPermission[];
         sessionId: string;
         user: SafeUser;
         csrfHash?: string | null;
@@ -163,21 +177,15 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
         'You must accept the legal terms before continuing.',
       );
     }
+    const safeUser = toSafeUser(check.user);
     req.auth = {
       userId: check.user.id,
       role: check.user.role,
+      isSuperAdmin: safeUser.isSuperAdmin,
+      permissions: safeUser.permissions,
       sessionId: claims.sid,
       csrfHash: check.csrfHash,
-      user: {
-        id: check.user.id,
-        email: check.user.email,
-        phone: check.user.phone,
-        displayName: check.user.displayName,
-        role: check.user.role,
-        createdAt: check.user.createdAt,
-        mustChangePassword: Boolean(check.user.mustChangePassword),
-        legalConsentAt: check.user.legalConsentAt ?? null,
-      },
+      user: safeUser,
     };
     next();
   })().catch(next);
@@ -194,6 +202,63 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction): 
     return;
   }
   next();
+}
+
+/** Strictly Super-Admin-only guard → 403 for Students and Sub-Admins. */
+export const requireSuperAdmin: GuardedMiddleware = Object.assign(
+  function requireSuperAdminImpl(req: Request, _res: Response, next: NextFunction): void {
+    if (!req.auth) {
+      next(new ApiError(401, 'TOKEN_MISSING', 'Authentication is required.'));
+      return;
+    }
+    if (req.auth.role !== 'ADMIN') {
+      next(new ApiError(403, 'FORBIDDEN', 'Admin access is required.'));
+      return;
+    }
+    if (!req.auth.isSuperAdmin) {
+      next(new ApiError(403, 'SUPER_ADMIN_REQUIRED', 'Super administrator access is required.'));
+      return;
+    }
+    next();
+  },
+  {
+    [RBAC_GUARD_META]: {
+      kind: 'super-admin' as const,
+      permissions: [] as const,
+    },
+  },
+);
+
+/** Granular admin permission guard. Super Admins pass all checks; Sub-Admins must hold
+ * at least one of the listed permissions. Fail-closed with 403 PERMISSION_DENIED. */
+export function requireAdminPermission(...anyOf: AdminPermission[]): GuardedMiddleware {
+  if (anyOf.length === 0) {
+    throw new Error('requireAdminPermission requires at least one permission key');
+  }
+  const middleware: GuardedMiddleware = function requireAdminPermissionImpl(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ): void {
+    if (!req.auth) {
+      next(new ApiError(401, 'TOKEN_MISSING', 'Authentication is required.'));
+      return;
+    }
+    if (req.auth.role !== 'ADMIN') {
+      next(new ApiError(403, 'FORBIDDEN', 'Admin access is required.'));
+      return;
+    }
+    if (!hasAdminPermission(req.auth, anyOf)) {
+      next(new ApiError(403, 'PERMISSION_DENIED', 'You do not have permission for this action.'));
+      return;
+    }
+    next();
+  };
+  middleware[RBAC_GUARD_META] = {
+    kind: 'permission',
+    permissions: Object.freeze([...anyOf]),
+  };
+  return middleware;
 }
 
 /** Authenticated student-only role guard → 403 for ADMIN. */

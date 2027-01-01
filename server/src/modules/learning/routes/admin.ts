@@ -10,7 +10,7 @@ import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
 import {
   rateLimit,
-  requireAdmin,
+  requireAdminPermission,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
@@ -22,8 +22,8 @@ import { inspectStudentDevices, releaseStudentDevice } from '../devices/service.
 const DEVICE_READ_LIMIT: RateLimit = { windowSec: 60, max: 60 };
 const DEVICE_WRITE_LIMIT: RateLimit = { windowSec: 60, max: 20 };
 
-const adminReadGuard = [requireAuth, requireAdmin];
-const adminWriteGuard = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+const adminReadGuard = [requireAuth, requireAdminPermission('students.view', 'students.manage')];
+const adminWriteGuard = [requireOrigin, requireAuth, requireAdminPermission('students.manage'), requireSessionCsrf];
 
 export function createLearningAdminRouter(_ctx: LearningRouteContext): Router {
   const router = Router();

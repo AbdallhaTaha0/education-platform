@@ -34,16 +34,16 @@ function formatWalletAmount(piastres: number): string {
 
 type Summary = {
   asOf: string;
-  students: number;
-  publishedCourses: number;
-  draftCourses: number;
-  publishedPackages: number;
-  pendingRecharges: number;
-  pendingEssayReviews?: number;
-  coursePurchases: number;
-  packagePurchases: number;
-  walletBalancePiastres: number;
-  activeCourseAccess: number;
+  students: number | null;
+  publishedCourses: number | null;
+  draftCourses: number | null;
+  publishedPackages: number | null;
+  pendingRecharges: number | null;
+  pendingEssayReviews?: number | null;
+  coursePurchases: number | null;
+  packagePurchases: number | null;
+  walletBalancePiastres: number | null;
+  activeCourseAccess: number | null;
 };
 
 type MetricKey = keyof Omit<Summary, 'asOf'>;
@@ -216,7 +216,7 @@ export function AdminSummaryPage({
                     </span>
                   </p>
                   <div className="mb-5 grid gap-3 md:grid-cols-2">
-                    {data.pendingRecharges > 0 ? (
+                    {data.pendingRecharges === null ? null : data.pendingRecharges > 0 ? (
                       <a
                         href="#/admin/recharge"
                         className="flex items-center justify-between gap-3 rounded-2xl border border-pending-fg/70 bg-pending-bg p-4 font-extrabold text-pending-fg no-underline transition-colors hover:border-pending-fg"
@@ -242,7 +242,7 @@ export function AdminSummaryPage({
                         </span>
                       </div>
                     )}
-                    {(data.pendingEssayReviews ?? 0) > 0 ? (
+                    {data.pendingEssayReviews === null || data.pendingEssayReviews === undefined ? null : data.pendingEssayReviews > 0 ? (
                       <a
                         href="#/admin/reviews"
                         data-testid="pending-essays-banner"
@@ -255,8 +255,8 @@ export function AdminSummaryPage({
                           />
                           <span>
                             {ar
-                              ? `${formatCount(data.pendingEssayReviews ?? 0)} واجب مقالي بانتظار التصحيح — تصحيح الواجبات`
-                              : `${formatCount(data.pendingEssayReviews ?? 0)} essay submissions pending — Review essays`}
+                              ? `${formatCount(data.pendingEssayReviews)} واجب مقالي بانتظار التصحيح — تصحيح الواجبات`
+                              : `${formatCount(data.pendingEssayReviews)} essay submissions pending — Review essays`}
                           </span>
                         </span>
                         <IconArrowEnd size={18} className="shrink-0" />
@@ -310,8 +310,9 @@ export function AdminSummaryPage({
                       data.publishedCourses === 0 &&
                       data.draftCourses === 0 &&
                       data.publishedPackages === 0;
-                    const primaryMetrics = metrics.slice(0, 4);
-                    const secondaryMetrics = metrics.slice(4);
+                    const visibleMetrics = metrics.filter(([key]) => data[key] !== null && data[key] !== undefined);
+                    const primaryMetrics = visibleMetrics.slice(0, 4);
+                    const secondaryMetrics = visibleMetrics.slice(4);
                     const renderMetricCard = ([key, label]: [MetricKey, string], compact = false) => {
                       const metricVal = data[key] ?? 0;
                       const link = cardLinks[key];

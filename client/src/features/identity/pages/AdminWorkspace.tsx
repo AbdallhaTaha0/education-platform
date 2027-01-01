@@ -9,6 +9,7 @@ import { useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import type { Route } from '../../../routes';
 import { useCodingIde } from '../../../features';
+import { hasAdminPermission, isSuperAdmin, type AdminPermission } from '../permissions';
 import { useConfirmNavigation } from '../../../components/ui/UnsavedChanges';
 import {
   IconCourses,
@@ -20,7 +21,27 @@ import {
   IconWallet,
 } from '../../../components/ui/Icons';
 
-const groups = [
+interface AdminNavLink {
+  href: string;
+  ar: string;
+  en: string;
+  routes: string[];
+  superAdminOnly?: boolean;
+  anyOf?: readonly AdminPermission[];
+}
+
+interface AdminNavGroup {
+  id: string;
+  ar: string;
+  en: string;
+  shortAr: string;
+  shortEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  links: AdminNavLink[];
+}
+
+const groups: AdminNavGroup[] = [
   {
     id: 'overview',
     ar: 'نظرة عامة',
@@ -30,9 +51,9 @@ const groups = [
     descriptionAr: 'أرقام المنصة والمهام اللي محتاجة متابعة وتحليلات الإيرادات.',
     descriptionEn: 'Platform totals, pending tasks, and revenue analytics.',
     links: [
-      { href: '#/admin/summary', ar: 'ملخص المنصة', en: 'Platform summary', routes: ['admin-summary', 'account'] },
-      { href: '#/admin/analytics', ar: 'التحليلات والرادارات', en: 'Analytics & radars', routes: ['admin-analytics'] },
-      { href: '#/admin/analytics?tab=security', ar: 'الأمان ومشاركة الحسابات', en: 'Security radar', routes: ['admin-analytics'] },
+      { href: '#/admin/summary', ar: 'ملخص المنصة', en: 'Platform summary', routes: ['admin-summary', 'account'], anyOf: ['dashboard.view'] },
+      { href: '#/admin/analytics', ar: 'التحليلات والرادارات', en: 'Analytics & radars', routes: ['admin-analytics'], anyOf: ['analytics.view'] },
+      { href: '#/admin/analytics?tab=security', ar: 'الأمان ومشاركة الحسابات', en: 'Security radar', routes: ['admin-analytics'], anyOf: ['security.manage'] },
     ],
   },
   {
@@ -44,10 +65,10 @@ const groups = [
     descriptionAr: 'عدّل بيانات الكورسات والدروس والاختبارات والأسعار، ونظّم الباقات والنشر.',
     descriptionEn: 'Edit course details, lessons, assessments and prices; manage packages and publishing.',
     links: [
-      { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Manage courses', routes: ['admin-catalog', 'admin-course'] },
-      { href: '#/admin/exams', ar: 'الامتحانات الشاملة', en: 'Comprehensive exams', routes: ['admin-exams'] },
-      { href: '#/admin/reviews', ar: 'واجبات بانتظار المراجعة', en: 'Pending homework', routes: ['admin-reviews'] },
-      { href: '#/admin/packages', ar: 'إدارة الباقات', en: 'Manage packages', routes: ['admin-packages'] },
+      { href: '#/admin/catalog', ar: 'إدارة الكورسات', en: 'Manage courses', routes: ['admin-catalog', 'admin-course'], anyOf: ['courses.manage', 'courses.publish_delete'] },
+      { href: '#/admin/exams', ar: 'الامتحانات الشاملة', en: 'Comprehensive exams', routes: ['admin-exams'], anyOf: ['exams.manage', 'grading.review'] },
+      { href: '#/admin/reviews', ar: 'واجبات بانتظار المراجعة', en: 'Pending homework', routes: ['admin-reviews'], anyOf: ['grading.review'] },
+      { href: '#/admin/packages', ar: 'إدارة الباقات', en: 'Manage packages', routes: ['admin-packages'], anyOf: ['packages.manage'] },
     ],
   },
   {
@@ -59,9 +80,9 @@ const groups = [
     descriptionAr: 'راجع بيانات الطلاب واشتراكاتهم وأرسل إعلانات جماعية وتابع التدريب.',
     descriptionEn: 'Review student details, subscriptions, bulk announcements, and practice limits.',
     links: [
-      { href: '#/admin/students', ar: 'بيانات الطلاب', en: 'Student details', routes: ['admin-students'] },
-      { href: '#/admin/announcements', ar: 'إعلان جماعي للطلاب', en: 'Bulk announcements', routes: ['admin-announcements'] },
-      { href: '#/admin/practice', ar: 'حدود تشغيل IDE', en: 'IDE Run limits', routes: ['admin-practice'] },
+      { href: '#/admin/students', ar: 'بيانات الطلاب', en: 'Student details', routes: ['admin-students'], anyOf: ['students.view', 'students.manage', 'students.enrollments', 'parent_reports.manage'] },
+      { href: '#/admin/announcements', ar: 'إعلان جماعي للطلاب', en: 'Bulk announcements', routes: ['admin-announcements'], anyOf: ['announcements.send'] },
+      { href: '#/admin/practice', ar: 'حدود تشغيل IDE', en: 'IDE Run limits', routes: ['admin-practice'], anyOf: ['students.manage'] },
     ],
   },
   {
@@ -73,8 +94,8 @@ const groups = [
     descriptionAr: 'راجع صور الإيصالات، واعتمد الشحن، وأدر كوبونات الخصم وطرق الدفع.',
     descriptionEn: 'Review transfer receipts, approve recharges, and manage promo coupons and payment channels.',
     links: [
-      { href: '#/admin/recharge', ar: 'الشحن وطرق الدفع', en: 'Recharge & payments', routes: ['admin-recharge'] },
-      { href: '#/admin/coupons', ar: 'كوبونات الخصم', en: 'Promo coupons', routes: ['admin-coupons'] },
+      { href: '#/admin/recharge', ar: 'الشحن وطرق الدفع', en: 'Recharge & payments', routes: ['admin-recharge'], anyOf: ['recharge.review'] },
+      { href: '#/admin/coupons', ar: 'كوبونات الخصم', en: 'Promo coupons', routes: ['admin-coupons'], anyOf: ['coupons.manage'] },
     ],
   },
   {
@@ -83,13 +104,13 @@ const groups = [
     en: 'Platform settings',
     shortAr: 'الإعدادات',
     shortEn: 'Settings',
-    descriptionAr: 'عدّل بيانات الدعم، راجع السياسات، وتابع سجل العمليات وحسابات الإدارة.',
-    descriptionEn: 'Edit support contacts, review policies, audit admin actions, and create administrators.',
+    descriptionAr: 'عدّل بيانات الدعم، راجع السياسات، وتابع سجل العمليات وفريق الإدارة.',
+    descriptionEn: 'Edit support contacts, review policies, audit admin actions, and manage the admin team.',
     links: [
-      { href: '#/admin/support', ar: 'تعديل بيانات الدعم', en: 'Edit support contacts', routes: ['admin-support'] },
-      { href: '#/admin/policies', ar: 'مسودات السياسات', en: 'Policy drafts', routes: ['admin-policies'] },
-      { href: '#/admin/audit', ar: 'سجل العمليات', en: 'Audit log', routes: ['admin-audit'] },
-      { href: '#/admin', ar: 'إضافة مسؤول', en: 'Create administrator', routes: ['admin'] },
+      { href: '#/admin/support', ar: 'تعديل بيانات الدعم', en: 'Edit support contacts', routes: ['admin-support'], anyOf: ['support.manage'] },
+      { href: '#/admin/policies', ar: 'مسودات السياسات', en: 'Policy drafts', routes: ['admin-policies'], anyOf: ['support.manage'] },
+      { href: '#/admin/audit', ar: 'سجل العمليات', en: 'Audit log', routes: ['admin-audit'], superAdminOnly: true },
+      { href: '#/admin', ar: 'فريق الإدارة والصلاحيات', en: 'Admin team & roles', routes: ['admin'], superAdminOnly: true },
     ],
   },
   {
@@ -133,7 +154,7 @@ export function AdminWorkspace({
 }): JSX.Element {
   const { lang, t } = useLang();
   const ar = lang === 'ar';
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [accessRequired, setAccessRequired] = useState<boolean>(() => isAdminAccessRequired());
   const [currentHash, setCurrentHash] = useState<string>(() =>
@@ -168,18 +189,25 @@ export function AdminWorkspace({
       setSigningOut(false);
     }
   }
-  const visibleGroups = groups.map((group) => ({
-    ...group,
-    ...(group.id === 'students' && !codingEnabled
-      ? {
-          ar: 'الطلاب',
-          en: 'Students',
-          descriptionAr: 'راجع بيانات الطلاب والاشتراكات.',
-          descriptionEn: 'Review student details and subscriptions.',
-        }
-      : {}),
-    links: group.links.filter((link) => codingEnabled || link.href !== '#/admin/practice'),
-  }));
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      ...(group.id === 'students' && !codingEnabled
+        ? {
+            ar: 'الطلاب',
+            en: 'Students',
+            descriptionAr: 'راجع بيانات الطلاب والاشتراكات.',
+            descriptionEn: 'Review student details and subscriptions.',
+          }
+        : {}),
+      links: group.links.filter((link) => {
+        if (!codingEnabled && link.href === '#/admin/practice') return false;
+        if (link.superAdminOnly) return isSuperAdmin(user);
+        if (link.anyOf && link.anyOf.length > 0) return hasAdminPermission(user, link.anyOf);
+        return true;
+      }),
+    }))
+    .filter((group) => group.links.length > 0);
   const current =
     visibleGroups.find((group) => group.links.some((link) => link.routes.includes(route))) ??
     visibleGroups[0];

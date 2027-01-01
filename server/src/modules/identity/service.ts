@@ -24,6 +24,12 @@ import {
   PASSWORD_MAX_LENGTH,
 } from './validation.js';
 import { hashPassword, needsPasswordRehash, verifyPassword, type Argon2Params } from './password.js';
+import {
+  ADMIN_PERMISSIONS,
+  isValidAdminPreset,
+  normalizeAdminPermissions,
+  type AdminPermission,
+} from './permissions.js';
 import { LOGIN_ACCOUNT_LIMIT, checkRateLimit, rateLimited } from './rateLimit.js';
 import {
   ACCESS_TOKEN_TTL_SEC,
@@ -409,9 +415,15 @@ export async function login(
 
   const user =
     email !== null
-      ? await ctx.prisma.user.findUnique({ where: { email } })
+      ? await ctx.prisma.user.findUnique({
+          where: { email },
+          include: { adminPermissions: { select: { permission: true } } },
+        })
       : phone !== null
-        ? await ctx.prisma.user.findUnique({ where: { phone } })
+        ? await ctx.prisma.user.findUnique({
+            where: { phone },
+            include: { adminPermissions: { select: { permission: true } } },
+          })
         : null;
   const pepper = ctx.auth.argon2.pepper;
   const verified = user
@@ -610,21 +622,93 @@ export interface AdminCreateInput {
   email: unknown;
   phone: unknown;
   password: unknown;
+  isSuperAdmin?: unknown;
+  adminPreset?: unknown;
+  adminTitle?: unknown;
+  permissions?: unknown;
+  mustChangePassword?: unknown;
+  currentPassword?: unknown;
 }
 
-/** Only an authenticated ADMIN reaches here (middleware). The created account
- * is always ADMIN; any client-supplied role is rejected, never trusted. */
+/** Only an authenticated Super Admin reaches here (middleware).
+ * Supports creating either a scoped Sub-Admin (isSuperAdmin=false, >=1 valid permission)
+ * or a full Super Admin (isSuperAdmin=true, requires actor currentPassword confirmation). */
 export async function createAdmin(
   ctx: IdentityContext,
   raw: unknown,
   actorUserId?: string,
 ): Promise<SafeUser> {
-  rejectPrivilegeFields(raw);
-  const body = (typeof raw === 'object' && raw !== null ? raw : {}) as AdminCreateInput;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Request body must be a JSON object.');
+  }
+  const body = raw as AdminCreateInput;
   const displayName = normalizeDisplayName(body.displayName);
   const email = normalizeEmail(body.email);
   const phone = normalizePhone(body.phone);
   const password = validatePassword(body.password);
+
+  const isSuperAdmin = body.isSuperAdmin === undefined ? true : Boolean(body.isSuperAdmin);
+  const mustChangePassword =
+    body.mustChangePassword === undefined ? true : Boolean(body.mustChangePassword);
+
+  let adminTitle: string | null = null;
+  if (body.adminTitle !== undefined && body.adminTitle !== null) {
+    if (typeof body.adminTitle !== 'string') {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid adminTitle.');
+    }
+    const trimmed = body.adminTitle.trim();
+    if (trimmed.length > 80) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'adminTitle is too long.');
+    }
+    adminTitle = trimmed || null;
+  }
+
+  let adminPreset: string;
+  let grantedPermissions: AdminPermission[];
+
+  if (isSuperAdmin) {
+    // Require password confirmation when called by an existing Super Admin API actor.
+    if (actorUserId) {
+      if (
+        typeof body.currentPassword !== 'string' ||
+        body.currentPassword.length === 0 ||
+        body.currentPassword.length > PASSWORD_MAX_LENGTH
+      ) {
+        throw new ApiError(
+          400,
+          'PASSWORD_CONFIRMATION_REQUIRED',
+          'Please confirm your current password to create a super administrator.',
+        );
+      }
+      const actor = await ctx.prisma.user.findUnique({
+        where: { id: actorUserId },
+        select: { role: true, isSuperAdmin: true, disabledAt: true, passwordHash: true },
+      });
+      if (!actor || actor.role !== 'ADMIN' || !actor.isSuperAdmin || actor.disabledAt !== null) {
+        throw new ApiError(403, 'SUPER_ADMIN_REQUIRED', 'Super administrator access is required.');
+      }
+      const matched = await verifyPassword(actor.passwordHash, body.currentPassword, ctx.auth.argon2.pepper);
+      if (!matched) {
+        throw new ApiError(403, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+      }
+    }
+    adminPreset = 'SUPER_ADMIN';
+    grantedPermissions = [...ADMIN_PERMISSIONS];
+  } else {
+    const normalized = normalizeAdminPermissions(body.permissions);
+    if (!normalized || normalized.length === 0) {
+      throw new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'Sub-admin accounts require at least one permission.',
+      );
+    }
+    if (body.adminPreset !== undefined && !isValidAdminPreset(body.adminPreset)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid adminPreset.');
+    }
+    adminPreset = typeof body.adminPreset === 'string' ? body.adminPreset : 'CUSTOM';
+    grantedPermissions = normalized;
+  }
 
   const conflict = await ctx.prisma.user.findFirst({
     where: { OR: [{ email }, { phone }] },
@@ -637,29 +721,63 @@ export async function createAdmin(
   }
   const passwordHash = await hashPassword(password, ctx.auth.argon2);
   try {
-    const created = await ctx.prisma.user.create({
-      data: { email, phone, displayName, passwordHash, role: 'ADMIN' },
+    const created = await ctx.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email,
+          phone,
+          displayName,
+          passwordHash,
+          role: 'ADMIN',
+          isSuperAdmin,
+          adminPreset,
+          adminTitle,
+          mustChangePassword,
+          createdByUserId: actorUserId ?? null,
+        },
+      });
+      if (!isSuperAdmin) {
+        for (const permission of grantedPermissions) {
+          await tx.adminPermissionGrant.create({
+            data: { userId: user.id, permission, grantedByUserId: actorUserId ?? null },
+          });
+        }
+      }
+      return {
+        ...user,
+        adminPermissions: isSuperAdmin
+          ? []
+          : grantedPermissions.map((permission) => ({ permission })),
+      };
     });
     if (ctx.prisma.auditEvent) {
+      const action = isSuperAdmin ? 'ADMIN_USER_CREATED' : 'SUB_ADMIN_CREATED';
       await ctx.prisma.auditEvent
         .create({
           data: {
             actorUserId: actorUserId ?? created.id,
-            action: 'ADMIN_USER_CREATED',
+            action,
             entityType: 'User',
             entityId: created.id,
-            metadata: { role: 'ADMIN' },
+            metadata: {
+              role: 'ADMIN',
+              isSuperAdmin,
+              adminPreset,
+              adminTitle,
+              permissions: grantedPermissions,
+              mustChangePassword,
+            },
           },
         })
         .catch((err) => {
           logAuditWriteFailure(err, {
-            action: 'ADMIN_USER_CREATED',
+            action,
             entityType: 'User',
             entityId: created.id,
           });
         });
     }
-    getLogger().info({ userId: created.id }, 'admin created');
+    getLogger().info({ userId: created.id, isSuperAdmin, adminPreset }, 'admin created');
     return toSafeUser(created);
   } catch (err) {
     const mapped = mapUniqueViolation(err);

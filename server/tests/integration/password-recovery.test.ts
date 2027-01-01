@@ -131,6 +131,8 @@ describe('password recovery (Phase A admin-assisted + Phase B email self-service
         displayName: 'Primary Admin',
         passwordHash: adminHash,
         role: 'ADMIN',
+        isSuperAdmin: true,
+        adminPreset: 'SUPER_ADMIN',
       },
     });
     const a2 = await prisma.user.create({
@@ -140,6 +142,8 @@ describe('password recovery (Phase A admin-assisted + Phase B email self-service
         displayName: 'Second Admin',
         passwordHash: adminHash,
         role: 'ADMIN',
+        isSuperAdmin: true,
+        adminPreset: 'SUPER_ADMIN',
       },
     });
     const s1 = await prisma.user.create({

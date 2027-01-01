@@ -3,6 +3,7 @@ import { usePublicData } from '../../seo/publicData';
 import { alternatePublicHref, publicHref } from '../../seo/paths';
 import { useState } from 'react';
 import { useAuth } from '../../auth';
+import { hasAdminPermission, isSuperAdmin } from '../../features/identity/permissions';
 import { useLang, type Lang } from '../../i18n';
 import { useTheme } from '../../theme';
 import { Container } from '../ui/Card';
@@ -109,28 +110,42 @@ export function Header({
   // Anonymous protected destinations lead through the existing login flow.
   const mobileEntries: { href: string; label: string; icon: Icon; active: boolean }[] = admin
     ? [
-        {
-          href: '#/admin/summary',
-          label: label('نظرة عامة', 'Overview'),
-          icon: 'home',
-          active: route === 'admin-summary',
-        },
-        {
-          href: '#/admin/catalog',
-          label: label('الكورسات', 'Courses'),
-          icon: 'courses',
-          active:
-            route === 'admin-catalog' ||
-            route === 'admin-course' ||
-            route === 'admin-packages' ||
-            route === 'admin-exams',
-        },
-        {
-          href: '#/admin/recharge',
-          label: label('الشحن', 'Recharge'),
-          icon: 'recharge',
-          active: route === 'admin-recharge',
-        },
+        ...(hasAdminPermission(user, 'dashboard.view')
+          ? [{
+              href: '#/admin/summary',
+              label: label('نظرة عامة', 'Overview'),
+              icon: 'home' as const,
+              active: route === 'admin-summary',
+            }]
+          : []),
+        ...(hasAdminPermission(user, ['courses.manage', 'courses.publish_delete'])
+          ? [{
+              href: '#/admin/catalog',
+              label: label('الكورسات', 'Courses'),
+              icon: 'courses' as const,
+              active:
+                route === 'admin-catalog' ||
+                route === 'admin-course' ||
+                route === 'admin-packages' ||
+                route === 'admin-exams',
+            }]
+          : []),
+        ...(hasAdminPermission(user, 'recharge.review')
+          ? [{
+              href: '#/admin/recharge',
+              label: label('الشحن', 'Recharge'),
+              icon: 'recharge' as const,
+              active: route === 'admin-recharge',
+            }]
+          : []),
+        ...(!hasAdminPermission(user, 'recharge.review') && hasAdminPermission(user, 'grading.review')
+          ? [{
+              href: '#/admin/reviews',
+              label: label('المراجعة', 'Reviews'),
+              icon: 'learning' as const,
+              active: route === 'admin-reviews',
+            }]
+          : []),
         {
           href: '#/account',
           label: t.navAccount,
@@ -207,7 +222,11 @@ export function Header({
                   data-testid="header-admin-badge"
                 >
                   <IconShield size={13} />
-                  <span>{label('إدارة', 'Admin')}</span>
+                  <span>
+                    {isSuperAdmin(user)
+                      ? label('مسؤول رئيسي', 'Super Admin')
+                      : user?.adminTitle?.trim() || label('مسؤول فرعي', 'Sub-Admin')}
+                  </span>
                 </span>
               ) : null}
             </div>

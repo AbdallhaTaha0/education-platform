@@ -6,13 +6,14 @@ import { ensureMutable } from '../catalog/courses/service.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import {
   actorId,
-  adminWrite,
+  adminWriteFor,
   reorderCourseSectionsSafely,
   reorderSectionLessonsSafely,
 } from './shared.js';
 
 export function createContentRouter(prisma: PrismaClient): Router {
   const router = Router();
+  const adminWrite = adminWriteFor('courses.manage');
 
   /** Toggle free preview flag on a lesson. */
   router.patch('/admin/ops/lessons/:lessonId/preview', ...adminWrite, async (req, res, next) => {

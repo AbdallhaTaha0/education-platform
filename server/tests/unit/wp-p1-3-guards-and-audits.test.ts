@@ -8,6 +8,7 @@ import { createNotificationRouter } from '../../src/modules/notifications/index.
 import { assessmentRouters } from '../../src/modules/assessments/routes.js';
 import { createLearningModule } from '../../src/modules/learning/index.js';
 import { createAdmin, type IdentityContext } from '../../src/modules/identity/service.js';
+import { hashPassword } from '../../src/modules/identity/password.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
 import { loadConfig } from '../../src/config.js';
 import { InMemoryCache } from '../../src/infra/redis.js';
@@ -100,7 +101,7 @@ function makeSessionPrisma(overrides: Record<string, unknown> = {}) {
         csrfHash: CSRF_HASH,
         revokedAt: null,
         absoluteExpiresAt: new Date(Date.now() + 86_400_000),
-        user: { id: ADMIN_ID, role: 'ADMIN', disabledAt: null, mustChangePassword: false },
+        user: { id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null, mustChangePassword: false },
       })),
     },
     auditEvent: {
@@ -124,7 +125,7 @@ describe('WP-P1-3 write rate limits, audit logs, grant guards & bilingual announ
           csrfHash: CSRF_HASH,
           revokedAt: null,
           absoluteExpiresAt: new Date(Date.now() + 86_400_000),
-          user: { id: ADMIN_ID, role: 'ADMIN', disabledAt: null, mustChangePassword: false },
+          user: { id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null, mustChangePassword: false },
         })),
       },
     });
@@ -175,8 +176,16 @@ describe('WP-P1-3 write rate limits, audit logs, grant guards & bilingual announ
   });
 
   it('audits createAdmin with creating actorUserId', async () => {
+    const actorHash = await hashPassword('ActorPassword!123', { memoryKb: 1024, timeCost: 1, parallelism: 1 });
     const { prisma, auditEvents } = makeSessionPrisma({
+      $transaction: vi.fn(async (fn: (tx: PrismaClient) => Promise<unknown>) => fn(prisma)),
       user: {
+        findUnique: vi.fn(async () => ({
+          role: 'ADMIN',
+          isSuperAdmin: true,
+          disabledAt: null,
+          passwordHash: actorHash,
+        })),
         findFirst: vi.fn(async () => null),
         create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
           id: 'new-admin-id',
@@ -205,6 +214,7 @@ describe('WP-P1-3 write rate limits, audit logs, grant guards & bilingual announ
         email: 'new-admin@fayq.example',
         phone: '+201001234567',
         password: 'StrongPassword!123',
+        currentPassword: 'ActorPassword!123',
       },
       ADMIN_ID,
     );

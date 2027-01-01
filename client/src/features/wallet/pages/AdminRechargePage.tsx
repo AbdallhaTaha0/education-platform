@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useAuth } from '../../../auth';
+import { isSuperAdmin } from '../../identity/permissions';
 import { localizeCode, useLang } from '../../../i18n';
 import { Button } from '../../../components/ui/Button';
 import { Container } from '../../../components/ui/Card';
@@ -39,10 +41,16 @@ const paymentTabs: SectionTab[] = [
 ];
 
 export function AdminRechargePage(): JSX.Element {
+  const { user } = useAuth();
+  const canManagePaymentSettings = isSuperAdmin(user);
   const [paymentTab, setPaymentTab] = useState('review');
   const { t, lang } = useLang();
   const ar = lang === 'ar';
-  const state = useAdminRecharge(paymentTab, setPaymentTab);
+  const visibleTabs = canManagePaymentSettings ? paymentTabs : [paymentTabs[0]];
+  const effectiveTab = canManagePaymentSettings ? paymentTab : 'review';
+  const state = useAdminRecharge(effectiveTab, (next) => {
+    setPaymentTab(canManagePaymentSettings ? next : 'review');
+  });
 
   const channelBadgeLabel = (ch: AdminRechargeRow['channel']): string =>
     ch === 'INSTAPAY' ? t.channelInstapay : ch === 'BANK_TRANSFER' ? t.channelBank : t.channelMobile;
@@ -54,20 +62,24 @@ export function AdminRechargePage(): JSX.Element {
           <PageHeader icon={<IconWallet size={20} />} title={t.adminRechargeTitle} />
           <SectionTabs
             compactMobile
-            tabs={paymentTabs}
-            value={paymentTab}
+            tabs={visibleTabs}
+            value={effectiveTab}
             prefix="admin-payments"
             label={ar ? 'إدارة الشحن وطرق الدفع' : 'Recharge and payment management'}
             disabled={state.busy || state.selected !== null}
-            onChange={setPaymentTab}
+            onChange={(next) => setPaymentTab(canManagePaymentSettings ? next : 'review')}
           />
-          <SectionPanel tab={paymentTabs[1]} prefix="admin-payments" active={paymentTab === 'instapay'}>
-            {paymentTab === 'instapay' ? <InstaPaySettings expanded /> : null}
-          </SectionPanel>
-          <SectionPanel tab={paymentTabs[2]} prefix="admin-payments" active={paymentTab === 'vodafone'}>
-            {paymentTab === 'vodafone' ? <InstaPaySettings method="vodafone-cash" expanded /> : null}
-          </SectionPanel>
-          <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={paymentTab === 'review'}>
+          {canManagePaymentSettings ? (
+            <>
+              <SectionPanel tab={paymentTabs[1]} prefix="admin-payments" active={effectiveTab === 'instapay'}>
+                {effectiveTab === 'instapay' ? <InstaPaySettings expanded /> : null}
+              </SectionPanel>
+              <SectionPanel tab={paymentTabs[2]} prefix="admin-payments" active={effectiveTab === 'vodafone'}>
+                {effectiveTab === 'vodafone' ? <InstaPaySettings method="vodafone-cash" expanded /> : null}
+              </SectionPanel>
+            </>
+          ) : null}
+          <SectionPanel tab={paymentTabs[0]} prefix="admin-payments" active={effectiveTab === 'review'}>
             <AdminRechargeFilters
               search={state.search}
               date={state.date}

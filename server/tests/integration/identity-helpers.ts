@@ -140,7 +140,7 @@ export async function createTestAdmin(
     parallelism: 1,
   });
   const created = await world.prisma.user.create({
-    data: { email, phone, displayName, passwordHash, role: 'ADMIN' },
+    data: { email, phone, displayName, passwordHash, role: 'ADMIN', isSuperAdmin: true, adminPreset: 'SUPER_ADMIN' },
   });
   return { id: created.id, email };
 }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
-import { readGuard, writeGuard } from './guards.js';
+import { readGuardFor, writeGuardFor } from './guards.js';
 import { requestPermanentDeletion } from '../deletion/requestService.js';
 import { getDeletionOperation } from '../deletion/readService.js';
 import { retryDeletionOperation } from '../deletion/reconciler.js';
@@ -28,6 +28,8 @@ function targetOf(
 
 export function createDeletionRouter(ctx: CatalogRouteContext): Router {
   const router = Router();
+  const readGuard = readGuardFor('courses.publish_delete');
+  const writeGuard = writeGuardFor('courses.publish_delete');
 
   router.post(
     '/catalog/courses/:id/delete',

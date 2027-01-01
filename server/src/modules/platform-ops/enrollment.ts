@@ -6,7 +6,7 @@ import { chunkForIn } from '../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { pushLiveSignal } from '../notifications/live-signal.js';
 import { recordSubscriptionGranted } from '../notifications/producers.js';
-import { actorId, adminRead, adminWrite } from './shared.js';
+import { actorId, adminReadFor, adminWriteFor } from './shared.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -55,6 +55,8 @@ async function terminateNoDrmIfNoActiveAccess(
 
 export function createEnrollmentRouter(prisma: PrismaClient): Router {
   const router = Router();
+  const adminRead = adminReadFor('students.enrollments', 'students.view');
+  const adminWrite = adminWriteFor('students.enrollments');
 
   /** Admin list of all subscriptions (including revoked for history) for one student. */
   router.get('/admin/ops/students/:studentId/subscriptions', ...adminRead, async (req, res, next) => {

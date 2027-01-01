@@ -5,10 +5,11 @@ import { withEntityLocks } from '../../../infra/locks-do.js';
 import { lockWallet, postEntry } from '../ledger.js';
 import {
   rateLimit,
-  requireAdmin,
+  requireAdminPermission,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
+  requireSuperAdmin,
 } from '../../identity/middleware.js';
 import { cleanupExpiredProofs } from '../cleanup/service.js';
 import { getProofBytes, getRequestForReview, listRequestsForReview, reviewRequestPage } from '../recharge/queries.js';
@@ -27,16 +28,19 @@ export interface WalletAdminDeps {
   config: ServerConfig;
 }
 
-const readGuard = [requireAuth, requireAdmin];
-const writeGuard = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+const superReadGuard = [requireAuth, requireSuperAdmin];
+const superWriteGuard = [requireOrigin, requireAuth, requireSuperAdmin, requireSessionCsrf];
+const rechargeReadGuard = [requireAuth, requireAdminPermission('recharge.review')];
+const rechargeWriteGuard = [requireOrigin, requireAuth, requireAdminPermission('recharge.review'), requireSessionCsrf];
+const walletAdjustWriteGuard = [requireOrigin, requireAuth, requireAdminPermission('wallet.adjust'), requireSessionCsrf];
 
-/** Admin recharge-review router. Proof bytes never leave this router except to an ADMIN. */
+/** Admin recharge-review router. Proof bytes never leave this router except to an authorized admin. */
 export function createWalletAdminRouter(deps: WalletAdminDeps) {
   const router = Router();
-  router.get('/payment-settings/instapay/qr', ...readGuard, async (_req, res, next) => {
+  router.get('/payment-settings/instapay/qr', ...superReadGuard, async (_req, res, next) => {
     try { const image = await readQr(deps.prisma, true, createStorageClient(deps.config)); res.set({ 'Content-Type': image.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(image.bytes); } catch (error) { next(error); }
   });
-  for (const method of ['post', 'delete'] as const) router[method]('/payment-settings/instapay/qr', ...writeGuard, rateLimit('payment-qr-write', { windowSec: 60, max: 20 }), async (req, res, next) => {
+  for (const method of ['post', 'delete'] as const) router[method]('/payment-settings/instapay/qr', ...superWriteGuard, rateLimit('payment-qr-write', { windowSec: 60, max: 20 }), async (req, res, next) => {
     try {
       if (method === 'post') await saveQr(deps.prisma, req.body); else await removeQr(deps.prisma, req.body);
       await auditBestEffort(deps.prisma, {
@@ -49,10 +53,10 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
       res.set('Cache-Control', 'no-store').json(ok(await getInstaPay(deps.prisma, deps.config.paymentChannels)));
     } catch (error) { next(error); }
   });
-  router.get('/payment-settings/instapay', ...readGuard, async (_req, res, next) => {
+  router.get('/payment-settings/instapay', ...superReadGuard, async (_req, res, next) => {
     try { res.set('Cache-Control', 'no-store').json(ok(await getInstaPay(deps.prisma, deps.config.paymentChannels))); } catch (error) { next(error); }
   });
-  router.put('/payment-settings/instapay', ...writeGuard, rateLimit('admin-payment-settings', { windowSec: 60, max: 30 }), async (req, res, next) => {
+  router.put('/payment-settings/instapay', ...superWriteGuard, rateLimit('admin-payment-settings', { windowSec: 60, max: 30 }), async (req, res, next) => {
     try {
       await saveInstaPay(deps.prisma, req.body);
       await auditBestEffort(deps.prisma, {
@@ -66,10 +70,10 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
     } catch (error) { next(error); }
   });
 
-  router.get('/payment-settings/vodafone-cash', ...readGuard, async (_req, res, next) => {
+  router.get('/payment-settings/vodafone-cash', ...superReadGuard, async (_req, res, next) => {
     try { res.set('Cache-Control', 'no-store').json(ok(await getVodafoneCash(deps.prisma, deps.config.paymentChannels))); } catch (error) { next(error); }
   });
-  router.put('/payment-settings/vodafone-cash', ...writeGuard, rateLimit('admin-payment-settings', { windowSec: 60, max: 30 }), async (req, res, next) => {
+  router.put('/payment-settings/vodafone-cash', ...superWriteGuard, rateLimit('admin-payment-settings', { windowSec: 60, max: 30 }), async (req, res, next) => {
     try {
       const saved = await saveVodafoneCash(deps.prisma, req.body);
       await auditBestEffort(deps.prisma, {
@@ -83,7 +87,7 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
     } catch (error) { next(error); }
   });
 
-  router.get('/recharge-requests', ...readGuard, async (req, res, next) => {
+  router.get('/recharge-requests', ...rechargeReadGuard, async (req, res, next) => {
     try {
       const status = req.query['status'];
       const channel = req.query['channel'];
@@ -109,7 +113,7 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
     }
   });
 
-  router.get('/recharge-requests/:id', ...readGuard, async (req, res, next) => {
+  router.get('/recharge-requests/:id', ...rechargeReadGuard, async (req, res, next) => {
     try {
       const request = await getRequestForReview(deps.prisma, req.params['id'] as string);
       res.set('Cache-Control', 'no-store').json(ok({ request }));
@@ -120,7 +124,7 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
 
   router.post(
     '/recharge-requests/:id/review',
-    ...writeGuard,
+    ...rechargeWriteGuard,
     rateLimit('wallet-recharge-review', { windowSec: 60, max: 30 }),
     async (req, res, next) => {
       try {
@@ -138,7 +142,7 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
     },
   );
 
-  router.get('/recharge-requests/:id/proof', ...readGuard, async (req, res, next) => {
+  router.get('/recharge-requests/:id/proof', ...rechargeReadGuard, async (req, res, next) => {
     try {
       const proof = await getProofBytes(
         deps.prisma,
@@ -160,7 +164,7 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
 
   router.post(
     '/maintenance/proof-cleanup',
-    ...writeGuard,
+    ...superWriteGuard,
     rateLimit('wallet-proof-cleanup', { windowSec: 300, max: 5 }),
     async (req, res, next) => {
       try {
@@ -183,7 +187,7 @@ export function createWalletAdminRouter(deps: WalletAdminDeps) {
 
   router.post(
     '/wallets/:studentId/adjust',
-    ...writeGuard,
+    ...walletAdjustWriteGuard,
     rateLimit('admin-wallet-adjust', { windowSec: 60, max: 30 }),
     async (req, res, next) => {
       try {

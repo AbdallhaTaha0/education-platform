@@ -4,7 +4,16 @@ import { ApiError } from '../identity/errors.js';
 import { rateLimit } from '../identity/middleware.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
 import { auditBestEffort } from '../catalog/audit.js';
-import { actorId, adminRead } from './shared.js';
+import { actorId, adminReadFor } from './shared.js';
+import { hasAdminPermission, type AdminPermission } from '../identity/permissions.js';
+
+const EXPORT_ENTITY_PERMISSIONS: Record<string, readonly AdminPermission[]> = {
+  students: ['students.view', 'students.manage'],
+  'recharge-requests': ['recharge.review'],
+  purchases: ['recharge.review', 'wallet.adjust'],
+  subscriptions: ['students.enrollments', 'students.view'],
+  'course-rosters': ['students.view', 'parent_reports.manage'],
+};
 
 export const CSV_MAX_ROWS = 5000;
 const CSV_CHUNK_SIZE = 250;
@@ -55,13 +64,23 @@ export function createExportsRouter(prisma: PrismaClient): Router {
 
   router.get(
     '/admin/ops/exports/:entity',
-    ...adminRead,
+    ...adminReadFor('exports.download'),
     rateLimit('admin-export-csv', { windowSec: 60, max: 20 }),
     async (req, res, next) => {
       try {
         const entity = String(req.params['entity'] ?? '').trim();
         if (!ALLOWED_ENTITIES.has(entity)) {
           throw new ApiError(404, 'NOT_FOUND', 'Export entity not found.');
+        }
+        if (entity === 'audit-logs') {
+          if (!req.auth?.isSuperAdmin) {
+            throw new ApiError(403, 'SUPER_ADMIN_REQUIRED', 'Super administrator access is required.');
+          }
+        } else {
+          const requiredDomain = EXPORT_ENTITY_PERMISSIONS[entity];
+          if (!requiredDomain || !hasAdminPermission(req.auth, requiredDomain)) {
+            throw new ApiError(403, 'PERMISSION_DENIED', 'You do not have permission to export this entity.');
+          }
         }
 
         const q = typeof req.query['q'] === 'string' ? req.query['q'].trim().slice(0, 100) : '';

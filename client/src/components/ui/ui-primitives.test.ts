@@ -366,13 +366,13 @@ describe('Phase 1 Header and Footer Shell', () => {
     expect(adminArHtml).toContain('site-header--admin');
     expect(adminArHtml).toContain('mobile-dock--admin');
     expect(adminArHtml).toContain('data-testid="header-admin-badge"');
-    expect(adminArHtml).toContain('إدارة');
+    expect(adminArHtml).toContain('مسؤول فرعي');
 
     const adminEnHtml = renderWithProviders(
       createElement(Header, { onSwitch: vi.fn(), route: 'admin-summary' }),
       { lang: 'en' },
     );
-    expect(adminEnHtml).toContain('Admin');
+    expect(adminEnHtml).toContain('Sub-Admin');
   });
 
   it('renders Footer with preserved bilingual FAYQ identity and navigation links', () => {

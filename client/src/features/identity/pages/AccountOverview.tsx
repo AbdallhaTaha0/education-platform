@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { useAuth } from '../../../auth';
+import { getDefaultAdminRoute, hasAdminPermission } from '../permissions';
 import { useLang } from '../../../i18n';
 import { Card, Container } from '../../../components/ui/Card';
 import { Loading, Notice } from '../../../components/ui/Notice';
@@ -80,6 +81,32 @@ export function AccountOverview({ go }: { go: (hash: string) => void }): JSX.Ele
   }
 
   if (user.role === 'ADMIN') {
+    if (!hasAdminPermission(user, 'dashboard.view')) {
+      const nextHref = getDefaultAdminRoute(user);
+      return (
+        <main id="main">
+          <section className="py-10">
+            <Container>
+              <Card tone="admin" className="mx-auto max-w-[640px]">
+                <h2 className="text-lg font-bold text-ink">
+                  {ar ? 'مرحبًا بك في لوحة الإدارة' : 'Welcome to the admin workspace'}
+                </h2>
+                <p className="mt-2 text-sm text-muted">
+                  {ar
+                    ? 'اختر أحد الأقسام المتاحة لك من التبويبات أعلاه أو اضغط للمتابعة.'
+                    : 'Choose one of your permitted sections from the tabs above or continue below.'}
+                </p>
+                <div className="mt-4">
+                  <Button variant="admin" onClick={() => go(nextHref)}>
+                    {ar ? 'فتح القسم المتاح' : 'Open permitted section'}
+                  </Button>
+                </div>
+              </Card>
+            </Container>
+          </section>
+        </main>
+      );
+    }
     return (
       <Suspense
         fallback={

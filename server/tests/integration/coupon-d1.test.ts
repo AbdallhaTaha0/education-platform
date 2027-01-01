@@ -100,6 +100,8 @@ describe('Cloudflare D1 coupons integration (admin CRUD, preview, wallet redempt
           displayName: 'Coupon Admin',
           passwordHash: pwHash,
           role: 'ADMIN',
+          isSuperAdmin: true,
+          adminPreset: 'SUPER_ADMIN',
         },
         {
           email: student1Email,

@@ -5,7 +5,7 @@ import { auditBestEffort } from '../catalog/audit.js';
 import { chunkForIn } from '../../infra/d1-chunk.js';
 import { withEntityLocks } from '../../infra/locks-do.js';
 import { recordSessionAnomalyWarning } from '../notifications/producers.js';
-import { adminRead, adminWrite } from './shared.js';
+import { adminReadFor, adminWriteFor } from './shared.js';
 import {
   ANOMALY_MEDIUM_THRESHOLD,
   NEW_LOGIN_REVOKE_REASON,
@@ -29,6 +29,8 @@ function actorIdOf(req: unknown): string {
 
 export function createSessionAnomalyRouter(prisma: PrismaClient): Router {
   const router = Router();
+  const adminRead = adminReadFor('security.manage');
+  const adminWrite = adminWriteFor('security.manage');
 
   /**
    * Read-only Admin Security Radar surfacing students with high sequential

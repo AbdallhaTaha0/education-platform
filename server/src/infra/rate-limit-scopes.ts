@@ -58,6 +58,14 @@ export const RATE_LIMIT_SCOPE_CLASSIFICATION: Readonly<Record<string, RateLimitS
     backing: 'durable_object',
     reason: 'Privileged admin account status toggle isolated from RL_LOGIN traffic.',
   },
+  'admin-user-permissions': {
+    backing: 'durable_object',
+    reason: 'Privileged admin role/permission update isolated from RL_LOGIN traffic.',
+  },
+  'admin-user-password-reset': {
+    backing: 'durable_object',
+    reason: 'Privileged sub-admin password reset isolated from RL_LOGIN traffic.',
+  },
   'admin-session-revoke': {
     backing: 'durable_object',
     reason: 'Privileged admin session revocation isolated from RL_LOGIN traffic.',

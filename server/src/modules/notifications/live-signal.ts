@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import type { SignalPublisher } from './delivery.js';
+import type { AdminPermission } from '../identity/permissions.js';
 
 type PublisherResolver = () => SignalPublisher | null;
 type SessionRevocationResolver = () => ((userId: string, sessionId: string) => Promise<void>) | null;
@@ -44,19 +45,42 @@ export async function pushLiveSignal(
   }
 }
 
-/** Best-effort instant WebSocket push to all ADMIN accounts (reads only ADMIN user IDs). */
-export async function pushLiveSignalToAdmins(prisma: PrismaClient): Promise<void> {
+/** Find active ADMIN recipients who are Super Admins or hold the required permission. */
+export async function findAdminRecipientIds(
+  prisma: PrismaClient,
+  requiredPermission?: AdminPermission,
+): Promise<string[]> {
+  const admins = await prisma.user.findMany({
+    where: {
+      role: 'ADMIN',
+      disabledAt: null,
+      ...(requiredPermission
+        ? {
+            OR: [
+              { isSuperAdmin: true },
+              { adminPermissions: { some: { permission: requiredPermission } } },
+            ],
+          }
+        : {}),
+    },
+    select: { id: true },
+  });
+  return admins.map((a) => a.id);
+}
+
+/** Best-effort instant WebSocket push to authorized active ADMIN accounts. */
+export async function pushLiveSignalToAdmins(
+  prisma: PrismaClient,
+  requiredPermission?: AdminPermission,
+): Promise<void> {
   const publisher = resolvePublisher();
   if (!publisher) return;
   try {
-    const admins = await prisma.user.findMany({
-      where: { role: 'ADMIN' },
-      select: { id: true },
-    });
+    const adminIds = await findAdminRecipientIds(prisma, requiredPermission);
     const rev = String(Date.now());
     await Promise.all(
-      admins.map((admin) =>
-        publisher(admin.id, rev).catch(() => {
+      adminIds.map((adminId) =>
+        publisher(adminId, rev).catch(() => {
           /* best-effort */
         }),
       ),

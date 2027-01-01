@@ -40,7 +40,9 @@ import { LegalConsentModal } from './features/identity/components/LegalConsentMo
 const AdminPackagesPage = lazy(() => import('./features/academic/AdminPackagesPage').then(module => ({ default: module.AdminPackagesPage })));
 const AdminSummaryPage = lazy(() => import('./features/academic/AdminSummaryPage').then(module => ({ default: module.AdminSummaryPage })));
 const AdminOpsSectionPage = lazy(() => import('./features/academic/AdminOpsPanels').then(module => ({ default: module.AdminOpsSectionPage })));
-const AdminScreen = lazy(() => import('./screens').then(module => ({ default: module.AdminScreen })));
+import { RequireAdminPermission } from './components/ui/RequireAdminPermission';
+import { getDefaultAdminRoute } from './features/identity/permissions';
+const AdminTeamPage = lazy(() => import('./features/identity/pages/AdminTeamPage').then(module => ({ default: module.AdminTeamPage })));
 const LoginScreen = lazy(() => import('./screens').then(module => ({ default: module.LoginScreen })));
 const RegisterScreen = lazy(() => import('./screens').then(module => ({ default: module.RegisterScreen })));
 const ForgotPasswordPage = lazy(() => import('./screens').then(module => ({ default: module.ForgotPasswordPage })));
@@ -177,8 +179,8 @@ function Shell(): JSX.Element {
 
   useEffect(() => {
     if (!redirectFromAuth) return;
-    go(user?.role === 'ADMIN' ? '#/admin/summary' : afterLoginHash(window.location.hash));
-  }, [redirectFromAuth, user?.role, go]);
+    go(user?.role === 'ADMIN' ? getDefaultAdminRoute(user) : afterLoginHash(window.location.hash));
+  }, [redirectFromAuth, user, go]);
 
   return (
     <div id="top" className="site-shell flex min-h-screen flex-col">
@@ -228,11 +230,11 @@ function Shell(): JSX.Element {
         </main>
       ) : (
       <>
-      {route==='admin-students'?<AccountWorkspace route={route}><StudentDirectoryPage/></AccountWorkspace>:null}
+      {route==='admin-students'?<AccountWorkspace route={route}><RequireAdminPermission anyOf={['students.view','students.manage','students.enrollments','parent_reports.manage']}><StudentDirectoryPage/></RequireAdminPermission></AccountWorkspace>:null}
       {route==='support'?<SupportPage/>:null}
       {route==='about'?<AboutPage/>:null}
-      {route==='admin-support'?<AccountWorkspace route={route}><SupportSettings/></AccountWorkspace>:null}
-      {route==='admin-policies'?<AccountWorkspace route={route}><PolicyPage kind={route} review={true}/></AccountWorkspace>:null}
+      {route==='admin-support'?<AccountWorkspace route={route}><RequireAdminPermission anyOf={['support.manage']}><SupportSettings/></RequireAdminPermission></AccountWorkspace>:null}
+      {route==='admin-policies'?<AccountWorkspace route={route}><RequireAdminPermission anyOf={['support.manage']}><PolicyPage kind={route} review={true}/></RequireAdminPermission></AccountWorkspace>:null}
       {['terms','privacy','refunds','delivery'].includes(route)?<PolicyPage kind={route} review={false}/>:null}
       {route==='not-found'?<NotFoundPage/>:null}
       {route === 'home' ? (
@@ -247,14 +249,14 @@ function Shell(): JSX.Element {
           return <OfferPage key={slug} slug={slug} onBack={() => go('#/courses')} />;
         })()
       ) : null}
-      {route === 'admin-catalog' ? <AccountWorkspace route={route}><AdminListPage go={go} /></AccountWorkspace> : null}
-      {route === 'admin-exams' ? <AccountWorkspace route={route}><AdminExamsPage /></AccountWorkspace> : null}
-      {route === 'admin-packages' ? <AccountWorkspace route={route}><AdminPackagesPage /></AccountWorkspace> : null}
-      {route === 'admin-summary' ? <AccountWorkspace route={route}><AdminSummaryPage /></AccountWorkspace> : null}
-      {route === 'admin-analytics' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="analytics" /></AccountWorkspace> : null}
-      {route === 'admin-coupons' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="coupons" /></AccountWorkspace> : null}
-      {route === 'admin-announcements' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="announcements" /></AccountWorkspace> : null}
-      {route === 'admin-audit' ? <AccountWorkspace route={route}><AdminOpsSectionPage section="audit" /></AccountWorkspace> : null}
+      {route === 'admin-catalog' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['courses.manage','courses.publish_delete']}><AdminListPage go={go} /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-exams' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['exams.manage','grading.review']}><AdminExamsPage /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-packages' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['packages.manage']}><AdminPackagesPage /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-summary' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['dashboard.view']}><AdminSummaryPage /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-analytics' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['analytics.view','security.manage']}><AdminOpsSectionPage section="analytics" /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-coupons' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['coupons.manage']}><AdminOpsSectionPage section="coupons" /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-announcements' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['announcements.send']}><AdminOpsSectionPage section="announcements" /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-audit' ? <AccountWorkspace route={route}><RequireAdminPermission superAdminOnly><AdminOpsSectionPage section="audit" /></RequireAdminPermission></AccountWorkspace> : null}
       {route === 'exam-detail' ? (
         (() => {
           const slug = (typeof window !== 'undefined' ? examSlugFromHash() : '') || publicData?.exam?.slug || '';
@@ -270,7 +272,7 @@ function Shell(): JSX.Element {
           return <PackagePage key={pkgId} id={pkgId} />;
         })()
       ) : null}
-      {route === 'admin-course' ? <AccountWorkspace route={route}><AdminDetailPage key={adminCourseIdFromHash()} courseId={adminCourseIdFromHash()} /></AccountWorkspace> : null}
+      {route === 'admin-course' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['courses.manage','courses.publish_delete','grading.review','parent_reports.manage','students.enrollments']}><AdminDetailPage key={adminCourseIdFromHash()} courseId={adminCourseIdFromHash()} /></RequireAdminPermission></AccountWorkspace> : null}
       {route === 'register' ? (
         redirectFromAuth ? (
           <main id="main"><Container><Loading text={t.loading} /></Container></main>
@@ -321,7 +323,9 @@ function Shell(): JSX.Element {
         <AccountWorkspace route={route}>
           <main id="main">
             <section className="py-8">
-              <AdminScreen go={go} />
+              <RequireAdminPermission superAdminOnly>
+                <AdminTeamPage />
+              </RequireAdminPermission>
             </section>
           </main>
         </AccountWorkspace>
@@ -335,8 +339,8 @@ function Shell(): JSX.Element {
       {route === 'purchase' ? (
         <PurchasePage key={planIdFromHash()} planId={planIdFromHash()} go={go} />
       ) : null}
-      {route === 'admin-recharge' ? <AccountWorkspace route={route}><AdminRechargePage /></AccountWorkspace> : null}
-      {route === 'admin-reviews' ? <AccountWorkspace route={route}><AdminPendingReviewsPage /></AccountWorkspace> : null}
+      {route === 'admin-recharge' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['recharge.review']}><AdminRechargePage /></RequireAdminPermission></AccountWorkspace> : null}
+      {route === 'admin-reviews' ? <AccountWorkspace route={route}><RequireAdminPermission anyOf={['grading.review']}><AdminPendingReviewsPage /></RequireAdminPermission></AccountWorkspace> : null}
       {route === 'dashboard' ? (
         <AccountWorkspace route={route}>
           <DashboardPage
@@ -356,9 +360,11 @@ function Shell(): JSX.Element {
       {route === 'notifications' ? <AccountWorkspace route={route}><NotificationsPage /></AccountWorkspace> : null}
       {route === 'admin-practice' && codingEnabled ? (
         <AccountWorkspace route={route}>
-          <Suspense fallback={<main id="main"><Container><Loading text={t.loading} /></Container></main>}>
-            <AdminQuotaPage key={user?.id ?? 'anonymous'} />
-          </Suspense>
+          <RequireAdminPermission anyOf={['students.manage']}>
+            <Suspense fallback={<main id="main"><Container><Loading text={t.loading} /></Container></main>}>
+              <AdminQuotaPage key={user?.id ?? 'anonymous'} />
+            </Suspense>
+          </RequireAdminPermission>
         </AccountWorkspace>
       ) : null}
       {!codingEnabled && ['practice', 'admin-practice'].includes(route) ? <main id="main"><Container><p className="py-10" role="status">{lang === 'ar' ? 'المحرر متوقف مؤقتًا في هذا الإصدار. أعمالك محفوظة؛ الاختبارات متعددة الخيارات متاحة داخل الدروس.' : 'The IDE is temporarily disabled in this version. Your work is preserved; multiple-choice quizzes remain available in lessons.'}</p></Container></main> : null}

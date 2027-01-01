@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
-import { requireAuth, requireOrigin, requireSessionCsrf, requireAdmin, rateLimit } from '../../identity/middleware.js';
+import { requireAuth, requireOrigin, requireSessionCsrf, requireAdminPermission, rateLimit } from '../../identity/middleware.js';
 import { LearningError } from '../errors.js';
 import { asyncRoute, ctxOf, studentOf, type LearningRouteContext } from '../routes/shared.js';
 import { parseMaterialForm } from './multipart.js';
@@ -8,8 +8,8 @@ import { makeContentDisposition } from './validation.js';
 import { uploadResource, deleteResource, getStudentMaterials, getAdminMaterials, getResourceContent, authorizeResourceDownload, type MaterialsDeps } from './service.js';
 import type { Request } from 'express';
 const read = [requireAuth];
-const adminRead = [requireAuth, requireAdmin];
-const write = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+const adminRead = [requireAuth, requireAdminPermission('courses.manage')];
+const write = [requireOrigin, requireAuth, requireAdminPermission('courses.manage'), requireSessionCsrf];
 const readLimit = () => rateLimit('materials-read', { windowSec: 60, max: 300 });
 const writeLimit = () => rateLimit('materials-write', { windowSec: 60, max: 30 });
 function depsOf(req: Request): MaterialsDeps {

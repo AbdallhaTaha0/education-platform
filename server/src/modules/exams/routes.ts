@@ -4,11 +4,12 @@ import type { StorageClient } from '../../infra/storage.js';
 import { ApiError, ok } from '../identity/errors.js';
 import {
   rateLimit,
-  requireAdmin,
+  requireAdminPermission,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
 } from '../identity/middleware.js';
+import { hasAdminPermission } from '../identity/permissions.js';
 import { verifyAccessToken } from '../identity/tokens.js';
 import { ACCESS_COOKIE, parseCookies } from '../identity/cookies.js';
 import { getLogger } from '../../logger.js';
@@ -198,7 +199,7 @@ export function createExamRouters(
       if (!isValidExamStorageKey(storageKey)) {
         throw new ApiError(404, 'NOT_FOUND', 'Image not found.');
       }
-      const isAdmin = req.auth?.role === 'ADMIN';
+      const isAdmin = hasAdminPermission(req.auth, ['exams.manage', 'grading.review']);
       if (!isAdmin) {
         const studentId = requireStudent(req);
         if (!storageKey.startsWith(`exam-essays/${examId}/${studentId}/`)) {
@@ -321,11 +322,15 @@ export function createExamRouters(
   );
 
   // ---- Admin Routes (/admin/exams) ----
-  adminRouter.use(requireAuth, requireAdmin);
+  adminRouter.use(requireAuth);
+  const canExamManage = requireAdminPermission('exams.manage');
+  const canExamRead = requireAdminPermission('exams.manage', 'grading.review');
+  const canExamGrade = requireAdminPermission('grading.review', 'exams.manage');
   const adminWrites = [...writes, rateLimit('admin-exam-write', { windowSec: 60, max: 60 })];
 
   adminRouter.get(
     '/',
+    canExamRead,
     asyncRoute(async (_req, res) => {
       const exams = await adminListExams(db, now());
       res.set('Cache-Control', 'no-store').json(ok({ exams }));
@@ -334,6 +339,7 @@ export function createExamRouters(
 
   adminRouter.post(
     '/import-json',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const parsed = parseExamJsonImport(req.body);
@@ -343,6 +349,7 @@ export function createExamRouters(
 
   adminRouter.post(
     '/',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const exam = await adminSaveExam(db, req.auth!.userId, null, asObject(req.body), now());
@@ -352,6 +359,7 @@ export function createExamRouters(
 
   adminRouter.get(
     '/:id',
+    canExamRead,
     asyncRoute(async (req, res) => {
       const exam = await adminGetExam(db, uuid(req.params.id), now());
       res.set('Cache-Control', 'no-store').json(ok({ exam }));
@@ -360,6 +368,7 @@ export function createExamRouters(
 
   adminRouter.put(
     '/:id',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const exam = await adminSaveExam(db, req.auth!.userId, uuid(req.params.id), asObject(req.body), now());
@@ -369,6 +378,7 @@ export function createExamRouters(
 
   adminRouter.delete(
     '/:id',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const out = await adminDeleteExam(db, req.auth!.userId, uuid(req.params.id));
@@ -378,6 +388,7 @@ export function createExamRouters(
 
   adminRouter.post(
     '/:id/publish',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const exam = await adminPublishExam(db, req.auth!.userId, uuid(req.params.id), 'PUBLISH', now());
@@ -387,6 +398,7 @@ export function createExamRouters(
 
   adminRouter.post(
     '/:id/archive',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const exam = await adminPublishExam(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE', now());
@@ -396,6 +408,7 @@ export function createExamRouters(
 
   adminRouter.patch(
     '/:id/leaderboard',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const exam = await adminToggleLeaderboard(
@@ -411,6 +424,7 @@ export function createExamRouters(
 
   adminRouter.post(
     '/:id/cover',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const out = await uploadExamCover(db, storage, req.auth!.userId, uuid(req.params.id), asObject(req.body));
@@ -420,6 +434,7 @@ export function createExamRouters(
 
   adminRouter.post(
     '/:id/question-image',
+    canExamManage,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const ref = await uploadExamQuestionImage(db, storage, uuid(req.params.id), asObject(req.body));
@@ -429,6 +444,7 @@ export function createExamRouters(
 
   adminRouter.get(
     '/:id/leaderboard',
+    canExamRead,
     asyncRoute(async (req, res) => {
       const leaderboard = await getExamLeaderboard(db, uuid(req.params.id), now(), { isAdmin: true });
       res.set('Cache-Control', 'no-store').json(ok({ leaderboard }));
@@ -437,6 +453,7 @@ export function createExamRouters(
 
   adminRouter.get(
     '/:id/attempts',
+    canExamGrade,
     asyncRoute(async (req, res) => {
       const state = typeof req.query.state === 'string' ? req.query.state : undefined;
       const data = await adminListExamAttempts(db, uuid(req.params.id), now(), state);
@@ -446,6 +463,7 @@ export function createExamRouters(
 
   adminRouter.get(
     '/:id/attempts/:attemptId',
+    canExamGrade,
     asyncRoute(async (req, res) => {
       const attempt = await adminGetExamAttemptDetail(
         db,
@@ -458,6 +476,7 @@ export function createExamRouters(
 
   adminRouter.post(
     '/:id/attempts/:attemptId/review',
+    canExamGrade,
     ...adminWrites,
     asyncRoute(async (req, res) => {
       const attempt = await adminReviewExamAttempt(
@@ -474,6 +493,7 @@ export function createExamRouters(
 
   adminRouter.get(
     '/:id/export.csv',
+    canExamManage,
     rateLimit('admin-export-csv', { windowSec: 60, max: 20 }),
     asyncRoute(async (req, res) => {
       const { attempts, truncated } = await adminExportExamAttempts(db, uuid(req.params.id), now());

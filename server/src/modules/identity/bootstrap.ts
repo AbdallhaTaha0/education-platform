@@ -31,10 +31,10 @@ export async function bootstrapReleaseAdmins(
       new Set(normalized.map((input) => input.phone)).size !== 3) {
     throw new Error('Distinct identities required');
   }
-  const records: Array<{ displayName: string; email: string; phone: string; passwordHash: string; role: 'ADMIN' }> = [];
+  const records: Array<{ displayName: string; email: string; phone: string; passwordHash: string; role: 'ADMIN'; isSuperAdmin: boolean; adminPreset: string }> = [];
   for (const input of normalized) {
     const { password, ...identity } = input;
-    records.push({ ...identity, passwordHash: await hashPassword(password, deps.argon2), role: 'ADMIN' as const });
+    records.push({ ...identity, passwordHash: await hashPassword(password, deps.argon2), role: 'ADMIN' as const, isSuperAdmin: true, adminPreset: 'SUPER_ADMIN' });
   }
   await withEntityLocks(['bootstrap:global'], async () => {
     await deps.prisma.$transaction(async (tx) => {
@@ -78,7 +78,7 @@ export async function bootstrapFirstAdmin(
         throw new ApiError(409, 'ADMIN_EXISTS', 'An admin already exists.');
       }
       const created = await tx.user.create({
-        data: { email, phone, displayName, passwordHash, role: 'ADMIN' },
+        data: { email, phone, displayName, passwordHash, role: 'ADMIN', isSuperAdmin: true, adminPreset: 'SUPER_ADMIN' },
       });
       return toSafeUser(created);
     }),

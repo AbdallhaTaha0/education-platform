@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ok } from '../../identity/errors.js';
-import { limit, readGuard, writeGuard } from './guards.js';
+import { limit, readGuardFor, writeGuardFor } from './guards.js';
 import {
   createCourse,
   getCourseAdmin,
@@ -18,14 +18,26 @@ import { createStorageClient } from '../../../infra/storage.js';
 
 export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
   const router = Router();
-  router.get('/catalog/courses/:id/cover', [...readGuard], asyncRoute(async (req, res) => {
+  const courseReadGuard = readGuardFor(
+    'courses.manage',
+    'courses.publish_delete',
+    'grading.review',
+    'parent_reports.manage',
+    'students.enrollments',
+    'packages.manage',
+  );
+  const courseManageWriteGuard = writeGuardFor('courses.manage');
+  const courseLifecycleReadGuard = readGuardFor('courses.publish_delete', 'courses.manage');
+  const courseLifecycleWriteGuard = writeGuardFor('courses.publish_delete');
+
+  router.get('/catalog/courses/:id/cover', [...courseReadGuard], asyncRoute(async (req, res) => {
     const image = await readCourseCover(ctx.prisma, req.params.id, true, createStorageClient(ctx.config));
     res.set({ 'Content-Type': image.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(Buffer.from(image.bytes));
   }));
 
   router.get(
     '/catalog/courses',
-    [...readGuard],
+    [...courseReadGuard],
     asyncRoute(async (req, res) => {
       const paging = parseListPage(req.query);
       if (paging) {
@@ -38,7 +50,7 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
 
   router.post(
     '/catalog/courses',
-    [...writeGuard, limit()],
+    [...courseManageWriteGuard, limit()],
     asyncRoute(async (req, res) => {
       const created = await createCourse(ctx.prisma, authOf(req).userId, req.body);
       res.status(201).json(ok({ course: created }));
@@ -47,7 +59,7 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
 
   router.get(
     '/catalog/courses/:id',
-    [...readGuard],
+    [...courseReadGuard],
     asyncRoute(async (req, res) => {
       const course = await getCourseAdmin(ctx.prisma, req.params['id'] as string);
       res.status(200).json(ok({ course }));
@@ -56,7 +68,7 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
 
   router.patch(
     '/catalog/courses/:id',
-    [...writeGuard],
+    [...courseManageWriteGuard],
     asyncRoute(async (req, res) => {
       const updated = await updateCourse(
         ctx.prisma,
@@ -70,7 +82,7 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
 
   router.get(
     '/catalog/courses/:id/lifecycle-actions',
-    [...readGuard],
+    [...courseLifecycleReadGuard],
     asyncRoute(async (req, res) => {
       const course = await getCourseAdmin(ctx.prisma, req.params['id'] as string);
       const actions = availableLifecycleActions(course.status);
@@ -80,7 +92,7 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
 
   router.post(
     '/catalog/courses/:id/transitions',
-    [...writeGuard],
+    [...courseLifecycleWriteGuard],
     asyncRoute(async (req, res) => {
       const body = req.body as { to?: unknown };
       const updated = await requestTransition(
@@ -95,7 +107,7 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
 
   router.post(
     '/catalog/courses/:id/archive',
-    [...writeGuard],
+    [...courseLifecycleWriteGuard],
     asyncRoute(async (req, res) => {
       const updated = await archiveCourse(
         ctx.prisma,
@@ -108,7 +120,7 @@ export function createCourseAdminRouter(ctx: CatalogRouteContext): Router {
 
   router.post(
     '/catalog/courses/:id/unarchive',
-    [...writeGuard],
+    [...courseLifecycleWriteGuard],
     asyncRoute(async (req, res) => {
       const updated = await unarchiveCourse(
         ctx.prisma,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from '../../auth';
+import { useAuth, apiFetch } from '../../auth';
 import { useLang } from '../../i18n';
+import { hasAdminPermission, isSuperAdmin, type AdminPermission } from '../../features/identity/permissions';
 import { IconSearch } from './Icons';
 import { useModalKeyboard } from './useModalKeyboard';
 
@@ -9,6 +10,8 @@ interface CommandItem {
   label: string;
   group: string;
   href: string;
+  superAdminOnly?: boolean;
+  anyOf?: readonly AdminPermission[];
 }
 
 interface StudentHit {
@@ -18,6 +21,7 @@ interface StudentHit {
 }
 
 export function AdminCommandPalette(): JSX.Element | null {
+  const { user } = useAuth();
   const { lang } = useLang();
   const ar = lang === 'ar';
   const [open, setOpen] = useState(false);
@@ -27,24 +31,31 @@ export function AdminCommandPalette(): JSX.Element | null {
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalKeyboard(open, () => setOpen(false), dialogRef);
+  const canSearchStudents = hasAdminPermission(user, ['students.view', 'students.manage', 'students.enrollments', 'parent_reports.manage']);
 
-  const routes = useMemo<CommandItem[]>(
-    () => [
-      { id: 'sum', label: ar ? 'نظرة عامة (الملخص)' : 'Summary', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/summary' },
-      { id: 'stu', label: ar ? 'دليل الطلاب' : 'Students directory', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/students' },
-      { id: 'rch', label: ar ? 'طلبات الشحن والتحويلات' : 'Recharge requests', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/recharge' },
-      { id: 'rev', label: ar ? 'واجبات بانتظار المراجعة' : 'Pending homework reviews', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/reviews' },
-      { id: 'crs', label: ar ? 'إدارة الكورسات' : 'Manage courses', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/catalog' },
-      { id: 'pkg', label: ar ? 'باقات الشهور' : 'Monthly packages', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/packages' },
-      { id: 'cpn', label: ar ? 'كوبونات الخصم' : 'Discount coupons', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/coupons' },
-      { id: 'ann', label: ar ? 'إرسال إعلان جماعي' : 'Broadcast announcement', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/announcements' },
-      { id: 'anl', label: ar ? 'الإحصائيات والتصدير' : 'Analytics & exports', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics' },
-      { id: 'sec', label: ar ? 'رادار مشاركة الحسابات والأمان' : 'Account-sharing security radar', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics?tab=security' },
-      { id: 'rsk', label: ar ? 'رادار الطلاب المعرّضين للانقطاع' : 'At-risk student radar', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics?tab=at-risk' },
-      { id: 'aud', label: ar ? 'سجل التدقيق' : 'Audit log', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/audit' },
-    ],
-    [ar],
-  );
+  const routes = useMemo<CommandItem[]>(() => {
+    const all: CommandItem[] = [
+      { id: 'sum', label: ar ? 'نظرة عامة (الملخص)' : 'Summary', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/summary', anyOf: ['dashboard.view'] },
+      { id: 'stu', label: ar ? 'دليل الطلاب' : 'Students directory', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/students', anyOf: ['students.view', 'students.manage', 'students.enrollments', 'parent_reports.manage'] },
+      { id: 'rch', label: ar ? 'طلبات الشحن والتحويلات' : 'Recharge requests', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/recharge', anyOf: ['recharge.review'] },
+      { id: 'rev', label: ar ? 'واجبات بانتظار المراجعة' : 'Pending homework reviews', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/reviews', anyOf: ['grading.review'] },
+      { id: 'crs', label: ar ? 'إدارة الكورسات' : 'Manage courses', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/catalog', anyOf: ['courses.manage', 'courses.publish_delete'] },
+      { id: 'exm', label: ar ? 'الامتحانات الشاملة' : 'Comprehensive exams', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/exams', anyOf: ['exams.manage', 'grading.review'] },
+      { id: 'pkg', label: ar ? 'باقات الشهور' : 'Monthly packages', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/packages', anyOf: ['packages.manage'] },
+      { id: 'cpn', label: ar ? 'كوبونات الخصم' : 'Discount coupons', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/coupons', anyOf: ['coupons.manage'] },
+      { id: 'ann', label: ar ? 'إرسال إعلان جماعي' : 'Broadcast announcement', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/announcements', anyOf: ['announcements.send'] },
+      { id: 'anl', label: ar ? 'الإحصائيات والتصدير' : 'Analytics & exports', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics', anyOf: ['analytics.view'] },
+      { id: 'sec', label: ar ? 'رادار مشاركة الحسابات والأمان' : 'Account-sharing security radar', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics?tab=security', anyOf: ['security.manage'] },
+      { id: 'rsk', label: ar ? 'رادار الطلاب المعرّضين للانقطاع' : 'At-risk student radar', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/analytics?tab=at-risk', anyOf: ['analytics.view'] },
+      { id: 'aud', label: ar ? 'سجل التدقيق' : 'Audit log', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin/audit', superAdminOnly: true },
+      { id: 'team', label: ar ? 'فريق الإدارة والصلاحيات' : 'Admin team & permissions', group: ar ? 'صفحات الإدارة' : 'Admin pages', href: '#/admin', superAdminOnly: true },
+    ];
+    return all.filter((item) =>
+      item.superAdminOnly
+        ? isSuperAdmin(user)
+        : !item.anyOf || hasAdminPermission(user, item.anyOf),
+    );
+  }, [ar, user]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -69,7 +80,10 @@ export function AdminCommandPalette(): JSX.Element | null {
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !canSearchStudents) {
+      setStudents([]);
+      return;
+    }
     const q = query.trim();
     if (q.length < 2) {
       setStudents([]);
@@ -92,7 +106,7 @@ export function AdminCommandPalette(): JSX.Element | null {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [open, query]);
+  }, [open, query, canSearchStudents]);
 
   if (!open) return null;
 

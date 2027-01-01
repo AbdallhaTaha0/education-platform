@@ -4,12 +4,14 @@ import { createStorageClient } from '../../../infra/storage.js';
 import { readPackageCover } from '../courses/cover.js';
 import { deletePackage, listPackages, listPackagesPage, savePackage } from '../packages.js';
 import type { CatalogRouteContext } from '../types.js';
-import { readGuard, writeGuard, limit } from './guards.js';
+import { readGuardFor, writeGuardFor, limit } from './guards.js';
 import { asyncRoute, authOf } from './shared.js';
 import { parseListPage } from '../../../list-pagination.js';
 
 export function createPackageAdminRouter(ctx: CatalogRouteContext) {
   const router = Router();
+  const readGuard = readGuardFor('packages.manage');
+  const writeGuard = writeGuardFor('packages.manage');
   router.get(
     '/catalog/packages/:id/cover',
     [...readGuard],

@@ -78,6 +78,8 @@ describe('Session Anomaly Radar + Admin Alerts (D1 Integration)', () => {
           displayName: 'Admin One',
           passwordHash: passHash,
           role: 'ADMIN',
+          isSuperAdmin: true,
+          adminPreset: 'SUPER_ADMIN',
         },
         {
           id: studentId,

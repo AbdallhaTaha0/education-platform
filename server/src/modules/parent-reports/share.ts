@@ -4,7 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import { ApiError, ok } from '../identity/errors.js';
 import {
   rateLimit,
-  requireAdmin,
+  requireAdminPermission,
   requireAuth,
   requireOrigin,
   requireSessionCsrf,
@@ -28,8 +28,8 @@ function assertUuid(value: unknown, field: string): string {
 
 /** Admin endpoints for creating, listing, and revoking shareable parent progress links. */
 export function mountParentReportShareAdminRoutes(router: Router, prisma: PrismaClient): void {
-  const readGuard = [requireAuth, requireAdmin];
-  const writeGuard = [requireOrigin, requireAuth, requireAdmin, requireSessionCsrf];
+  const readGuard = [requireAuth, requireAdminPermission('parent_reports.manage')];
+  const writeGuard = [requireOrigin, requireAuth, requireAdminPermission('parent_reports.manage'), requireSessionCsrf];
 
   router.get('/students/:studentId/parent-report-links', ...readGuard, async (req, res, next) => {
     try {

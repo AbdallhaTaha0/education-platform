@@ -91,7 +91,7 @@ function makeBasePrisma(overrides: Record<string, unknown> = {}) {
         csrfHash: CSRF_HASH,
         revokedAt: null,
         absoluteExpiresAt: new Date(Date.now() + 86_400_000),
-        user: { id: ADMIN_ID, role: 'ADMIN', disabledAt: null, mustChangePassword: false },
+        user: { id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null, mustChangePassword: false },
       })),
       findMany: vi.fn(async () => []),
       count: vi.fn(async () => 1),
@@ -279,26 +279,26 @@ describe('WP-P2-1: Read-only wallet inspection (OD-2=A)', () => {
 });
 
 describe('WP-P2-1: Admin lifecycle & last-active-admin guard (OD-10=A)', () => {
-  it('blocks freezing and self-freezing the last active ADMIN with 409 LAST_ADMIN_PROTECTED', async () => {
+  it('blocks freezing and self-freezing the last active ADMIN with 409 LAST_SUPER_ADMIN_PROTECTED / CANNOT_MODIFY_SELF', async () => {
     const { prisma } = makeBasePrisma({
       user: {
-        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', disabledAt: null })),
+        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null })),
         count: vi.fn(async () => 1),
       },
     });
     const { ctx } = makeAdminApp(prisma);
     await expect(
       setAdminAccountStatus(ctx, ADMIN_2_ID, ADMIN_ID, { disabled: true, reason: 'Oops' }),
-    ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN_PROTECTED' });
+    ).rejects.toMatchObject({ status: 409, code: 'LAST_SUPER_ADMIN_PROTECTED' });
     await expect(
       setAdminAccountStatus(ctx, ADMIN_ID, ADMIN_ID, { disabled: true }),
-    ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN_PROTECTED' });
+    ).rejects.toMatchObject({ status: 409, code: 'CANNOT_MODIFY_SELF' });
   });
 
-  it('blocks revoking the last active session of the last active ADMIN with 409 LAST_ADMIN_PROTECTED', async () => {
+  it('blocks revoking the last active session of the last active ADMIN with 409 LAST_SUPER_ADMIN_PROTECTED', async () => {
     const { prisma } = makeBasePrisma({
       user: {
-        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN' })),
+        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true })),
         count: vi.fn(async () => 1),
       },
       authSession: {
@@ -314,7 +314,7 @@ describe('WP-P2-1: Admin lifecycle & last-active-admin guard (OD-10=A)', () => {
     const { ctx } = makeAdminApp(prisma);
     await expect(
       revokeUserSession(ctx, ADMIN_2_ID, ADMIN_ID, SESSION_2_ID),
-    ).rejects.toMatchObject({ status: 409, code: 'LAST_ADMIN_PROTECTED' });
+    ).rejects.toMatchObject({ status: 409, code: 'LAST_SUPER_ADMIN_PROTECTED' });
   });
 
   it('lists admins with active session metadata only (no secrets)', async () => {
@@ -328,6 +328,11 @@ describe('WP-P2-1: Admin lifecycle & last-active-admin guard (OD-10=A)', () => {
             email: 'root@fayq.example',
             phone: '+201000000001',
             role: 'ADMIN',
+            isSuperAdmin: true,
+            adminPreset: 'SUPER_ADMIN',
+            adminTitle: null,
+            createdByUserId: null,
+            adminPermissions: [],
             createdAt: now,
             disabledAt: null,
             disabledReason: null,
@@ -405,7 +410,7 @@ describe('WP-P2-1: Audit G9 unknown-actor fix, cursor pagination & filters', () 
         findUnique: vi.fn(async () => null),
       },
       user: {
-        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', disabledAt: null })),
+        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null })),
         findMany: vi.fn(async () => []),
       },
     });
@@ -479,7 +484,7 @@ describe('WP-P2-1: Analytics date range & CSV exports formula-injection escaping
       subscription: { groupBy },
       rechargeRequest: { count: vi.fn(async () => 0) },
       user: {
-        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', disabledAt: null })),
+        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null })),
         count: vi.fn(async ({ where }: { where?: { createdAt?: unknown } }) => (where?.createdAt ? 4 : 20)),
       },
       lessonProgress: {
@@ -522,7 +527,7 @@ describe('WP-P2-1: Analytics date range & CSV exports formula-injection escaping
     const now = new Date('2026-05-01T00:00:00Z');
     const { prisma } = makeBasePrisma({
       user: {
-        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', disabledAt: null })),
+        findUnique: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', isSuperAdmin: true, disabledAt: null })),
         findMany: vi.fn(async () => [
           {
             id: STUDENT_ID,

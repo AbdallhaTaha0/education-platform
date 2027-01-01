@@ -2,7 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import type { PrismaClient } from '@prisma/client';
 import type { StorageClient } from '../../infra/storage.js';
 import { ApiError, ok } from '../identity/errors.js';
-import { rateLimit, requireAuth, requireAdmin, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
+import { rateLimit, requireAdmin, requireAuth, requireAdminPermission, requireOrigin, requireSessionCsrf } from '../identity/middleware.js';
 import { resolveCourse } from '../learning/access/service.js';
 import { assertLessonUnlocked } from './progression.js';
 import { key, object, files, invalid, answers, ideMode, type Content } from './contracts.js';
@@ -33,6 +33,7 @@ import { getLogger } from '../../logger.js';
 import { parseListPage, pageInfo } from '../../list-pagination.js';
 import { requestPreparation, preparationStatus } from './preparation.js';
 import { codingIdeEnabled, availableWithoutIde, requireCodingIde, requireAvailableAssessment } from './availability.js';
+import { hasAdminPermission } from '../identity/permissions.js';
 
 const uuid = (v: unknown): string => { if (typeof v !== 'string' || !/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(v)) return invalid(); return v; };
 const asyncRoute = (f: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction): void => {
@@ -64,6 +65,10 @@ async function fetchEssayImage(storage: StorageClient, storageKey: string) {
 export function assessmentRouters(db: PrismaClient, now: () => number = Date.now, storage?: StorageClient | null) {
   const r = Router(); const admin = Router();
   r.use(requireAuth); admin.use(requireAuth, requireAdmin);
+  const canQuota = requireAdminPermission('students.manage');
+  const canCourseAssessmentsRead = requireAdminPermission('courses.manage', 'grading.review');
+  const canCourseAssessmentsWrite = requireAdminPermission('courses.manage');
+  const canGrading = requireAdminPermission('grading.review');
   const codingOnly = (_req: Request, _res: Response, next: NextFunction): void => { try { requireCodingIde(); next(); } catch (e) { next(e); } };
   r.use(['/practice', '/python'], codingOnly);
   admin.use(['/students', '/:id/prepare', '/:id/preparation'], codingOnly);
@@ -83,7 +88,8 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.json(ok(await saveDraft(db, id, context, files(b.content), b.revision)));
   }));
   r.post('/python/run', ...writes, asyncRoute(async (req, res) => {
-    res.status(202).json(ok(await requestPythonRun(db, req.auth!.userId, req.auth!.role, req.body, now())));
+    const canAdminPreview = hasAdminPermission(req.auth, ['courses.manage', 'grading.review']);
+    res.status(202).json(ok(await requestPythonRun(db, req.auth!.userId, req.auth!.role, req.body, now(), canAdminPreview)));
   }));
   r.get('/python/runs/:id', asyncRoute(async (req, res) => {
     const job = await db.pythonRun.findFirst({ where: { id: uuid(req.params.id), userId: req.auth!.userId }, select: { id: true, state: true, output: true, error: true } });
@@ -269,47 +275,47 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
   }));
   r.post('/:id/submit', ...writes, rateLimit('assessment-submit', { windowSec: 60, max: 20 }), asyncRoute(async (req, res) => { res.status(202).json(ok(await submitAssessment(db, student(req), uuid(req.params.id), object(req.body), now(), storage))); }));
 
-  admin.get('/students', asyncRoute(async (req, res) => {
+  admin.get('/students', canQuota, asyncRoute(async (req, res) => {
     const search = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
     const where = { role: 'STUDENT' as const, ...(search ? { OR: [{ email: { contains: search } }, { displayName: { contains: search } }, { phone: { contains: search } }] } : {}) }, input = parseListPage(req.query);
     const pagination = input ? pageInfo(input, await db.user.count({ where })) : undefined;
     const users = await db.user.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: pagination?.pageSize ?? 30, skip: pagination ? (pagination.page - 1) * pagination.pageSize : 0, select: { id: true, displayName: true, email: true } });
     res.set('Cache-Control', 'no-store').json(ok({ students: users, ...(pagination ? { pagination } : {}) }));
   }));
-  admin.get('/students/:studentId/quota', asyncRoute(async (req, res) => {
+  admin.get('/students/:studentId/quota', canQuota, asyncRoute(async (req, res) => {
     const id = uuid(req.params.studentId); if (!await db.user.findFirst({ where: { id, role: 'STUDENT' } })) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
     res.json(ok(await readQuota(db, id, now())));
   }));
   const adminWrites = [...writes, rateLimit('admin-assessment-write', { windowSec: 60, max: 60 })];
-  admin.post('/students/:studentId/quota', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.post('/students/:studentId/quota', canQuota, ...adminWrites, asyncRoute(async (req, res) => {
     const b = object(req.body); if (b.action !== 'LIMIT' && b.action !== 'RESET') return invalid();
     if (b.action === 'LIMIT' && b.limit !== null && typeof b.limit !== 'number') return invalid();
     res.json(ok(await adjustQuota(db, req.auth!.userId, uuid(req.params.studentId), b.action, b.action === 'LIMIT' ? b.limit as number | null : null, now(), key(b.idempotencyKey))));
   }));
-  admin.get('/lessons/:lessonId', asyncRoute(async (req, res) => {
+  admin.get('/lessons/:lessonId', canCourseAssessmentsRead, asyncRoute(async (req, res) => {
     const id = uuid(req.params.lessonId); await adminLesson(db, id);
     res.json(ok({ assessments: await db.assessment.findMany({ where: { lessonId: id }, orderBy: { createdAt: 'asc' } }) }));
   }));
-  admin.post('/lessons/:lessonId', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.post('/lessons/:lessonId', canCourseAssessmentsWrite, ...adminWrites, asyncRoute(async (req, res) => {
     res.status(201).json(ok(await saveAssessment(db, req.auth!.userId, uuid(req.params.lessonId), null, object(req.body))));
   }));
-  admin.post('/lessons/:lessonId/import-json', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.post('/lessons/:lessonId/import-json', canCourseAssessmentsWrite, ...adminWrites, asyncRoute(async (req, res) => {
     const imported = parseAssessmentJsonImport(req.body);
     res.status(201).json(ok(await saveAssessment(db, req.auth!.userId, uuid(req.params.lessonId), null, { ...imported })));
   }));
-  admin.put('/:id', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.put('/:id', canCourseAssessmentsWrite, ...adminWrites, asyncRoute(async (req, res) => {
     const id = uuid(req.params.id); const a = await db.assessment.findUnique({ where: { id } }); if (!a) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
     res.json(ok(await saveAssessment(db, req.auth!.userId, a.lessonId, id, object(req.body))));
   }));
-  admin.post('/:id/publish', ...adminWrites, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'PUBLISH'))); }));
-  admin.post('/:id/prepare', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.post('/:id/publish', canCourseAssessmentsWrite, ...adminWrites, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'PUBLISH'))); }));
+  admin.post('/:id/prepare', canCourseAssessmentsWrite, ...adminWrites, asyncRoute(async (req, res) => {
     const id = uuid(req.params.id); const a = await db.assessment.findUnique({ where: { id } }); if (!a) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
     await adminLesson(db, a.lessonId);
     res.status(202).json(ok(await requestPreparation(db, req.auth!.userId, id)));
   }));
-  admin.get('/:id/preparation', asyncRoute(async (req, res) => { res.json(ok(await preparationStatus(db, uuid(req.params.id)))); }));
-  admin.post('/:id/archive', ...adminWrites, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE'))); }));
-  admin.get('/pending-reviews', asyncRoute(async (req, res) => {
+  admin.get('/:id/preparation', canCourseAssessmentsRead, asyncRoute(async (req, res) => { res.json(ok(await preparationStatus(db, uuid(req.params.id)))); }));
+  admin.post('/:id/archive', canCourseAssessmentsWrite, ...adminWrites, asyncRoute(async (req, res) => { res.json(ok(await publishAssessment(db, req.auth!.userId, uuid(req.params.id), 'ARCHIVE'))); }));
+  admin.get('/pending-reviews', canGrading, asyncRoute(async (req, res) => {
     const nowMs = now();
     const courseId =
       typeof req.query.courseId === 'string' && req.query.courseId.trim()
@@ -410,7 +416,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     });
     res.set('Cache-Control', 'no-store').json(ok({ reviews, ...(pagination ? { pagination } : {}) }));
   }));
-  admin.get('/:id/submissions', asyncRoute(async (req, res) => {
+  admin.get('/:id/submissions', canGrading, asyncRoute(async (req, res) => {
     const nowMs = now();
     const assessmentId = uuid(req.params.id);
     if (!await db.assessment.findUnique({ where: { id: assessmentId }, select: { id: true } })) throw new ApiError(404, 'NOT_FOUND', 'Assessment not found.');
@@ -446,7 +452,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     }));
     res.json(ok({ submissions, nextCursor: rows.length > limit ? submissions.at(-1)!.id : null }));
   }));
-  admin.get('/:id/submissions/:submissionId', asyncRoute(async (req, res) => {
+  admin.get('/:id/submissions/:submissionId', canGrading, asyncRoute(async (req, res) => {
     const nowMs = now();
     const found = await db.assessmentSubmission.findFirst({
       where: { id: uuid(req.params.submissionId), assessmentId: uuid(req.params.id) },
@@ -479,7 +485,7 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
       version: found.version,
     }));
   }));
-  admin.get('/:id/submissions/:submissionId/images/:questionId', asyncRoute(async (req, res) => {
+  admin.get('/:id/submissions/:submissionId/images/:questionId', canGrading, asyncRoute(async (req, res) => {
     if (!storage) throw new ApiError(503, 'STORAGE_UNCONFIGURED', 'Image storage is not configured.');
     const found = await db.assessmentSubmission.findFirst({ where: { id: uuid(req.params.submissionId), assessmentId: uuid(req.params.id) }, select: { answers: true } });
     if (!found) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
@@ -493,14 +499,14 @@ export function assessmentRouters(db: PrismaClient, now: () => number = Date.now
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(obj.body));
   }));
-  admin.post('/:id/submissions/:submissionId/claim', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.post('/:id/submissions/:submissionId/claim', canGrading, ...adminWrites, asyncRoute(async (req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
     res.json(ok(await claimSubmissionReview(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), body, now())));
   }));
-  admin.delete('/:id/submissions/:submissionId/claim', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.delete('/:id/submissions/:submissionId/claim', canGrading, ...adminWrites, asyncRoute(async (req, res) => {
     res.json(ok(await releaseSubmissionReviewClaim(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId))));
   }));
-  admin.post('/:id/submissions/:submissionId/review', ...adminWrites, asyncRoute(async (req, res) => {
+  admin.post('/:id/submissions/:submissionId/review', canGrading, ...adminWrites, asyncRoute(async (req, res) => {
     res.json(ok(await reviewEssaySubmission(db, req.auth!.userId, uuid(req.params.id), uuid(req.params.submissionId), object(req.body), now())));
   }));
   return { studentRouter: r, adminRouter: admin };

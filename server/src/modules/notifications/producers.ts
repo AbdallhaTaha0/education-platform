@@ -10,7 +10,7 @@ import {
   materializeNotificationsBatch,
   type NotificationTx,
 } from './store.js';
-import { pushLiveSignal } from './live-signal.js';
+import { findAdminRecipientIds, pushLiveSignal } from './live-signal.js';
 
 async function intent(
   tx: NotificationTx,
@@ -181,11 +181,8 @@ export async function recordRechargeSubmitted(
   amountPiastres: number,
   now: Date = new Date(),
 ): Promise<void> {
-  const admins = await prisma.user.findMany({
-    where: { role: 'ADMIN' },
-    select: { id: true },
-  });
-  if (admins.length === 0) return;
+  const adminIds = await findAdminRecipientIds(prisma, 'recharge.review');
+  if (adminIds.length === 0) return;
   const egp = (amountPiastres / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const event = await prisma.notificationEvent.upsert({
     where: { eventKey: `recharge:${requestId}:submitted` },
@@ -207,7 +204,7 @@ export async function recordRechargeSubmitted(
   await fanoutAdminEvent(
     prisma,
     event.id,
-    admins.map((a) => a.id),
+    adminIds,
     now,
   );
 }
@@ -225,11 +222,8 @@ export async function recordSessionAnomalyDetected(
   },
 ): Promise<void> {
   const now = input.now ?? new Date();
-  const admins = await prisma.user.findMany({
-    where: { role: 'ADMIN', disabledAt: null },
-    select: { id: true },
-  });
-  if (admins.length === 0) return;
+  const adminIds = await findAdminRecipientIds(prisma, 'security.manage');
+  if (adminIds.length === 0) return;
   const dayBucket = now.toISOString().slice(0, 10);
   const eventKey = `session-anomaly:${input.studentId}:${dayBucket}`;
   const event = await prisma.notificationEvent.upsert({
@@ -252,7 +246,7 @@ export async function recordSessionAnomalyDetected(
   await fanoutAdminEvent(
     prisma,
     event.id,
-    admins.map((a) => a.id),
+    adminIds,
     now,
   );
 }
@@ -328,11 +322,8 @@ export async function recordAssessmentSubmitted(
   now: Date = new Date(),
   resubmission = false,
 ): Promise<void> {
-  const admins = await prisma.user.findMany({
-    where: { role: 'ADMIN' },
-    select: { id: true },
-  });
-  if (admins.length === 0) return;
+  const adminIds = await findAdminRecipientIds(prisma, 'grading.review');
+  if (adminIds.length === 0) return;
   const type: NotificationType = resubmission ? 'ASSESSMENT_RESUBMITTED' : 'ASSESSMENT_SUBMITTED';
   const event = await prisma.notificationEvent.upsert({
     where: { eventKey: `assessment:submission:${submissionId}:submitted` },
@@ -351,7 +342,7 @@ export async function recordAssessmentSubmitted(
   await fanoutAdminEvent(
     prisma,
     event.id,
-    admins.map((a) => a.id),
+    adminIds,
     now,
   );
 }

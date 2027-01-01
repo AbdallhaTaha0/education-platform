@@ -8,6 +8,8 @@ export {
   listAdmins,
   setAdminAccountStatus,
   revokeUserSession,
+  updateAdminPermissions,
+  resetSubAdminPassword,
 } from './profile/admin-lifecycle.js';
 export {
   anonymizeStudent,

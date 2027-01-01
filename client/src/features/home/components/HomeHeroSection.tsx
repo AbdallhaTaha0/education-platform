@@ -3,6 +3,7 @@ import { publicHref } from '../../../seo/paths';
 import { IconArrowEnd } from '../../../components/ui/Icons';
 import { useLang } from '../../../i18n';
 import { useAuth } from '../../../auth';
+import { getDefaultAdminRoute } from '../../identity/permissions';
 import { gradeLabel } from '../../academic/model';
 import { homeHeroImage, homeHeroImageSrcSet, homeHeroImageSizes } from '../../../seo/metadata';
 import {
@@ -26,7 +27,7 @@ export function HomeHeroSection({
   const { user } = useAuth();
   const heroRef = useRef<HTMLElement | null>(null);
   const ar = lang === 'ar';
-  const workspaceHref = user?.role === 'ADMIN' ? '#/admin/summary' : '#/dashboard';
+  const workspaceHref = user?.role === 'ADMIN' ? getDefaultAdminRoute(user) : '#/dashboard';
 
   useHeroCodeMotion(heroRef);
 
